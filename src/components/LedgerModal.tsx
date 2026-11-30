@@ -103,8 +103,8 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
             <div className="text-[11px] text-[#4B5563] leading-snug">
               <span className="font-bold text-rose-800 mr-1.5">{tr('FFP Luxury Tax Active:', 'FFP-Reichensteuer aktiv:')}</span>
               {tr(
-                'Luxury Tax active on cash reserves over €60M: 10% >€60M · 25% >€150M · 40% >€300M. Reinvest before year-end to minimize taxation.',
-                'Reichensteuer auf Barreserven über €60M: 10% >€60M · 25% >€150M · 40% >€300M. Vor Saisonende reinvestieren.'
+                `Luxury Tax active on cash reserves over ${formatMoney(60000)}: 10% >${formatMoney(60000)} · 25% >${formatMoney(150000)} · 40% >${formatMoney(300000)}. Reinvest before year-end to minimize taxation.`,
+                `Reichensteuer auf Barreserven über ${formatMoney(60000)}: 10% >${formatMoney(60000)} · 25% >${formatMoney(150000)} · 40% >${formatMoney(300000)}. Vor Saisonende reinvestieren.`
               )}
             </div>
           </div>

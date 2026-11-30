@@ -136,20 +136,21 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
 
         {/* Tab Switcher & Search Bar */}
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-          <div className="flex items-center p-1 bg-[#EFECE4] border border-[#E6E3DC] rounded-2xl">
+          <div className="grid grid-cols-3 sm:flex items-center p-1 bg-[#EFECE4] border border-[#E6E3DC] rounded-2xl">
             <button
               onClick={() => setActiveTab('top_managers')}
-              className={`px-3 sm:px-4 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer text-center truncate ${
                 activeTab === 'top_managers'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#4B5563] hover:text-[#18191F]'
               }`}
             >
-              Top 50 Managers
+              <span className="sm:hidden">Top 50</span>
+              <span className="hidden sm:inline">Top 50 Managers</span>
             </button>
             <button
               onClick={() => setActiveTab('all_runs')}
-              className={`px-3 sm:px-4 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer text-center truncate ${
                 activeTab === 'all_runs'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#4B5563] hover:text-[#18191F]'
@@ -159,7 +160,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
             </button>
             <button
               onClick={() => setActiveTab('my_career')}
-              className={`px-3 sm:px-4 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+              className={`px-2 sm:px-4 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition cursor-pointer text-center truncate ${
                 activeTab === 'my_career'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#4B5563] hover:text-[#18191F]'
@@ -222,13 +223,13 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
 
           <div className="flex items-center gap-4 sm:justify-end">
             <div>
-              <div className="text-[9px] uppercase font-bold text-[#6B7280]">Seasons & Silverware</div>
+              <div className="text-[10px] uppercase font-bold text-[#6B7280]">Seasons &amp; Silverware</div>
               <div className="text-xs font-semibold text-[#18191F] tabular-nums">
                 {currentSeasons} yrs · {currentTrophies} 🏆
               </div>
             </div>
             <div className="text-right">
-              <div className="text-[9px] uppercase font-bold text-[#6B7280]">Live Career Score</div>
+              <div className="text-[10px] uppercase font-bold text-[#6B7280]">Live Career Score</div>
               <div className="text-lg font-mono font-black text-amber-700 tabular-nums">
                 {formatNum(currentCareerScore)}
               </div>
@@ -242,11 +243,11 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-[#E6E3DC] text-[10px] font-bold text-[#6B7280] uppercase tracking-wider bg-[#FAF9F6]">
-              <th className="py-3 px-4 sm:px-6 w-14 text-center">Rank</th>
-              <th className="py-3 px-4">Manager</th>
+              <th className="py-3 px-2.5 sm:px-6 w-12 sm:w-14 text-center">Rank</th>
+              <th className="py-3 px-2.5 sm:px-4">Manager</th>
               <th className="py-3 px-4 hidden sm:table-cell">Club / Entity</th>
-              <th className="py-3 px-4 text-center w-24">Trophies</th>
-              <th className="py-3 px-4 text-right sm:pr-8 w-28">Score</th>
+              <th className="py-3 px-2.5 sm:px-4 text-center w-20 sm:w-24">Trophies</th>
+              <th className="py-3 px-2.5 sm:px-4 text-right sm:pr-8 w-24 sm:w-28">Score</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E6E3DC]">
@@ -282,7 +283,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
                       }`}
                     >
                       {/* Rank */}
-                      <td className="py-3 px-4 sm:px-6 text-center">
+                      <td className="py-3 px-2.5 sm:px-6 text-center">
                         <span
                           className={`inline-flex items-center justify-center w-7 h-7 rounded-xl font-bold font-mono tabular-nums border ${medalColor}`}
                         >
@@ -291,8 +292,8 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
                       </td>
 
                       {/* Manager */}
-                      <td className="py-3 px-4">
-                        <div className="flex items-center gap-2.5">
+                      <td className="py-3 px-2.5 sm:px-4">
+                        <div className="flex items-center gap-2 sm:gap-2.5">
                           <div className="w-8 h-8 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] flex items-center justify-center shrink-0">
                             {rank === 1 ? (
                               <i className="fa-solid fa-crown text-amber-600 text-xs"></i>
@@ -304,7 +305,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
                             <div className="font-bold text-[#18191F] flex items-center gap-1.5 truncate">
                               <span className="truncate">{entry.managerName}</span>
                               {isCurrentManager && (
-                                <span className="text-[9px] px-1.5 py-0.5 rounded font-extrabold uppercase bg-sky-50 border border-sky-200 text-sky-800 shrink-0">
+                                <span className="text-[10px] leading-none px-1.5 py-0.5 rounded font-extrabold uppercase bg-sky-50 border border-sky-200 text-sky-800 shrink-0">
                                   You
                                 </span>
                               )}
@@ -329,7 +330,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
                       </td>
 
                       {/* Trophies */}
-                      <td className="py-3 px-4 text-center">
+                      <td className="py-3 px-2.5 sm:px-4 text-center">
                         <span className="inline-flex items-center gap-1 font-bold text-[#18191F]">
                           <i className="fa-solid fa-trophy text-amber-600 text-[10px]"></i>
                           <span className="font-mono tabular-nums">{entry.trophies || 0}</span>
@@ -337,7 +338,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
                       </td>
 
                       {/* Score */}
-                      <td className="py-3 px-4 text-right sm:pr-8">
+                      <td className="py-3 px-2.5 sm:px-4 text-right sm:pr-8">
                         <span className="font-mono font-black text-amber-700 text-sm tabular-nums">
                           {formatNum(entry.score)}
                         </span>

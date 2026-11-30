@@ -133,7 +133,7 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     expect(vision).toBeDefined();
     expect([2, 3, 5]).toContain(vision.durationYears);
     expect(vision.objectives.length).toBeGreaterThan(0);
-    expect(['Total Silverware Dominance', '2-Year Win-Now Mandate', '5-Year Dynasty Architecture', 'Continental Breakthrough', '2-Year European Sprint', '5-Year Continental Ascent']).toContain(vision.title);
+    expect(['Total Silverware Dominance', '2-Year Win-Now Mandate', '5-Year Dynasty Architecture', 'Continental Breakthrough', '2-Year European Sprint', '2-Year Continental Sprint', '5-Year Continental Ascent']).toContain(vision.title);
 
     // Test Season 1 progress evaluation
     const evalResult = updateBoardVisionSeasonEnd(vision, {

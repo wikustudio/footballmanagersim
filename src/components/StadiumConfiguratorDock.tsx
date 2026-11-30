@@ -1,0 +1,482 @@
+import React, { useState } from 'react';
+import {
+  Club,
+  StadiumArchitectureStyle,
+  StadiumFloodlightType,
+  StadiumRoofType,
+  StadiumScoreboardType,
+} from '../types';
+import {
+  STADIUM_FLOODLIGHT_OPTIONS,
+  STADIUM_ROOF_OPTIONS,
+  STADIUM_SCOREBOARD_OPTIONS,
+  STADIUM_STYLE_OPTIONS,
+  getStadiumFloodlightMeta,
+  getStadiumRoofMeta,
+  getStadiumScoreboardMeta,
+  resolveClubStadiumStyle,
+} from '../engine/liveSimVisualEngine';
+import {
+  getStadiumArchitectureRemodelCostK,
+  isStadiumStyleOwned,
+} from '../engine/campusAndBowlGeometry';
+import {
+  formatMoney,
+  formatNum,
+  getCountryMult,
+  getCreditLimit,
+} from '../data/gameConstants';
+
+export type StudioSectionId = 'architecture' | 'roof' | 'lights' | 'scoreboard' | 'scale';
+
+interface StadiumConfiguratorDockProps {
+  club: Club;
+  budget: number;
+  maxAtt: number;
+  stadiumStyle?: StadiumArchitectureStyle;
+  unlockedStadiumStyles?: StadiumArchitectureStyle[];
+  roofType?: StadiumRoofType;
+  floodlightType?: StadiumFloodlightType;
+  scoreboardType?: StadiumScoreboardType;
+  infraPreviewCap: number | null;
+  pendingRemodelStyle: StadiumArchitectureStyle | null;
+  onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
+  onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
+  onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
+  onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
+  onChangePreviewCap: (cap: number | null) => void;
+  onChangePendingRemodel: (style: StadiumArchitectureStyle | null) => void;
+}
+
+const SCALE_PRESETS: Array<{ cap: number | null; label: string; tierHint: string }> = [
+  { cap: null, label: 'Current', tierHint: 'Actual bowl' },
+  { cap: 5000, label: '5,000', tierHint: 'Local ground' },
+  { cap: 22000, label: '22,000', tierHint: 'Regional bowl' },
+  { cap: 55000, label: '55,000', tierHint: 'Championship' },
+  { cap: 120000, label: '120,000', tierHint: 'Colossus arena' },
+];
+
+export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = ({
+  club,
+  budget,
+  maxAtt,
+  stadiumStyle,
+  unlockedStadiumStyles = [],
+  roofType = 'auto' as StadiumRoofType,
+  floodlightType = 'auto' as StadiumFloodlightType,
+  scoreboardType = 'auto' as StadiumScoreboardType,
+  infraPreviewCap,
+  pendingRemodelStyle,
+  onSelectStadiumStyle,
+  onSelectStadiumRoof,
+  onSelectStadiumFloodlight,
+  onSelectStadiumScoreboard,
+  onChangePreviewCap,
+  onChangePendingRemodel,
+}) => {
+  const [activeSection, setActiveSection] = useState<StudioSectionId>('architecture');
+
+  const resolvedAuto = resolveClubStadiumStyle({ ...club, stadiumStyle: undefined }, null);
+  const explicitStyle = stadiumStyle ?? club.stadiumStyle;
+  const activeStyleMeta = STADIUM_STYLE_OPTIONS.find(
+    (s) => s.id === (explicitStyle || resolvedAuto)
+  );
+  const activeRoofMeta = getStadiumRoofMeta(roofType);
+  const activeLightsMeta = getStadiumFloodlightMeta(floodlightType);
+  const activeBoardMeta = getStadiumScoreboardMeta(scoreboardType);
+
+  const remodelCostK = getStadiumArchitectureRemodelCostK(
+    maxAtt,
+    club.tier || 1,
+    getCountryMult(club.country || 'GER')
+  );
+  const availableLiquidity = budget + getCreditLimit(club.tier || 1, club.country || 'GER');
+  const canAffordRemodel = availableLiquidity >= remodelCostK;
+  const pendingMeta = pendingRemodelStyle
+    ? STADIUM_STYLE_OPTIONS.find((s) => s.id === pendingRemodelStyle)
+    : null;
+
+  const hasCustomHardwareOrScale =
+    roofType !== 'auto' ||
+    floodlightType !== 'auto' ||
+    scoreboardType !== 'auto' ||
+    infraPreviewCap !== null;
+
+  const handleResetAll = () => {
+    if (roofType !== 'auto') onSelectStadiumRoof?.('auto');
+    if (floodlightType !== 'auto') onSelectStadiumFloodlight?.('auto');
+    if (scoreboardType !== 'auto') onSelectStadiumScoreboard?.('auto');
+    if (infraPreviewCap !== null) onChangePreviewCap(null);
+    if (pendingRemodelStyle !== null) onChangePendingRemodel(null);
+  };
+
+  const tabs: Array<{ id: StudioSectionId; label: string; value: string }> = [
+    {
+      id: 'architecture',
+      label: 'Bowl',
+      value: activeStyleMeta?.shortName || 'Auto',
+    },
+    {
+      id: 'roof',
+      label: 'Roof',
+      value: activeRoofMeta.shortName,
+    },
+    {
+      id: 'lights',
+      label: 'Lights',
+      value: activeLightsMeta.shortName,
+    },
+    {
+      id: 'scoreboard',
+      label: 'Board',
+      value: activeBoardMeta.shortName,
+    },
+    {
+      id: 'scale',
+      label: 'Scale',
+      value: infraPreviewCap ? `${Math.round(infraPreviewCap / 1000)}k` : 'Actual',
+    },
+  ];
+
+  return (
+    <div
+      className="pt-3 border-t border-[#EAE7E0] space-y-3"
+      data-testid="infra-venue-customization"
+    >
+      {/* Category Switcher Rail + Quiet Reset Action */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="grid grid-cols-5 sm:inline-flex items-stretch gap-1 p-1 rounded-xl bg-[#F3F1EC] border border-[#E6E3DC] w-full sm:w-auto"
+          role="tablist"
+          aria-label="Stadium customization categories"
+        >
+          {tabs.map((tab) => {
+            const isSelected = activeSection === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                data-testid={`infra-studio-tab-${tab.id}`}
+                onClick={() => setActiveSection(tab.id)}
+                className={`min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-lg text-center sm:text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] ${
+                  isSelected
+                    ? 'bg-white text-[#18191F] shadow-2xs'
+                    : 'text-[#6B7280] hover:text-[#18191F]'
+                }`}
+              >
+                <span className="block text-[11px] font-extrabold leading-none truncate">
+                  {tab.label}
+                </span>
+                <span
+                  className={`block text-[9px] font-semibold mt-0.5 leading-none tabular-nums truncate ${
+                    isSelected ? 'text-[#4B5563]' : 'text-[#8C8A82]'
+                  }`}
+                >
+                  {tab.value}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        {hasCustomHardwareOrScale && (
+          <button
+            type="button"
+            data-testid="infra-studio-reset-btn"
+            onClick={handleResetAll}
+            className="text-[11px] font-semibold text-[#6B7280] hover:text-[#18191F] underline underline-offset-2 transition cursor-pointer whitespace-nowrap px-1"
+          >
+            Reset defaults
+          </button>
+        )}
+      </div>
+
+      {/* Active Category Panel — Progressive Disclosure (1 clean grid at a time) */}
+      {activeSection === 'architecture' && (
+        <div className="space-y-2.5" data-testid="infra-style-preview-bar">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
+            {/* Heritage Auto Card */}
+            <button
+              type="button"
+              data-testid="infra-style-btn-auto"
+              data-active={!explicitStyle ? 'true' : 'false'}
+              onClick={() => {
+                onChangePendingRemodel(null);
+                onSelectStadiumStyle?.('auto', 0);
+              }}
+              className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[66px] ${
+                !explicitStyle
+                  ? 'bg-[#18191F] border-[#18191F] text-white'
+                  : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-1">
+                <span className="text-[11px] font-extrabold leading-tight">Heritage Auto</span>
+                {!explicitStyle && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+              </div>
+              <span
+                className={`text-[10px] leading-snug mt-1 ${
+                  !explicitStyle ? 'text-white/75' : 'text-[#6B7280]'
+                }`}
+              >
+                {STADIUM_STYLE_OPTIONS.find((s) => s.id === resolvedAuto)?.shortName} default
+              </span>
+            </button>
+
+            {STADIUM_STYLE_OPTIONS.map((opt) => {
+              const isActive = explicitStyle === opt.id;
+              const owned = isStadiumStyleOwned(
+                opt.id,
+                resolvedAuto,
+                explicitStyle,
+                unlockedStadiumStyles
+              );
+              const isPending = pendingRemodelStyle === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`infra-style-btn-${opt.id}`}
+                  data-active={isActive ? 'true' : 'false'}
+                  data-owned={owned ? 'true' : 'false'}
+                  onClick={() => {
+                    if (isActive) {
+                      onChangePendingRemodel(null);
+                      return;
+                    }
+                    if (owned) {
+                      onChangePendingRemodel(null);
+                      onSelectStadiumStyle?.(opt.id, 0);
+                    } else {
+                      onChangePendingRemodel(isPending ? null : opt.id);
+                    }
+                  }}
+                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[66px] ${
+                    isActive
+                      ? 'bg-[#18191F] border-[#18191F] text-white'
+                      : isPending
+                      ? 'bg-amber-50/90 border-amber-300 text-[#18191F] ring-1 ring-amber-300/70'
+                      : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-extrabold leading-tight">
+                      {opt.shortName}
+                    </span>
+                    {isActive ? (
+                      <i className="fa-solid fa-check text-[9px] shrink-0" />
+                    ) : isPending ? (
+                      <i className="fa-solid fa-eye text-[9px] text-amber-700 shrink-0" />
+                    ) : !owned ? (
+                      <i className="fa-solid fa-lock text-[9px] text-[#9CA3AF] shrink-0" />
+                    ) : null}
+                  </div>
+                  <span
+                    className={`text-[10px] leading-snug mt-1 tabular-nums ${
+                      isActive
+                        ? 'text-white/75'
+                        : isPending
+                        ? 'text-amber-900 font-semibold'
+                        : 'text-[#6B7280]'
+                    }`}
+                  >
+                    {isPending
+                      ? `Preview · ${formatMoney(remodelCostK)}`
+                      : owned
+                      ? 'Owned · Free switch'
+                      : `Remodel · ${formatMoney(remodelCostK)}`}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {pendingRemodelStyle && pendingMeta && (
+            <div
+              data-testid="infra-style-remodel-confirm"
+              className="px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold text-[#18191F]">
+                  Live 3D Preview · {pendingMeta.name}
+                </div>
+                <div className="text-[10px] text-[#4B5563] mt-0.5">
+                  {pendingMeta.desc} · Remodel fee:{' '}
+                  <span className="font-bold text-rose-700 tabular-nums">
+                    -{formatMoney(remodelCostK)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="infra-style-remodel-cancel-btn"
+                  onClick={() => onChangePendingRemodel(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#4B5563] text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  data-testid="infra-style-remodel-pay-btn"
+                  disabled={!canAffordRemodel}
+                  onClick={() => {
+                    onSelectStadiumStyle?.(pendingRemodelStyle, remodelCostK);
+                    onChangePendingRemodel(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#18191F] hover:bg-[#2A2C35] disabled:bg-rose-50 disabled:text-rose-700 disabled:border disabled:border-rose-200 disabled:cursor-not-allowed text-white text-[11px] font-extrabold transition cursor-pointer tabular-nums whitespace-nowrap"
+                >
+                  {canAffordRemodel
+                    ? `Pay ${formatMoney(remodelCostK)} & Remodel`
+                    : 'Insufficient Liquidity'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeSection === 'roof' && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {STADIUM_ROOF_OPTIONS.map((opt) => {
+            const isActive = roofType === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`infra-roof-btn-${opt.id}`}
+                onClick={() => onSelectStadiumRoof?.(opt.id)}
+                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
+                  isActive
+                    ? 'bg-[#18191F] border-[#18191F] text-white'
+                    : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
+                  {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                </div>
+                <span
+                  className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
+                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+                  }`}
+                >
+                  {opt.desc}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeSection === 'lights' && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {STADIUM_FLOODLIGHT_OPTIONS.map((opt) => {
+            const isActive = floodlightType === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`infra-lights-btn-${opt.id}`}
+                onClick={() => onSelectStadiumFloodlight?.(opt.id)}
+                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
+                  isActive
+                    ? 'bg-[#18191F] border-[#18191F] text-white'
+                    : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
+                  {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                </div>
+                <span
+                  className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
+                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+                  }`}
+                >
+                  {opt.desc}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeSection === 'scoreboard' && (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {STADIUM_SCOREBOARD_OPTIONS.map((opt) => {
+            const isActive = scoreboardType === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                data-testid={`infra-board-btn-${opt.id}`}
+                onClick={() => onSelectStadiumScoreboard?.(opt.id)}
+                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
+                  isActive
+                    ? 'bg-[#18191F] border-[#18191F] text-white'
+                    : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
+                  {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                </div>
+                <span
+                  className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
+                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+                  }`}
+                >
+                  {opt.desc}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {activeSection === 'scale' && (
+        <div className="space-y-1.5">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+            {SCALE_PRESETS.map((preset) => {
+              const isActive = infraPreviewCap === preset.cap;
+              const headline = preset.cap === null ? formatNum(maxAtt) : preset.label;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  data-testid={`infra-scale-btn-${preset.cap ?? 'actual'}`}
+                  onClick={() => onChangePreviewCap(preset.cap)}
+                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[62px] ${
+                    isActive
+                      ? 'bg-[#18191F] border-[#18191F] text-white'
+                      : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-extrabold tabular-nums leading-tight">
+                      {headline}
+                    </span>
+                    {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                  </div>
+                  <span
+                    className={`text-[10px] leading-snug mt-1 ${
+                      isActive ? 'text-white/75' : 'text-[#6B7280]'
+                    }`}
+                  >
+                    {preset.tierHint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+          <p className="text-[10px] text-[#6B7280] px-0.5">
+            Preview only — test how your stadium design scales from 5,000 to 120,000 seats before committing expansion funds.
+          </p>
+        </div>
+      )}
+    </div>
+  );
+};

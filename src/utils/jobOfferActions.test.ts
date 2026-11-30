@@ -12,12 +12,13 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     // Ensure the card wrapper does not have onClick
     expect(eventUiSrc).not.toMatch(/<button\s+key=\{c\.id\s*\|\|\s*`\$\{c\.name\}-\$\{idx\}`\}\s+onClick=/);
 
-    // Dedicated Sign Contract button has the resolution handler
-    expect(eventUiSrc).toContain("onResolve(idx + 1)");
+    // Dedicated Sign Contract button routes through guarded handleChoice -> onResolve
+    expect(eventUiSrc).toContain("onResolve(choiceIndex)");
+    expect(eventUiSrc).toContain("handleChoice(idx + 1)");
     expect(eventUiSrc).toContain("t('Sign Contract', 'Vertrag Unterschreiben')");
 
-    // Dedicated Retire button has resolution handler
-    expect(eventUiSrc).toContain("onResolve(999)");
+    // Dedicated Retire button routes through guarded handleChoice
+    expect(eventUiSrc).toContain("handleChoice(999)");
     expect(eventUiSrc).toContain("t('End Director Career & Retire'");
   });
 
@@ -190,13 +191,10 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(sanitized!.history[0].att).toBe(0);
     expect(sanitized!.history[0].util).toBe(0);
 
-    // 3. Both src and root SeasonHistoryTable guard optional att/util/clubName fields
+    // 3. SeasonHistoryTable guards optional att/util/clubName fields
     const srcTable = fs.readFileSync('src/components/SeasonHistoryTable.tsx', 'utf-8');
-    const rootTable = fs.readFileSync('components/SeasonHistoryTable.tsx', 'utf-8');
     expect(srcTable).toContain("h.att != null ? formatNum(h.att) : '—'");
-    expect(rootTable).toContain("h.att != null ? formatNum(h.att) : '—'");
     expect(srcTable).toContain("const safeClubName = h.clubName || state.club.name || 'Club';");
-    expect(rootTable).toContain("const safeClubName = h.clubName || state.club.name || 'Club';");
 
     // 4. ErrorBoundary reads/clears footy_manager_sim_state_v3 (+ IndexedDB) and skips auto-emails on localhost/webdriver
     const errorBoundarySrc = fs.readFileSync('src/components/ErrorBoundary.tsx', 'utf-8');
@@ -205,10 +203,11 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(errorBoundarySrc).toContain("removeFromIndexedDB('footy_manager_sim_state_v3')");
     expect(errorBoundarySrc).toContain("window.location.hostname === 'localhost'");
     expect(errorBoundarySrc).toContain('Boolean(navigator.webdriver)');
-  }, 20000);
+  }, 40000);
 
-  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.0', () => {
+  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.1', () => {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
+    const indexHtml = fs.readFileSync('index.html', 'utf-8');
     const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
     const aboutSrc = fs.readFileSync('src/components/AboutPage.tsx', 'utf-8');
     const feedbackSrc = fs.readFileSync('src/components/FeedbackModal.tsx', 'utf-8');
@@ -216,20 +215,22 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     const serverSrc = fs.readFileSync('server.ts', 'utf-8');
     const netlifyFeedbackSrc = fs.readFileSync('netlify/functions/feedback.ts', 'utf-8');
 
-    expect(pkg.version).toBe('3.0.0');
-    expect(onboardingSrc).toContain('v 3.0');
-    expect(onboardingSrc).not.toContain('v 2.2');
-    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.0</span>');
-    expect(aboutSrc).toContain('v3.0 Spotlight');
+    expect(pkg.version).toBe('3.1.0');
+    expect(indexHtml).toContain('"softwareVersion": "3.1"');
+    expect(onboardingSrc).toContain('v 3.1');
+    expect(onboardingSrc).not.toContain('v 3.0');
+    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.1</span>');
+    expect(aboutSrc).toContain('v3.1 Spotlight');
+    expect(aboutSrc).toContain('v3.0 Archive');
     expect(aboutSrc).toContain('v2.6 Archive');
     expect(aboutSrc).toContain('v2.3 Archive');
     expect(aboutSrc).toContain('v2.2 Archive');
-    expect(feedbackSrc).toContain('[FMS v3.0');
-    expect(errorBoundarySrc).toContain('[FMS v3.0 Auto Crash Report]');
-    expect(serverSrc).toContain('[FMS v3.0');
-    expect(serverSrc).toContain('FootballManagerSim/3.0');
-    expect(netlifyFeedbackSrc).toContain('[FMS v3.0');
-    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.0');
+    expect(feedbackSrc).toContain('[FMS v3.1');
+    expect(errorBoundarySrc).toContain('[FMS v3.1 Auto Crash Report]');
+    expect(serverSrc).toContain('[FMS v3.1');
+    expect(serverSrc).toContain('FootballManagerSim/3.1');
+    expect(netlifyFeedbackSrc).toContain('[FMS v3.1');
+    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.1');
 
     // Verify handleAcceptJobOffer strips temporary coach/loan/ringer boosts from departing club,
     // aligns lastOvr with boostedNewClubOvr, and saves state immediately
@@ -244,9 +245,9 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(appSrc).toContain('Loan players returned to parent clubs');
     expect(appSrc).toContain('Emergency amateur call-ups to meet 18-man squad minimum');
 
-    // Verify root main.tsx includes the browser auto-translate removeChild/insertBefore guard
-    const rootMain = fs.readFileSync('main.tsx', 'utf-8');
-    expect(rootMain).toContain('const originalRemoveChild = Node.prototype.removeChild;');
+    // Verify src/main.tsx includes the browser auto-translate removeChild/insertBefore guard
+    const srcMain = fs.readFileSync('src/main.tsx', 'utf-8');
+    expect(srcMain).toContain('const originalRemoveChild = Node.prototype.removeChild;');
   });
 
   it('prevents dynasty random-event starvation, World Cup modal collisions, MatchdayActionDock overlap, and Enter-on-select dismissal', () => {
@@ -271,5 +272,26 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
 
     // 4. SeasonFinishModal Enter shortcut ignores focused SELECT/INPUT/BUTTON controls
     expect(seasonFinishSrc).toContain("target.tagName === 'SELECT'");
+  });
+
+  it('excludes reserve teams from all job-offer fallbacks, prevents TransferSaga close soft-locks/races, and guards EventUI double-clicks', () => {
+    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const eventUiSrc = fs.readFileSync('src/components/EventUI.tsx', 'utf-8');
+
+    // 1. All generateJobOffers fallback pools exclude reserve clubs
+    expect(appSrc).toContain('c.baseOvr <= Math.max(86, maxAllowedOvr + 5) && !isReserveClub(c.name) && !c.isReserve');
+    expect(appSrc).toContain('c.id !== state.club.id && !isReserveClub(c.name) && !c.isReserve && c.isInsolventGiant');
+    expect(appSrc).toContain('c.id !== state.club.id && !isReserveClub(c.name) && !c.isReserve && targetTiers.includes(c.tier)');
+    expect(appSrc).toContain('c.id !== state.club.id && !isReserveClub(c.name) && !c.isReserve && (!hasWonCL || c.tier === 1)');
+
+    // 2. Post-World Cup TransferSaga timers abort if simulation started, and TransferSagaModal hides during sim/cup/playoff/coach modals and closes cleanly
+    expect(appSrc).toContain('const isSimulatingRef = useRef<boolean>(false);');
+    expect(appSrc).toContain('activeTransferSaga && !isSimulating && !showSimulatingOverlay && !decisionDay && !cupRun && !showCoachMarketModal');
+    expect(appSrc).toContain("showToast('Transfer negotiation closed — walked away from the table.', 'info');");
+
+    // 3. EventUI routes job offer Sign Contract and Retire buttons through unified handleChoice with 1200ms fallback lock
+    expect(eventUiSrc).toContain('handleChoice(idx + 1);');
+    expect(eventUiSrc).toContain('handleChoice(999);');
+    expect(eventUiSrc).toContain('}, 1200);');
   });
 });

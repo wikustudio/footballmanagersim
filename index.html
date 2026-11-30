@@ -73,7 +73,7 @@
             "Symulator menedżera piłkarskiego"
           ],
           "url": "https://footballmanagersim.com/",
-          "softwareVersion": "3.0",
+          "softwareVersion": "3.1",
           "applicationCategory": "GameApplication",
           "operatingSystem": "Any (Web Browser, iOS, Android, macOS, Windows)",
           "gameGenre": ["Sports Simulation", "Football Management", "Strategy", "Career Mode"],
@@ -207,10 +207,10 @@
       gtag('js', new Date());
       gtag('config', 'G-S92NGYEEEG');
     </script>
-    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet" media="print" onload="this.media='all'" crossorigin="anonymous" />
-    <noscript><link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet" crossorigin="anonymous" /></noscript>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" crossorigin="anonymous" />
-    <noscript><link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" crossorigin="anonymous" /></noscript>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet" crossorigin="anonymous" />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" crossorigin="anonymous" />
   </head>
   <body class="bg-[#F5F3EE] text-[#18191F] min-h-screen font-sans antialiased selection:bg-[#18191F] selection:text-white">
     <div id="root">
@@ -232,26 +232,84 @@
         </div>
       </div>
       <script>
-        try {
-          if ('serviceWorker' in navigator && (location.hostname === 'localhost' || location.hostname.indexOf('ais-') !== -1 || location.hostname.indexOf('.run.app') !== -1)) {
-            navigator.serviceWorker.getRegistrations().then(function(r) {
-              for (var i = 0; i < r.length; i++) r[i].unregister();
-            }).catch(function() {});
+        (function() {
+          var isPreviewHost =
+            location.hostname === 'localhost' ||
+            location.hostname.indexOf('ais-') !== -1 ||
+            location.hostname.indexOf('.run.app') !== -1;
+
+          function clearPreviewCaches() {
+            var tasks = [];
+            try {
+              if ('serviceWorker' in navigator) {
+                tasks.push(
+                  navigator.serviceWorker.getRegistrations().then(function(r) {
+                    return Promise.all(r.map(function(reg) { return reg.unregister(); }));
+                  }).catch(function() {})
+                );
+              }
+            } catch (e) {}
+            try {
+              if ('caches' in window) {
+                tasks.push(
+                  caches.keys().then(function(keys) {
+                    return Promise.all(keys.map(function(k) { return caches.delete(k); }));
+                  }).catch(function() {})
+                );
+              }
+            } catch (e) {}
+            return Promise.all(tasks);
           }
-        } catch (e) {}
-        setTimeout(function() {
-          var rec = document.getElementById('fms-boot-recovery');
-          if (rec && document.getElementById('fms-preboot-shell')) {
-            rec.style.display = 'flex';
+
+          if (isPreviewHost) {
+            clearPreviewCaches();
           }
-        }, 12000);
-        window.addEventListener('error', function(evt) {
-          if (evt && evt.filename && evt.filename.indexOf('googletagmanager') !== -1) return;
-          var rec = document.getElementById('fms-boot-recovery');
-          if (rec && document.getElementById('fms-preboot-shell')) {
-            rec.style.display = 'flex';
+
+          function showRecovery() {
+            var rec = document.getElementById('fms-boot-recovery');
+            if (rec && document.getElementById('fms-preboot-shell')) {
+              rec.style.display = 'flex';
+            }
           }
-        });
+
+          function tryPrebootAutoRecover() {
+            if (!document.getElementById('fms-preboot-shell')) return;
+            try {
+              var key = 'fms_preboot_reload_at';
+              var last = Number(sessionStorage.getItem(key) || '0');
+              if (!last || Date.now() - last > 15000) {
+                sessionStorage.setItem(key, String(Date.now()));
+                clearPreviewCaches().finally(function() {
+                  window.location.reload();
+                });
+                return;
+              }
+            } catch (e) {}
+            showRecovery();
+          }
+
+          setTimeout(showRecovery, 6000);
+
+          window.addEventListener('error', function(evt) {
+            if (!document.getElementById('fms-preboot-shell')) return;
+            if (evt && evt.filename && evt.filename.indexOf('googletagmanager') !== -1) return;
+            var target = evt && evt.target;
+            if (target && target.tagName === 'SCRIPT') {
+              var src = target.getAttribute('src') || '';
+              if (src.indexOf('googletagmanager') !== -1) return;
+              tryPrebootAutoRecover();
+              return;
+            }
+            if (target && (target.tagName === 'IMG' || target.tagName === 'LINK')) return;
+            showRecovery();
+          }, true);
+
+          window.addEventListener('unhandledrejection', function() {
+            if (document.getElementById('fms-preboot-shell')) {
+              tryPrebootAutoRecover();
+            }
+          });
+        })();
       </script>
       <!-- Semantic crawlable fallback for search engines prior to client-side hydration -->
       <header style="display:none;" aria-hidden="true">

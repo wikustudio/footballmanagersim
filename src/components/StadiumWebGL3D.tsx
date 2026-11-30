@@ -1,0 +1,1016 @@
+import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import {
+  CameraAngle,
+  Club,
+  MatchdayOutcome,
+  MatchPhase,
+  PitchDesignId,
+  StadiumArchitectureStyle,
+  StadiumFloodlightType,
+  StadiumRoofType,
+  StadiumScoreboardType,
+} from '../types';
+import {
+  SeatOccupancyProfile,
+  ShootoutChoreographyState,
+  StadiumArchitectureProfile,
+  getClubCampusColors,
+  getMatchPhaseForOutcome,
+} from '../engine/liveSimVisualEngine';
+import { IconicClubStadiumBlueprint } from '../engine/iconicClubStadiums';
+import {
+  StadiumWebGLSceneRig,
+  WorldCupAtmosphereConfig,
+  buildStadiumWebGLScene,
+} from '../engine/stadiumWebGLBuilder';
+import {
+  Player3DRuntimeKinematics,
+  createMatch3DSimState,
+  stepMatch3DSimulation,
+} from '../engine/match3DSimEngine';
+import type { StadiumDimensions3D } from '../engine/stadiumWebGLCrowd';
+
+export interface StadiumWebGLOrbitHudSnapshot {
+  zoom: number;
+  yawDeg: number;
+  modified: boolean;
+  isAutoSpinning: boolean;
+  atMinZoom: boolean;
+  atMaxZoom: boolean;
+  isInteracting: boolean;
+}
+
+export interface StadiumWebGL3DHandle {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  resetView: () => void;
+  toggleAutoSpin: () => void;
+}
+
+export interface StadiumWebGL3DProps {
+  club: Club;
+  capacity: number;
+  stadiumName: string;
+  arch: StadiumArchitectureProfile;
+  iconicStadium: IconicClubStadiumBlueprint | null;
+  pitchDesignId?: PitchDesignId;
+  stadiumStyle: StadiumArchitectureStyle;
+  roofType?: StadiumRoofType;
+  floodlightType?: StadiumFloodlightType;
+  scoreboardType?: StadiumScoreboardType;
+  vipHospitalityActive: boolean;
+  activeSponsorName?: string;
+  // Dynamic live-match & atmosphere props (zero-teardown updates via refs)
+  seatProfile: SeatOccupancyProfile;
+  occPct: number;
+  stadiumPolicy: string;
+  emptyBowl: boolean;
+  isMatchdayActive: boolean;
+  isDaytime: boolean;
+  isLive: boolean;
+  currentOutcome?: MatchdayOutcome;
+  subTick: number;
+  forcedMatchPhase?: MatchPhase | null;
+  shootoutState?: ShootoutChoreographyState | null;
+  tacticLabel: string;
+  userGoals: number;
+  oppGoals: number;
+  opponentName: string;
+  opponentColor: string;
+  cameraAngle: CameraAngle;
+  matchdaySpreadSeed?: number;
+  worldCupMode?: WorldCupAtmosphereConfig;
+  onOrbitHudChange?: (snapshot: StadiumWebGLOrbitHudSnapshot) => void;
+}
+
+function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+  try {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    if (ext) {
+      const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
+    }
+  } catch {
+    // Ignore restricted extension queries
+  }
+  return false;
+}
+
+/**
+ * Computes orthographic camera frustum half-height from actual 3D stadium footprint
+ * so small grounds look authentically intimate, mid-sized bowls grow visibly in frame,
+ * and 90k-150k colossi + oval track arenas stay cleanly framed without edge clipping.
+ */
+function computeStadiumFrustumHalf(dims: StadiumDimensions3D): number {
+  const outerX = (dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX) + dims.standDepth;
+  const outerZ = (dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ) + dims.standDepth;
+  const footprintSpan = Math.max(outerX * 0.74, outerZ * 1.18);
+  return Math.max(24.5, footprintSpan + dims.standHeight * 0.34 + 2.5);
+}
+
+/**
+ * Helper to compute clean camera preset coordinates for Broadcast/Isometric,
+ * Top-Down, Inspection, and Perspective Endzone views.
+ */
+function getOrthoCameraPreset(
+  angle: CameraAngle,
+  isAmateur: boolean,
+  frustumScale = 1
+): { pos: THREE.Vector3; target: THREE.Vector3; zoom: number } {
+  const s = (isAmateur ? 0.88 : 1.04) * Math.max(0.92, frustumScale);
+  if (angle === 'topdown') {
+    return {
+      pos: new THREE.Vector3(0, 62 * s, 9.5 * s),
+      target: new THREE.Vector3(0, 0.4, 0),
+      zoom: isAmateur ? 1.12 : 1.0,
+    };
+  }
+  if (angle === 'inspection') {
+    return {
+      pos: new THREE.Vector3(-26 * s, 32 * s, 34 * s),
+      target: new THREE.Vector3(0, 1.4, 0),
+      zoom: isAmateur ? 1.18 : 1.08,
+    };
+  }
+  // Default Broadcast / Isometric hero angle showcasing pitch, Home Curva (-X), Away End (+X) & North Stand (-Z)
+  return {
+    pos: new THREE.Vector3(-14 * s, 39 * s, 42 * s),
+    target: new THREE.Vector3(0, 1.0, 0),
+    zoom: isAmateur ? 1.16 : 1.08,
+  };
+}
+
+function getEndzonePerspectivePreset(
+  isAmateur: boolean,
+  frustumScale = 1
+): {
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+} {
+  const s = (isAmateur ? 0.88 : 1.0) * Math.max(0.95, Math.min(1.38, frustumScale));
+  return {
+    pos: new THREE.Vector3(-29 * s, 11.5 * s, 8.5 * s),
+    target: new THREE.Vector3(4, 1.4, 0),
+  };
+}
+
+export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebGL3DProps>(
+  (props, ref) => {
+    const mountRef = useRef<HTMLDivElement | null>(null);
+    const buildCountRef = useRef(0);
+    const [contextRestoreSeq, setContextRestoreSeq] = useState(0);
+
+    // Live mutable state ref so requestAnimationFrame / fenceSync never triggers React re-renders or scene teardown
+    const liveRef = useRef(props);
+    liveRef.current = props;
+
+    // Imperative references populated by the WebGL setup effect
+    const rigRef = useRef<StadiumWebGLSceneRig | null>(null);
+    const sceneRef = useRef<THREE.Scene | null>(null);
+    const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
+    const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
+    const orthoControlsRef = useRef<OrbitControls | null>(null);
+    const perspControlsRef = useRef<OrbitControls | null>(null);
+    const autoSpinRef = useRef(false);
+    const transitionRef = useRef<{
+      active: boolean;
+      targetPos: THREE.Vector3;
+      targetLook: THREE.Vector3;
+      targetZoom: number;
+    }>({
+      active: false,
+      targetPos: new THREE.Vector3(),
+      targetLook: new THREE.Vector3(),
+      targetZoom: 1,
+    });
+    const emitHudRef = useRef<(() => void) | null>(null);
+    const forceRenderRef = useRef<(() => void) | null>(null);
+
+    useImperativeHandle(
+      ref,
+      () => ({
+        zoomIn: () => {
+          transitionRef.current.active = false;
+          const isEndzone = liveRef.current.cameraAngle === 'endzone';
+          if (isEndzone && perspCamRef.current && perspControlsRef.current) {
+            const cam = perspCamRef.current;
+            const ctrl = perspControlsRef.current;
+            const dir = cam.position.clone().sub(ctrl.target);
+            const nextDist = Math.max(ctrl.minDistance, dir.length() * 0.8);
+            cam.position.copy(ctrl.target).add(dir.normalize().multiplyScalar(nextDist));
+            ctrl.update();
+          } else if (orthoCamRef.current && orthoControlsRef.current) {
+            const cam = orthoCamRef.current;
+            cam.zoom = Math.min(2.8, cam.zoom * 1.24);
+            cam.updateProjectionMatrix();
+            orthoControlsRef.current.update();
+          }
+          emitHudRef.current?.();
+        },
+        zoomOut: () => {
+          transitionRef.current.active = false;
+          const isEndzone = liveRef.current.cameraAngle === 'endzone';
+          if (isEndzone && perspCamRef.current && perspControlsRef.current) {
+            const cam = perspCamRef.current;
+            const ctrl = perspControlsRef.current;
+            const dir = cam.position.clone().sub(ctrl.target);
+            const nextDist = Math.min(ctrl.maxDistance, dir.length() * 1.24);
+            cam.position.copy(ctrl.target).add(dir.normalize().multiplyScalar(nextDist));
+            ctrl.update();
+          } else if (orthoCamRef.current && orthoControlsRef.current) {
+            const cam = orthoCamRef.current;
+            cam.zoom = Math.max(0.52, cam.zoom / 1.24);
+            cam.updateProjectionMatrix();
+            orthoControlsRef.current.update();
+          }
+          emitHudRef.current?.();
+        },
+        resetView: () => {
+          autoSpinRef.current = false;
+          const isAmateur = liveRef.current.arch.isAmateurGround;
+          const frustumScale = rigRef.current
+            ? computeStadiumFrustumHalf(rigRef.current.dims) / 27
+            : 1;
+          if (liveRef.current.cameraAngle === 'endzone') {
+            const p = getEndzonePerspectivePreset(isAmateur, frustumScale);
+            if (perspCamRef.current && perspControlsRef.current) {
+              perspCamRef.current.position.copy(p.pos);
+              perspControlsRef.current.target.copy(p.target);
+              perspControlsRef.current.update();
+            }
+          } else {
+            const p = getOrthoCameraPreset(liveRef.current.cameraAngle, isAmateur, frustumScale);
+            transitionRef.current = {
+              active: true,
+              targetPos: p.pos.clone(),
+              targetLook: p.target.clone(),
+              targetZoom: p.zoom,
+            };
+          }
+          emitHudRef.current?.();
+        },
+        toggleAutoSpin: () => {
+          transitionRef.current.active = false;
+          autoSpinRef.current = !autoSpinRef.current;
+          emitHudRef.current?.();
+        },
+      }),
+      []
+    );
+
+    // =========================================================================
+    // STRUCTURAL-ONLY WEBGL2 SCENE SETUP (Locked across live match ticks!)
+    // =========================================================================
+    const structuralKey = [
+      props.club.id,
+      props.club.name,
+      props.club.color,
+      props.club.tier ?? 3,
+      props.capacity,
+      props.stadiumName,
+      props.stadiumStyle,
+      props.roofType || 'auto',
+      props.floodlightType || 'auto',
+      props.scoreboardType || 'auto',
+      props.iconicStadium?.id || 'none',
+      props.pitchDesignId || 'default',
+      props.vipHospitalityActive ? 'vip' : 'std',
+      props.activeSponsorName || '',
+      props.worldCupMode?.active
+        ? `wc:${props.worldCupMode.year || 0}:${props.worldCupMode.isFinal ? 'final' : 'stage'}:${props.worldCupMode.stageLabel || ''}`
+        : 'club',
+    ].join('|');
+
+    useEffect(() => {
+      const container = mountRef.current;
+      if (!container) return;
+
+      buildCountRef.current += 1;
+      container.setAttribute('data-webgl-builds', String(buildCountRef.current));
+
+      // Create WebGL2 renderer with automatic SwiftShader / software-GL protection
+      const testCanvas = document.createElement('canvas');
+      const probeGl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+      if (!probeGl) return;
+      const isSoftwareGl = detectSoftwareWebGL(probeGl);
+      // Release probe context cleanly
+      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
+
+      let renderer: THREE.WebGLRenderer;
+      try {
+        renderer = new THREE.WebGLRenderer({
+          antialias: !isSoftwareGl,
+          powerPreference: isSoftwareGl ? 'default' : 'high-performance',
+          alpha: false,
+          stencil: false,
+        });
+      } catch (err) {
+        console.warn('[StadiumWebGL3D] WebGLRenderer initialization failed:', err);
+        return;
+      }
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.shadowMap.enabled = false;
+
+      const initW = Math.max(container.clientWidth || 640, 320);
+      const initH = Math.max(container.clientHeight || 400, 240);
+      renderer.setSize(initW, initH, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.touchAction = 'none';
+      renderer.domElement.setAttribute('data-testid', 'stadium-webgl-canvas');
+      renderer.domElement.setAttribute('data-software-gl', isSoftwareGl ? 'true' : 'false');
+
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      const scene = new THREE.Scene();
+      sceneRef.current = scene;
+
+      // Build procedural stadium scene + 4 GPU-instanced crowd meshes + landmarks + 11v11 players
+      const initial = liveRef.current;
+      const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      let rig: StadiumWebGLSceneRig;
+      try {
+        rig = buildStadiumWebGLScene(
+          scene,
+          {
+            club: initial.club,
+            capacity: initial.capacity,
+            stadiumName: initial.stadiumName,
+            arch: initial.arch,
+            iconicStadium: initial.iconicStadium,
+            pitchDesignId: initial.pitchDesignId,
+            stadiumStyle: initial.stadiumStyle,
+            roofType: initial.roofType,
+            floodlightType: initial.floodlightType,
+            scoreboardType: initial.scoreboardType,
+            vipHospitalityActive: initial.vipHospitalityActive,
+            activeSponsorName: initial.activeSponsorName,
+            worldCupMode: initial.worldCupMode,
+          },
+          maxAniso
+        );
+      } catch (err) {
+        console.warn('[StadiumWebGL3D] Scene build failed:', err);
+        renderer.dispose();
+        return;
+      }
+      rigRef.current = rig;
+
+      // Apply initial live crowd, lighting, opponent colors, and jumbotron state in place
+      rig.updateLightingForTimeOfDay(scene, initial.isDaytime);
+      rig.updateAwayTeamColors(initial.opponentColor);
+      rig.updateCrowdInPlace({
+        seatProfile: initial.seatProfile,
+        stadiumPolicy: initial.stadiumPolicy,
+        emptyBowl: initial.emptyBowl,
+        isMatchdayActive: initial.isMatchdayActive,
+        opponentColor: initial.opponentColor,
+        isDaytime: initial.isDaytime,
+        matchdaySpreadSeed: initial.matchdaySpreadSeed,
+        worldCupMode: initial.worldCupMode,
+      });
+      container.setAttribute('data-occupied-fans', String(rig.occupiedCount));
+      container.setAttribute('data-stadium-policy', initial.stadiumPolicy);
+      container.setAttribute('data-vip-suites', initial.vipHospitalityActive ? 'true' : 'false');
+      container.setAttribute('data-pitch-design', initial.pitchDesignId || 'emerald_stripe');
+      container.setAttribute('data-roof-type', initial.roofType || 'auto');
+      container.setAttribute('data-floodlight-type', initial.floodlightType || 'auto');
+      container.setAttribute('data-scoreboard-type', initial.scoreboardType || 'auto');
+      container.setAttribute('data-world-cup-mode', initial.worldCupMode?.active ? 'true' : 'false');
+      container.setAttribute('data-player-tunnel', 'true');
+      container.setAttribute('data-media-tier', rig.mediaLevel);
+      container.setAttribute('data-stand-depth', rig.dims.standDepth.toFixed(2));
+      const homeColors = getClubCampusColors(initial.club);
+      rig.updateJumbotron({
+        homeShort: initial.club.name.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'HOM',
+        awayShort: initial.opponentName.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'AWY',
+        userGoals: initial.userGoals,
+        oppGoals: initial.oppGoals,
+        homeColor: homeColors.primary,
+        awayColor: initial.opponentColor,
+        isLive: initial.isLive,
+        isGoal: false,
+        emptyBowl: initial.emptyBowl,
+      });
+
+      // Dual Cameras: Orthographic (Broadcast/Top-Down/Inspect) + Perspective (Endzone Pitchside)
+      const frustumHalf = computeStadiumFrustumHalf(rig.dims);
+      const frustumScale = frustumHalf / 27;
+      const aspect = initW / initH;
+      const orthoCam = new THREE.OrthographicCamera(
+        -frustumHalf * aspect,
+        frustumHalf * aspect,
+        frustumHalf,
+        -frustumHalf,
+        -160,
+        340
+      );
+      const orthoPreset = getOrthoCameraPreset(
+        initial.cameraAngle,
+        initial.arch.isAmateurGround,
+        frustumScale
+      );
+      orthoCam.position.copy(orthoPreset.pos);
+      orthoCam.zoom = orthoPreset.zoom;
+      orthoCam.updateProjectionMatrix();
+      orthoCamRef.current = orthoCam;
+
+      const perspCam = new THREE.PerspectiveCamera(52, aspect, 0.5, 360);
+      const endPreset = getEndzonePerspectivePreset(initial.arch.isAmateurGround, frustumScale);
+      perspCam.position.copy(endPreset.pos);
+      perspCamRef.current = perspCam;
+
+      // Paired OrbitControls
+      const orthoControls = new OrbitControls(orthoCam, renderer.domElement);
+      orthoControls.enableDamping = !isSoftwareGl;
+      orthoControls.dampingFactor = 0.08;
+      orthoControls.enablePan = false;
+      orthoControls.minZoom = 0.52;
+      orthoControls.maxZoom = 2.8;
+      orthoControls.minPolarAngle = 0.14;
+      orthoControls.maxPolarAngle = Math.PI * 0.475;
+      orthoControls.target.copy(orthoPreset.target);
+      orthoControls.update();
+      orthoControlsRef.current = orthoControls;
+
+      const perspControls = new OrbitControls(perspCam, renderer.domElement);
+      perspControls.enableDamping = !isSoftwareGl;
+      perspControls.dampingFactor = 0.08;
+      perspControls.enablePan = false;
+      perspControls.minDistance = 12;
+      perspControls.maxDistance = Math.max(68, frustumHalf * 2.4);
+      perspControls.minPolarAngle = 0.16;
+      perspControls.maxPolarAngle = Math.PI * 0.46;
+      perspControls.target.copy(endPreset.target);
+      perspControls.enabled = initial.cameraAngle === 'endzone';
+      orthoControls.enabled = initial.cameraAngle !== 'endzone';
+      perspControls.update();
+      perspControlsRef.current = perspControls;
+
+      let userInteracting = false;
+      let lastHudEmitMs = 0;
+
+      const emitHud = (force = false) => {
+        const now = performance.now();
+        if (!force && now - lastHudEmitMs < 80) return;
+        lastHudEmitMs = now;
+        const cb = liveRef.current.onOrbitHudChange;
+        if (!cb) return;
+
+        const isEndzone = liveRef.current.cameraAngle === 'endzone';
+        const cam = isEndzone ? perspCam : orthoCam;
+        const ctrl = isEndzone ? perspControls : orthoControls;
+        const baseOrtho = getOrthoCameraPreset(
+          liveRef.current.cameraAngle,
+          liveRef.current.arch.isAmateurGround,
+          frustumScale
+        );
+        const rawYaw = (Math.atan2(cam.position.x - ctrl.target.x, cam.position.z - ctrl.target.z) * 180) / Math.PI;
+        const yawDeg = ((rawYaw % 360) + 360) % 360;
+        const zoomVal = isEndzone
+          ? Number((32 / Math.max(8, cam.position.distanceTo(ctrl.target))).toFixed(2))
+          : Number((orthoCam.zoom / baseOrtho.zoom).toFixed(2));
+        const modified =
+          autoSpinRef.current ||
+          Math.abs(zoomVal - 1) > 0.06 ||
+          Math.abs(cam.position.x - baseOrtho.pos.x) > 1.5;
+
+        cb({
+          zoom: zoomVal,
+          yawDeg,
+          modified,
+          isAutoSpinning: autoSpinRef.current,
+          atMinZoom: isEndzone
+            ? cam.position.distanceTo(ctrl.target) >= perspControls.maxDistance - 0.5
+            : orthoCam.zoom <= orthoControls.minZoom + 0.02,
+          atMaxZoom: isEndzone
+            ? cam.position.distanceTo(ctrl.target) <= perspControls.minDistance + 0.5
+            : orthoCam.zoom >= orthoControls.maxZoom - 0.02,
+          isInteracting: userInteracting,
+        });
+      };
+      emitHudRef.current = () => emitHud(true);
+
+      // Immediately cancel any camera transition or auto-spin the instant the user drags, scrolls, or pinches!
+      const handleControlStart = () => {
+        userInteracting = true;
+        transitionRef.current.active = false;
+        autoSpinRef.current = false;
+        emitHud(true);
+      };
+      const handleControlEnd = () => {
+        userInteracting = false;
+        emitHud(true);
+      };
+      const handleControlChange = () => {
+        emitHud(false);
+      };
+
+      orthoControls.addEventListener('start', handleControlStart);
+      orthoControls.addEventListener('end', handleControlEnd);
+      orthoControls.addEventListener('change', handleControlChange);
+      perspControls.addEventListener('start', handleControlStart);
+      perspControls.addEventListener('end', handleControlEnd);
+      perspControls.addEventListener('change', handleControlChange);
+
+      // Resize observer for crisp aspect/frustum sync
+      const resizeObserver = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        const w = Math.max(1, Math.round(entry.contentRect.width));
+        const h = Math.max(1, Math.round(entry.contentRect.height));
+        const asp = w / h;
+        orthoCam.left = -frustumHalf * asp;
+        orthoCam.right = frustumHalf * asp;
+        orthoCam.top = frustumHalf;
+        orthoCam.bottom = -frustumHalf;
+        orthoCam.updateProjectionMatrix();
+        perspCam.aspect = asp;
+        perspCam.updateProjectionMatrix();
+        renderer.setSize(w, h, false);
+      });
+      resizeObserver.observe(container);
+
+      // Viewport & Tab Visibility GPU Protection (pauses loop completely when scrolled off-screen or tab hidden)
+      let isInViewport = true;
+      let isTabVisible = typeof document === 'undefined' || !document.hidden;
+      let disposed = false;
+      let rafId = 0;
+      let syncTimerId = 0;
+      let frameIndex = 0;
+      let elapsedSec = 0;
+      let lastFrameMs = performance.now();
+      const matchSim = createMatch3DSimState();
+      let lastActionAttr = '';
+
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+
+      // Software-GL GPU completion fence pacer (prevents SwiftShader backlog & browser timeouts)
+      const afterDraw = (next: () => void) => {
+        if (!isSoftwareGl) {
+          rafId = window.requestAnimationFrame(next);
+          return;
+        }
+        if (typeof gl.fenceSync === 'function') {
+          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          gl.flush();
+          if (sync) {
+            let polls = 0;
+            const poll = () => {
+              if (disposed) {
+                gl.deleteSync(sync);
+                return;
+              }
+              polls += 1;
+              const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+              if (status === gl.UNSIGNALED && polls < 24) {
+                syncTimerId = window.setTimeout(poll, 8);
+              } else {
+                gl.deleteSync(sync);
+                // Pace gently under software rasterizer so main-thread UI clicks stay snappy
+                syncTimerId = window.setTimeout(() => {
+                  if (!disposed) next();
+                }, 65);
+              }
+            };
+            syncTimerId = window.setTimeout(poll, 5);
+            return;
+          }
+        }
+        syncTimerId = window.setTimeout(next, 50);
+      };
+
+      const scheduleLoop = () => {
+        if (disposed || !isInViewport || !isTabVisible) return;
+        lastFrameMs = performance.now();
+        if (isSoftwareGl) {
+          syncTimerId = window.setTimeout(tick, 16);
+        } else {
+          rafId = window.requestAnimationFrame(tick);
+        }
+      };
+
+      const stopLoop = () => {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        if (syncTimerId) {
+          window.clearTimeout(syncTimerId);
+          syncTimerId = 0;
+        }
+      };
+
+      const handleContextLost = (e: Event) => {
+        e.preventDefault();
+        stopLoop();
+      };
+      const handleContextRestored = () => {
+        if (!disposed) {
+          setContextRestoreSeq((n) => n + 1);
+        }
+      };
+      renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
+      renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
+
+      const intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const visible = entries[0]?.isIntersecting ?? true;
+          if (visible === isInViewport) return;
+          isInViewport = visible;
+          if (isInViewport && isTabVisible) {
+            scheduleLoop();
+          } else {
+            stopLoop();
+          }
+        },
+        { threshold: 0.04 }
+      );
+      intersectionObserver.observe(container);
+
+      const handleVisibilityChange = () => {
+        isTabVisible = !document.hidden;
+        if (isTabVisible && isInViewport) {
+          scheduleLoop();
+        } else {
+          stopLoop();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+
+      const upAxis = new THREE.Vector3(0, 1, 0);
+      const spinOffset = new THREE.Vector3();
+
+      const tick = () => {
+        if (disposed || !isInViewport || !isTabVisible) return;
+
+        const now = performance.now();
+        const dt = Math.min(0.05, Math.max(0.004, (now - lastFrameMs) / 1000));
+        lastFrameMs = now;
+        elapsedSec += dt;
+        frameIndex++;
+
+        const cur = liveRef.current;
+        const isEndzone = cur.cameraAngle === 'endzone';
+        orthoControls.enabled = !isEndzone;
+        perspControls.enabled = isEndzone;
+
+        // Smooth camera preset transition (cancelled instantly on user input)
+        if (!isEndzone && transitionRef.current.active) {
+          const tr = transitionRef.current;
+          const lerpAlpha = 1 - Math.exp(-dt * 7.5);
+          orthoCam.position.lerp(tr.targetPos, lerpAlpha);
+          orthoControls.target.lerp(tr.targetLook, lerpAlpha);
+          orthoCam.zoom = THREE.MathUtils.lerp(orthoCam.zoom, tr.targetZoom, lerpAlpha);
+          orthoCam.updateProjectionMatrix();
+          if (
+            orthoCam.position.distanceTo(tr.targetPos) < 0.08 &&
+            Math.abs(orthoCam.zoom - tr.targetZoom) < 0.008
+          ) {
+            tr.active = false;
+          }
+        }
+
+        // Smooth 360° orbit auto-spin when toggled
+        if (autoSpinRef.current) {
+          const cam = isEndzone ? perspCam : orthoCam;
+          const ctrl = isEndzone ? perspControls : orthoControls;
+          spinOffset.copy(cam.position).sub(ctrl.target).applyAxisAngle(upAxis, dt * 0.42);
+          cam.position.copy(ctrl.target).add(spinOffset);
+          emitHud(false);
+        }
+
+        if (isEndzone) {
+          perspControls.update();
+        } else {
+          orthoControls.update();
+        }
+
+        // Match phase & continuous 11v11 live football simulation
+        const matchPhase: MatchPhase =
+          cur.forcedMatchPhase ??
+          getMatchPhaseForOutcome(cur.currentOutcome, Math.floor(cur.subTick / 3), cur.isLive);
+        const isGoal =
+          matchPhase === 'goal' ||
+          matchSim.celebrationTimer > 0 ||
+          (matchSim.ball.inFlight && matchSim.ball.isGoalShot);
+
+        // 1. Throttled GPU-Instanced Crowd Wave Animation (~30Hz idle & live play, full 60Hz during goals)
+        const shouldStepCrowd = isGoal || frameIndex % 2 === 0 || frameIndex <= 2;
+        if (shouldStepCrowd) {
+          rig.animateCrowdFrame(
+            elapsedSec,
+            cur.isLive,
+            isGoal,
+            cur.stadiumPolicy === 'ultras'
+          );
+        }
+
+        // 2. Living 3D Stadium Atmosphere (Flags, Pyro, Confetti, Flashes, LEDs, Tier 1 Spidercam & Jib Cranes)
+        rig.animateAtmosphereFrame(elapsedSec, dt, {
+          emptyBowl: cur.emptyBowl,
+          isMatchdayActive: cur.isMatchdayActive,
+          isDaytime: cur.isDaytime,
+          isLive: cur.isLive,
+          isGoal,
+          occPct: cur.occPct,
+          stadiumPolicy: cur.stadiumPolicy,
+          ballX: matchSim.ball.x,
+          ballZ: matchSim.ball.z,
+        });
+
+        // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee
+        if (cur.emptyBowl || !cur.isMatchdayActive) {
+          rig.playersGroup.visible = false;
+          rig.mowerGroup.visible = cur.emptyBowl;
+          if (cur.emptyBowl) {
+            const laneProgress = (elapsedSec * 0.22) % 2;
+            const forward = laneProgress < 1;
+            const frac = forward ? laneProgress : 2 - laneProgress;
+            const mx = -rig.dims.pitchHalfX * 0.78 + frac * rig.dims.pitchHalfX * 1.56;
+            const mz = Math.sin(elapsedSec * 0.14) * rig.dims.pitchHalfZ * 0.6;
+            rig.mowerGroup.position.set(mx, 0.04, mz);
+            rig.mowerGroup.rotation.y = forward ? 0 : Math.PI;
+          }
+        } else {
+          rig.mowerGroup.visible = false;
+          rig.playersGroup.visible = true;
+
+          stepMatch3DSimulation(matchSim, {
+            dt,
+            elapsedSec,
+            pitchHalfX: rig.dims.pitchHalfX,
+            pitchHalfZ: rig.dims.pitchHalfZ,
+            tacticLabel: cur.tacticLabel,
+            matchPhase,
+            subTick: cur.subTick,
+            isLive: cur.isLive,
+            outcome: cur.currentOutcome,
+            shootout: cur.shootoutState,
+          });
+
+          if (matchSim.actionKind !== lastActionAttr) {
+            lastActionAttr = matchSim.actionKind;
+            container.setAttribute('data-match-action', lastActionAttr);
+          }
+
+          const applyPlayerPose = (
+            handle: (typeof rig.homePlayers)[number],
+            kin: Player3DRuntimeKinematics
+          ) => {
+            const runBlend = Math.min(1, kin.speed / 5.2);
+            const runBob = Math.abs(Math.sin(kin.stridePhase)) * runBlend * 0.085;
+            handle.group.position.set(kin.x, 0, kin.z);
+            handle.bodyPivot.position.y = kin.y + runBob;
+            handle.bodyPivot.rotation.y = kin.facing;
+
+            // Dynamic forward sprint lean + horizontal goalkeeper dive roll
+            const sprintLean = runBlend * 0.17;
+            handle.bodyPivot.rotation.x = sprintLean * (1 - kin.diveBlend);
+            handle.bodyPivot.rotation.z = kin.diveSign * kin.diveBlend * 1.18;
+
+            // Articulated leg stride + striking kick follow-through
+            const legSwing = Math.sin(kin.stridePhase) * (0.14 + runBlend * 0.72);
+            const kickBoost = kin.kickTimer > 0 ? Math.sin((kin.kickTimer / 0.44) * Math.PI) * 1.05 : 0;
+            handle.leftLegPivot.rotation.x = legSwing;
+            handle.rightLegPivot.rotation.x = -legSwing - kickBoost;
+
+            // Articulated arm swing opposite to legs, outstretched during GK dive, or raised high celebrating
+            if (kin.diveBlend > 0.25) {
+              handle.leftArmPivot.rotation.x = -Math.PI * 0.85 * kin.diveBlend;
+              handle.rightArmPivot.rotation.x = -Math.PI * 0.85 * kin.diveBlend;
+              handle.leftArmPivot.rotation.z = 0.28;
+              handle.rightArmPivot.rotation.z = -0.28;
+            } else if (kin.armsUp > 0.15) {
+              const wave = Math.sin(elapsedSec * 12 + kin.stridePhase) * 0.18;
+              handle.leftArmPivot.rotation.x = -Math.PI * 0.82 * kin.armsUp;
+              handle.rightArmPivot.rotation.x = -Math.PI * 0.82 * kin.armsUp;
+              handle.leftArmPivot.rotation.z = (0.34 + wave) * kin.armsUp;
+              handle.rightArmPivot.rotation.z = -(0.34 + wave) * kin.armsUp;
+            } else {
+              handle.leftArmPivot.rotation.x = -legSwing * 0.75;
+              handle.rightArmPivot.rotation.x = legSwing * 0.75;
+              handle.leftArmPivot.rotation.z = 0.08;
+              handle.rightArmPivot.rotation.z = -0.08;
+            }
+          };
+
+          for (let i = 0; i < 11; i++) {
+            applyPlayerPose(rig.homePlayers[i], matchSim.home[i]);
+            applyPlayerPose(rig.awayPlayers[i], matchSim.away[i]);
+          }
+          applyPlayerPose(rig.referee, matchSim.referee);
+
+          // 3D Ball flight, realistic height arc, spin & altitude-reactive turf shadow
+          const b = matchSim.ball;
+          rig.ballGroup.position.set(b.x, 0, b.z);
+          rig.ballMesh.position.y = b.y;
+          rig.ballMesh.rotation.x = b.spinX;
+          rig.ballMesh.rotation.z = b.spinZ;
+          const shadowScale = Math.max(0.42, 1 - (b.y - 0.22) * 0.18);
+          rig.ballShadow.scale.set(shadowScale, shadowScale, 1);
+
+          // Curved flight trail arc during shots, lofted crosses & long switches
+          const showTrail = b.inFlight && (b.isShot || b.flightPeakY > 0.95);
+          if (showTrail) {
+            rig.shotArcLine.visible = true;
+            const posAttr = rig.shotArcLine.geometry.attributes.position as THREE.BufferAttribute;
+            const nPts = Math.min(posAttr.count, b.trailCount);
+            for (let s = 0; s < nPts; s++) {
+              posAttr.setXYZ(s, b.trailX[s], b.trailY[s], b.trailZ[s]);
+            }
+            posAttr.needsUpdate = true;
+            const lineMat = rig.shotArcLine.material as THREE.LineBasicMaterial;
+            lineMat.color.set(b.isGoalShot ? '#34D399' : b.isShot ? '#FEF08A' : '#E0F2FE');
+            lineMat.opacity = b.isShot ? 0.92 : 0.62;
+          } else {
+            rig.shotArcLine.visible = false;
+          }
+
+          // Goal net ripple physics when the ball hits the back of the net!
+          if (matchSim.goalNetRippleTimer > 0 && matchSim.goalNetRippleSide !== 0) {
+            const amp = Math.sin(elapsedSec * 36) * 0.14 * matchSim.goalNetRippleTimer;
+            const net = matchSim.goalNetRippleSide > 0 ? rig.awayGoalNet : rig.homeGoalNet;
+            net.scale.set(1 + Math.abs(amp) * 1.4, 1 + amp * 0.35, 1 + amp * 0.5);
+          } else {
+            rig.homeGoalNet.scale.set(1, 1, 1);
+            rig.awayGoalNet.scale.set(1, 1, 1);
+          }
+        }
+
+        renderer.render(scene, isEndzone ? perspCam : orthoCam);
+        afterDraw(tick);
+      };
+
+      forceRenderRef.current = () => {
+        if (disposed) return;
+        const isEndzone = liveRef.current.cameraAngle === 'endzone';
+        renderer.render(scene, isEndzone ? perspCam : orthoCam);
+      };
+
+      // Render frame 0 synchronously so first paint is immediate & crisp
+      tick();
+
+      return () => {
+        disposed = true;
+        forceRenderRef.current = null;
+        stopLoop();
+        resizeObserver.disconnect();
+        intersectionObserver.disconnect();
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        orthoControls.removeEventListener('start', handleControlStart);
+        orthoControls.removeEventListener('end', handleControlEnd);
+        orthoControls.removeEventListener('change', handleControlChange);
+        perspControls.removeEventListener('start', handleControlStart);
+        perspControls.removeEventListener('end', handleControlEnd);
+        perspControls.removeEventListener('change', handleControlChange);
+        renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
+        renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
+        orthoControls.dispose();
+        perspControls.dispose();
+        rig.dispose();
+        renderer.dispose();
+        rigRef.current = null;
+        sceneRef.current = null;
+        orthoCamRef.current = null;
+        perspCamRef.current = null;
+        orthoControlsRef.current = null;
+        perspControlsRef.current = null;
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
+      };
+    }, [structuralKey, contextRestoreSeq]);
+
+    // =========================================================================
+    // ZERO-TEARDOWN IN-PLACE UPDATERS (Never rebuilds WebGL scene!)
+    // =========================================================================
+
+    // 1. Attendance, Fan Policy, Empty Bowl & Opponent Away-Section Colors
+    // Depend on scalar occupancy values so parent re-renders with identical attendance never rebuild matrices.
+    const occTotalKey = Math.round(props.seatProfile.totalRatio * 1000);
+    const occHomeKey = Math.round(props.seatProfile.homeEndFill * 1000);
+    const occAwayKey = Math.round(props.seatProfile.awayEndFill * 1000);
+    const occMainKey = Math.round(props.seatProfile.mainMidfieldFill * 1000);
+
+    useEffect(() => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      rig.updateAwayTeamColors(props.opponentColor);
+      rig.updateCrowdInPlace({
+        seatProfile: props.seatProfile,
+        stadiumPolicy: props.stadiumPolicy,
+        emptyBowl: props.emptyBowl,
+        isMatchdayActive: props.isMatchdayActive,
+        opponentColor: props.opponentColor,
+        isDaytime: props.isDaytime,
+        matchdaySpreadSeed: props.matchdaySpreadSeed,
+        worldCupMode: props.worldCupMode,
+      });
+      if (mountRef.current) {
+        mountRef.current.setAttribute('data-occupied-fans', String(rig.occupiedCount));
+        mountRef.current.setAttribute('data-stadium-policy', props.stadiumPolicy);
+        mountRef.current.setAttribute('data-world-cup-mode', props.worldCupMode?.active ? 'true' : 'false');
+      }
+    }, [
+      occTotalKey,
+      occHomeKey,
+      occAwayKey,
+      occMainKey,
+      props.matchdaySpreadSeed,
+      props.worldCupMode?.active,
+      props.worldCupMode?.isFinal,
+      props.stadiumPolicy,
+      props.emptyBowl,
+      props.isMatchdayActive,
+      props.opponentColor,
+    ]);
+
+    // 2. Day / Night Floodlight & Sky Toggle
+    useEffect(() => {
+      const rig = rigRef.current;
+      const scene = sceneRef.current;
+      if (!rig || !scene) return;
+      rig.updateLightingForTimeOfDay(scene, props.isDaytime);
+      if (mountRef.current) {
+        mountRef.current.setAttribute('data-time-of-day', props.isDaytime ? 'day' : 'night');
+      }
+      forceRenderRef.current?.();
+    }, [props.isDaytime]);
+
+    // 3. Dynamic 3D Jumbotron Live Scoreboard (only repaints & uploads texture when scoreboard/goal actually changes)
+    const isGoalForJumbo =
+      props.forcedMatchPhase === 'goal' ||
+      getMatchPhaseForOutcome(props.currentOutcome, Math.floor(props.subTick / 3), props.isLive) ===
+        'goal';
+
+    useEffect(() => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      const homeColors = getClubCampusColors(props.club);
+      rig.updateJumbotron({
+        homeShort: props.club.name.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'HOM',
+        awayShort: props.opponentName.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'AWY',
+        userGoals: props.userGoals,
+        oppGoals: props.oppGoals,
+        homeColor: homeColors.primary,
+        awayColor: props.opponentColor,
+        isLive: props.isLive,
+        isGoal: isGoalForJumbo,
+        emptyBowl: props.emptyBowl,
+      });
+    }, [
+      props.club,
+      props.opponentName,
+      props.opponentColor,
+      props.userGoals,
+      props.oppGoals,
+      props.isLive,
+      props.emptyBowl,
+      isGoalForJumbo,
+    ]);
+
+    // 4. Camera Angle Preset Transitions (Smooth Ortho lerp / Endzone Perspective swap)
+    useEffect(() => {
+      autoSpinRef.current = false;
+      const isAmateur = props.arch.isAmateurGround;
+      const frustumScale = rigRef.current
+        ? computeStadiumFrustumHalf(rigRef.current.dims) / 27
+        : 1;
+      if (props.cameraAngle === 'endzone') {
+        transitionRef.current.active = false;
+        const p = getEndzonePerspectivePreset(isAmateur, frustumScale);
+        if (perspCamRef.current && perspControlsRef.current) {
+          perspCamRef.current.position.copy(p.pos);
+          perspControlsRef.current.target.copy(p.target);
+          perspControlsRef.current.update();
+        }
+      } else {
+        const p = getOrthoCameraPreset(props.cameraAngle, isAmateur, frustumScale);
+        transitionRef.current = {
+          active: true,
+          targetPos: p.pos.clone(),
+          targetLook: p.target.clone(),
+          targetZoom: p.zoom,
+        };
+      }
+      emitHudRef.current?.();
+    }, [props.cameraAngle, props.arch.isAmateurGround, props.capacity]);
+
+    return (
+      <div
+        ref={mountRef}
+        className="w-full h-full relative"
+        data-testid="stadium-webgl-mount"
+      />
+    );
+  }
+);
+
+StadiumWebGL3D.displayName = 'StadiumWebGL3D';

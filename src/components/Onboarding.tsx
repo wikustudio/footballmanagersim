@@ -655,62 +655,80 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       {/* STEP 1: Game Mode */}
       {step === 1 && (
         <>
-          <div className="max-w-2xl mx-auto text-center fade-in px-4 py-4 relative">
-          <div className="w-20 h-20 border border-[#E6E3DC] rounded-3xl mx-auto overflow-hidden shadow-[0_10px_28px_rgba(24,25,31,0.12)] mb-5 bg-[#18191F]">
+          <div className="max-w-2xl mx-auto text-center fade-in px-4 py-5 sm:py-8 relative">
+          <div className="w-20 h-20 sm:w-22 sm:h-22 border border-[#E5E1D8] rounded-[26px] mx-auto overflow-hidden shadow-[0_14px_36px_rgba(24,25,31,0.14)] ring-4 ring-white/80 mb-6 bg-[#18191F] transition-transform duration-300 hover:scale-[1.03]">
             <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim Logo" className="w-full h-full object-cover" />
           </div>
 
-          {/* Version pill & Tiny CR27 Community Mod Icon Button */}
+          {/* Editorial Release Kicker & CR27 Mod Switcher */}
           <div className="flex items-center justify-center gap-2 mb-5 flex-wrap">
             <button 
               onClick={() => onShowAbout && onShowAbout()} 
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E6E3DC] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#D4CFC4] transition group"
-              title="v3.0: 5-Tab 3D Broadcast Workspace, Live 3D Stadium & Campus, Unified Standings Engine & Coaching Hub (v2.6, v2.3 & v2.2 Archived)"
+              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
+              title="Explore v3.1 3D World Cup Arenas, Live Campus Grounds, Venue Customization & Patch Notes"
             >
               <span 
-                className="bg-[#18191F] text-white font-extrabold text-[10px] px-2 py-0.5 rounded-full tracking-wider shadow-sm"
+                className="bg-[#18191F] text-white font-mono font-bold text-[10px] px-2 py-0.5 rounded-full tracking-wider shadow-2xs whitespace-nowrap shrink-0"
               >
-                v 3.0
+                v 3.1
               </span>
-              <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-xs font-semibold pr-1 tracking-wide flex items-center gap-1.5">
-                3D Broadcast Workspace &amp; Live Stadium v3.0 <span className="text-[10px] text-[#9A9890] hidden sm:inline">(v2.6 Archived)</span> <i className="fa-solid fa-chevron-right text-[9px] opacity-60 group-hover:opacity-100 transition"></i>
+              <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-xs font-semibold pr-1 tracking-tight flex items-center gap-1.5">
+                3D World Cup Arenas &amp; Live Campus <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
               </span>
             </button>
 
-            {/* Tiny CR27 Community Mod Icon Button */}
+            {/* CR27 Community Mod Toggle Button */}
             <button
               type="button"
               onClick={() => setShowModModal(true)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-all shadow-sm active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-all shadow-[0_2px_10px_rgba(24,25,31,0.04)] active:scale-95 ${
                 isModActive
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                  : 'border-[#E6E3DC] bg-white text-[#52525B] hover:text-[#18191F] hover:bg-[#FAF9F6]'
+                  : 'border-[#E5E1D8] bg-white text-[#52525B] hover:text-[#18191F] hover:bg-[#FAF9F6] hover:border-[#CBC6BA]'
               }`}
               title="CR27_Footy Community Mod (Toggle & JSON Export/Import)"
             >
-              <i className="fa-solid fa-shield-halved text-xs text-sky-600"></i>
+              <i className="fa-solid fa-shield-halved text-xs text-sky-700"></i>
               <span className="text-[11px] font-bold">CR27</span>
-              <span className={`w-1.5 h-1.5 rounded-full ${isModActive ? 'bg-emerald-500 animate-pulse' : 'bg-[#9A9890]'}`}></span>
+              <span className={`w-1.5 h-1.5 rounded-full ${isModActive ? 'bg-emerald-600 ring-2 ring-emerald-500/25' : 'bg-[#9A9890]'}`}></span>
             </button>
           </div>
 
-          <h1 className="text-3xl md:text-5xl font-bold text-[#18191F] tracking-tight mb-2.5">
+          <h1 className="text-3xl sm:text-5xl font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.08] mb-3">
             {t('Football Manager Sim', 'Fussball Manager Sim')}
           </h1>
-          <p className="text-sm md:text-base text-[#6B6A64] mb-8 font-normal max-w-lg mx-auto leading-relaxed">
+          <p className="text-sm sm:text-base text-[#5E5D57] mb-7 font-normal max-w-lg mx-auto leading-relaxed">
             {t(
-              'Lead a club over 35 seasons. Hire coaches, scout talent, and build a dynasty.',
+              'Lead a club over 35 seasons. Hire coaches, scout talent, and build a lasting football dynasty.',
               'Fuehre einen Verein ueber 35 Saisons. Stelle Trainer ein, scoute Talente und baue eine Dynastie auf.'
             )}
           </p>
 
+          {/* Compact Editorial Scale Strip */}
+          <div className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-4 py-2 rounded-2xl bg-white/75 border border-[#E6E3DC] text-[11px] font-semibold text-[#5E5D57] mb-7 shadow-[0_1px_2px_rgba(24,25,31,0.03)]">
+            <span className="inline-flex items-center gap-1.5">
+              <i className="fa-solid fa-earth-americas text-sky-700 text-[10px]" />
+              <span className="font-mono font-bold text-[#18191F]">1,200+</span> Clubs
+            </span>
+            <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="fa-solid fa-landmark text-emerald-700 text-[10px]" />
+              3D Live Stadium
+            </span>
+            <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
+            <span className="inline-flex items-center gap-1.5">
+              <i className="fa-solid fa-trophy text-amber-600 text-[10px]" />
+              <span className="font-mono font-bold text-[#18191F]">35</span>-Season Dynasty
+            </span>
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto fade-in-delay-1 text-center">
             <div
               onClick={() => setMode('standard')}
-              className={`p-6 rounded-[24px] border transition-all cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[168px] ${
+              className={`p-6 rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[176px] hover:-translate-y-0.5 active:scale-[0.99] ${
                 mode === 'standard'
-                  ? 'bg-white border-[#18191F] shadow-[0_12px_32px_rgba(24,25,31,0.1)] ring-2 ring-[#18191F]/10'
-                  : 'bg-white/80 hover:bg-white border-[#E6E3DC] hover:border-[#CBC7BC] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
+                  ? 'bg-white border-[#18191F] shadow-[0_14px_34px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
+                  : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
               }`}
             >
               {mode === 'standard' && (
@@ -719,12 +737,12 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </span>
               )}
               <div className="flex flex-col items-center w-full">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl mb-3 ${
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl mb-3.5 transition-colors ${
                   mode === 'standard' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
                 }`}>
                   <i className="fas fa-list"></i>
                 </div>
-                <div className="font-bold text-[#18191F] text-base mb-1">
+                <div className="font-extrabold text-[#18191F] text-base tracking-tight mb-1">
                   {t('Pick Any Club', 'Freie Auswahl')}
                 </div>
                 <div className="text-xs text-[#6B6A64] font-normal leading-relaxed max-w-[220px]">
@@ -734,7 +752,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   )}
                 </div>
               </div>
-              <div className="pt-3 mt-4 border-t border-[#EAE7E0] text-[11px] text-[#6B6A64] font-medium flex items-center justify-center gap-1.5 w-full">
+              <div className="pt-3 mt-4 border-t border-[#EAE7E0] text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1.5 w-full">
                 <i className="fa-solid fa-earth-americas text-[10px] text-[#6B6A64]"></i>
                 <span>{isDe ? '1.202 Vereine weltweit' : '1,202 clubs worldwide'}</span>
               </div>
@@ -742,10 +760,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
             <div
               onClick={() => setMode('realistic')}
-              className={`p-6 rounded-[24px] border transition-all cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[168px] ${
+              className={`p-6 rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[176px] hover:-translate-y-0.5 active:scale-[0.99] ${
                 mode === 'realistic'
-                  ? 'bg-white border-[#18191F] shadow-[0_12px_32px_rgba(24,25,31,0.1)] ring-2 ring-[#18191F]/10'
-                  : 'bg-white/80 hover:bg-white border-[#E6E3DC] hover:border-[#CBC7BC] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
+                  ? 'bg-white border-[#18191F] shadow-[0_14px_34px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
+                  : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
               }`}
             >
               {mode === 'realistic' && (
@@ -754,12 +772,12 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </span>
               )}
               <div className="flex flex-col items-center w-full">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl mb-3 ${
+                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl mb-3.5 transition-colors ${
                   mode === 'realistic' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
                 }`}>
                   <i className="fas fa-bolt"></i>
                 </div>
-                <div className="font-bold text-[#18191F] text-base mb-1">
+                <div className="font-extrabold text-[#18191F] text-base tracking-tight mb-1">
                   {t('Realistic Career', 'Realistische Karriere')}
                 </div>
                 <div className="text-xs text-[#6B6A64] font-normal leading-relaxed max-w-[220px]">
@@ -769,7 +787,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   )}
                 </div>
               </div>
-              <div className="pt-3 mt-4 border-t border-[#EAE7E0] text-[11px] text-[#6B6A64] font-medium flex items-center justify-center gap-1.5 w-full">
+              <div className="pt-3 mt-4 border-t border-[#EAE7E0] text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1.5 w-full">
                 <i className="fa-solid fa-briefcase text-[10px] text-[#6B6A64]"></i>
                 <span>{isDe ? 'Grassroots-Angebote' : 'Grassroots offers'}</span>
               </div>
@@ -779,15 +797,15 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           <div className="mt-8 fade-in-delay-2 pb-6 flex flex-col items-center justify-center gap-4">
             <button
               onClick={() => setStep(2)}
-              className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-semibold py-3.5 px-10 rounded-2xl transition active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer min-w-[220px] flex items-center justify-center gap-2"
+              className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-bold py-3.5 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_10px_28px_rgba(24,25,31,0.2)] cursor-pointer min-w-[230px] flex items-center justify-center gap-2.5 group"
             >
               <span>{t('Continue', 'Weiter')}</span>
-              <i className="fa-solid fa-arrow-right text-xs"></i>
+              <i className="fa-solid fa-arrow-right text-xs group-hover:translate-x-0.5 transition-transform"></i>
             </button>
             
             <button 
               onClick={onShowLeaderboard} 
-              className="text-xs font-bold text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer flex items-center justify-center gap-2 mx-auto"
+              className="text-xs font-bold text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer flex items-center justify-center gap-2 mx-auto px-3 py-1.5 rounded-full hover:bg-white/80"
             >
               <i className="fas fa-trophy text-xs text-amber-600"></i> {t('View Global Leaderboard', 'Globale Rangliste')}
             </button>
@@ -990,7 +1008,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                           <div>
                             <div className="text-sm font-bold text-[#18191F] flex items-center gap-2">
                               <span>{COUNTRIES[nationality]?.name || 'Germany'}</span>
-                              <span className="text-[10px] font-semibold px-2 py-0.2 rounded-full bg-white text-[#18191F] border border-[#E6E3DC]">
+                              <span className="text-[10px] font-semibold px-2 py-0.5 leading-none rounded-full bg-white text-[#18191F] border border-[#E6E3DC]">
                                 Active
                               </span>
                             </div>
@@ -1438,7 +1456,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           {/* CR27_Footy Real Name Pack Status & Responsive Toggle */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 max-w-5xl mx-auto mb-6 px-1">
             <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-[#E6E3DC] text-xs shadow-sm">
-              <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isModActive ? 'bg-emerald-500 animate-pulse' : 'bg-[#9A9890]'}`} />
+              <span className={`w-2 h-2 rounded-full shrink-0 ${isModActive ? 'bg-emerald-600 ring-2 ring-emerald-500/25' : 'bg-[#9A9890]'}`} />
               <div className="flex items-center gap-2 min-w-0">
                 <span className="font-bold text-[#18191F] tracking-tight">CR27_Footy Pack</span>
                 <span className="text-[#D4CFC4]">·</span>
@@ -1567,26 +1585,26 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                       <div className="w-full space-y-3 mt-4">
                         <div className="grid grid-cols-3 gap-1 bg-[#F6F5F1] p-2.5 rounded-2xl border border-[#EAE7E0] text-center text-xs tabular-nums">
                           <div>
-                            <div className="text-[9px] uppercase font-semibold text-[#9A9890] tracking-wider">
+                            <div className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
                               Budget
                             </div>
-                            <div className="font-bold text-[#18191F] text-xs mt-0.5">
+                            <div className="font-bold font-mono text-[#18191F] text-xs mt-0.5">
                               {formatMoney(c.currentBudget != null ? parseAndNormalizeModBudget(c.currentBudget, c.tier, c.country || 'GER') : getStartingBudget(c.tier, c.country || 'GER'), c.country || 'GER')}
                             </div>
                           </div>
                           <div className="border-x border-[#E6E3DC]">
-                            <div className="text-[9px] uppercase font-semibold text-[#9A9890] tracking-wider">
+                            <div className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
                               {isDe ? 'Stadion' : 'Stadium'}
                             </div>
-                            <div className="font-semibold text-[#52525B] text-xs mt-0.5">
+                            <div className="font-semibold font-mono text-[#52525B] text-xs mt-0.5">
                               {((c.stadium || 15000) / 1000).toFixed(0)}k
                             </div>
                           </div>
                           <div>
-                            <div className="text-[9px] uppercase font-semibold text-[#9A9890] tracking-wider">
+                            <div className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
                               Rep
                             </div>
-                            <div className="font-bold text-sky-700 text-xs mt-0.5">
+                            <div className="font-bold font-mono text-sky-700 text-xs mt-0.5">
                               {c.rep || c.baseOvr || 65}
                             </div>
                           </div>
@@ -1970,7 +1988,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                           )}
 
                           {isReserveClub(c.name) && (
-                            <span className="mt-1 text-[9px] font-semibold uppercase tracking-wider bg-[#F6F5F1] text-[#52525B] border border-[#E6E3DC] px-2 py-0.5 rounded-full">
+                            <span className="mt-1 text-[10px] font-semibold uppercase tracking-wider bg-[#F6F5F1] text-[#52525B] border border-[#E6E3DC] px-2 py-0.5 rounded-full">
                               {isDe ? 'Reserve-Team' : 'Reserve Team'}
                             </span>
                           )}
@@ -1979,26 +1997,26 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         {/* Key Metrics Strip */}
                         <div className="w-full grid grid-cols-3 gap-1 bg-[#F6F5F1] p-2 rounded-2xl border border-[#EAE7E0] text-center text-xs mb-3 tabular-nums">
                           <div className="flex flex-col">
-                            <span className="text-[9px] uppercase font-semibold text-[#9A9890] tracking-wider">
+                            <span className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
                               Budget
                             </span>
-                            <span className="font-bold text-[#18191F] text-[11px]">
+                            <span className="font-bold font-mono text-[#18191F] text-[11px]">
                               {formatMoney(c.currentBudget != null ? parseAndNormalizeModBudget(c.currentBudget, c.tier, c.country || 'GER') : getStartingBudget(c.tier, c.country || 'GER'), c.country || 'GER')}
                             </span>
                           </div>
                           <div className="flex flex-col border-x border-[#E6E3DC]">
-                            <span className="text-[9px] uppercase font-semibold text-[#9A9890] tracking-wider">
+                            <span className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
                               {isDe ? 'Stadion' : 'Stadium'}
                             </span>
-                            <span className="font-semibold text-[#52525B] text-[11px]">
+                            <span className="font-semibold font-mono text-[#52525B] text-[11px]">
                               {((c.stadium || 20000) / 1000).toFixed(0)}k
                             </span>
                           </div>
                           <div className="flex flex-col">
-                            <span className="text-[9px] uppercase font-semibold text-[#9A9890] tracking-wider">
+                            <span className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
                               Rep
                             </span>
-                            <span className="font-bold text-sky-700 text-[11px]">
+                            <span className="font-bold font-mono text-sky-700 text-[11px]">
                               {c.rep || c.baseOvr || 70}
                             </span>
                           </div>
@@ -2133,7 +2151,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
                   <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E6E3DC] gap-2">
                     <div className="text-left sm:text-right tabular-nums">
-                      <div className="text-sm font-bold text-[#18191F] mb-0.5">{formatMoney(coach.cost)} / {isDe ? 'Jahr' : 'yr'}</div>
+                      <div className="text-sm font-bold text-[#18191F] mb-0.5">{formatMoney(coach.cost, selectedClubForArchetype.country || 'GER')} / {isDe ? 'Jahr' : 'yr'}</div>
                       <div className="text-xs text-[#6B6A64]">{coach.contractYearsLeft} {isDe ? 'Jahre Vertrag' : 'Year Deal'}</div>
                     </div>
 

@@ -1,0 +1,1511 @@
+/**
+ * Procedural Three.js WebGL2 Campus Scene Builder for Football Manager Sim:
+ *   1. Squad 3D Training Pitch Complex (live Rondo, Sprint Cones, Finishing + GK Diving drills,
+ *      modern club performance pavilion scaling with Academy/Medical level, dugouts, floodlights, trees).
+ *   2. Commercial 3D Club HQ Campus (scales across Commercial Levels 1–5 with multi-part architectural
+ *      glass towers, RoomEnvironment reflections, East/West wings, live scrolling LED valuation ticker,
+ *      reflecting pool, waving 3D cloth club flags, flagship sky-crown & helipad, strolling fans & club team bus).
+ *
+ * Mirrors StadiumWebGL3D's crisp architectural toon/PBR aesthetic, Day/Night floodlight system,
+ * SRGBColorSpace procedural CanvasTextures, and strict zero-leak GPU resource disposal.
+ */
+
+import * as THREE from 'three';
+import { Club, PitchDesignId } from '../types';
+import {
+  getClubCampusColors,
+  getPitchDesign,
+} from './liveSimVisualEngine';
+import { HqScaleSpec } from './campusAndBowlGeometry';
+import { hashDeterministic } from './stadiumWebGLCrowd';
+
+export interface CampusTrainingWebGLConfig {
+  club: Club;
+  pitchDesignId?: PitchDesignId;
+  academyLevel: number;
+  medicalLevel: number;
+  activeTactic: string;
+}
+
+export interface CampusHQWebGLConfig {
+  club: Club;
+  hqSpec: HqScaleSpec;
+  commercialLevel: number;
+  valuationLabel: string;
+  revenueLabel: string;
+  isPublic: boolean;
+}
+
+export interface CampusWebGLSceneRig {
+  sceneKind: 'training' | 'hq';
+  updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
+  animateFrame: (tSec: number, dt: number, isDaytime: boolean) => void;
+  dispose: () => void;
+}
+
+interface ArticulatedPerson {
+  group: THREE.Group;
+  leftLeg: THREE.Group;
+  rightLeg: THREE.Group;
+  leftArm: THREE.Group;
+  rightArm: THREE.Group;
+  bodyPivot: THREE.Group;
+}
+
+interface WavingClothFlag {
+  group: THREE.Group;
+  cloth: THREE.Mesh;
+  basePositions: Float32Array;
+  phase: number;
+}
+
+const SKIN_TONES = ['#FDE68A', '#F3C998', '#D99B66', '#B87344', '#7C4B2C'];
+
+function safeHex(raw?: string | null, fallback = '#1D4ED8'): string {
+  if (!raw || typeof raw !== 'string') return fallback;
+  const trimmed = raw.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) return trimmed;
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) return `#${trimmed}`;
+  if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+    return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+  }
+  return fallback;
+}
+
+function createToonGradientTexture(): THREE.DataTexture {
+  const data = new Uint8Array([150, 150, 150, 255, 255, 255, 255, 255]);
+  const tex = new THREE.DataTexture(data, 2, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createTrainingPitchTexture(
+  club: Club,
+  pitchDesignId?: PitchDesignId
+): THREE.CanvasTexture {
+  const design = getPitchDesign(pitchDesignId);
+  const clubColors = getClubCampusColors(club);
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 640;
+  const ctx = canvas.getContext('2d')!;
+
+  const w = canvas.width;
+  const h = canvas.height;
+  const turfPrimary = design.turfPrimary || '#2E9656';
+  const turfStripe = design.turfStripe || '#268249';
+  const apronHex = design.apronColor === 'CLUB_PRIMARY' ? clubColors.primary : (design.apronColor || '#267847');
+
+  // Outer touchline apron rim
+  ctx.fillStyle = apronHex;
+  ctx.fillRect(0, 0, w, h);
+
+  // Inner mowed grass pitch stripes matching StadiumWebGL3D's PitchDesignConfig
+  const padX = 56;
+  const padY = 44;
+  const pw = w - padX * 2;
+  const ph = h - padY * 2;
+  const turfPad = 24;
+  ctx.fillStyle = turfPrimary;
+  ctx.fillRect(padX - turfPad, padY - turfPad, pw + turfPad * 2, ph + turfPad * 2);
+
+  const stripeCount = 14;
+  const sw = (pw + turfPad * 2) / stripeCount;
+  for (let i = 0; i < stripeCount; i++) {
+    ctx.fillStyle = i % 2 === 0 ? turfPrimary : turfStripe;
+    ctx.fillRect(padX - turfPad + i * sw, padY - turfPad, sw + 0.6, ph + turfPad * 2);
+  }
+  if (design.id === 'continental_carpet') {
+    const rowCount = 8;
+    const sh = (ph + turfPad * 2) / rowCount;
+    ctx.globalAlpha = 0.22;
+    for (let r = 0; r < rowCount; r++) {
+      for (let c = 0; c < stripeCount; c++) {
+        if ((r + c) % 2 === 0) {
+          ctx.fillStyle = turfStripe;
+          ctx.fillRect(padX - turfPad + c * sw, padY - turfPad + r * sh, sw, sh);
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Subtle turf grain
+  ctx.globalAlpha = 0.06;
+  ctx.fillStyle = '#064E3B';
+  for (let i = 0; i < 420; i++) {
+    const gx = padX - turfPad + hashDeterministic(i * 19.3) * (pw + turfPad * 2);
+    const gy = padY - turfPad + hashDeterministic(i * 37.1) * (ph + turfPad * 2);
+    ctx.fillRect(gx, gy, 4, 2);
+  }
+  ctx.globalAlpha = 1;
+
+  // Crisp white chalk pitch markings
+  ctx.strokeStyle = design.lineColor || 'rgba(255,255,255,0.94)';
+  ctx.lineWidth = 4.5;
+  ctx.strokeRect(padX, padY, pw, ph);
+
+  // Halfway line + center circle + spot
+  ctx.beginPath();
+  ctx.moveTo(w / 2, padY);
+  ctx.lineTo(w / 2, h - padY);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, 76, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(w / 2, h / 2, 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Penalty boxes & 6-yard boxes (both ends)
+  const penW = 148;
+  const penH = 310;
+  const sixW = 54;
+  const sixH = 146;
+  ctx.strokeRect(padX, h / 2 - penH / 2, penW, penH);
+  ctx.strokeRect(w - padX - penW, h / 2 - penH / 2, penW, penH);
+  ctx.strokeRect(padX, h / 2 - sixH / 2, sixW, sixH);
+  ctx.strokeRect(w - padX - sixW, h / 2 - sixH / 2, sixW, sixH);
+
+  // Penalty spots & D arcs
+  ctx.beginPath();
+  ctx.arc(padX + 102, h / 2, 5, 0, Math.PI * 2);
+  ctx.arc(w - padX - 102, h / 2, 5, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(padX + 102, h / 2, 68, -0.78, 0.78);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(w - padX - 102, h / 2, 68, Math.PI - 0.78, Math.PI + 0.78);
+  ctx.stroke();
+
+  // Training rondo tactical chalk ring near center-left
+  ctx.save();
+  ctx.setLineDash([10, 8]);
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.arc(w * 0.36, h * 0.5, 62, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.restore();
+
+  // Subtle painted club emblem touchline accent strip along North edge
+  ctx.fillStyle = clubColors.primary;
+  ctx.globalAlpha = 0.16;
+  ctx.fillRect(padX + 20, padY - 18, pw - 40, 12);
+  ctx.globalAlpha = 1;
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createTouchlineBoardTexture(
+  clubName: string,
+  primaryHex: string,
+  secondaryHex: string,
+  subtitle: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0F172A';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const blocks = [
+    { bg: primaryHex, fg: '#FFFFFF', text: clubName.toUpperCase().slice(0, 18) },
+    { bg: '#18191F', fg: '#F8FAFC', text: subtitle.toUpperCase().slice(0, 18) },
+    { bg: primaryHex, fg: '#FFFFFF', text: 'TRAINING COMPLEX' },
+    { bg: secondaryHex === '#FFFFFF' ? '#1E293B' : secondaryHex, fg: '#FFFFFF', text: 'PERFORMANCE LAB' },
+  ];
+  const bw = canvas.width / blocks.length;
+  blocks.forEach((b, idx) => {
+    const x = idx * bw;
+    ctx.fillStyle = b.bg;
+    ctx.fillRect(x + 2, 8, bw - 4, canvas.height - 16);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(x + 2, 4, bw - 4, 4);
+    ctx.fillRect(x + 2, canvas.height - 8, bw - 4, 4);
+    ctx.fillStyle = b.fg;
+    ctx.font = '900 28px Inter, system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.text, x + bw / 2, canvas.height / 2 + 1);
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createFacadeWindowTexture(
+  isNight: boolean,
+  accentHex: string,
+  cols: number,
+  rows: number
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Base architectural cladding frame & dark mullions
+  ctx.fillStyle = isNight ? '#0B1220' : '#E2E8F0';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const safeCols = Math.max(2, Math.floor(Number.isFinite(cols) ? cols : 6));
+  const safeRows = Math.max(2, Math.floor(Number.isFinite(rows) ? rows : 4));
+  const cellW = 512 / safeCols;
+  const cellH = 512 / safeRows;
+  const padX = Math.max(6, cellW * 0.16);
+  const padY = Math.max(8, cellH * 0.22);
+
+  for (let r = 0; r < safeRows; r++) {
+    // Horizontal architectural spandrel slab band
+    ctx.fillStyle = isNight ? '#070D19' : '#64748B';
+    ctx.fillRect(0, r * cellH, 512, padY * 0.78);
+    for (let c = 0; c < safeCols; c++) {
+      const seed = hashDeterministic(r * 41.7 + c * 17.3 + 5.1);
+      const wx = c * cellW + padX * 0.5;
+      const wy = r * cellH + padY * 0.92;
+      const ww = cellW - padX;
+      const wh = cellH - padY * 1.38;
+
+      if (isNight) {
+        const lit = seed > 0.34;
+        if (lit) {
+          const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
+          if (seed > 0.84) {
+            // Executive conference room cool glow
+            grad.addColorStop(0, '#E0F2FE');
+            grad.addColorStop(1, '#38BDF8');
+          } else {
+            // Warm architectural interior office glow
+            grad.addColorStop(0, '#FEF9C3');
+            grad.addColorStop(1, '#F59E0B');
+          }
+          ctx.fillStyle = grad;
+        } else {
+          ctx.fillStyle = '#0F1B30';
+        }
+      } else {
+        const grad = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+        grad.addColorStop(0, seed > 0.48 ? '#E0F2FE' : '#BAE6FD');
+        grad.addColorStop(0.5, '#38BDF8');
+        grad.addColorStop(1, '#1D4ED8');
+        ctx.fillStyle = grad;
+      }
+      ctx.fillRect(wx, wy, ww, wh);
+
+      // Crisp diagonal sky reflection streak in daylight
+      if (!isNight) {
+        ctx.fillStyle = 'rgba(255,255,255,0.34)';
+        ctx.beginPath();
+        ctx.moveTo(wx + ww * 0.14, wy);
+        ctx.lineTo(wx + ww * 0.44, wy);
+        ctx.lineTo(wx + ww * 0.16, wy + wh);
+        ctx.lineTo(wx, wy + wh);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+
+  // Subtle club accent trim along top cornice
+  ctx.fillStyle = accentHex;
+  ctx.fillRect(0, 0, 512, 10);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createClubSignTexture(
+  title: string,
+  subtitle: string,
+  primaryHex: string,
+  isNight: boolean
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 160;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = isNight ? '#0B1220' : '#18191F';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Top & bottom club color bars
+  ctx.fillStyle = primaryHex;
+  ctx.fillRect(0, 0, canvas.width, 16);
+  ctx.fillRect(0, canvas.height - 14, canvas.width, 14);
+
+  // Club badge dot on left
+  ctx.fillStyle = primaryHex;
+  ctx.beginPath();
+  ctx.arc(64, canvas.height / 2, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 32px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title.replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase() || 'FC', 64, canvas.height / 2 + 2);
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 44px Inter, system-ui, sans-serif';
+  ctx.fillText(title.toUpperCase().slice(0, 20), 122, 68);
+
+  ctx.fillStyle = isNight ? '#FDE047' : '#CBD5E1';
+  ctx.font = '700 22px Inter, system-ui, sans-serif';
+  ctx.fillText(subtitle.toUpperCase().slice(0, 32), 124, 114);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createHqTickerTexture(
+  clubName: string,
+  valuationLabel: string,
+  revenueLabel: string,
+  isPublic: boolean,
+  primaryHex: string
+): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 80;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#090D16';
+  ctx.fillRect(0, 0, 1024, 80);
+  ctx.fillStyle = primaryHex;
+  ctx.fillRect(0, 0, 1024, 6);
+  ctx.fillRect(0, 74, 1024, 6);
+
+  const text = `${clubName.toUpperCase()} HQ  ◆  VALUATION ${valuationLabel}  ◆  EST. REV ${revenueLabel}  ◆  ${
+    isPublic ? 'PUBLIC PLC LISTED' : 'COMMERCIAL CAMPUS'
+  }  ◆  `;
+  ctx.fillStyle = '#FACC15';
+  ctx.font = '800 26px ui-monospace, SFMono-Regular, Menlo, monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, 16, 42);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(1.6, 1);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function buildArticulatedPerson(
+  jerseyHex: string,
+  shortsHex: string,
+  skinHex: string,
+  scale: number,
+  gradientMap: THREE.DataTexture,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T
+): ArticulatedPerson {
+  const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  group.add(bodyPivot);
+
+  const jerseyMat = trackMat(new THREE.MeshToonMaterial({ color: jerseyHex, gradientMap }));
+  const shortsMat = trackMat(new THREE.MeshToonMaterial({ color: shortsHex, gradientMap }));
+  const skinMat = trackMat(new THREE.MeshToonMaterial({ color: skinHex, gradientMap }));
+  const hairMat = trackMat(new THREE.MeshToonMaterial({ color: '#1E293B', gradientMap }));
+  const bootMat = trackMat(new THREE.MeshToonMaterial({ color: '#0F172A', gradientMap }));
+
+  // Ground shadow disc
+  const shadow = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(0.36 * scale, 12)),
+    trackMat(new THREE.MeshBasicMaterial({ color: '#0F172A', transparent: true, opacity: 0.28, depthWrite: false }))
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.02;
+  group.add(shadow);
+
+  // Legs
+  const makeLeg = (xOff: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(xOff * scale, 0.44 * scale, 0);
+    const shin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12 * scale, 0.32 * scale, 0.13 * scale)), skinMat);
+    shin.position.y = -0.16 * scale;
+    const boot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.13 * scale, 0.1 * scale, 0.2 * scale)), bootMat);
+    boot.position.set(0, -0.35 * scale, 0.03 * scale);
+    pivot.add(shin, boot);
+    bodyPivot.add(pivot);
+    return pivot;
+  };
+  const leftLeg = makeLeg(-0.1);
+  const rightLeg = makeLeg(0.1);
+
+  // Shorts + Torso
+  const shorts = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34 * scale, 0.22 * scale, 0.22 * scale)), shortsMat);
+  shorts.position.y = 0.52 * scale;
+  const torso = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.40 * scale, 0.42 * scale, 0.24 * scale)), jerseyMat);
+  torso.position.y = 0.82 * scale;
+
+  // Arms
+  const makeArm = (xOff: number) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(xOff * scale, 0.98 * scale, 0);
+    const sleeve = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11 * scale, 0.34 * scale, 0.11 * scale)), jerseyMat);
+    sleeve.position.y = -0.15 * scale;
+    pivot.add(sleeve);
+    bodyPivot.add(pivot);
+    return pivot;
+  };
+  const leftArm = makeArm(-0.26);
+  const rightArm = makeArm(0.26);
+
+  // Head + hair cap
+  const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.165 * scale, 10, 8)), skinMat);
+  head.position.y = 1.18 * scale;
+  const hair = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.172 * scale, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56)), hairMat);
+  hair.position.y = 1.2 * scale;
+
+  bodyPivot.add(shorts, torso, head, hair);
+
+  return { group, leftLeg, rightLeg, leftArm, rightArm, bodyPivot };
+}
+
+function addInstancedTreeGrove(
+  scene: THREE.Scene,
+  positions: Array<{ x: number; z: number; scale: number; isPine?: boolean }>,
+  gradientMap: THREE.DataTexture,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T
+) {
+  if (positions.length === 0) return;
+  const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.24, 1.35, 6));
+  const trunkMat = trackMat(new THREE.MeshToonMaterial({ color: '#6B4423', gradientMap }));
+  const canopyGeo = trackGeo(new THREE.DodecahedronGeometry(1.15, 0));
+  const canopyMat = trackMat(new THREE.MeshToonMaterial({ color: '#FFFFFF', gradientMap }));
+
+  const trunks = new THREE.InstancedMesh(trunkGeo, trunkMat, positions.length);
+  const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, positions.length);
+  const dummy = new THREE.Object3D();
+  const col = new THREE.Color();
+  const greens = ['#15803D', '#16A34A', '#22C55E', '#166534'];
+
+  positions.forEach((p, idx) => {
+    dummy.position.set(p.x, 0.65 * p.scale, p.z);
+    dummy.rotation.set(0, idx * 0.7, 0);
+    dummy.scale.set(p.scale, p.scale, p.scale);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(idx, dummy.matrix);
+
+    dummy.position.set(p.x, (p.isPine ? 2.05 : 1.92) * p.scale, p.z);
+    dummy.scale.set(p.scale * (p.isPine ? 0.88 : 1.08), p.scale * (p.isPine ? 1.38 : 1.05), p.scale * (p.isPine ? 0.88 : 1.08));
+    dummy.updateMatrix();
+    canopies.setMatrixAt(idx, dummy.matrix);
+
+    col.set(greens[idx % greens.length]);
+    canopies.setColorAt(idx, col);
+  });
+
+  trunks.instanceMatrix.needsUpdate = true;
+  canopies.instanceMatrix.needsUpdate = true;
+  if (canopies.instanceColor) canopies.instanceColor.needsUpdate = true;
+  scene.add(trunks, canopies);
+}
+
+/**
+ * ============================================================================
+ * 1. SQUAD 3D TRAINING PITCH COMPLEX BUILDER
+ * ============================================================================
+ */
+export function buildTrainingPitchWebGLScene(
+  scene: THREE.Scene,
+  config: CampusTrainingWebGLConfig
+): CampusWebGLSceneRig {
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geometries.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    materials.push(m);
+    return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    textures.push(t);
+    return t;
+  };
+
+  const gradientMap = trackTex(createToonGradientTexture());
+  const clubColors = getClubCampusColors(config.club);
+  const primaryHex = safeHex(clubColors.primary, '#1D4ED8');
+  const secondaryHex = safeHex(clubColors.secondary, '#F8FAFC');
+
+  const makeToon = (color: string, extra?: THREE.MeshToonMaterialParameters) =>
+    trackMat(new THREE.MeshToonMaterial({ color, gradientMap, ...extra }));
+
+  // 1. Lights
+  const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.68);
+  const hemiLight = new THREE.HemisphereLight('#E0F2FE', '#65A30D', 0.56);
+  const sunLight = new THREE.DirectionalLight('#FFF7ED', 1.24);
+  sunLight.position.set(22, 34, 18);
+  const rimLight = new THREE.DirectionalLight('#93C5FD', 0.42);
+  rimLight.position.set(-24, 16, -20);
+  scene.add(ambientLight, hemiLight, sunLight, rimLight);
+
+  // 2. Ground Park Apron + Training Complex Perimeter
+  const groundMat = makeToon('#74AE58');
+  const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(140, 140)), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.04;
+  scene.add(ground);
+
+  // Asphalt service walkway around north pavilion & touchline
+  const pathMat = makeToon('#CBD5E1');
+  const northWalk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 0.08, 7.5)), pathMat);
+  northWalk.position.set(0, 0.0, -13.6);
+  scene.add(northWalk);
+
+  // 3. Striped Training Pitch
+  const pitchW = 28;
+  const pitchD = 17.5;
+  const pitchTex = trackTex(createTrainingPitchTexture(config.club, config.pitchDesignId));
+  const pitchMesh = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(pitchW, pitchD)),
+    trackMat(new THREE.MeshBasicMaterial({ map: pitchTex }))
+  );
+  pitchMesh.rotation.x = -Math.PI / 2;
+  pitchMesh.position.y = 0.02;
+  scene.add(pitchMesh);
+
+  // 4. Club-Colored Touchline Perimeter Boards (North & South)
+  const boardTex = trackTex(
+    createTouchlineBoardTexture(config.club.name, primaryHex, secondaryHex, config.activeTactic)
+  );
+  const boardMat = trackMat(new THREE.MeshBasicMaterial({ map: boardTex }));
+  const northBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(24, 0.72, 0.18)), boardMat);
+  northBoard.position.set(0, 0.36, -(pitchD / 2 + 0.55));
+  scene.add(northBoard);
+
+  // 5. 3D White Goalposts & Translucent Nets (West & East ends)
+  const postMat = makeToon('#F8FAFC');
+  const netMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#FFFFFF',
+      transparent: true,
+      opacity: 0.26,
+      wireframe: true,
+    })
+  );
+  const addGoal = (signX: number) => {
+    const g = new THREE.Group();
+    const gx = signX * (pitchW / 2 - 1.55);
+    const goalH = 1.62;
+    const goalW = 4.2;
+    const goalD = 1.25;
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.065, goalH, 8));
+    const barGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.065, goalW, 8));
+    const p1 = new THREE.Mesh(postGeo, postMat);
+    p1.position.set(0, goalH / 2, -goalW / 2);
+    const p2 = new THREE.Mesh(postGeo, postMat);
+    p2.position.set(0, goalH / 2, goalW / 2);
+    const bar = new THREE.Mesh(barGeo, postMat);
+    bar.rotation.x = Math.PI / 2;
+    bar.position.set(0, goalH, 0);
+    const netBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(goalD, goalH, goalW)), netMat);
+    netBox.position.set(signX * (goalD / 2), goalH / 2, 0);
+    g.add(p1, p2, bar, netBox);
+    g.position.set(gx, 0.02, 0);
+    scene.add(g);
+  };
+  addGoal(-1);
+  addGoal(1);
+
+  // Ball-stop netting fences behind both goals
+  const fencePostMat = makeToon('#475569');
+  const fenceMeshMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#334155',
+      transparent: true,
+      opacity: 0.2,
+      wireframe: true,
+    })
+  );
+  [-1, 1].forEach((sx) => {
+    const fx = sx * (pitchW / 2 + 1.45);
+    const netPanel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(14, 3.6, 14, 4)), fenceMeshMat);
+    netPanel.rotation.y = Math.PI / 2;
+    netPanel.position.set(fx, 1.85, 0);
+    scene.add(netPanel);
+    for (let k = -2; k <= 2; k++) {
+      const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.07, 3.8, 6)), fencePostMat);
+      pole.position.set(fx, 1.9, k * 3.5);
+      scene.add(pole);
+    }
+  });
+
+  // 6. Modern Club Training & Performance Pavilion (scales with Academy + Medical levels!)
+  const pavilionGroup = new THREE.Group();
+  pavilionGroup.position.set(0, 0, -14.2);
+  const concreteMat = makeToon('#F1F5F9');
+  const darkTrimMat = makeToon('#1E293B');
+  const accentMat = makeToon(primaryHex);
+  const dayGlassTex = trackTex(createFacadeWindowTexture(false, primaryHex, 6, 2));
+  const nightGlassTex = trackTex(createFacadeWindowTexture(true, primaryHex, 6, 2));
+  const pavilionGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: dayGlassTex,
+      emissiveMap: null,
+      emissive: '#000000',
+      emissiveIntensity: 0,
+      roughness: 0.28,
+      metalness: 0.12,
+    })
+  );
+
+  // Central Training Hall
+  const hallW = 13.5 + Math.min(4, config.academyLevel * 0.8);
+  const hallH = 3.2 + (config.academyLevel >= 3 ? 1.1 : 0);
+  const hallBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW, hallH, 4.4)), concreteMat);
+  hallBody.position.set(0, hallH / 2, 0);
+  const hallGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(hallW - 1.2, hallH - 0.8)), pavilionGlassMat);
+  hallGlass.position.set(0, hallH / 2 - 0.05, 2.22);
+  const hallRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.1, 0.38, 5.4)), darkTrimMat);
+  hallRoof.position.set(0, hallH + 0.19, 0.2);
+  const hallStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.16, 0.24, 5.46)), accentMat);
+  hallStripe.position.set(0, hallH + 0.44, 0.2);
+  pavilionGroup.add(hallBody, hallGlass, hallRoof, hallStripe);
+
+  // Club Signboard atop Pavilion
+  const daySignTex = trackTex(
+    createClubSignTexture(config.club.name, `TRAINING COMPLEX · AC LV.${config.academyLevel}`, primaryHex, false)
+  );
+  const nightSignTex = trackTex(
+    createClubSignTexture(config.club.name, `TRAINING COMPLEX · AC LV.${config.academyLevel}`, primaryHex, true)
+  );
+  const signMat = trackMat(new THREE.MeshBasicMaterial({ map: daySignTex }));
+  const signMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 1.3, 0.24)), signMat);
+  signMesh.position.set(0, hallH + 1.2, 2.2);
+  pavilionGroup.add(signMesh);
+
+  // Medical & Sports Science Wing (right wing, grows with medicalLevel)
+  if (config.medicalLevel >= 1) {
+    const medW = 5.4 + Math.min(2.6, config.medicalLevel * 0.45);
+    const medBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(medW, 2.6, 3.8)), concreteMat);
+    medBody.position.set(hallW / 2 + medW / 2 + 0.4, 1.3, 0.2);
+    const medGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(medW - 0.9, 1.7)), pavilionGlassMat);
+    medGlass.position.set(hallW / 2 + medW / 2 + 0.4, 1.3, 2.12);
+    const medCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(medW + 0.4, 0.24, 4.1)), makeToon('#0EA5E9'));
+    medCap.position.set(hallW / 2 + medW / 2 + 0.4, 2.72, 0.2);
+    pavilionGroup.add(medBody, medGlass, medCap);
+  }
+
+  // Youth Academy Wing (left wing, appears at academyLevel >= 2)
+  if (config.academyLevel >= 2) {
+    const acW = 5.2 + Math.min(2.6, config.academyLevel * 0.4);
+    const acBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(acW, 2.7, 3.8)), concreteMat);
+    acBody.position.set(-(hallW / 2 + acW / 2 + 0.4), 1.35, 0.2);
+    const acGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(acW - 0.9, 1.7)), pavilionGlassMat);
+    acGlass.position.set(-(hallW / 2 + acW / 2 + 0.4), 1.35, 2.12);
+    const acCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(acW + 0.4, 0.24, 4.1)), accentMat);
+    acCap.position.set(-(hallW / 2 + acW / 2 + 0.4), 2.82, 0.2);
+    pavilionGroup.add(acBody, acGlass, acCap);
+  }
+  scene.add(pavilionGroup);
+
+  // 7. Dugout Shelter + Tactical Analysis Camera Tower
+  const dugout = new THREE.Group();
+  const dgBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 1.4, 0.14)), darkTrimMat);
+  dgBack.position.set(0, 0.7, -0.55);
+  const dgRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 0.12, 1.3)), accentMat);
+  dgRoof.position.set(0, 1.44, 0);
+  const dgBench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.0, 0.34, 0.45)), makeToon('#64748B'));
+  dgBench.position.set(0, 0.24, -0.2);
+  dugout.add(dgBack, dgRoof, dgBench);
+  dugout.position.set(-5.8, 0, -(pitchD / 2 + 1.55));
+  scene.add(dugout);
+
+  // Tactical Camera Scaffolding Tower (South midfield edge)
+  const tower = new THREE.Group();
+  const legGeo = trackGeo(new THREE.CylinderGeometry(0.06, 0.08, 4.4, 6));
+  [
+    [-0.55, -0.55],
+    [0.55, -0.55],
+    [-0.55, 0.55],
+    [0.55, 0.55],
+  ].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(legGeo, fencePostMat);
+    leg.position.set(lx, 2.2, lz);
+    tower.add(leg);
+  });
+  const plat = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.5, 0.18, 1.5)), darkTrimMat);
+  plat.position.y = 4.45;
+  const camBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.28, 0.62)), accentMat);
+  camBody.position.set(0, 5.1, -0.2);
+  tower.add(plat, camBody);
+  tower.position.set(0, 0, pitchD / 2 + 2.2);
+  scene.add(tower);
+
+  // 8. Four Corner Training Floodlight Masts
+  const floodGlowMats: THREE.MeshBasicMaterial[] = [];
+  const pylonCoords = [
+    [-15.4, -10.2],
+    [15.4, -10.2],
+    [-15.4, 10.2],
+    [15.4, 10.2],
+  ];
+  pylonCoords.forEach(([px, pz]) => {
+    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.14, 0.24, 9.8, 7)), makeToon('#94A3B8'));
+    mast.position.set(px, 4.9, pz);
+    const head = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 0.72, 0.34)), darkTrimMat);
+    head.position.set(px, 9.9, pz);
+    head.lookAt(0, 0, 0);
+    const glowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#E2E8F0' }));
+    floodGlowMats.push(glowMat);
+    const lamp = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1.56, 0.52)), glowMat);
+    lamp.position.set(0, 0, 0.19);
+    head.add(lamp);
+    scene.add(mast, head);
+  });
+
+  // 9. Agility Cones (South-West Sprint Lane)
+  const coneGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.36, 7));
+  const coneMat = makeToon('#F97316');
+  for (let i = 0; i < 6; i++) {
+    const cone = new THREE.Mesh(coneGeo, coneMat);
+    cone.position.set(-10.5 + i * 2.1, 0.18, 5.6 + (i % 2 === 0 ? -0.45 : 0.45));
+    scene.add(cone);
+  }
+
+  // 10. Perimeter Tree Grove
+  const trees: Array<{ x: number; z: number; scale: number; isPine?: boolean }> = [];
+  for (let i = 0; i < 24; i++) {
+    const angle = (i / 24) * Math.PI * 2;
+    const rx = 21.5 + (i % 3) * 2.8;
+    const rz = 16.5 + ((i + 1) % 3) * 2.4;
+    const tx = Math.cos(angle) * rx;
+    const tz = Math.sin(angle) * rz;
+    // Keep front camera sightline & pavilion frontage clear
+    if (tz < -10.5 && Math.abs(tx) < 14.5) continue;
+    if (tz > 12.5 && Math.abs(tx) < 9.5) continue;
+    trees.push({ x: tx, z: tz, scale: 0.9 + (i % 4) * 0.22, isPine: i % 2 === 0 });
+  }
+  addInstancedTreeGrove(scene, trees, gradientMap, trackGeo, trackMat);
+
+  // 11. Live Animated 3D Squad Training Drills!
+  const playerScale = 0.96;
+  const rondoCenter = new THREE.Vector3(-4.0, 0.02, -0.4);
+  const rondoRadius = 3.2;
+
+  // Group A: 6 Passing Rondo Circle Players (Club Kit) + 2 Pressers (Neon Yellow Bibs)
+  const rondoRing: ArticulatedPerson[] = [];
+  for (let i = 0; i < 6; i++) {
+    const p = buildArticulatedPerson(
+      primaryHex,
+      secondaryHex,
+      SKIN_TONES[i % SKIN_TONES.length],
+      playerScale,
+      gradientMap,
+      trackGeo,
+      trackMat
+    );
+    const ang = (i / 6) * Math.PI * 2;
+    p.group.position.set(
+      rondoCenter.x + Math.cos(ang) * rondoRadius,
+      0.02,
+      rondoCenter.z + Math.sin(ang) * rondoRadius
+    );
+    p.group.rotation.y = Math.atan2(rondoCenter.x - p.group.position.x, rondoCenter.z - p.group.position.z);
+    scene.add(p.group);
+    rondoRing.push(p);
+  }
+  const rondoPressers: ArticulatedPerson[] = [];
+  for (let i = 0; i < 2; i++) {
+    const p = buildArticulatedPerson(
+      '#BEF264',
+      '#0F172A',
+      SKIN_TONES[(i + 2) % SKIN_TONES.length],
+      playerScale,
+      gradientMap,
+      trackGeo,
+      trackMat
+    );
+    scene.add(p.group);
+    rondoPressers.push(p);
+  }
+
+  // Group B: 3 Touchline Shuttle Sprinters
+  const sprinters: ArticulatedPerson[] = [];
+  for (let i = 0; i < 3; i++) {
+    const p = buildArticulatedPerson(
+      i === 1 ? '#38BDF8' : primaryHex,
+      '#0F172A',
+      SKIN_TONES[(i + 1) % SKIN_TONES.length],
+      playerScale,
+      gradientMap,
+      trackGeo,
+      trackMat
+    );
+    scene.add(p.group);
+    sprinters.push(p);
+  }
+
+  // Group C: East Penalty Box Finishing Drill (Striker + Coach + Diving Goalkeeper!)
+  const striker = buildArticulatedPerson(primaryHex, secondaryHex, SKIN_TONES[0], playerScale, gradientMap, trackGeo, trackMat);
+  const coach = buildArticulatedPerson('#18191F', '#18191F', SKIN_TONES[1], playerScale, gradientMap, trackGeo, trackMat);
+  const goalkeeper = buildArticulatedPerson('#FACC15', '#111827', SKIN_TONES[3], playerScale, gradientMap, trackGeo, trackMat);
+  coach.group.position.set(5.4, 0.02, -4.4);
+  coach.group.rotation.y = Math.PI * 0.25;
+  scene.add(striker.group, coach.group, goalkeeper.group);
+
+  // Two Live 3D Footballs (Rondo ball + Finishing drill ball)
+  const ballGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
+  const ballMat = makeToon('#FFFFFF');
+  const rondoBall = new THREE.Mesh(ballGeo, ballMat);
+  const shotBall = new THREE.Mesh(ballGeo, ballMat);
+  scene.add(rondoBall, shotBall);
+
+  // Day/Night updater
+  const dayBg = new THREE.Color('#DCEAF6');
+  const nightBg = new THREE.Color('#0B1424');
+  const updateLightingForTimeOfDay = (targetScene: THREE.Scene, isDaytime: boolean) => {
+    targetScene.background = isDaytime ? dayBg : nightBg;
+    targetScene.fog = new THREE.Fog(isDaytime ? '#DCEAF6' : '#0B1424', 52, 118);
+    ambientLight.intensity = isDaytime ? 0.72 : 0.34;
+    hemiLight.intensity = isDaytime ? 0.56 : 0.28;
+    sunLight.intensity = isDaytime ? 1.24 : 0.78;
+    sunLight.color.set(isDaytime ? '#FFF7ED' : '#DBEAFE');
+    rimLight.intensity = isDaytime ? 0.42 : 0.55;
+    groundMat.color.set(isDaytime ? '#74AE58' : '#1E3A2F');
+    pavilionGlassMat.map = isDaytime ? dayGlassTex : nightGlassTex;
+    pavilionGlassMat.emissiveMap = isDaytime ? null : nightGlassTex;
+    pavilionGlassMat.emissive.set(isDaytime ? '#000000' : '#FFFFFF');
+    pavilionGlassMat.emissiveIntensity = isDaytime ? 0 : 0.72;
+    pavilionGlassMat.needsUpdate = true;
+    signMat.map = isDaytime ? daySignTex : nightSignTex;
+    signMat.needsUpdate = true;
+    for (const m of floodGlowMats) {
+      m.color.set(isDaytime ? '#E2E8F0' : '#FEF08A');
+    }
+  };
+
+  const animateStride = (p: ArticulatedPerson, phase: number, amp: number) => {
+    const s = Math.sin(phase) * amp;
+    p.leftLeg.rotation.x = s;
+    p.rightLeg.rotation.x = -s;
+    p.leftArm.rotation.x = -s * 0.85;
+    p.rightArm.rotation.x = s * 0.85;
+  };
+
+  const animateFrame = (tSec: number, dt: number) => {
+    boardTex.offset.x = (boardTex.offset.x + dt * 0.04) % 1;
+
+    // 1. Passing Rondo ball ping-ponging between the 6 circle players
+    const passDuration = 1.15;
+    const passIdx = Math.floor(tSec / passDuration);
+    const passFrac = (tSec % passDuration) / passDuration;
+    const fromIdx = (passIdx * 2) % 6;
+    const toIdx = ((passIdx + 1) * 2 + (passIdx % 3 === 0 ? 1 : 0)) % 6;
+    const fromP = rondoRing[fromIdx].group.position;
+    const toP = rondoRing[toIdx].group.position;
+    const bx = fromP.x + (toP.x - fromP.x) * passFrac;
+    const bz = fromP.z + (toP.z - fromP.z) * passFrac;
+    const by = 0.24 + Math.sin(passFrac * Math.PI) * 0.34;
+    rondoBall.position.set(bx, by, bz);
+
+    rondoRing.forEach((p, idx) => {
+      animateStride(p, tSec * 4.5 + idx * 1.1, idx === fromIdx && passFrac < 0.25 ? 0.65 : 0.14);
+      p.bodyPivot.position.y = Math.abs(Math.sin(tSec * 3.8 + idx)) * 0.06;
+    });
+
+    // Two neon-bib pressers chasing the Rondo ball
+    rondoPressers.forEach((p, idx) => {
+      const targetX = rondoCenter.x + (bx - rondoCenter.x) * (idx === 0 ? 0.56 : -0.35) + Math.cos(tSec * 1.6 + idx * 3) * 0.65;
+      const targetZ = rondoCenter.z + (bz - rondoCenter.z) * (idx === 0 ? 0.56 : -0.35) + Math.sin(tSec * 1.6 + idx * 3) * 0.65;
+      p.group.position.set(targetX, 0.02, targetZ);
+      p.group.rotation.y = Math.atan2(bx - targetX, bz - targetZ);
+      animateStride(p, tSec * 9.5 + idx * 2, 0.58);
+    });
+
+    // 2. Touchline Cone Slalom & Shuttle Sprints
+    sprinters.forEach((p, idx) => {
+      const cycle = ((tSec * 0.34 + idx * 0.33) % 1);
+      const forward = cycle < 0.5;
+      const u = forward ? cycle * 2 : (1 - cycle) * 2;
+      const sx = -11.2 + u * 12.2;
+      const sz = 5.6 + Math.sin(u * Math.PI * 5) * 0.72 + (idx - 1) * 0.95;
+      p.group.position.set(sx, 0.02, sz);
+      p.group.rotation.y = forward ? Math.PI / 2 : -Math.PI / 2;
+      animateStride(p, tSec * 12.0 + idx * 1.7, 0.72);
+    });
+
+    // 3. East Penalty Box Shooting & Goalkeeper Diving Drill
+    const shotCycle = (tSec % 3.6) / 3.6;
+    const goalX = pitchW / 2 - 1.55;
+    if (shotCycle < 0.42) {
+      // Striker run-up
+      const f = shotCycle / 0.42;
+      const sx = 5.0 + f * 3.4;
+      const sz = 1.4 - f * 1.1;
+      striker.group.position.set(sx, 0.02, sz);
+      striker.group.rotation.y = Math.PI / 2;
+      animateStride(striker, tSec * 10, 0.65);
+      shotBall.position.set(8.6, 0.24, 0.2);
+      goalkeeper.group.position.set(goalX - 0.55, 0.02, Math.sin(tSec * 3.5) * 0.45);
+      goalkeeper.group.rotation.y = -Math.PI / 2;
+      goalkeeper.bodyPivot.rotation.z = 0;
+      animateStride(goalkeeper, tSec * 5, 0.16);
+    } else if (shotCycle < 0.76) {
+      // Ball rockets into corner + GK full-stretch dive!
+      const f = (shotCycle - 0.42) / 0.34;
+      const aimZ = Math.floor(tSec / 3.6) % 2 === 0 ? 1.35 : -1.35;
+      const bx2 = 8.6 + f * (goalX - 8.2);
+      const bz2 = 0.2 + f * (aimZ - 0.2);
+      const by2 = 0.24 + Math.sin(f * Math.PI) * 1.22;
+      shotBall.position.set(bx2, by2, bz2);
+      striker.group.position.set(8.4 + f * 0.8, 0.02, 0.3);
+      animateStride(striker, f * 4, 0.35);
+
+      const diveSign = aimZ > 0 ? 1 : -1;
+      const divePeak = Math.sin(Math.min(1, f * 1.25) * Math.PI);
+      goalkeeper.group.position.set(goalX - 0.55, 0.02 + divePeak * 0.45, diveSign * f * 1.25);
+      goalkeeper.bodyPivot.rotation.z = diveSign * divePeak * 1.15;
+    } else {
+      // Reset & jog back
+      const f = (shotCycle - 0.76) / 0.24;
+      striker.group.position.set(9.2 - f * 4.2, 0.02, 0.3 + f * 1.1);
+      striker.group.rotation.y = -Math.PI / 2;
+      animateStride(striker, tSec * 7.5, 0.45);
+      goalkeeper.group.position.set(goalX - 0.55, 0.02, 0);
+      goalkeeper.bodyPivot.rotation.z = 0;
+      shotBall.position.set(8.6, 0.24, 0.2);
+    }
+  };
+
+  return {
+    sceneKind: 'training',
+    updateLightingForTimeOfDay,
+    animateFrame,
+    dispose: () => {
+      geometries.forEach((g) => g.dispose());
+      materials.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
+    },
+  };
+}
+
+/**
+ * ============================================================================
+ * 2. COMMERCIAL 3D CLUB HQ CAMPUS BUILDER (SCALES L1 -> L5)
+ * ============================================================================
+ */
+export function buildCommercialHQWebGLScene(
+  scene: THREE.Scene,
+  config: CampusHQWebGLConfig
+): CampusWebGLSceneRig {
+  const geometries: THREE.BufferGeometry[] = [];
+  const materials: THREE.Material[] = [];
+  const textures: THREE.Texture[] = [];
+
+  const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
+    geometries.push(g);
+    return g;
+  };
+  const trackMat = <T extends THREE.Material>(m: T): T => {
+    materials.push(m);
+    return m;
+  };
+  const trackTex = <T extends THREE.Texture>(t: T): T => {
+    textures.push(t);
+    return t;
+  };
+
+  const gradientMap = trackTex(createToonGradientTexture());
+  const clubColors = getClubCampusColors(config.club);
+  const primaryHex = safeHex(clubColors.primary, '#1D4ED8');
+  const secondaryHex = safeHex(clubColors.secondary, '#F8FAFC');
+  const lvl = Math.max(1, Math.min(5, config.commercialLevel));
+  const spec = config.hqSpec;
+
+  const makeToon = (color: string, extra?: THREE.MeshToonMaterialParameters) =>
+    trackMat(new THREE.MeshToonMaterial({ color, gradientMap, ...extra }));
+
+  // 1. Lights
+  const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.68);
+  const hemiLight = new THREE.HemisphereLight('#E0F2FE', '#94A3B8', 0.55);
+  const sunLight = new THREE.DirectionalLight('#FFF7ED', 1.28);
+  sunLight.position.set(22, 34, 20);
+  const rimLight = new THREE.DirectionalLight('#93C5FD', 0.45);
+  rimLight.position.set(-22, 18, -18);
+  scene.add(ambientLight, hemiLight, sunLight, rimLight);
+
+  // 2. Ground Park + Executive Boulevard + Limestone Plaza Plinth
+  const lawnMat = makeToon('#76B25B');
+  const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(140, 140)), lawnMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.04;
+  scene.add(ground);
+
+  // Executive Boulevard Road along front (+Z)
+  const roadMat = makeToon('#334155');
+  const road = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(84, 0.06, 5.4)), roadMat);
+  road.position.set(0, 0.0, 11.4);
+  scene.add(road);
+  const dashMat = makeToon('#F8FAFC');
+  for (let i = -8; i <= 8; i++) {
+    const dash = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.08, 0.16)), dashMat);
+    dash.position.set(i * 4.5, 0.01, 11.4);
+    scene.add(dash);
+  }
+
+  // Travertine / Limestone Architectural Plaza Plinth
+  const plazaW = 19 + lvl * 2.4;
+  const plazaD = 15.5 + lvl * 0.9;
+  const plinthMat = makeToon('#E7E5E4');
+  const plinthEdgeMat = makeToon('#D6D3D1');
+  const plaza = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(plazaW, 0.38, plazaD)), plinthMat);
+  plaza.position.set(0, 0.19, -0.4);
+  const steps = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.4, 0.2, 1.4)), plinthEdgeMat);
+  steps.position.set(0, 0.1, plazaD / 2 + 0.15);
+  scene.add(plaza, steps);
+
+  // 3. Shared Architectural Glass & Cladding Materials (Day + Night swappable!)
+  const floorRows = Math.max(3, spec.centralFloors || lvl + 2);
+  const dayWinTex = trackTex(createFacadeWindowTexture(false, primaryHex, 6, floorRows));
+  const nightWinTex = trackTex(createFacadeWindowTexture(true, primaryHex, 6, floorRows));
+  const towerGlassMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      map: dayWinTex,
+      emissiveMap: null,
+      emissive: '#000000',
+      emissiveIntensity: 0,
+      roughness: 0.28,
+      metalness: 0.12,
+    })
+  );
+  const stoneMat = makeToon('#F5F5F4');
+  const slateMat = makeToon('#1E293B');
+  const clubAccentMat = makeToon(primaryHex);
+  const goldAccentMat = trackMat(
+    new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.34, metalness: 0.25 })
+  );
+
+  // 4. Central Club HQ Tower (scales smoothly with L1 -> L5!)
+  const mainW = 7.4 + lvl * 0.78;
+  const mainD = 5.6 + lvl * 0.35;
+  const mainH = 3.2 + lvl * 2.05; // L1: 5.25 -> L5: 13.45!
+  const towerGroup = new THREE.Group();
+  towerGroup.position.set(0, 0.38, -2.4);
+
+  // Podium Lobby Base
+  const podiumH = 1.65;
+  const podium = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 1.2, podiumH, mainD + 1.0)), stoneMat);
+  podium.position.y = podiumH / 2;
+  // Glazed Lobby Frontage & Club Flagship Megastore Windows
+  const lobbyGlass = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(mainW + 0.4, podiumH - 0.35, 0.14)),
+    towerGlassMat
+  );
+  lobbyGlass.position.set(0, podiumH / 2 - 0.04, (mainD + 1.0) / 2 + 0.02);
+  // Cantilevered Club-Colored Entrance Awning Canopy
+  const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.24, 2.2)), clubAccentMat);
+  awning.position.set(0, podiumH + 0.12, (mainD + 1.0) / 2 + 1.0);
+  // Architectural Canopy Columns
+  [-2.3, 2.3].forEach((cx) => {
+    const colMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, podiumH, 8)), slateMat);
+    colMesh.position.set(cx, podiumH / 2, (mainD + 1.0) / 2 + 1.85);
+    towerGroup.add(colMesh);
+  });
+
+  // Main Tower Core & Curtain Wall
+  const coreH = mainH - podiumH;
+  const core = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW, coreH, mainD)), stoneMat);
+  core.position.y = podiumH + coreH / 2;
+
+  // Front & Back Curtain Wall Glass Panels
+  const frontGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mainW - 0.7, coreH - 0.55)), towerGlassMat);
+  frontGlass.position.set(0, podiumH + coreH / 2, mainD / 2 + 0.04);
+  const backGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mainW - 0.7, coreH - 0.55)), towerGlassMat);
+  backGlass.rotation.y = Math.PI;
+  backGlass.position.set(0, podiumH + coreH / 2, -(mainD / 2 + 0.04));
+  // Left & Right Curtain Wall Glass Panels
+  const sideGlassL = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mainD - 0.7, coreH - 0.55)), towerGlassMat);
+  sideGlassL.rotation.y = -Math.PI / 2;
+  sideGlassL.position.set(-(mainW / 2 + 0.04), podiumH + coreH / 2, 0);
+  const sideGlassR = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(mainD - 0.7, coreH - 0.55)), towerGlassMat);
+  sideGlassR.rotation.y = Math.PI / 2;
+  sideGlassR.position.set(mainW / 2 + 0.04, podiumH + coreH / 2, 0);
+
+  // Corner Vertical Architectural Stone Pilasters
+  [
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+    [1, 1],
+  ].forEach(([sx, sz]) => {
+    const pilaster = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.46, coreH + 0.2, 0.46)), stoneMat);
+    pilaster.position.set(sx * (mainW / 2 - 0.14), podiumH + coreH / 2, sz * (mainD / 2 - 0.14));
+    towerGroup.add(pilaster);
+  });
+
+  // Cornice Parapet & Club Accent Crown Band
+  const parapet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.5, 0.42, mainD + 0.5)), slateMat);
+  parapet.position.y = mainH + 0.21;
+  const crownRibbon = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.58, 0.26, mainD + 0.58)), clubAccentMat);
+  crownRibbon.position.y = mainH + 0.46;
+
+  // Rooftop Illuminated Club HQ Monument Sign
+  const signSubtitle = `${spec.title || 'CLUB HQ'} · LV.${lvl}`;
+  const daySignTex = trackTex(createClubSignTexture(config.club.name, signSubtitle, primaryHex, false));
+  const nightSignTex = trackTex(createClubSignTexture(config.club.name, signSubtitle, primaryHex, true));
+  const signMat = trackMat(new THREE.MeshBasicMaterial({ map: daySignTex }));
+  const roofSign = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(Math.min(7.6, mainW * 0.86), 1.35, 0.28)), signMat);
+  roofSign.position.set(0, mainH + 1.28, mainD / 2 - 0.25);
+
+  towerGroup.add(
+    podium,
+    lobbyGlass,
+    awning,
+    core,
+    frontGlass,
+    backGlass,
+    sideGlassL,
+    sideGlassR,
+    parapet,
+    crownRibbon,
+    roofSign
+  );
+
+  // L5 Flagship Sky-Crown Extension + Illuminated Golden Helipad & Pulsing Beacon!
+  let beaconMat: THREE.MeshBasicMaterial | null = null;
+  if (spec.hasSkyCrown || lvl >= 5) {
+    const crownW = mainW * 0.62;
+    const crownD = mainD * 0.62;
+    const crownH = 2.6;
+    const skyCrown = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(crownW, crownH, crownD)), towerGlassMat);
+    skyCrown.position.set(0, mainH + 0.5 + crownH / 2, -0.35);
+    const skyRim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(crownW + 0.35, 0.22, crownD + 0.35)), goldAccentMat);
+    skyRim.position.set(0, mainH + 0.5 + crownH + 0.11, -0.35);
+    towerGroup.add(skyCrown, skyRim);
+
+    // Helipad Pad + "H" Ring
+    const heliY = mainH + 0.5 + crownH + 0.26;
+    const heliDisc = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.75, 1.85, 0.14, 20)), slateMat);
+    heliDisc.position.set(0, heliY, -0.35);
+    const heliRing = new THREE.Mesh(trackGeo(new THREE.RingGeometry(1.25, 1.48, 24)), goldAccentMat);
+    heliRing.rotation.x = -Math.PI / 2;
+    heliRing.position.set(0, heliY + 0.09, -0.35);
+    const spire = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.06, 0.1, 2.2, 6)), slateMat);
+    spire.position.set(crownW / 2 - 0.3, heliY + 1.1, -(crownD / 2 - 0.1));
+    beaconMat = trackMat(new THREE.MeshBasicMaterial({ color: '#EF4444' }));
+    const beacon = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.18, 8, 8)), beaconMat);
+    beacon.position.set(crownW / 2 - 0.3, heliY + 2.24, -(crownD / 2 - 0.1));
+    towerGroup.add(heliDisc, heliRing, spire, beacon);
+  }
+  scene.add(towerGroup);
+
+  // 5. L2+ East Commercial & Media Wing + Glazed Skybridge
+  if (spec.hasEastWing || lvl >= 2) {
+    const ew = 4.8 + (lvl - 2) * 0.45;
+    const eh = 3.2 + (lvl - 2) * 1.1;
+    const ed = 4.4;
+    const ex = mainW / 2 + ew / 2 + 1.3;
+    const eastWing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ew, eh, ed)), stoneMat);
+    eastWing.position.set(ex, 0.38 + eh / 2, -1.8);
+    const eastGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(ew - 0.65, eh - 0.55)), towerGlassMat);
+    eastGlass.position.set(ex, 0.38 + eh / 2, -1.8 + ed / 2 + 0.04);
+    const eastRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ew + 0.3, 0.24, ed + 0.3)), clubAccentMat);
+    eastRoof.position.set(ex, 0.38 + eh + 0.12, -1.8);
+    // Glazed Skybridge connecting Main Tower to East Wing
+    const bridge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 1.1, 1.6)), towerGlassMat);
+    bridge.position.set(mainW / 2 + 0.65, 0.38 + Math.min(eh - 0.9, 2.6), -2.0);
+    scene.add(eastWing, eastGlass, eastRoof, bridge);
+  }
+
+  // 6. L3+ West Hospitality & Sponsor Pavilion + Live Scrolling LED Valuation Ticker!
+  let tickerTex: THREE.CanvasTexture | null = null;
+  if (spec.hasWestWing || lvl >= 3) {
+    const ww = 4.6 + (lvl - 3) * 0.55;
+    const wh = 3.6 + (lvl - 3) * 1.05;
+    const wd = 4.4;
+    const wx = -(mainW / 2 + ww / 2 + 1.3);
+    const westWing = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww, wh, wd)), stoneMat);
+    westWing.position.set(wx, 0.38 + wh / 2, -1.8);
+    const westGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(ww - 0.65, wh - 0.55)), towerGlassMat);
+    westGlass.position.set(wx, 0.38 + wh / 2, -1.8 + wd / 2 + 0.04);
+    const westRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww + 0.3, 0.24, wd + 0.3)), clubAccentMat);
+    westRoof.position.set(wx, 0.38 + wh + 0.12, -1.8);
+    const bridgeW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 1.1, 1.6)), towerGlassMat);
+    bridgeW.position.set(-(mainW / 2 + 0.65), 0.38 + Math.min(wh - 0.9, 2.6), -2.0);
+    scene.add(westWing, westGlass, westRoof, bridgeW);
+  }
+
+  if (spec.hasTicker || lvl >= 3) {
+    tickerTex = trackTex(
+      createHqTickerTexture(config.club.name, config.valuationLabel, config.revenueLabel, config.isPublic, primaryHex)
+    );
+    const tickerMat = trackMat(new THREE.MeshBasicMaterial({ map: tickerTex }));
+    const tickerMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 1.32, 0.54, 0.14)), tickerMat);
+    tickerMesh.position.set(0, 0.38 + podiumH + 0.34, -2.4 + (mainD + 1.0) / 2 + 0.04);
+    scene.add(tickerMesh);
+  }
+
+  // 7. L4+ Executive Reflecting Pool & Waving 3D Cloth Club Flags
+  let waterMat: THREE.MeshStandardMaterial | null = null;
+  if (spec.hasReflectionPool || lvl >= 4) {
+    const basin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.6, 0.24, 3.2)), stoneMat);
+    basin.position.set(0, 0.44, 4.4);
+    waterMat = trackMat(
+      new THREE.MeshStandardMaterial({
+        color: '#0EA5E9',
+        roughness: 0.12,
+        metalness: 0.55,
+      })
+    );
+    const water = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.0, 2.65)), waterMat);
+    water.rotation.x = -Math.PI / 2;
+    water.position.set(0, 0.58, 4.4);
+    scene.add(basin, water);
+  }
+
+  const flags: WavingClothFlag[] = [];
+  const flagCount = lvl >= 4 ? 4 : lvl >= 2 ? 2 : 1;
+  const flagPoleGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.07, 4.4, 6));
+  const flagPoleMat = makeToon('#E2E8F0');
+  const flagXPositions =
+    flagCount === 1
+      ? [-5.8]
+      : flagCount === 2
+      ? [-6.8, 6.8]
+      : [-8.4, -5.6, 5.6, 8.4];
+  flagXPositions.forEach((fx, idx) => {
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(flagPoleGeo, flagPoleMat);
+    pole.position.y = 2.2;
+    const clothGeo = trackGeo(new THREE.PlaneGeometry(1.85, 1.05, 5, 1));
+    clothGeo.translate(0.925, 0, 0);
+    const clothMat = makeToon(idx % 2 === 0 ? primaryHex : secondaryHex === '#18191F' ? '#FACC15' : secondaryHex, {
+      side: THREE.DoubleSide,
+    });
+    const cloth = new THREE.Mesh(clothGeo, clothMat);
+    cloth.position.set(0, 3.7, 0);
+    g.add(pole, cloth);
+    g.position.set(fx, 0.38, 4.8);
+    scene.add(g);
+    const posAttr = clothGeo.attributes.position as THREE.BufferAttribute;
+    flags.push({
+      group: g,
+      cloth,
+      basePositions: new Float32Array(posAttr.array),
+      phase: idx * 1.35,
+    });
+  });
+
+  // Plaza Lighting Bollards (glow warmly at night!)
+  const bollardGlowMats: THREE.MeshBasicMaterial[] = [];
+  [-7.5, -3.8, 3.8, 7.5].forEach((bx) => {
+    const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.1, 1.15, 6)), slateMat);
+    post.position.set(bx, 0.95, plazaD / 2 - 0.9);
+    const bulbMat = trackMat(new THREE.MeshBasicMaterial({ color: '#E2E8F0' }));
+    bollardGlowMats.push(bulbMat);
+    const bulb = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.14, 8, 8)), bulbMat);
+    bulb.position.set(bx, 1.56, plazaD / 2 - 0.9);
+    scene.add(post, bulb);
+  });
+
+  // 8. Landscaped Courtyard Trees
+  const hqTrees: Array<{ x: number; z: number; scale: number; isPine?: boolean }> = [];
+  const halfPlazaX = plazaW / 2 + 2.4;
+  for (let i = 0; i < 18; i++) {
+    const side = i % 2 === 0 ? -1 : 1;
+    const row = Math.floor(i / 2);
+    const tx = side * (halfPlazaX + (row % 3) * 2.2);
+    const tz = -9.5 + row * 2.35;
+    if (tz > 7.5 && tz < 14.5) continue;
+    hqTrees.push({ x: tx, z: tz, scale: 0.92 + (i % 3) * 0.22, isPine: i % 3 === 0 });
+  }
+  for (let i = -3; i <= 3; i++) {
+    hqTrees.push({ x: i * 4.4, z: -11.5 - (Math.abs(i) % 2) * 2.2, scale: 1.15, isPine: true });
+  }
+  addInstancedTreeGrove(scene, hqTrees, gradientMap, trackGeo, trackMat);
+
+  // 9. Living 3D Club-Livery Team Coach Bus & Executive Sedans on Boulevard
+  const busGroup = new THREE.Group();
+  const busBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.8, 1.65, 1.78)), clubAccentMat);
+  busBody.position.y = 1.05;
+  const busRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.16, 1.68)), makeToon('#F8FAFC'));
+  busRoof.position.y = 1.94;
+  const busGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.62, 1.82)), makeToon('#0F172A'));
+  busGlass.position.y = 1.32;
+  const busFrontGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.92, 1.56)), makeToon('#0F172A'));
+  busFrontGlass.position.set(2.91, 1.28, 0);
+  const wheelGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10));
+  wheelGeo.rotateX(Math.PI / 2);
+  const wheelMat = makeToon('#0F172A');
+  [
+    [-1.95, 0.9],
+    [-1.95, -0.9],
+    [1.85, 0.9],
+    [1.85, -0.9],
+  ].forEach(([wx, wz]) => {
+    const wMesh = new THREE.Mesh(wheelGeo, wheelMat);
+    wMesh.position.set(wx, 0.36, wz);
+    busGroup.add(wMesh);
+  });
+  const headlightMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF08A' }));
+  [-0.56, 0.56].forEach((hz) => {
+    const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.18, 0.26)), headlightMat);
+    hl.position.set(2.92, 0.65, hz);
+    busGroup.add(hl);
+  });
+  busGroup.add(busBody, busRoof, busGlass, busFrontGlass);
+  busGroup.position.set(-14, 0.03, 10.15);
+  scene.add(busGroup);
+
+  // Executive Sedan gliding in opposite lane
+  const carGroup = new THREE.Group();
+  const carBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.56, 1.24)), makeToon('#1E293B'));
+  carBase.position.y = 0.48;
+  const carCabin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 0.44, 1.12)), makeToon('#38BDF8'));
+  carCabin.position.set(0.1, 0.92, 0);
+  carGroup.add(carBase, carCabin);
+  carGroup.position.set(16, 0.03, 12.65);
+  scene.add(carGroup);
+
+  // 10. Strolling 3D Supporters & Club Executives on the Plaza
+  const walkers: Array<{ person: ArticulatedPerson; pathX: number; pathZ: number; spanX: number; speed: number; phase: number }> = [];
+  const walkerCount = 4 + lvl;
+  for (let i = 0; i < walkerCount; i++) {
+    const isFan = i % 2 === 0;
+    const p = buildArticulatedPerson(
+      isFan ? primaryHex : '#1E293B',
+      isFan ? secondaryHex : '#0F172A',
+      SKIN_TONES[i % SKIN_TONES.length],
+      0.78,
+      gradientMap,
+      trackGeo,
+      trackMat
+    );
+    scene.add(p.group);
+    walkers.push({
+      person: p,
+      pathX: (i - walkerCount / 2) * 2.4,
+      pathZ: 2.3 + (i % 3) * 1.75,
+      spanX: 3.4 + (i % 3) * 1.4,
+      speed: 0.36 + (i % 4) * 0.09,
+      phase: i * 1.45,
+    });
+  }
+
+  // Day / Night Switcher
+  const dayBg = new THREE.Color('#DCEAF6');
+  const nightBg = new THREE.Color('#0B1424');
+  const updateLightingForTimeOfDay = (targetScene: THREE.Scene, isDaytime: boolean) => {
+    targetScene.background = isDaytime ? dayBg : nightBg;
+    targetScene.fog = new THREE.Fog(isDaytime ? '#DCEAF6' : '#0B1424', 54, 122);
+    ambientLight.intensity = isDaytime ? 0.72 : 0.32;
+    hemiLight.intensity = isDaytime ? 0.56 : 0.25;
+    sunLight.intensity = isDaytime ? 1.28 : 0.62;
+    sunLight.color.set(isDaytime ? '#FFF7ED' : '#93C5FD');
+    rimLight.intensity = isDaytime ? 0.45 : 0.65;
+    lawnMat.color.set(isDaytime ? '#76B25B' : '#1E3A2F');
+    towerGlassMat.map = isDaytime ? dayWinTex : nightWinTex;
+    towerGlassMat.emissiveMap = isDaytime ? null : nightWinTex;
+    towerGlassMat.emissive.set(isDaytime ? '#000000' : '#FFFFFF');
+    towerGlassMat.emissiveIntensity = isDaytime ? 0 : 0.76;
+    towerGlassMat.needsUpdate = true;
+    signMat.map = isDaytime ? daySignTex : nightSignTex;
+    signMat.needsUpdate = true;
+    if (waterMat) {
+      waterMat.color.set(isDaytime ? '#0EA5E9' : '#0369A1');
+      waterMat.emissive.set(isDaytime ? '#000000' : '#38BDF8');
+      waterMat.emissiveIntensity = isDaytime ? 0 : 0.28;
+    }
+    for (const m of bollardGlowMats) {
+      m.color.set(isDaytime ? '#E2E8F0' : '#FDE047');
+    }
+  };
+
+  const animateFrame = (tSec: number, dt: number) => {
+    // Scroll LED Valuation Ticker
+    if (tickerTex) {
+      tickerTex.offset.x = (tickerTex.offset.x + dt * 0.14) % 1;
+    }
+
+    // Waving 3D Cloth Club Flags
+    for (let f = 0; f < flags.length; f++) {
+      const fl = flags[f];
+      const posAttr = fl.cloth.geometry.attributes.position as THREE.BufferAttribute;
+      const arr = posAttr.array as Float32Array;
+      const base = fl.basePositions;
+      for (let v = 0; v < posAttr.count; v++) {
+        const bx = base[v * 3];
+        const amp = (bx / 1.45) * 0.18;
+        arr[v * 3 + 2] = Math.sin(tSec * 6.5 - bx * 3.4 + fl.phase) * amp;
+      }
+      posAttr.needsUpdate = true;
+    }
+
+    // L5 Aviation Beacon Pulse
+    if (beaconMat) {
+      const on = Math.sin(tSec * 4.5) > 0;
+      beaconMat.color.set(on ? '#EF4444' : '#7F1D1D');
+    }
+
+    // Team Coach Bus & Executive Sedan gliding along front boulevard
+    const busCycle = ((tSec * 0.085) % 1);
+    busGroup.position.x = -34 + busCycle * 68;
+    const carCycle = ((tSec * 0.14 + 0.4) % 1);
+    carGroup.position.x = 34 - carCycle * 68;
+
+    // Strolling supporters & staff on plaza
+    walkers.forEach((w) => {
+      const wave = Math.sin(tSec * w.speed + w.phase);
+      const deriv = Math.cos(tSec * w.speed + w.phase);
+      w.person.group.position.set(w.pathX + wave * w.spanX, 0.38, w.pathZ);
+      w.person.group.rotation.y = deriv >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      const stride = Math.sin(tSec * 6.8 + w.phase) * 0.42;
+      w.person.leftLeg.rotation.x = stride;
+      w.person.rightLeg.rotation.x = -stride;
+      w.person.leftArm.rotation.x = -stride * 0.8;
+      w.person.rightArm.rotation.x = stride * 0.8;
+    });
+  };
+
+  return {
+    sceneKind: 'hq',
+    updateLightingForTimeOfDay,
+    animateFrame,
+    dispose: () => {
+      geometries.forEach((g) => g.dispose());
+      materials.forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
+    },
+  };
+}

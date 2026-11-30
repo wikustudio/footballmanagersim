@@ -60,7 +60,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <i className="fa-solid fa-compass text-sky-700"></i>
           <span>{isDe ? 'Kompendium & Spielmechaniken' : 'Rulebook & Game Mechanics'}</span>
           <span className="text-[#9A9890]">·</span>
-          <span className="text-[#6B7280] tabular-nums">v3.0</span>
+          <span className="text-[#6B7280] tabular-nums">v3.1</span>
         </div>
 
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-[#18191F] tracking-tight leading-[1.1] mb-5">
@@ -118,21 +118,119 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
       {/* Main Bento Grid */}
       <div className="space-y-6">
-        {/* v3.0 Spotlight Bento Box */}
+        {/* v3.1 Spotlight Bento Box */}
         {(activeSection === 'all' || activeSection === 'updates') && (
           <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
               <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
                 <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
-                  v3.0 Spotlight
+                  v3.1 Spotlight
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight leading-snug">
-                  3D Broadcast Workspace, Live Stadium &amp; Unified Standings Engine
+                  3D World Cup Arenas, Live Campus Grounds &amp; Dynamic Matchdays
                 </h2>
               </div>
               <span className="shrink-0 whitespace-nowrap text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5">
                 <i className="fa-solid fa-sparkles text-amber-600"></i>
                 <span>Latest Release</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* 1. 3D Training Pitch & Commercial HQ */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm mb-3 border border-emerald-200">
+                    <i className="fa-solid fa-city"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    3D Training Pitch &amp; Commercial HQ
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Upgraded real-time 3D Squad Training Complex with live passing rondos, cone sprints, penalty-box finishing, and a scalable Level 1–5 glass Commercial HQ campus with skybridges, reflecting pool, LED ticker, and helipad.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-emerald-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Real-Time 3D Club Campus</span>
+                </div>
+              </div>
+
+              {/* 2. 3D World Cup Stadiums & Atmosphere */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-sm mb-3 border border-amber-200">
+                    <i className="fa-solid fa-earth-americas"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    3D World Cup Arenas &amp; Atmosphere
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Authentic 3D host-nation tournament stadiums with an interactive 6-venue Host Tour, 50/50 dual-nation crowds, waving flags, golden championship LED perimeter ribbons, and carnival confetti showers.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-amber-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>6-Venue Host Tour &amp; Finals</span>
+                </div>
+              </div>
+
+              {/* 3. Streamlined Venue Studio & Day/Night Sims */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-sm mb-3 border border-sky-200">
+                    <i className="fa-solid fa-sliders"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Venue Studio &amp; Day/Night Shifts
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Redesigned Stadium Customization studio with selectable roof canopies, floodlight arrays, and scoreboards, paired with organic Day-to-Night lighting shifts across simulated matchdays.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-sky-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Roofs, Lights &amp; Kickoff Lighting</span>
+                </div>
+              </div>
+
+              {/* 4. Dynamic Crowd Spread & Away-Fan Turnout */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center text-sm mb-3 border border-purple-200">
+                    <i className="fa-solid fa-users-viewfinder"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Dynamic Crowds &amp; Away Turnout
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Matchday supporters organically spread across wings, corners, and upper tiers as attendance fluctuates, while traveling away fans vary realistically from quiet road trips to packed derbies with flags and flares.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-purple-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Living Matchday Attendance</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* v3.0 Historical Archive Bento Box */}
+        {activeSection === 'updates' && (
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm transition-all relative overflow-hidden">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+              <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-[#4B5563] bg-[#F5F4F0] border border-[#E6E3DC] px-2.5 py-1 rounded-xl">
+                  v3.0 Archive
+                </span>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#18191F] tracking-tight leading-snug">
+                  3D Broadcast Workspace, Live Stadium &amp; Unified Standings Engine
+                </h2>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-xs text-[#6B7280] font-semibold flex items-center gap-1.5">
+                <i className="fa-solid fa-clock-rotate-left text-[#9A9890]"></i>
+                <span>Archived Milestone</span>
               </span>
             </div>
 

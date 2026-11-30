@@ -6,8 +6,11 @@ import {
   PitchDesignId,
   ShotEvent,
   StadiumArchitectureStyle,
+  StadiumFloodlightType,
   StadiumNamingRightsDeal,
   StadiumPolicy,
+  StadiumRoofType,
+  StadiumScoreboardType,
   SupercupResult,
   TableRow,
 } from '../types';
@@ -24,6 +27,7 @@ import {
   resolveDivisionClubs,
 } from './standingsEngine';
 import { resolveCuratedTier1StadiumStyle } from './tier1StadiumDesigns';
+import { resolveIconicClubStadium } from './iconicClubStadiums';
 import {
   computeCupTieOdds,
   computeMatchdayReadinessModifier,
@@ -330,6 +334,139 @@ export const STADIUM_STYLE_OPTIONS: Array<{
 export const getStadiumStyleMeta = (style?: StadiumArchitectureStyle) =>
   STADIUM_STYLE_OPTIONS.find((s) => s.id === style) || STADIUM_STYLE_OPTIONS[2];
 
+export interface VenueFeatureOption<T extends string> {
+  id: T;
+  name: string;
+  shortName: string;
+  desc: string;
+}
+
+export const STADIUM_ROOF_OPTIONS: Array<VenueFeatureOption<StadiumRoofType>> = [
+  {
+    id: 'auto',
+    name: 'Club Default Roof',
+    shortName: 'Auto',
+    desc: 'Follows your stadium architecture and heritage blueprint',
+  },
+  {
+    id: 'open_air',
+    name: 'Open-Air Cauldron',
+    shortName: 'Open Sky',
+    desc: 'Pure uncovered bowl with crisp club-trimmed upper parapets',
+  },
+  {
+    id: 'truss_canopy',
+    name: 'Steel Lattice Trusses',
+    shortName: 'Steel Truss',
+    desc: 'Industrial Warren steel roof girders with warm underside downlights',
+  },
+  {
+    id: 'floating_ring',
+    name: 'Modern Floating Halo',
+    shortName: 'Halo Ring',
+    desc: 'Sleek hovering architectural ring deck with glowing club fascia',
+  },
+  {
+    id: 'cable_tension',
+    name: 'Cable-Stayed Masts',
+    shortName: 'Stay Masts',
+    desc: 'Towering exterior steel masts suspending the roof with taut cables',
+  },
+  {
+    id: 'arch_crown',
+    name: 'Signature Sky Arch',
+    shortName: 'Sky Arch',
+    desc: 'Monumental illuminated parabolic arch soaring above the main stand',
+  },
+];
+
+export const STADIUM_FLOODLIGHT_OPTIONS: Array<VenueFeatureOption<StadiumFloodlightType>> = [
+  {
+    id: 'auto',
+    name: 'Club Default Lights',
+    shortName: 'Auto',
+    desc: 'Standard lighting setup matched to your arena tier',
+  },
+  {
+    id: 'classic_pylons',
+    name: 'Classic 4-Corner Pylons',
+    shortName: '4 Pylons',
+    desc: 'Traditional tall steel floodlight towers with angled lamp banks',
+  },
+  {
+    id: 'modern_ring',
+    name: 'Integrated Roof LEDs',
+    shortName: 'Roof LEDs',
+    desc: 'Clean pole-free LED light strips built along the upper bowl rim',
+  },
+  {
+    id: 'twin_towers',
+    name: 'Glowing Glass Towers',
+    shortName: 'Glass Towers',
+    desc: 'Four architectural corner towers illuminated in club colors at night',
+  },
+  {
+    id: 'halo_paddles',
+    name: 'Olympic Light Paddles',
+    shortName: 'Halo Paddles',
+    desc: 'Twelve dramatic inward-tilted triangular floodlight paddles around the rim',
+  },
+  {
+    id: 'led_gantries',
+    name: 'Sideline Light Gantries',
+    shortName: 'LED Gantries',
+    desc: 'Elevated broadcast steel light bridges spanning both sidelines',
+  },
+];
+
+export const STADIUM_SCOREBOARD_OPTIONS: Array<VenueFeatureOption<StadiumScoreboardType>> = [
+  {
+    id: 'auto',
+    name: 'Club Default Board',
+    shortName: 'Auto',
+    desc: 'Classic elevated corner LED jumbotron',
+  },
+  {
+    id: 'classic_corner',
+    name: 'Corner Jumbotron',
+    shortName: 'Corner LED',
+    desc: 'Elevated high-contrast broadcast screen in the north-east corner',
+  },
+  {
+    id: 'dual_jumbotron',
+    name: 'Dual End-Zone Screens',
+    shortName: 'Dual Screens',
+    desc: 'Paired giant LED video boards facing both home and away ends',
+  },
+  {
+    id: 'center_halo',
+    name: '360° Suspended Cube',
+    shortName: 'Center Cube',
+    desc: 'Cable-suspended four-sided arena video cube hovering over midfield',
+  },
+  {
+    id: 'retro_clock',
+    name: 'Heritage Clock Tower',
+    shortName: 'Retro Clock',
+    desc: 'Classic pediment clock face paired with a vintage club scoreboard',
+  },
+  {
+    id: 'ribbon_wall',
+    name: 'Panoramic LED Wall',
+    shortName: 'Wide Wall',
+    desc: 'Extra-wide panoramic cinema screen framing the North stand',
+  },
+];
+
+export const getStadiumRoofMeta = (id?: StadiumRoofType) =>
+  STADIUM_ROOF_OPTIONS.find((o) => o.id === id) || STADIUM_ROOF_OPTIONS[0];
+
+export const getStadiumFloodlightMeta = (id?: StadiumFloodlightType) =>
+  STADIUM_FLOODLIGHT_OPTIONS.find((o) => o.id === id) || STADIUM_FLOODLIGHT_OPTIONS[0];
+
+export const getStadiumScoreboardMeta = (id?: StadiumScoreboardType) =>
+  STADIUM_SCOREBOARD_OPTIONS.find((o) => o.id === id) || STADIUM_SCOREBOARD_OPTIONS[0];
+
 /**
  * Deterministically assigns authentic architectural variety across clubs/countries/tiers
  * while respecting any explicit override or saved club preference.
@@ -353,6 +490,11 @@ export const resolveClubStadiumStyle = (
     club?.stadiumStyle === 'open_terrace'
   ) {
     return club.stadiumStyle;
+  }
+
+  const iconicBlueprint = resolveIconicClubStadium(club);
+  if (iconicBlueprint) {
+    return iconicBlueprint.baseStyle;
   }
 
   const curatedTier1Style = resolveCuratedTier1StadiumStyle(club);
@@ -729,10 +871,76 @@ export interface SeatOccupancyProfile {
   vipBoxesCount: number;
 }
 
+export interface SeatOccupancyProfileOptions {
+  matchdaySeed?: number;
+  awayTurnoutFactor?: number;
+  isWorldCup?: boolean;
+}
+
+/**
+ * Deterministic realistic away-fan turnout multiplier per fixture.
+ * Produces authentic real-life matchday fluctuation:
+ * - ~22% packed away allocations (derbies / marquee rivals / big traveling clubs: 0.86–1.04)
+ * - ~48% solid traveling support (standard weekend league fixtures: 0.48–0.80)
+ * - ~30% sparse away trips (distant travel / midweek / small away following: 0.16–0.42)
+ */
+export const computeMatchdayAwayTurnoutFactor = (
+  matchday: number,
+  opponentName: string = '',
+  isWorldCup: boolean = false
+): number => {
+  if (isWorldCup) return 0.98;
+  let strHash = 2166136261;
+  const key = `${Math.max(0, Math.floor(matchday))}:${(opponentName || '').trim().toLowerCase()}`;
+  for (let i = 0; i < key.length; i++) {
+    strHash ^= key.charCodeAt(i);
+    strHash = Math.imul(strHash, 16777619);
+  }
+  const u1 = ((strHash >>> 0) % 10000) / 10000;
+  const u2 = (((Math.imul(strHash ^ 0x9e3779b9, 2654435761)) >>> 0) % 10000) / 10000;
+
+  // Big-following club name heuristic nudges away turnout upward subtly
+  const lower = opponentName.toLowerCase();
+  const isBigTravelingClub =
+    lower.includes('bayern') ||
+    lower.includes('dortmund') ||
+    lower.includes('schalke') ||
+    lower.includes('frankfurt') ||
+    lower.includes('köln') ||
+    lower.includes('koln') ||
+    lower.includes('hamburg') ||
+    lower.includes('liverpool') ||
+    lower.includes('united') ||
+    lower.includes('arsenal') ||
+    lower.includes('chelsea') ||
+    lower.includes('real madrid') ||
+    lower.includes('barcelona') ||
+    lower.includes('milan') ||
+    lower.includes('inter') ||
+    lower.includes('juventus') ||
+    lower.includes('boca') ||
+    lower.includes('river') ||
+    lower.includes('celtic') ||
+    lower.includes('rangers');
+
+  const roll = Math.min(0.999, u1 + (isBigTravelingClub ? 0.18 : 0));
+  if (roll >= 0.78) {
+    // Packed away sector (86%–104%)
+    return Number((0.86 + u2 * 0.18).toFixed(3));
+  }
+  if (roll >= 0.30) {
+    // Moderate/solid traveling support (46%–80%)
+    return Number((0.46 + u2 * 0.34).toFixed(3));
+  }
+  // Quiet / distant away trip (16%–42%)
+  return Number((0.16 + u2 * 0.26).toFixed(3));
+};
+
 export const computeSeatOccupancyProfile = (
   attendance: number,
   capacity: number,
-  isMatchday: boolean = true
+  isMatchday: boolean = true,
+  options?: SeatOccupancyProfileOptions
 ): SeatOccupancyProfile => {
   const safeCap = Math.max(500, capacity || 5000);
   const rawAtt =
@@ -742,29 +950,49 @@ export const computeSeatOccupancyProfile = (
   const safeAtt = isMatchday ? Math.max(0, Math.min(safeCap, rawAtt)) : 0;
   const totalRatio = isMatchday && safeAtt > 0 ? Math.max(0.02, Math.min(1, safeAtt / safeCap)) : 0;
 
-  // Authentic section fill hierarchy:
+  // Authentic section fill hierarchy with natural arena-wide organic spread:
   // 1. Behind-the-goal Home Fan Section (homeEndFill) ALWAYS fills first.
   // 2. Halfway / Center-line midfield sections (mainMidfieldFill, oppositeMidfieldFill) fill next.
-  // 3. Touchline outer wings & Away End fill after center-line seats.
-  // 4. Corner sweeps (cornerFill) & upper rings (upperTierFill) fill last, so a ~75% crowd
-  //    (e.g. 31,087 / 41,575) visibly shows ~25% open seats in corners and outer upper wings.
+  // 3. Touchline outer wings & corners get realistic organic fan pockets even at moderate attendance.
+  // 4. Away End fluctuates independently per fixture via awayTurnoutFactor (packed derby vs quiet away trip).
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
-  const homeEndFill = isMatchday && totalRatio > 0 ? clamp01(0.18 + Math.pow(totalRatio, 0.72) * 0.88) : 0;
-  const mainMidfieldFill = isMatchday && totalRatio > 0 ? clamp01(0.10 + Math.pow(totalRatio, 0.78) * 0.92) : 0;
-  const oppositeMidfieldFill = isMatchday && totalRatio > 0 ? clamp01(0.08 + Math.pow(totalRatio, 0.80) * 0.92) : 0;
-  const mainWingFill = isMatchday && totalRatio > 0 ? clamp01(Math.max(0, totalRatio - 0.22) / 0.78) : 0;
-  const oppositeWingFill = isMatchday && totalRatio > 0 ? clamp01(Math.max(0, totalRatio - 0.25) / 0.75) : 0;
-  const awayEndFill =
-    isMatchday && totalRatio > 0
-      ? clamp01(Math.pow(totalRatio, 1.05) * 0.96 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0))
-      : 0;
+  const isWorldCup = Boolean(options?.isWorldCup);
+  const homeEndFill = isMatchday && totalRatio > 0
+    ? clamp01(isWorldCup ? 0.90 + totalRatio * 0.10 : 0.18 + Math.pow(totalRatio, 0.72) * 0.88)
+    : 0;
+  const mainMidfieldFill = isMatchday && totalRatio > 0
+    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.10 + Math.pow(totalRatio, 0.78) * 0.92)
+    : 0;
+  const oppositeMidfieldFill = isMatchday && totalRatio > 0
+    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.08 + Math.pow(totalRatio, 0.80) * 0.92)
+    : 0;
+  const mainWingFill = isMatchday && totalRatio > 0
+    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.44, (totalRatio - 0.16) / 0.84))
+    : 0;
+  const oppositeWingFill = isMatchday && totalRatio > 0
+    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.42, (totalRatio - 0.18) / 0.82))
+    : 0;
+
+  let awayEndFill = 0;
+  if (isMatchday && totalRatio > 0) {
+    if (isWorldCup) {
+      awayEndFill = clamp01(0.90 + totalRatio * 0.10);
+    } else if (typeof options?.awayTurnoutFactor === 'number' && Number.isFinite(options.awayTurnoutFactor)) {
+      const f = Math.max(0.12, Math.min(1.15, options.awayTurnoutFactor));
+      // Allows sparse ~14–32% away sections AND packed ~90–100% away allocations regardless of small home fluctuations
+      awayEndFill = clamp01(f * (0.58 + totalRatio * 0.46) + (totalRatio > 0.95 ? (totalRatio - 0.95) * 1.4 : 0));
+    } else {
+      awayEndFill = clamp01(Math.pow(totalRatio, 1.05) * 0.96 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0));
+    }
+  }
+
   const cornerFill =
     isMatchday && totalRatio > 0
-      ? clamp01(Math.pow(Math.max(0, (totalRatio - 0.24) / 0.76), 1.28))
+      ? clamp01(isWorldCup ? 0.84 + totalRatio * 0.16 : Math.max(totalRatio * 0.34, Math.pow(Math.max(0, (totalRatio - 0.18) / 0.82), 1.20)))
       : 0;
   const upperTierFill =
     isMatchday && totalRatio > 0
-      ? clamp01(Math.pow(Math.max(0, (totalRatio - 0.30) / 0.70), 1.22))
+      ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.pow(Math.max(0, (totalRatio - 0.24) / 0.76), 1.16))
       : 0;
 
   const tierCount: 1 | 2 | 3 = safeCap >= 45000 ? 3 : safeCap >= 15000 ? 2 : 1;
@@ -1194,6 +1422,57 @@ export const computeMatchTimeOfDay = (
   const offset = md === 0 ? Math.abs(numClub + numOpp) % 5 : Math.abs(numClub) % 5;
   const bucket = Math.abs(md * 3 + offset) % 10;
   return bucket < 7 ? 'day' : 'night';
+};
+
+/**
+ * Computes an irregular, non-periodic Day/Night schedule for live matchday simulation.
+ * Mostly daytime with occasional floodlit night stretches (3–5 matchdays separated by
+ * uneven 7–15 matchday intervals) so lighting transitions naturally every once in a while
+ * rather than alternating on a rigid regular beat.
+ */
+export const computeLiveSimTimeOfDay = (
+  matchday: number = 0,
+  clubId: number | string = 1,
+  seed: number | string = 1
+): MatchTimeOfDay => {
+  const md = Math.max(0, Math.round(matchday || 0));
+  const numClub =
+    typeof clubId === 'number'
+      ? clubId
+      : String(clubId)
+          .split('')
+          .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 7);
+  const numSeed =
+    typeof seed === 'number'
+      ? seed
+      : String(seed)
+          .split('')
+          .reduce((acc, ch) => (acc * 31 + ch.charCodeAt(0)) | 0, 13);
+
+  const mix = (n: number): number => {
+    let x = (n ^ 0x9e3779b9) >>> 0;
+    x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0;
+    x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0;
+    return ((x ^ (x >>> 16)) >>> 0) / 4294967296;
+  };
+
+  const baseSeed = ((Math.imul(numClub, 2654435761) ^ Math.imul(numSeed, 2246822519)) >>> 0);
+  let cursor = 0;
+  let isNight = false;
+  for (let segIdx = 0; segIdx < 48; segIdx++) {
+    const r = mix((baseSeed + Math.imul(segIdx, 1013904223)) >>> 0);
+    const segLen = isNight
+      ? 3 + Math.floor(r * 3) // 3..5 matchdays of floodlit night football
+      : segIdx === 0
+      ? 4 + Math.floor(r * 8) // initial daytime stretch: 4..11 matchdays
+      : 7 + Math.floor(r * 9); // uneven daytime gaps: 7..15 matchdays
+    if (md < cursor + segLen) {
+      return isNight ? 'night' : 'day';
+    }
+    cursor += segLen;
+    isNight = !isNight;
+  }
+  return 'day';
 };
 
 export interface LiveMatchChoreography {

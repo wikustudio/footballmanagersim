@@ -101,8 +101,8 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
         title: { en: 'Trust Squad Backups', de: 'Auf interne Ersatzspieler setzen' },
         goodPct: 100,
         goodTxt: { 
-          en: 'Save Budget (€0) · Squad OVR -1', 
-          de: 'Budget geschont (€0) · Kader GES -1' 
+          en: `Save Budget (${formatMoney(0)}) · Squad OVR -1`, 
+          de: `Budget geschont (${formatMoney(0)}) · Kader GES -1` 
         },
       },
       cost: surgeryCost,

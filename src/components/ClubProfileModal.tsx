@@ -228,7 +228,7 @@ export const ClubProfileModal: React.FC<ClubProfileModalProps> = ({ state, lang,
             >
               <i className="fa-solid fa-chart-line text-[11px]"></i>
               <span>{isDe ? 'Liga-Entwicklung' : 'League Development'}</span>
-              <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono tabular-nums ${
+              <span className={`text-[10px] px-1.5 py-0.5 leading-none rounded-full font-mono tabular-nums ${
                 activeTab === 'league' ? 'bg-white/20 text-white' : 'bg-white text-[#18191F] border border-[#E6E3DC]'
               }`}>
                 {leagueHistory.length}
@@ -1262,7 +1262,7 @@ export const ClubProfileModal: React.FC<ClubProfileModalProps> = ({ state, lang,
                         )}
                       </div>
                       <div className="flex items-center gap-1.5 text-[10px] text-[#6B7280]">
-                        <span className="px-1.5 py-0.5 rounded text-[8px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 leading-none">
+                        <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200 leading-none">
                           World Cup
                         </span>
                         <span className="truncate">

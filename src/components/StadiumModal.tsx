@@ -712,7 +712,7 @@ export const StadiumModal: React.FC<StadiumModalProps> = ({
                   <div className="relative w-full h-24 mt-4 mb-5">
                     <div className="absolute top-0 left-0 w-full border-t border-dashed border-[#D6D3CB] z-0" />
                     <div className="absolute bottom-0 left-0 w-full border-b border-[#D6D3CB] z-0" />
-                    <div className="absolute -top-4 right-0 text-[8px] text-[#6B7280] font-semibold uppercase tracking-wider tabular-nums">
+                    <div className="absolute -top-4 right-0 text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider tabular-nums">
                       {t('MAX', 'MAX')} · {formatNum(currentCap)}
                     </div>
 

@@ -38,12 +38,12 @@ interface HeaderProps {
 const WORKSPACE_TABS: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: string }> = [
   { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: 'fa-table-columns' },
   { id: 'squad', label: 'Squad', shortLabel: 'Squad', icon: 'fa-users' },
-  { id: 'commercial', label: 'Commercial', shortLabel: 'Commercial', icon: 'fa-briefcase' },
+  { id: 'commercial', label: 'Commercial', shortLabel: 'Finance', icon: 'fa-briefcase' },
   { id: 'infrastructure', label: 'Infrastructure', shortLabel: 'Venue', icon: 'fa-landmark' },
   { id: 'board', label: 'Board & Manager', shortLabel: 'Board', icon: 'fa-user-tie' },
 ];
 
-export const Header: React.FC<HeaderProps> = ({
+export const Header: React.FC<HeaderProps> = React.memo(({
   lang,
   viewMode,
   onToggleLang,
@@ -121,7 +121,7 @@ export const Header: React.FC<HeaderProps> = ({
       : 'Standard';
 
   return (
-    <header className="fixed top-0 inset-x-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-xl border-b border-[#E6E3DC] transition-colors">
+    <header className="fixed top-0 inset-x-0 z-40 bg-[#F5F3EE]/96 border-b border-[#E5E1D8] shadow-[0_1px_12px_rgba(24,25,31,0.035)] transition-colors">
       <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-6 py-2">
         {/* Main Single Row */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
@@ -137,7 +137,7 @@ export const Header: React.FC<HeaderProps> = ({
                 onResetGame();
               }
             }}
-            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition text-left shrink-0 min-w-0"
+            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition text-left flex-1 lg:flex-none min-w-0"
           >
             {hasActiveGame && gameState?.club ? (
               <ClubLogo
@@ -151,7 +151,7 @@ export const Header: React.FC<HeaderProps> = ({
                 <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim" className="w-full h-full object-cover" />
               </div>
             )}
-            <span className="text-sm sm:text-[15px] font-extrabold tracking-tight text-[#18191F] truncate max-w-[130px] sm:max-w-[190px]">
+            <span className="text-sm sm:text-[15px] font-extrabold tracking-tight text-[#18191F] truncate max-w-full lg:max-w-[135px] xl:max-w-[200px]">
               {hasActiveGame && gameState?.club ? gameState.club.name : 'Football Manager Sim'}
             </span>
           </button>
@@ -169,7 +169,7 @@ export const Header: React.FC<HeaderProps> = ({
                     key={tab.id}
                     type="button"
                     onClick={() => onSelectTab(tab.id)}
-                    className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
+                    className={`px-2.5 xl:px-3.5 py-1.5 rounded-full text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                       isActive
                         ? 'bg-[#18191F] text-white shadow-sm'
                         : 'text-[#4B5563] hover:text-[#18191F] hover:bg-[#F5F4F0]'
@@ -186,10 +186,10 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Right: Install PWA / Search Actions / Notifications / Profile / More */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PWAInstallButton variant="header" />
-            {/* Quick Action Search (Desktop & Tablet) */}
+            {/* Quick Action Search (Tablet md & Wide Desktop xl+) */}
             {hasActiveGame && viewMode === 'game' && quickActions.length > 0 && (
-              <div ref={searchRef} className="relative hidden md:block">
-                <div className="flex items-center gap-2 bg-white border border-[#E6E3DC] rounded-full px-3 py-1.5 shadow-[0_1px_2px_rgba(24,25,31,0.03)] w-44 xl:w-52">
+              <div ref={searchRef} className="relative hidden md:block lg:hidden xl:block">
+                <div className="flex items-center gap-2 bg-white border border-[#E6E3DC] focus-within:border-[#18191F]/45 focus-within:ring-2 focus-within:ring-[#18191F]/8 rounded-full px-3 py-1.5 shadow-[0_1px_2px_rgba(24,25,31,0.03)] w-44 xl:w-52 transition-all">
                   <i className="fa-solid fa-magnifying-glass text-[11px] text-[#6B7280]" />
                   <input
                     type="text"
@@ -269,7 +269,7 @@ export const Header: React.FC<HeaderProps> = ({
                   type="button"
                   onClick={() => setNotifOpen((p) => !p)}
                   aria-label="Club Notifications"
-                  className="relative w-9 h-9 rounded-full bg-white border border-[#E6E3DC] text-[#18191F] hover:bg-[#F6F5F1] flex items-center justify-center cursor-pointer transition shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
+                  className="relative w-9 h-9 rounded-full bg-white border border-[#E6E3DC] text-[#18191F] hover:bg-[#F6F5F1] hover:border-[#CBC6BA] active:scale-95 flex items-center justify-center cursor-pointer transition shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
                 >
                   <i className="fa-regular fa-bell text-sm" />
                   {notifications.length > 0 && (
@@ -354,16 +354,16 @@ export const Header: React.FC<HeaderProps> = ({
                   if (onOpenManagerProfile) onOpenManagerProfile();
                   else onSelectTab?.('board');
                 }}
-                className="hidden sm:flex items-center gap-2 bg-white border border-[#E6E3DC] hover:border-[#18191F] rounded-full pl-1.5 pr-3 py-1 transition cursor-pointer shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
+                className="hidden sm:flex items-center gap-2 bg-white border border-[#E6E3DC] hover:border-[#18191F] rounded-full pl-1.5 pr-3 lg:pr-1.5 xl:pr-3 py-1 transition cursor-pointer shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
               >
-                <span className="w-7 h-7 rounded-full bg-[#18191F] text-white text-xs font-black flex items-center justify-center">
+                <span className="w-7 h-7 rounded-full bg-[#18191F] text-white text-xs font-black flex items-center justify-center shrink-0">
                   {managerDisplay.charAt(0).toUpperCase()}
                 </span>
-                <div className="text-left leading-tight">
-                  <div className="text-[11px] font-extrabold text-[#18191F] uppercase truncate max-w-[92px]">
+                <div className="text-left leading-tight lg:hidden xl:block">
+                  <div className="text-[11px] font-extrabold text-[#18191F] uppercase truncate max-w-[100px]">
                     {managerDisplay}
                   </div>
-                  <div className="text-[9px] font-semibold text-[#6B7280]">
+                  <div className="text-[10px] font-semibold text-[#6B7280]">
                     {difficultyDisplay}
                   </div>
                 </div>
@@ -375,17 +375,17 @@ export const Header: React.FC<HeaderProps> = ({
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-3 py-2 rounded-full border transition text-xs font-bold cursor-pointer ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full border transition active:scale-95 text-xs font-bold cursor-pointer ${
                   moreMenuOpen
-                    ? 'bg-[#18191F] text-white border-[#18191F]'
-                    : 'bg-white text-[#18191F] border-[#E6E3DC] hover:bg-[#F6F5F1]'
+                    ? 'bg-[#18191F] text-white border-[#18191F] shadow-sm'
+                    : 'bg-white text-[#18191F] border-[#E6E3DC] hover:bg-[#F6F5F1] hover:border-[#CBC6BA]'
                 }`}
                 title="More options & community"
               >
                 <i className="fa-solid fa-bars text-xs" />
                 <span>More</span>
                 {unreadCrashCount > 0 && (
-                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                  <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-500/20" />
                 )}
               </button>
 
@@ -595,7 +595,7 @@ export const Header: React.FC<HeaderProps> = ({
         {hasActiveGame && viewMode === 'game' && onSelectTab && (
           <nav
             aria-label="Mobile workspace navigation"
-            className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 pb-0.5 -mx-1 px-1"
+            className="grid grid-cols-5 lg:hidden gap-1 sm:gap-1.5 pt-2 pb-0.5"
           >
             {WORKSPACE_TABS.map((tab) => {
               const isActive = activeTab === tab.id;
@@ -604,14 +604,14 @@ export const Header: React.FC<HeaderProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => onSelectTab(tab.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap shrink-0 border ${
+                  className={`px-1 sm:px-2.5 py-1.5 rounded-xl sm:rounded-full text-[10px] sm:text-xs font-bold transition active:scale-95 cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 min-w-0 min-h-[40px] sm:min-h-0 border leading-tight ${
                     isActive
-                      ? 'bg-[#18191F] text-white border-[#18191F] shadow-sm'
-                      : 'bg-white text-[#4B5563] border-[#E6E3DC]'
+                      ? 'bg-[#18191F] text-white border-[#18191F] shadow-[0_3px_10px_rgba(24,25,31,0.18)]'
+                      : 'bg-white text-[#4B5563] border-[#E6E3DC] hover:text-[#18191F] hover:border-[#CBC6BA]'
                   }`}
                 >
-                  <i className={`fa-solid ${tab.icon} text-[10px]`} />
-                  <span>{tab.shortLabel}</span>
+                  <i className={`fa-solid ${tab.icon} text-[11px] sm:text-[10px] shrink-0`} />
+                  <span className="truncate max-w-full">{tab.shortLabel}</span>
                 </button>
               );
             })}
@@ -620,4 +620,13 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
     </header>
   );
-};
+}, (prev, next) =>
+  prev.lang === next.lang &&
+  prev.viewMode === next.viewMode &&
+  prev.hasActiveGame === next.hasActiveGame &&
+  prev.isModActive === next.isModActive &&
+  prev.unreadCrashCount === next.unreadCrashCount &&
+  prev.gameState === next.gameState &&
+  prev.activeTab === next.activeTab &&
+  prev.notifications === next.notifications
+);

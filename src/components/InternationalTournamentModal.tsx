@@ -27,9 +27,11 @@ import {
 import confetti from 'canvas-confetti';
 import { BroadcastBadge } from './BroadcastBadge';
 import { PrestigeTrophy } from './PrestigeTrophy';
+import { StadiumBowl3D } from './StadiumBowl3D';
 import { WorldCupLiveMatchArena, WorldCupLiveEvent } from './WorldCupLiveMatchArena';
 import {
   WorldCupVenueStage,
+  formatStadiumStyleLabel,
   getHostCountryStadiumRoster,
   getWorldCupMatchVenue,
 } from '../engine/worldCupStadiums';
@@ -208,6 +210,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
     if (initialSavedState?.selectedTeam) return initialSavedState.selectedTeam;
     return null;
   });
+  const [previewVenueIdx, setPreviewVenueIdx] = useState<number>(0);
 
   // Director Blueprint State
   const [availableCoaches, setAvailableCoaches] = useState<NationalCoachProfile[]>(() => initialSavedState?.availableCoaches || []);
@@ -854,25 +857,110 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                 transition={{ duration: 0.14 }}
                 className="flex flex-col gap-5 flex-1 justify-between"
               >
-                <div className="space-y-5">
-                  <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                    <div className="flex items-center gap-4">
-                      <span className="text-4xl sm:text-5xl">{hostNation.flag}</span>
-                      <div>
-                        <div className="text-[11px] font-bold uppercase tracking-wider text-amber-800 mb-0.5">
-                          Official Federation Call-Up · Tier 1 Sporting Director Invitation
+                <div className="space-y-4">
+                  {/* Live 3D World Cup Host Stadium & Festival Atmosphere Showcase */}
+                  {(() => {
+                    const activePreviewVenue = hostStadiumRoster[previewVenueIdx] || grandFinalVenue;
+                    const primaryNation = offeredTeams[0];
+                    const rivalNation = offeredTeams[1] || offeredTeams[0];
+                    const showcaseClub = {
+                      id: 880000 + previewVenueIdx,
+                      name: activePreviewVenue.name,
+                      tier: 1,
+                      baseOvr: 92,
+                      color: primaryNation?.color || '#1D4ED8',
+                      stadium: activePreviewVenue.capacity,
+                      country: hostNation.code,
+                    };
+                    return (
+                      <div
+                        className="rounded-2xl overflow-hidden border border-[#E6E3DC] bg-[#0B1424] shadow-sm"
+                        data-testid="wc-host-stadium-showcase"
+                      >
+                        <div className="relative">
+                          <StadiumBowl3D
+                            club={showcaseClub}
+                            pitchDesignId={activePreviewVenue.pitchDesignId}
+                            stadiumStyle={activePreviewVenue.stadiumStyle}
+                            roofType={activePreviewVenue.roofType}
+                            floodlightType={activePreviewVenue.floodlightType}
+                            scoreboardType={activePreviewVenue.scoreboardType}
+                            stadiumPolicy="ultras"
+                            vipHospitalityActive={true}
+                            attendance={activePreviewVenue.capacity}
+                            capacity={activePreviewVenue.capacity}
+                            isLive={false}
+                            currentMatchday={1}
+                            totalMatchdays={6}
+                            opponentName={rivalNation?.name || hostNation.name}
+                            opponentColor={rivalNation?.color || '#DC2626'}
+                            compactMode={true}
+                            hideTopHud={true}
+                            initialTimeOfDay={activePreviewVenue.isFinalVenue ? 'night' : 'day'}
+                            worldCupMode={{
+                              active: true,
+                              stageLabel: activePreviewVenue.isFinalVenue ? 'GRAND FINAL' : activePreviewVenue.atmosphereTag,
+                              year,
+                              isFinal: Boolean(activePreviewVenue.isFinalVenue),
+                              hostFlag: hostNation.flag,
+                              homeCode: primaryNation?.code || hostNation.code,
+                              awayCode: rivalNation?.code || 'WCF',
+                            }}
+                            containerClassName="h-[220px] sm:h-[260px] rounded-none border-0 shadow-none"
+                          />
+                          <div className="pointer-events-none absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-10 max-w-[78%]">
+                            <div className="bg-slate-950/92 border border-amber-400/40 rounded-xl px-3 py-2 shadow-md flex items-center gap-2.5">
+                              <span className="text-2xl leading-none shrink-0">{hostNation.flag}</span>
+                              <div className="min-w-0 leading-tight">
+                                <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-300 truncate">
+                                  {year} World Cup™ in {hostNation.name} · {activePreviewVenue.isFinalVenue ? 'Grand Final Venue' : 'Host Stadium'}
+                                </div>
+                                <div className="text-xs sm:text-sm font-black text-white truncate">
+                                  {activePreviewVenue.name}
+                                </div>
+                                <div className="text-[10px] font-semibold text-slate-300 truncate">
+                                  {activePreviewVenue.city} · {activePreviewVenue.capacity.toLocaleString()} seats · {formatStadiumStyleLabel(activePreviewVenue.stadiumStyle)}
+                                </div>
+                              </div>
+                            </div>
+                          </div>
                         </div>
-                        <h3 className="text-lg sm:text-xl font-black text-[#18191F] tracking-tight">
-                          {year} World Cup™ in {hostNation.name}
-                        </h3>
-                        <p className="text-xs text-[#4B5563] mt-0.5">
-                          Grand Final Venue: <strong className="text-[#18191F]">{grandFinalVenue.name}</strong> ({grandFinalVenue.city}, {grandFinalVenue.capacity.toLocaleString()} seats) · Champion Reward: <strong className="text-amber-800">+5,000 Career Pts &amp; +25 Rep</strong>
-                        </p>
-                        <p className="text-[11px] text-[#6B7280] mt-1">
-                          Host Venues: {hostStadiumRoster.map(v => `${v.name} (${v.city.split('/')[0].trim()})`).join(' · ')}
-                        </p>
+
+                        {/* Interactive 6-Venue Host Tour Selector Strip */}
+                        <div className="bg-[#FAF9F6] border-t border-[#E6E3DC] px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
+                          <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280] shrink-0 mr-1">
+                            Host Venues
+                          </span>
+                          {hostStadiumRoster.map((v, idx) => {
+                            const active = idx === previewVenueIdx;
+                            return (
+                              <button
+                                key={`${v.name}-${idx}`}
+                                type="button"
+                                data-testid={`wc-venue-tab-${idx}`}
+                                onClick={() => setPreviewVenueIdx(idx)}
+                                className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0 cursor-pointer ${
+                                  active
+                                    ? 'bg-[#18191F] text-amber-300 shadow-xs'
+                                    : 'bg-white border border-[#E6E3DC] text-[#4B5563] hover:bg-[#EFECE4]'
+                                }`}
+                              >
+                                {v.isFinalVenue ? '★ ' : ''}{v.name}
+                              </button>
+                            );
+                          })}
+                        </div>
                       </div>
-                    </div>
+                    );
+                  })()}
+
+                  <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#4B5563]">
+                    <span>
+                      Official Federation Call-Up · Grand Final at <strong className="text-[#18191F]">{grandFinalVenue.name}</strong> ({grandFinalVenue.city})
+                    </span>
+                    <span className="font-bold text-amber-800">
+                      Champion Reward: +5,000 Career Pts &amp; +25 Rep
+                    </span>
                   </div>
 
                   <div>
@@ -882,12 +970,12 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                     </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {offeredTeams.map((team) => {
+                      {offeredTeams.map((team, idx) => {
                         const isHost = team.code === hostNation.code;
                         const expectation = team.ovr >= 86 ? 'Target: Win World Cup 🏆' : team.ovr >= 83 ? 'Target: Reach Semi-Finals' : 'Target: Knockout Upset Run';
                         return (
                           <button
-                            key={team.code}
+                            key={`${team.code || team.name}-${idx}`}
                             onClick={() => handleSelectTeam(team)}
                             className={`p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center justify-between group ${
                               isHost
@@ -1140,7 +1228,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.14 }}
-                className="flex flex-col gap-4"
+                className="flex flex-col gap-4 shrink-0"
               >
                 <div className="flex items-center justify-between bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl px-4 py-3">
                   <div>
@@ -1231,7 +1319,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                 })()}
 
                 {/* Live Group Standings Table */}
-                <div className="bg-white rounded-2xl border border-[#E6E3DC] overflow-hidden">
+                <div className="bg-white rounded-2xl border border-[#E6E3DC] overflow-hidden shrink-0">
                   <table className="w-full text-left text-xs">
                     <thead>
                       <tr className="bg-[#FAF9F6] border-b border-[#E6E3DC] text-[10px] uppercase font-bold tracking-wider text-[#6B7280]">
@@ -1365,7 +1453,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.14 }}
-                className="flex flex-col gap-4"
+                className="flex flex-col gap-4 shrink-0"
               >
                 {knockoutPhase === 'live' && pendingLiveResult && pendingOpponent ? (
                   <div className="space-y-3">
@@ -1558,7 +1646,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -6 }}
                 transition={{ duration: 0.14 }}
-                className="flex flex-col gap-4"
+                className="flex flex-col gap-4 shrink-0"
               >
                 <div className="bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5 text-center">
                   <div className="text-[11px] font-bold uppercase tracking-widest text-amber-800">

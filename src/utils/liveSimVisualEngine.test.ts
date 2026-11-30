@@ -12,9 +12,16 @@ import {
   resolveSupercupMatch,
   getMatchPhaseForOutcome,
   computeLiveMatchChoreography,
+  computeLiveSimTimeOfDay,
   computeMatchTimeOfDay,
   resolveClubStadiumStyle,
   STADIUM_STYLE_OPTIONS,
+  STADIUM_ROOF_OPTIONS,
+  STADIUM_FLOODLIGHT_OPTIONS,
+  STADIUM_SCOREBOARD_OPTIONS,
+  getStadiumRoofMeta,
+  getStadiumFloodlightMeta,
+  getStadiumScoreboardMeta,
   TACTICAL_SYSTEMS,
 } from '../engine/liveSimVisualEngine';
 import { Club, GameState } from '../types';
@@ -279,6 +286,27 @@ describe('liveSimVisualEngine', () => {
     expect(nightCount).toBe(3);
   });
 
+  it('switches occasionally and irregularly between Day and Night during live simulation', () => {
+    const season34 = Array.from({ length: 34 }, (_, i) => computeLiveSimTimeOfDay(i + 1, 101, '1:Bavaria'));
+    const dayCount = season34.filter((m) => m === 'day').length;
+    const nightCount = season34.filter((m) => m === 'night').length;
+    expect(dayCount).toBeGreaterThan(nightCount);
+    expect(nightCount).toBeGreaterThanOrEqual(3);
+    expect(nightCount).toBeLessThanOrEqual(14);
+
+    // Count transitions: should switch only once or twice per season, never strobing regularly
+    let transitions = 0;
+    for (let i = 1; i < season34.length; i++) {
+      if (season34[i] !== season34[i - 1]) transitions += 1;
+    }
+    expect(transitions).toBeGreaterThanOrEqual(2);
+    expect(transitions).toBeLessThanOrEqual(6);
+
+    // Different simulation seeds should produce distinct schedules (not rigidly periodic)
+    const seasonAlt = Array.from({ length: 34 }, (_, i) => computeLiveSimTimeOfDay(i + 1, 101, '2:Dortmund'));
+    expect(seasonAlt.join(',')).not.toBe(season34.join(','));
+  });
+
   it('computes 3D live match choreography across all 5 tactics, diverse play patterns, shots, goals, and scarves', () => {
     expect(TACTICAL_SYSTEMS.length).toBe(5);
     const formations = TACTICAL_SYSTEMS.map(
@@ -416,5 +444,27 @@ describe('liveSimVisualEngine', () => {
     expect(stadiumSrc).toContain('data-testid="olympic-running-track"');
     expect(stadiumSrc).toContain('fillStart: topLeftFillStart');
     expect(stadiumSrc).toContain('fillStart: bottomLeftFillStart');
+  });
+
+  it('exposes complete Roof, Floodlight, and Scoreboard customization catalogs with safe metadata lookups', () => {
+    expect(STADIUM_ROOF_OPTIONS.length).toBe(6);
+    expect(STADIUM_FLOODLIGHT_OPTIONS.length).toBe(6);
+    expect(STADIUM_SCOREBOARD_OPTIONS.length).toBe(6);
+
+    expect(new Set(STADIUM_ROOF_OPTIONS.map((o) => o.id)).size).toBe(6);
+    expect(new Set(STADIUM_FLOODLIGHT_OPTIONS.map((o) => o.id)).size).toBe(6);
+    expect(new Set(STADIUM_SCOREBOARD_OPTIONS.map((o) => o.id)).size).toBe(6);
+
+    expect(getStadiumRoofMeta('arch_crown').name).toBe('Signature Sky Arch');
+    expect(getStadiumRoofMeta('arch_crown').shortName).toBe('Sky Arch');
+    expect(getStadiumRoofMeta(undefined).id).toBe('auto');
+
+    expect(getStadiumFloodlightMeta('twin_towers').name).toBe('Glowing Glass Towers');
+    expect(getStadiumFloodlightMeta('twin_towers').shortName).toBe('Glass Towers');
+    expect(getStadiumFloodlightMeta(undefined).id).toBe('auto');
+
+    expect(getStadiumScoreboardMeta('center_halo').name).toBe('360° Suspended Cube');
+    expect(getStadiumScoreboardMeta('retro_clock').name).toBe('Heritage Clock Tower');
+    expect(getStadiumScoreboardMeta(undefined).id).toBe('auto');
   });
 });

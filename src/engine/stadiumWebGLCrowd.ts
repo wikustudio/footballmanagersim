@@ -1,0 +1,790 @@
+/**
+ * Pure deterministic 3D seat-bowl & GPU-instanced crowd kinematics engine
+ * for Football Manager Sim's real-time WebGL2 Three.js stadium.
+ *
+ * Pre-allocates flat TypedArrays once per stadium geometry so 2,000+ animated fans,
+ * seats, heads, and raised club scarves render in just 4 GPU InstancedMesh draw calls
+ * with zero per-frame allocations and zero scene teardown when attendance or opponents change.
+ */
+
+import { SeatOccupancyProfile, StadiumArchitectureProfile } from './liveSimVisualEngine';
+
+/**
+ * Calibrated 3D scale constants guaranteeing seated spectators in the stands
+ * are strictly smaller than standing 11v11 football athletes on the pitch
+ * across every dimension (height, torso width/height, and head radius).
+ */
+export const PLAYER_3D_METRICS = {
+  totalHeight: 1.24,
+  legWidth: 0.115,
+  legHeight: 0.30,
+  legDepth: 0.125,
+  shortsWidth: 0.35,
+  shortsHeight: 0.22,
+  shortsDepth: 0.24,
+  torsoWidth: 0.42,
+  torsoHeight: 0.44,
+  torsoDepth: 0.26,
+  armWidth: 0.11,
+  armHeight: 0.36,
+  armDepth: 0.11,
+  headRadius: 0.168,
+  shadowRadius: 0.38,
+} as const;
+
+export const FAN_3D_METRICS = {
+  seatWidth: 0.44,
+  seatHeight: 0.24,
+  seatDepth: 0.42,
+  torsoWidth: 0.23,
+  torsoHeight: 0.30,
+  torsoDepth: 0.16,
+  headRadius: 0.10,
+  scarfWidth: 0.22,
+  scarfHeight: 0.15,
+  scarfDepth: 0.045,
+  seatOffsetY: -0.02,
+  torsoOffsetY: 0.16,
+  headOffsetY: 0.38,
+  scarfOffsetY: 0.55,
+  seatedHeight: 0.48, // headOffsetY + headRadius
+} as const;
+
+export const PLAYER_TUNNEL_CLEARANCE = {
+  halfWidthX: 1.75,
+  maxRowIndex: 2,
+} as const;
+
+export const enum CrowdSection {
+  HomeCurva = 0,
+  AwayEnd = 1,
+  NorthMain = 2,
+  SouthMain = 3,
+  CornerHome = 4,
+  CornerAway = 5,
+}
+
+export type ArenaMediaLevel = 'local' | 'tier2' | 'tier1';
+
+/**
+ * Resolves 3D broadcast & press media presence from the club's league tier.
+ * Tier 2 unlocks national TV camera crews, press photographers, TV press box & OB satellite truck.
+ * Tier 1 adds overhead 4-cable Spidercam, dual goal-end camera cranes, studio desk & full OB compound.
+ */
+export function resolveArenaMediaLevel(clubTier?: number): ArenaMediaLevel {
+  const t = Number(clubTier ?? 3);
+  if (t <= 1) return 'tier1';
+  if (t === 2) return 'tier2';
+  return 'local';
+}
+
+export interface StadiumDimensions3D {
+  pitchHalfX: number;
+  pitchHalfZ: number;
+  gapX: number;
+  gapZ: number;
+  standInnerX: number;
+  standInnerZ: number;
+  standDepth: number;
+  standHeight: number;
+  awayHeight: number;
+  southHeight: number;
+  straightHalfX: number;
+  straightHalfZ: number;
+  cornerInnerR: number;
+  isRoundedBowl: boolean;
+  hasRunningTrack: boolean;
+  isOvalTrackBowl: boolean;
+  ovalInnerRx: number;
+  ovalInnerRz: number;
+  hasTopStand: boolean;
+  hasBottomStand: boolean;
+  hasHomeEndStand: boolean;
+  hasAwayEndStand: boolean;
+  hasCorners: boolean;
+  hasUpperRing: boolean;
+  hasThirdTier: boolean;
+  hasRoofCanopy: boolean;
+  isAmateurGround: boolean;
+  isSemiProGround: boolean;
+  isMegaArena: boolean;
+  isColossus: boolean;
+  isBomboneraLayout: boolean;
+}
+
+export interface StadiumSeatLayoutBuffers {
+  count: number;
+  scarfCount: number;
+  x: Float32Array;
+  y: Float32Array;
+  z: Float32Array;
+  rotY: Float32Array;
+  bowlAngle: Float32Array;
+  phase: Float32Array;
+  freq: Float32Array;
+  fillThreshold: Float32Array;
+  section: Uint8Array;
+  isWing: Uint8Array;
+  seatBlock: Uint8Array;
+  colorBucket: Uint8Array;
+  skinIndex: Uint8Array;
+  /** Maps scarf instance index -> seat index */
+  scarfSeatIndex: Int32Array;
+  /** Maps seat index -> scarf instance index (-1 if none) */
+  seatToScarf: Int32Array;
+}
+
+export function hashDeterministic(seed: number): number {
+  const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
+  return s - Math.floor(s);
+}
+
+/**
+ * Converts our architectural profile into clean, balanced 3D world-space dimensions
+ * centered on the pitch at (0, 0, 0).
+ */
+export function computeStadiumDimensions3D(
+  arch: StadiumArchitectureProfile,
+  isBomboneraLayout: boolean
+): StadiumDimensions3D {
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+
+  const hasRunningTrack = arch.hasRunningTrack;
+  const isOvalTrackBowl = hasRunningTrack && !arch.isAmateurGround && !isBomboneraLayout;
+  const ovalInnerRx = 26.2;
+  const ovalInnerRz = 15.2;
+
+  const gapX = isOvalTrackBowl ? ovalInnerRx - pitchHalfX : hasRunningTrack ? 4.4 : arch.isAmateurGround ? 2.4 : 2.1;
+  const gapZ = isOvalTrackBowl ? ovalInnerRz - pitchHalfZ : hasRunningTrack ? 3.4 : arch.isAmateurGround ? 2.1 : 1.8;
+
+  const standInnerX = pitchHalfX + gapX;
+  const standInnerZ = pitchHalfZ + gapZ;
+
+  // Scale depth & tier height smoothly and monotonically across the entire 1,000 -> 150,000 range
+  // without premature capping so 15k, 45k, 75k, 95k, 120k, and 150k stadiums visibly grow at every step.
+  const normDepth = Math.max(0, (arch.standDepth - 14) / 154);
+  const normHeight = Math.max(0, (arch.tierHeight - 8) / 116);
+  const capT = Math.max(0, Math.min(1, arch.scaleT));
+
+  // Gentle, realistic sweeping stadium bowl rake (~28-30°) scaling monotonically from 1k -> 150k
+  // so stands feel wide, open, and architectural rather than steep vertical walls.
+  const standDepth = arch.isAmateurGround
+    ? 3.1 + capT * 3.0
+    : arch.isSemiProGround
+    ? 4.8 + Math.max(0, capT - 0.32) * 7.6
+    : 5.2 + normDepth * 11.2 + capT * 1.6;
+
+  const standHeight = arch.isAmateurGround
+    ? 1.55 + capT * 1.45
+    : arch.isSemiProGround
+    ? 2.45 + Math.max(0, capT - 0.32) * 4.2
+    : 2.95 + normHeight * 6.2 + capT * 0.85;
+
+  const awayHeight = standHeight * (arch.isMegaArena ? 0.97 : 0.92);
+  const southHeight = isBomboneraLayout ? standHeight * 0.92 : standHeight * 0.78;
+
+  const isRoundedBowl = arch.isRoundedBowl || isOvalTrackBowl;
+  const cornerInnerR = isRoundedBowl ? 4.4 : 0;
+  const straightHalfX = isRoundedBowl ? Math.max(8.8, standInnerX - cornerInnerR) : standInnerX;
+  const straightHalfZ = isRoundedBowl ? Math.max(4.6, standInnerZ - cornerInnerR) : standInnerZ;
+  const isColossus = arch.capacityTier === 'colossus';
+
+  return {
+    pitchHalfX,
+    pitchHalfZ,
+    gapX,
+    gapZ,
+    standInnerX,
+    standInnerZ,
+    standDepth,
+    standHeight,
+    awayHeight,
+    southHeight,
+    straightHalfX,
+    straightHalfZ,
+    cornerInnerR,
+    isRoundedBowl,
+    hasRunningTrack,
+    isOvalTrackBowl,
+    ovalInnerRx,
+    ovalInnerRz,
+    hasTopStand: arch.hasTopStand,
+    hasBottomStand: arch.hasBottomStand,
+    hasHomeEndStand: arch.hasHomeEndStand,
+    hasAwayEndStand: arch.hasAwayEndStand,
+    hasCorners: arch.hasCorners,
+    hasUpperRing: arch.hasUpperRing,
+    hasThirdTier: isColossus,
+    hasRoofCanopy: arch.hasRoofCanopy,
+    isAmateurGround: arch.isAmateurGround,
+    isSemiProGround: arch.isSemiProGround,
+    isMegaArena: arch.isMegaArena,
+    isColossus,
+    isBomboneraLayout,
+  };
+}
+
+/**
+ * Generates pre-allocated TypedArray seat coordinates, inward-facing orientations,
+ * fill thresholds, and rally-towel/scarf slots across all stands and curved/mitered corners.
+ */
+export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLayoutBuffers {
+  interface TempSeat {
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    fillThreshold: number;
+    section: CrowdSection;
+    isWing: number;
+    seatBlock: number;
+    colorBucket: number;
+    skinIndex: number;
+    hasScarf: boolean;
+  }
+
+  const seats: TempSeat[] = [];
+  let seed = 1;
+
+  const pushSeat = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    rowFrac: number,
+    edgeDistFrac: number,
+    section: CrowdSection,
+    isWing: boolean,
+    scarfProb: number,
+    seatBlock = 0
+  ) => {
+    const r1 = hashDeterministic(seed * 13.7 + x * 0.71 + z * 0.53);
+    const r2 = hashDeterministic(seed * 29.3 - x * 0.43 + z * 0.89);
+    const r3 = hashDeterministic(seed * 47.1 + x * 0.31 + z * 0.37);
+    const rScatter = hashDeterministic(seed * 61.7 + x * 1.13 - z * 0.89);
+    // Smooth spatial pocket wave so supporters naturally cluster in loose pairs/small groups
+    // while leaving authentic empty dark seat buckets breathing between them at partial attendance.
+    const pocketWave =
+      0.5 +
+      0.5 *
+        Math.sin(x * 0.46 + z * 0.34 + seatBlock * 1.3) *
+        Math.cos(x * 0.27 - z * 0.51);
+    seed++;
+
+    let naturalOrder: number;
+    if (section === CrowdSection.HomeCurva) {
+      // Home Curva (Fan Section) stays passionate, dense, and cohesive!
+      const baseCurva = rowFrac * 0.28 + edgeDistFrac * 0.1 + r1 * 0.48 + pocketWave * 0.14;
+      const isUpperUltra = rScatter < 0.18;
+      naturalOrder = isUpperUltra ? baseCurva * 0.45 + r1 * 0.18 : baseCurva;
+    } else if (section === CrowdSection.AwayEnd) {
+      // Away supporters stay grouped cohesively in the Away End
+      const baseAway = rowFrac * 0.34 + edgeDistFrac * 0.12 + r1 * 0.42 + pocketWave * 0.12;
+      naturalOrder = rScatter < 0.16 ? baseAway * 0.5 + r1 * 0.16 : baseAway;
+    } else {
+      // Organic arena-style dispersion (lower prime rows dense with subtle gaps -> mid/upper rows
+      // smoothly thinning into scattered pockets, pairs, and lone upper-tier fans against dark seats)
+      const baseBowl =
+        rowFrac * 0.42 + edgeDistFrac * 0.08 + r1 * 0.36 + pocketWave * 0.14;
+      const isScatteredRegular = rScatter < 0.21;
+      naturalOrder = isScatteredRegular
+        ? baseBowl * 0.38 + r1 * 0.18
+        : baseBowl;
+    }
+
+    naturalOrder = Math.min(0.992, Math.max(0.006, naturalOrder));
+
+    const colorBucket = r2 < 0.56 ? 0 : r2 < 0.84 ? 1 : r2 < 0.94 ? 2 : 3;
+    const skinIndex = Math.floor(r3 * 5) % 5;
+
+    seats.push({
+      x,
+      y,
+      z,
+      rotY,
+      fillThreshold: naturalOrder,
+      section,
+      isWing: isWing ? 1 : 0,
+      seatBlock: seatBlock & 1,
+      colorBucket,
+      skinIndex,
+      hasScarf: r1 < scarfProb,
+    });
+  };
+
+  // Tightly terraced row & column density so molded stadium chairs fill each row cleanly
+  // with zero awkward gaps between rows while scaling monotonically from 1k to 150k.
+  const rowsSideline = dims.isAmateurGround
+    ? Math.max(4, Math.round(dims.standDepth * 1.35))
+    : Math.max(8, Math.min(22, Math.round(dims.standDepth * 1.48)));
+
+  const rowsEnd = dims.isAmateurGround
+    ? 2
+    : Math.max(8, Math.min(22, Math.round(dims.standDepth * 1.48)));
+
+  const colsSideline = dims.isAmateurGround
+    ? Math.max(24, Math.round(dims.standDepth * 7.8))
+    : Math.max(40, Math.min(68, Math.round(36 + dims.standDepth * 1.85)));
+
+  const colsEnd = dims.isSemiProGround
+    ? Math.max(22, Math.round(18 + dims.standDepth * 1.35))
+    : Math.max(26, Math.min(44, Math.round(23 + dims.standDepth * 1.15)));
+
+  // Crisp stair aisles dividing sidelines into neat architectural section blocks (like modern arenas)
+  const isSidelineAisle = (c: number, totalCols: number): boolean => {
+    if (totalCols < 28) return false;
+    const a1 = Math.floor(totalCols * 0.2);
+    const a2 = Math.floor(totalCols * 0.4);
+    const a3 = Math.floor(totalCols * 0.6);
+    const a4 = Math.floor(totalCols * 0.8);
+    return c === a1 || c === a2 || c === a3 || c === a4;
+  };
+  const sidelineBlockIndex = (c: number, totalCols: number): number => {
+    if (totalCols < 28) return 0;
+    const cf = c / Math.max(1, totalCols - 1);
+    return Math.min(4, Math.floor(cf * 5));
+  };
+  const isEndAisle = (c: number, totalCols: number): boolean => {
+    if (totalCols < 20) return false;
+    if (totalCols >= 24) {
+      return c === Math.floor(totalCols * 0.33) || c === Math.floor(totalCols * 0.66);
+    }
+    return c === Math.floor(totalCols * 0.5);
+  };
+  const endBlockIndex = (c: number, totalCols: number): number => {
+    if (totalCols < 20) return 0;
+    const cf = c / Math.max(1, totalCols - 1);
+    return totalCols >= 24 ? Math.min(2, Math.floor(cf * 3)) : cf < 0.5 ? 0 : 1;
+  };
+
+  // Helper to create an upper-tier (and 3rd-tier colossus) concourse step when enabled
+  const tierOffsetY = (rf: number, maxH: number) => {
+    const base = 0.56 + rf * (maxH - 0.65);
+    if (!dims.hasUpperRing) return base;
+    let extra = rf >= 0.48 ? 0.34 : 0;
+    if (dims.hasThirdTier && rf >= 0.74) extra += 0.32;
+    return base + extra;
+  };
+  const tierOffsetDepth = (rf: number) => {
+    const d = 0.48 + rf * (dims.standDepth - 0.85);
+    if (!dims.hasUpperRing) return d;
+    let extra = rf >= 0.48 ? 0.24 : 0;
+    if (dims.hasThirdTier && rf >= 0.74) extra += 0.22;
+    return d + extra;
+  };
+
+  // =========================================================================
+  // TRUE CONTINUOUS 360-DEGREE OVAL BOWL FOR RUNNING TRACK / OLYMPIC STADIUMS
+  // =========================================================================
+  if (dims.isOvalTrackBowl) {
+    const ovalRows = rowsSideline;
+    for (let r = 0; r < ovalRows; r++) {
+      const rf = r / Math.max(1, ovalRows - 1);
+      const d = tierOffsetDepth(rf);
+      const rx = dims.ovalInnerRx + d;
+      const rz = dims.ovalInnerRz + d;
+      // Ramanujan ellipse circumference for uniform physical seat spacing around the entire oval
+      const perim =
+        Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz)));
+      const seatSteps = Math.max(96, Math.round(perim / 0.62));
+      const aisleStride = Math.max(8, Math.round(seatSteps / 16));
+
+      for (let s = 0; s < seatSteps; s++) {
+        // Leave 16 crisp radial stair aisles dividing the oval into clean architectural blocks
+        if (s % aisleStride === 0) continue;
+        const theta = ((s + 0.5) / seatSteps) * Math.PI * 2;
+        const cosT = Math.cos(theta);
+        const sinT = Math.sin(theta);
+        const cx = cosT * rx;
+        const cz = sinT * rz;
+        // Leave clean central North Main player entrance tunnel vomitory opening on lowest rows
+        if (
+          sinT < -0.5 &&
+          r <= PLAYER_TUNNEL_CLEARANCE.maxRowIndex &&
+          Math.abs(cx) < PLAYER_TUNNEL_CLEARANCE.halfWidthX
+        ) {
+          continue;
+        }
+        // Blend foreground South curve height smoothly for panoramic broadcast visibility
+        const southBlend = Math.max(0, sinT);
+        const maxH = dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
+        const y = tierOffsetY(rf, maxH) + 0.02;
+        const rotY = Math.atan2(-cx, -cz);
+        const blockIdx = Math.floor(s / aisleStride);
+
+        let sec = CrowdSection.NorthMain;
+        let scarfProb = 0.18;
+        if (cosT < -0.62) {
+          sec = CrowdSection.HomeCurva;
+          scarfProb = 0.42;
+        } else if (sinT < -0.50 && cosT > 0.36 && cosT < 0.78) {
+          // Compact dedicated Away Sector on the far-right North sideline (not behind the goal)
+          sec = CrowdSection.AwayEnd;
+          scarfProb = 0.32;
+        } else if (sinT >= 0) {
+          sec = CrowdSection.SouthMain;
+          scarfProb = 0.16;
+        }
+        const isWing = Math.abs(cosT) > 0.35 && Math.abs(cosT) <= 0.62 && sec !== CrowdSection.AwayEnd;
+        pushSeat(cx, y, cz, rotY, rf, Math.abs(cosT) * 0.28, sec, isWing, scarfProb, blockIdx);
+      }
+    }
+  } else {
+  // 1. NORTH MAIN SIDELINE STAND (-Z, facing +Z -> rotY = 0)
+  if (dims.hasTopStand) {
+    const halfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
+    for (let r = 0; r < rowsSideline; r++) {
+      const rf = r / Math.max(1, rowsSideline - 1);
+      const y = tierOffsetY(rf, dims.standHeight);
+      const z = -(dims.standInnerZ + tierOffsetDepth(rf));
+      for (let c = 0; c < colsSideline; c++) {
+        if (isSidelineAisle(c, colsSideline)) continue;
+        const cf = c / Math.max(1, colsSideline - 1);
+        const x = -halfSpan + cf * halfSpan * 2;
+        // Leave clean central Player Entrance Tunnel vomitory opening on lowest rows
+        if (
+          r <= PLAYER_TUNNEL_CLEARANCE.maxRowIndex &&
+          Math.abs(x) < PLAYER_TUNNEL_CLEARANCE.halfWidthX
+        ) {
+          continue;
+        }
+        const edgeDist = Math.abs(cf - 0.5) * 2;
+        const blk = sidelineBlockIndex(c, colsSideline);
+        // Far-right sideline block (block 4, cf > 0.80) hosts the compact Away Supporters section
+        const isAwaySidelineBlock = !dims.isAmateurGround && cf > 0.8;
+        pushSeat(
+          x,
+          y,
+          z,
+          0,
+          rf,
+          isAwaySidelineBlock ? Math.abs(cf - 0.9) * 1.5 : edgeDist,
+          isAwaySidelineBlock ? CrowdSection.AwayEnd : CrowdSection.NorthMain,
+          !isAwaySidelineBlock && edgeDist > 0.58,
+          isAwaySidelineBlock ? 0.32 : 0.18,
+          blk
+        );
+      }
+    }
+  }
+
+  // 2. SOUTH FOREGROUND SIDELINE STAND (+Z, facing -Z -> rotY = Math.PI)
+  if (dims.hasBottomStand && !dims.isBomboneraLayout) {
+    const halfSpan = dims.straightHalfX - 0.4;
+    for (let r = 0; r < rowsSideline; r++) {
+      const rf = r / Math.max(1, rowsSideline - 1);
+      const y = tierOffsetY(rf, dims.southHeight);
+      const z = dims.standInnerZ + tierOffsetDepth(rf);
+      for (let c = 0; c < colsSideline; c++) {
+        if (isSidelineAisle(c, colsSideline)) continue;
+        const cf = c / Math.max(1, colsSideline - 1);
+        const x = -halfSpan + cf * halfSpan * 2;
+        const edgeDist = Math.abs(cf - 0.5) * 2;
+        const blk = sidelineBlockIndex(c, colsSideline) + 1;
+        pushSeat(x, y, z, Math.PI, rf, edgeDist, CrowdSection.SouthMain, edgeDist > 0.58, 0.18, blk);
+      }
+    }
+  }
+
+  // 3. HOME CURVA END (-X, facing +X -> rotY = Math.PI / 2) — High density & maximum fan section energy!
+  if (dims.hasHomeEndStand) {
+    const halfSpan = dims.isSemiProGround ? dims.straightHalfZ * 0.82 : dims.straightHalfZ - 0.4;
+    for (let r = 0; r < rowsEnd; r++) {
+      const rf = r / Math.max(1, rowsEnd - 1);
+      const y = tierOffsetY(rf, dims.standHeight);
+      const x = -(dims.standInnerX + tierOffsetDepth(rf));
+      for (let c = 0; c < colsEnd; c++) {
+        if (isEndAisle(c, colsEnd)) continue;
+        const cf = c / Math.max(1, colsEnd - 1);
+        const z = -halfSpan + cf * halfSpan * 2;
+        const edgeDist = Math.abs(cf - 0.5) * 2;
+        const blk = endBlockIndex(c, colsEnd);
+        pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.7, CrowdSection.HomeCurva, false, 0.42, blk);
+      }
+    }
+  } else if (dims.isAmateurGround) {
+    // Amateur ground grass-bank rail spectators along the home goal end & opposite touchline
+    for (let c = 0; c < 18; c++) {
+      const cf = c / 17;
+      const z = -dims.pitchHalfZ * 0.8 + cf * dims.pitchHalfZ * 1.6;
+      pushSeat(-(dims.standInnerX + 0.8), 0.35, z, Math.PI / 2, 0.15, Math.abs(cf - 0.5), CrowdSection.HomeCurva, false, 0.24, 0);
+    }
+    for (let c = 0; c < 20; c++) {
+      const cf = c / 19;
+      const x = -dims.pitchHalfX * 0.78 + cf * dims.pitchHalfX * 1.56;
+      pushSeat(x, 0.35, dims.standInnerZ + 0.9, Math.PI, 0.25, Math.abs(cf - 0.5), CrowdSection.SouthMain, false, 0.16, 1);
+    }
+  }
+
+  // 4. EAST GOAL STAND (+X, facing -X -> rotY = -Math.PI / 2) — Home supporters behind the East goal
+  if (dims.hasAwayEndStand) {
+    const halfSpan = dims.straightHalfZ - 0.4;
+    for (let r = 0; r < rowsEnd; r++) {
+      const rf = r / Math.max(1, rowsEnd - 1);
+      const y = tierOffsetY(rf, dims.awayHeight);
+      const x = dims.standInnerX + tierOffsetDepth(rf);
+      for (let c = 0; c < colsEnd; c++) {
+        if (isEndAisle(c, colsEnd)) continue;
+        const cf = c / Math.max(1, colsEnd - 1);
+        const z = -halfSpan + cf * halfSpan * 2;
+        const edgeDist = Math.abs(cf - 0.5) * 2;
+        const blk = endBlockIndex(c, colsEnd);
+        pushSeat(x, y, z, -Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerAway, true, 0.18, blk);
+      }
+    }
+  }
+
+  // 5. FOUR CORNERS — Packed at matching ~0.64 unit seat pitch with crisp mid-corner stair aisle!
+  if (dims.hasCorners) {
+    const cornerRows = rowsSideline;
+    const quadrants: Array<{ sx: -1 | 1; sz: -1 | 1; sec: CrowdSection; skip: boolean }> = [
+      { sx: -1, sz: -1, sec: CrowdSection.CornerHome, skip: false },
+      { sx: 1, sz: -1, sec: CrowdSection.CornerAway, skip: false },
+      { sx: -1, sz: 1, sec: CrowdSection.CornerHome, skip: dims.isBomboneraLayout },
+      { sx: 1, sz: 1, sec: CrowdSection.CornerAway, skip: dims.isBomboneraLayout },
+    ];
+
+    for (const q of quadrants) {
+      if (q.skip) continue;
+      const endH = q.sx === 1 ? dims.awayHeight : dims.standHeight;
+      const sideH = q.sz === 1 ? dims.southHeight : dims.standHeight;
+      for (let r = 0; r < cornerRows; r++) {
+        const rf = r / Math.max(1, cornerRows - 1);
+        const rad = (dims.isRoundedBowl ? dims.cornerInnerR : 0.6) + tierOffsetDepth(rf);
+        // Compute angular seat count from true quarter-arc length so corners match straight stand density 1:1
+        const arcLen = Math.PI * 0.5 * rad;
+        const stepsThisRow = Math.max(12, Math.round(arcLen / 0.58));
+        const cornerAisle = stepsThisRow >= 14 ? Math.floor(stepsThisRow * 0.5) : -1;
+        for (let a = 0; a < stepsThisRow; a++) {
+          if (a === cornerAisle) continue;
+          const theta = ((a + 0.5) / stepsThisRow) * (Math.PI * 0.5);
+          const blend = theta / (Math.PI * 0.5);
+          const maxH = endH + (sideH - endH) * blend;
+          const y = tierOffsetY(rf, maxH) + 0.02;
+          const cx = q.sx * (dims.straightHalfX + Math.cos(theta) * rad);
+          const cz = q.sz * (dims.straightHalfZ + Math.sin(theta) * rad);
+          // Face inward toward pitch center
+          const rotY = Math.atan2(-cx, -cz);
+          const blk = a < cornerAisle ? 0 : 1;
+          pushSeat(
+            cx,
+            y,
+            cz,
+            rotY,
+            rf,
+            0.14 + Math.abs(theta - Math.PI * 0.25) * 0.24,
+            q.sec,
+            true,
+            q.sx === -1 ? 0.24 : 0.2,
+            blk
+          );
+        }
+      }
+    }
+  }
+  }
+
+  const count = seats.length;
+  const x = new Float32Array(count);
+  const y = new Float32Array(count);
+  const z = new Float32Array(count);
+  const rotY = new Float32Array(count);
+  const bowlAngle = new Float32Array(count);
+  const phase = new Float32Array(count);
+  const freq = new Float32Array(count);
+  const fillThreshold = new Float32Array(count);
+  const section = new Uint8Array(count);
+  const isWing = new Uint8Array(count);
+  const seatBlock = new Uint8Array(count);
+  const colorBucket = new Uint8Array(count);
+  const skinIndex = new Uint8Array(count);
+  const seatToScarf = new Int32Array(count);
+
+  const scarfList: number[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const s = seats[i];
+    x[i] = s.x;
+    y[i] = s.y;
+    z[i] = s.z;
+    rotY[i] = s.rotY;
+    bowlAngle[i] = Math.atan2(s.z, s.x);
+    phase[i] = hashDeterministic(i * 19.7 + 3.1) * Math.PI * 2;
+    freq[i] = 0.86 + hashDeterministic(i * 31.3 + 7.7) * 0.42;
+    fillThreshold[i] = s.fillThreshold;
+    section[i] = s.section;
+    isWing[i] = s.isWing;
+    seatBlock[i] = s.seatBlock;
+    colorBucket[i] = s.colorBucket;
+    skinIndex[i] = s.skinIndex;
+
+    if (s.hasScarf) {
+      seatToScarf[i] = scarfList.length;
+      scarfList.push(i);
+    } else {
+      seatToScarf[i] = -1;
+    }
+  }
+
+  return {
+    count,
+    scarfCount: scarfList.length,
+    x,
+    y,
+    z,
+    rotY,
+    bowlAngle,
+    phase,
+    freq,
+    fillThreshold,
+    section,
+    isWing,
+    seatBlock,
+    colorBucket,
+    skinIndex,
+    scarfSeatIndex: Int32Array.from(scarfList),
+    seatToScarf,
+  };
+}
+
+/**
+ * In World Cup tournament mode, splits the entire 3D stadium bowl 50/50 between
+ * the two competing nations (West half x < 0 = Home Nation, East half x >= 0 = Opponent Nation).
+ */
+export function isWorldCupAwayHalfSeat(x: number, section: CrowdSection): boolean {
+  if (section === CrowdSection.AwayEnd) return true;
+  if (section === CrowdSection.HomeCurva) return false;
+  return x >= 0;
+}
+
+/**
+ * Evaluates whether seat index `i` is occupied under the current matchday attendance
+ * profile, stadium fan policy, and per-matchday organic pocket spread (used by zero-teardown `updateCrowdInPlace`).
+ */
+export function isSeatOccupied(
+  layout: StadiumSeatLayoutBuffers,
+  index: number,
+  seatProfile: SeatOccupancyProfile,
+  stadiumPolicy: string,
+  emptyBowl: boolean,
+  matchdaySpreadSeed: number = 0,
+  isWorldCup: boolean = false
+): boolean {
+  if (emptyBowl) return false;
+  const totalRatio = seatProfile.totalRatio;
+  if (totalRatio <= 0) return false;
+
+  const sec = layout.section[index] as CrowdSection;
+  const wing = layout.isWing[index] === 1;
+
+  // Natural stadium-wide spread: lower prime rows fill densely while upper rows, outer wings,
+  // and corners organically disperse into pockets & pairs with empty dark seat buckets visible,
+  // while Home Curva (Fan Section) stays cohesive and Away End fluctuates realistically per match!
+  const policySideBoost =
+    stadiumPolicy === 'family' ? 0.08 : stadiumPolicy === 'commercial' ? 0.06 : 0;
+  const northMidFill = Math.min(1, Math.max(seatProfile.oppositeMidfieldFill, totalRatio * 0.84) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
+  const southMidFill = Math.min(1, Math.max(seatProfile.mainMidfieldFill, totalRatio * 0.86) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
+  const northWingFill = Math.min(
+    1,
+    Math.max(seatProfile.oppositeWingFill, totalRatio * 0.70 + 0.07) + policySideBoost
+  );
+  const southWingFill = Math.min(
+    1,
+    Math.max(seatProfile.mainWingFill, totalRatio * 0.72 + 0.07) + policySideBoost
+  );
+  const cornerSpreadFill = Math.min(
+    1,
+    Math.max(seatProfile.cornerFill, totalRatio * 0.56 + 0.05) + (stadiumPolicy === 'family' ? 0.05 : 0)
+  );
+
+  let sectionFill = southMidFill;
+  if (sec === CrowdSection.HomeCurva) {
+    sectionFill =
+      stadiumPolicy === 'ultras'
+        ? Math.min(1, seatProfile.homeEndFill * 1.14 + 0.06)
+        : stadiumPolicy === 'commercial'
+        ? Math.max(0.22, seatProfile.homeEndFill * 0.76)
+        : seatProfile.homeEndFill;
+  } else if (sec === CrowdSection.AwayEnd) {
+    // Honor dynamic per-matchday away turnout directly so sparse away trips (~18-35%)
+    // and packed derby allocations (~88-100%) are immediately visible in the stands!
+    sectionFill = isWorldCup
+      ? Math.max(0.92, seatProfile.awayEndFill)
+      : seatProfile.awayEndFill;
+  } else if (sec === CrowdSection.NorthMain) {
+    sectionFill = wing ? northWingFill : northMidFill;
+  } else if (sec === CrowdSection.SouthMain) {
+    sectionFill = wing ? southWingFill : southMidFill;
+  } else {
+    sectionFill = cornerSpreadFill;
+  }
+
+  // Per-matchday organic pocket & ring dispersion:
+  // Prevents crowds from turning on/off as a rigid front-to-back sheet when attendance fluctuates slightly.
+  // Fades cleanly to 0 at >=96% sellouts so sold-out matches pack every seat!
+  let adjustedThreshold = layout.fillThreshold[index];
+  if (matchdaySpreadSeed !== 0 && sectionFill > 0.04 && sectionFill < 0.96) {
+    const selloutFade = Math.min(1, (0.96 - sectionFill) / 0.24);
+    const secSpreadWeight =
+      sec === CrowdSection.HomeCurva
+        ? 0.35
+        : sec === CrowdSection.AwayEnd
+        ? 0.58
+        : wing || sec === CrowdSection.CornerHome || sec === CrowdSection.CornerAway
+        ? 1.08
+        : 0.90;
+    const angle = layout.bowlAngle[index];
+    const block = layout.seatBlock[index];
+    const pocketWave =
+      Math.sin(angle * 3.0 + matchdaySpreadSeed * 1.73) * 0.075 +
+      Math.cos(block * 1.85 - matchdaySpreadSeed * 2.17) * 0.065;
+    const microScatter =
+      (hashDeterministic(index * 13.7 + matchdaySpreadSeed * 19.3) - 0.5) * 0.19;
+    adjustedThreshold = Math.max(
+      0.01,
+      Math.min(0.99, adjustedThreshold + (pocketWave + microScatter) * secSpreadWeight * selloutFade)
+    );
+  }
+
+  return adjustedThreshold <= sectionFill;
+}
+
+/**
+ * Computes per-fan vertical bounce and overhead scarf lift/wave for GPU InstancedMesh
+ * animation ticks (~30 Hz idle, 60 Hz during live match simulation & goal frenzies).
+ */
+export function evaluateInstancedFanWave(
+  bowlAngle: number,
+  phase: number,
+  freq: number,
+  section: CrowdSection,
+  tSec: number,
+  isLive: boolean,
+  isGoal: boolean,
+  isUltrasPolicy: boolean
+): { jumpY: number; scarfLift: number; scarfTilt: number } {
+  const energy = isGoal ? 2.0 : isLive ? 1.42 : 1.0;
+  const secBoost =
+    section === CrowdSection.HomeCurva
+      ? isUltrasPolicy
+        ? 1.45
+        : 1.28
+      : section === CrowdSection.AwayEnd
+      ? 1.15
+      : 0.92;
+
+  // Continuous 360-degree travelling Mexican wave around the stadium bowl
+  const waveSpeed = isGoal ? 4.8 : isLive ? 3.1 : 2.1;
+  const waveCrest = Math.max(0, Math.sin(tSec * waveSpeed - bowlAngle * 2.2));
+
+  // Individual supporter chant bounce
+  const chantSpeed = (isGoal ? 9.6 : isLive ? 6.6 : 4.4) * freq;
+  const hop = Math.abs(Math.sin(tSec * chantSpeed + phase));
+
+  const jumpY = hop * (0.14 + waveCrest * 0.24) * energy * secBoost;
+  const scarfLift = Math.min(1, isGoal ? 0.8 + hop * 0.2 : waveCrest * 0.85 + (hop > 0.72 ? 0.35 : 0));
+  const scarfTilt = Math.sin(tSec * (isGoal ? 11 : 6.4) + phase) * 0.28;
+
+  return { jumpY, scarfLift, scarfTilt };
+}

@@ -7,21 +7,23 @@ import {
   MatchdayOutcome,
   PitchDesignId,
   StadiumArchitectureStyle,
+  StadiumFloodlightType,
   StadiumPolicy,
+  StadiumRoofType,
+  StadiumScoreboardType,
   WorkspaceTab,
 } from '../types';
 import {
   PITCH_DESIGNS,
-  STADIUM_STYLE_OPTIONS,
   SupercupEligibility,
   buildLiveStandingsSnapshot,
   getEffectiveStadiumName,
-  resolveClubStadiumStyle,
 } from '../engine/liveSimVisualEngine';
 import {
   calculateExpectedAttendance,
   formatMoney,
   formatNum,
+  getCountryCurrency,
   getClubMaxBankLoan,
   getCountryMult,
   getCreditLimit,
@@ -35,12 +37,9 @@ import { getLoanProgress } from '../engine/creditFacilityEngine';
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
 import { calculateYouthCohortOvr, evaluateYouthChampionshipEntry } from '../engine/ovrAndYouthHelpers';
 import { StadiumBowl3D } from './StadiumBowl3D';
+import { StadiumConfiguratorDock } from './StadiumConfiguratorDock';
 import { ClubCampus3D } from './ClubCampus3D';
-import {
-  computeCommercialLevelFromFacilities,
-  getStadiumArchitectureRemodelCostK,
-  isStadiumStyleOwned,
-} from '../engine/campusAndBowlGeometry';
+import { computeCommercialLevelFromFacilities } from '../engine/campusAndBowlGeometry';
 import { ShotEfficiencyCard } from './ShotEfficiencyCard';
 import { SeasonHistoryTable } from './SeasonHistoryTable';
 import { ClubLogo } from './ClubLogo';
@@ -102,6 +101,9 @@ interface WorkspaceTabsProps {
   onOpenSupercup: () => void;
   onSelectPitchDesign: (id: PitchDesignId) => void;
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
+  onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
+  onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
+  onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
   onSelectStadiumPolicy: (policy: StadiumPolicy) => void;
   onToggleVipHospitality?: () => void;
   onOpenNamingRights: () => void;
@@ -164,6 +166,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onOpenSupercup,
   onSelectPitchDesign,
   onSelectStadiumStyle,
+  onSelectStadiumRoof,
+  onSelectStadiumFloodlight,
+  onSelectStadiumScoreboard,
   onSelectStadiumPolicy,
   onToggleVipHospitality,
   onOpenNamingRights,
@@ -445,22 +450,29 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       <div className="grid grid-cols-3 gap-1.5 mt-3">
         <div className="editorial-well p-2 sm:p-2.5 min-w-0 flex flex-col justify-between">
           <div className="text-[10px] font-medium text-[#6B7280] leading-tight truncate">Revenue</div>
-          <div className="text-[10.5px] sm:text-[11px] xl:text-xs font-extrabold text-emerald-700 tabular-nums whitespace-nowrap leading-tight mt-1">
+          <div
+            className="text-[11px] xl:text-xs font-extrabold text-emerald-700 tabular-nums whitespace-nowrap truncate leading-tight mt-1"
+            title={`+${formatMoney(Math.abs(financials.estRevenue))}`}
+          >
             {`+${formatMoney(Math.abs(financials.estRevenue))}`}
           </div>
         </div>
         <div className="editorial-well p-2 sm:p-2.5 min-w-0 flex flex-col justify-between">
           <div className="text-[10px] font-medium text-[#6B7280] leading-tight truncate">Expenses</div>
-          <div className="text-[10.5px] sm:text-[11px] xl:text-xs font-extrabold text-rose-700 tabular-nums whitespace-nowrap leading-tight mt-1">
+          <div
+            className="text-[11px] xl:text-xs font-extrabold text-rose-700 tabular-nums whitespace-nowrap truncate leading-tight mt-1"
+            title={`-${formatMoney(Math.abs(financials.wages))}`}
+          >
             {`-${formatMoney(Math.abs(financials.wages))}`}
           </div>
         </div>
         <div className="editorial-well p-2 sm:p-2.5 min-w-0 flex flex-col justify-between">
           <div className="text-[10px] font-medium text-[#6B7280] leading-tight truncate">Net</div>
           <div
-            className={`text-[10.5px] sm:text-[11px] xl:text-xs font-extrabold tabular-nums whitespace-nowrap leading-tight mt-1 ${
+            className={`text-[11px] xl:text-xs font-extrabold tabular-nums whitespace-nowrap truncate leading-tight mt-1 ${
               financials.net >= 0 ? 'text-emerald-700' : 'text-rose-700'
             }`}
+            title={`${financials.net >= 0 ? '+' : ''}${formatMoney(financials.net)}`}
           >
             {`${financials.net >= 0 ? '+' : ''}${formatMoney(financials.net)}`}
           </div>
@@ -535,7 +547,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       Season snapshot
                     </h3>
                     {snapshotStats.isHistorical && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[9px] font-extrabold uppercase tracking-wide text-amber-800">
+                      <span className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] font-extrabold uppercase tracking-wide text-amber-800">
                         Archive
                       </span>
                     )}
@@ -624,7 +636,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                                 </span>
                                 {opt.isCurrent ? (
                                   <span
-                                    className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md ${
+                                    className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md ${
                                       isSelected
                                         ? 'bg-emerald-500/25 text-emerald-200'
                                         : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -634,7 +646,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                                   </span>
                                 ) : statusLabel ? (
                                   <span
-                                    className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded-md ${
+                                    className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-md ${
                                       opt.status === 'R'
                                         ? isSelected
                                           ? 'bg-rose-500/25 text-rose-200'
@@ -692,28 +704,29 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
             </div>
 
-            <div className="flex items-end justify-between mt-3.5">
-              <div>
+            <div className="flex items-end justify-between gap-3 mt-3.5">
+              <div className="shrink-0">
                 <div className="text-[11px] font-medium text-[#6B7280]">Win rate</div>
                 <div
-                  className="text-3xl font-black text-[#18191F] tabular-nums leading-none mt-1"
+                  className="text-3xl font-mono font-extrabold text-[#18191F] tabular-nums tracking-tight leading-none mt-1"
                   data-testid="season-snapshot-winrate"
                 >
                   {snapshotStats.winRateExact.toFixed(1)}
-                  <span className="text-base font-extrabold">%</span>
+                  <span className="text-base font-bold">%</span>
                 </div>
               </div>
-              <div className="text-right">
+              <div className="text-right min-w-0 flex-1">
                 <div className="text-[11px] font-medium text-[#6B7280]">Record</div>
                 <div
-                  className="text-lg font-black text-[#18191F] tabular-nums leading-tight mt-0.5"
+                  className="text-lg font-mono font-extrabold text-[#18191F] tabular-nums tracking-tight leading-tight mt-0.5"
                   data-testid="season-snapshot-record"
                 >
                   {snapshotStats.w}–{snapshotStats.d}–{snapshotStats.l}
                 </div>
                 <div
-                  className="text-[10px] font-medium text-[#6B7280] truncate max-w-[165px]"
+                  className="text-[10px] font-medium text-[#6B7280] truncate"
                   data-testid="season-snapshot-subtitle"
+                  title={snapshotStats.subtitle}
                 >
                   {snapshotStats.subtitle}
                 </div>
@@ -725,27 +738,27 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 className="mt-3 grid grid-cols-3 gap-1.5"
                 data-testid="season-snapshot-archive-strip"
               >
-                <div className="editorial-well px-2 py-1.5">
-                  <div className="text-[9px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                <div className="editorial-well px-2 py-1.5 min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280] truncate">
                     Goals
                   </div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
                     {snapshotStats.gf ?? 0}–{snapshotStats.ga ?? 0}
                   </div>
                 </div>
-                <div className="editorial-well px-2 py-1.5">
-                  <div className="text-[9px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                <div className="editorial-well px-2 py-1.5 min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280] truncate">
                     Squad OVR
                   </div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
                     {snapshotStats.ovr ?? '—'}
                   </div>
                 </div>
-                <div className="editorial-well px-2 py-1.5">
-                  <div className="text-[9px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                <div className="editorial-well px-2 py-1.5 min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[#6B7280] truncate">
                     Avg Att
                   </div>
-                  <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                  <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
                     {snapshotStats.att ? formatNum(snapshotStats.att) : '—'}
                   </div>
                 </div>
@@ -825,7 +838,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       {standingsCardData.isHistorical && (
                         <span
                           data-testid="standings-archive-badge"
-                          className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[9px] font-extrabold uppercase tracking-wide text-amber-800 shrink-0"
+                          className="px-1.5 py-0.5 rounded-md bg-amber-50 border border-amber-200 text-[10px] leading-none font-extrabold uppercase tracking-wide text-amber-800 shrink-0"
                         >
                           {standingsCardData.yearSpan}
                         </span>
@@ -855,10 +868,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
               <div className="space-y-1">
                 <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-bold uppercase text-[#6B7280]">
-                  <span># Club</span>
-                  <div className="flex items-center gap-3 tabular-nums">
-                    <span className="w-6 text-center">GD</span>
-                    <span className="w-6 text-right">PTS</span>
+                  <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
+                    <span className="w-4 text-center shrink-0">#</span>
+                    <span>Club</span>
+                  </div>
+                  <div className="flex items-center gap-3 tabular-nums shrink-0">
+                    <span className="w-8 text-right">GD</span>
+                    <span className="w-8 text-right">PTS</span>
                   </div>
                 </div>
                 {standingsPreview.map((row, idx) => (
@@ -878,7 +894,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
                         <span
-                          className={`w-4 text-[11px] font-extrabold tabular-nums shrink-0 ${
+                          className={`w-4 text-center text-[11px] font-extrabold tabular-nums shrink-0 ${
                             row.isUser
                               ? 'text-white'
                               : row.isPromotionZone
@@ -902,10 +918,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                         <span className="truncate text-[11px] font-bold">{row.name}</span>
                       </div>
                       <div className="flex items-center gap-3 tabular-nums text-[11px] shrink-0">
-                        <span className={`w-6 text-center ${row.isUser ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
+                        <span className={`w-8 text-right ${row.isUser ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
                           {row.gd}
                         </span>
-                        <span className="w-6 text-right font-black">{row.pts}</span>
+                        <span className="w-8 text-right font-black">{row.pts}</span>
                       </div>
                     </div>
                   </React.Fragment>
@@ -952,6 +968,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   namingRights={state.stadiumNamingRights}
                   pitchDesignId={state.pitchDesign}
                   stadiumStyle={state.stadiumStyle}
+                  roofType={state.stadiumRoofType}
+                  floodlightType={state.stadiumFloodlightType}
+                  scoreboardType={state.stadiumScoreboardType}
                   stadiumPolicy={state.stadiumPolicy || 'balanced'}
                   vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
                   attendance={displayedAttendance}
@@ -1170,10 +1189,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="text-xs font-black text-[#18191F] tabular-nums">
+                  <div className="text-xs font-mono font-black text-[#18191F] tabular-nums">
                     {snapshotStats.winRate}%
                   </div>
-                  <div className="text-[9px] font-medium text-[#6B7280]">Win %</div>
+                  <div className="text-[10px] font-medium text-[#6B7280]">Win %</div>
                 </div>
               </button>
 
@@ -1549,7 +1568,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 <div className="editorial-well p-2.5">
                   <div className="text-[10px] text-[#6B7280]">Live share price</div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
-                    €{(state.stockPrice || 14.5).toFixed(2)}
+                    {getCountryCurrency(state.club.country)}{(state.stockPrice || 14.5).toFixed(2)}
                   </div>
                 </div>
                 <div className="editorial-well p-2.5">
@@ -1737,21 +1756,21 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5 mb-3">
-                  <div className="editorial-well p-2">
-                    <div className="text-[9.5px] text-[#6B7280]">Starter</div>
+                  <div className="editorial-well p-2 min-w-0">
+                    <div className="text-[10px] text-[#6B7280] truncate">Starter</div>
                     <div className="text-xs font-black text-[#18191F] tabular-nums mt-0.5 truncate">
                       {formatMoney(actionCosts.bidReg)}
                     </div>
                   </div>
-                  <div className="editorial-well p-2">
-                    <div className="text-[9.5px] text-[#6B7280]">Key Bid</div>
+                  <div className="editorial-well p-2 min-w-0">
+                    <div className="text-[10px] text-[#6B7280] truncate">Key Bid</div>
                     <div className="text-xs font-black text-[#18191F] tabular-nums mt-0.5 truncate">
                       {formatMoney(actionCosts.bidKey)}
                     </div>
                   </div>
-                  <div className="editorial-well p-2">
-                    <div className="text-[9.5px] text-[#6B7280]">Spots</div>
-                    <div className="text-xs font-black text-[#18191F] tabular-nums mt-0.5">
+                  <div className="editorial-well p-2 min-w-0">
+                    <div className="text-[10px] text-[#6B7280] truncate">Spots</div>
+                    <div className="text-xs font-black text-[#18191F] tabular-nums mt-0.5 truncate">
                       {Math.max(0, 50 - (state.club.squadSize ?? 24))} open
                     </div>
                   </div>
@@ -1836,8 +1855,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     </div>
 
                     <div className="grid grid-cols-3 gap-1.5 mb-3">
-                      <div className="editorial-well p-2">
-                        <div className="text-[9.5px] text-[#6B7280]">Synergy</div>
+                      <div className="editorial-well p-2 min-w-0">
+                        <div className="text-[10px] text-[#6B7280] truncate">Synergy</div>
                         <div
                           className={`text-xs font-extrabold mt-0.5 truncate ${
                             coach && synergyActive ? 'text-emerald-700' : 'text-[#18191F]'
@@ -1846,14 +1865,14 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                           {coach ? (synergyActive ? 'Aligned' : 'Standard') : 'None'}
                         </div>
                       </div>
-                      <div className="editorial-well p-2">
-                        <div className="text-[9.5px] text-[#6B7280]">Specialty</div>
+                      <div className="editorial-well p-2 min-w-0">
+                        <div className="text-[10px] text-[#6B7280] truncate">Specialty</div>
                         <div className="text-[11px] font-extrabold text-[#18191F] mt-0.5 truncate" title={coach?.strength || 'General'}>
                           {coach?.strength || 'General'}
                         </div>
                       </div>
-                      <div className="editorial-well p-2">
-                        <div className="text-[9.5px] text-[#6B7280]">Salary</div>
+                      <div className="editorial-well p-2 min-w-0">
+                        <div className="text-[10px] text-[#6B7280] truncate">Salary</div>
                         <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
                           {coach ? `${formatMoney(coach.cost)}/y` : '—'}
                         </div>
@@ -1975,7 +1994,12 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   // =========================================================================
   if (activeTab === 'infrastructure') {
     const selectedPitch = state.pitchDesign || 'emerald_stripe';
-    const selectedPolicy = state.stadiumPolicy || 'balanced';
+    const selectedPolicy: StadiumPolicy =
+      state.stadiumPolicy === 'ultras' ||
+      state.stadiumPolicy === 'family' ||
+      state.stadiumPolicy === 'commercial'
+        ? state.stadiumPolicy
+        : 'balanced';
     const activePolicyInfo = policyChoices.find((p) => p.id === selectedPolicy) || policyChoices[0];
     const vipSuitesShown = Boolean(state.vipHospitality || selectedPolicy === 'commercial');
 
@@ -2187,20 +2211,29 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         {/* Right / Main Empty 3D Stadium + VIP Hospitality & Capacity Expansion (7 cols, stretches flush) */}
         <div className="lg:col-span-7 flex flex-col gap-4 h-full">
           <div className="editorial-card p-3.5 sm:p-4 space-y-3">
-            {/* Interactive Empty Stadium Controls: Add VIP Hospitality + Preview Capacity Scaling */}
+            {/* Clean 1-line Studio Header: Title + Unboxed Capacity + Primary Venue Actions */}
             <div
-              className="flex flex-wrap items-center justify-between gap-2 px-1"
+              className="flex flex-wrap items-center justify-between gap-2 px-0.5"
               data-testid="infra-capacity-preview-bar"
             >
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="flex flex-wrap items-baseline gap-2">
                 <span className="text-xs font-extrabold text-[#18191F]">
-                  3D Empty Stadium Blueprint
+                  3D Stadium Studio
                 </span>
-                <span className="px-2 py-0.5 rounded-full bg-[#F6F5F1] border border-[#E6E3DC] text-[10px] font-bold text-[#6B7280] tabular-nums">
+                <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
                   {infraPreviewCap
-                    ? `Preview: ${formatNum(infraPreviewCap)} seats`
+                    ? `Preview · ${formatNum(infraPreviewCap)} seats`
                     : `${formatNum(maxAtt)} seats`}
                 </span>
+                {infraPreviewCap !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setInfraPreviewCap(null)}
+                    className="text-[10px] font-bold text-[#18191F] underline underline-offset-2 hover:opacity-75 transition cursor-pointer"
+                  >
+                    Actual
+                  </button>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-1.5">
@@ -2214,14 +2247,14 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       onSelectStadiumPolicy(selectedPolicy === 'commercial' ? 'balanced' : 'commercial');
                     }
                   }}
-                  className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold transition cursor-pointer flex items-center gap-1 ${
+                  className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
                     vipSuitesShown
                       ? 'bg-amber-500 text-white shadow-2xs'
                       : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] text-[#18191F] border border-[#E6E3DC]'
                   }`}
                 >
-                  <i className="fa-solid fa-champagne-glasses text-[9px]" />
-                  <span>{vipSuitesShown ? 'VIP Hospitality Active' : '+ Add VIP Hospitality'}</span>
+                  <i className="fa-solid fa-champagne-glasses text-[10px]" />
+                  <span>{vipSuitesShown ? 'VIP Active' : 'Add VIP Suites'}</span>
                 </button>
 
                 <button
@@ -2229,219 +2262,22 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   data-testid="infra-increase-size-btn"
                   onClick={onOpenStadiumModal}
                   disabled={isReserveClub(state.club.name)}
-                  className="px-2.5 py-1 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] disabled:opacity-50 text-white text-[10px] font-extrabold transition cursor-pointer"
+                  className="px-3 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] disabled:opacity-50 text-white text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
                 >
-                  + Increase Size
+                  + Expand Stands
                 </button>
               </div>
             </div>
 
-            {/* Paid Stadium Architecture Remodeling + Capacity Scaling Preview Strip */}
-            <div className="flex flex-col gap-1.5 px-1">
-              {(() => {
-                const resolvedAuto = resolveClubStadiumStyle(
-                  { ...state.club, stadiumStyle: undefined },
-                  null
-                );
-                const explicitStyle = state.stadiumStyle ?? state.club.stadiumStyle;
-                const unlockedStyles = state.unlockedStadiumStyles || [];
-                const remodelCostK = getStadiumArchitectureRemodelCostK(
-                  maxAtt,
-                  state.club.tier || 1,
-                  getCountryMult(state.club.country || 'GER')
-                );
-                const availableLiquidity =
-                  state.budget + getCreditLimit(state.club.tier || 1, state.club.country || 'GER');
-                const canAffordRemodel = availableLiquidity >= remodelCostK;
-                const pendingMeta = pendingRemodelStyle
-                  ? STADIUM_STYLE_OPTIONS.find((s) => s.id === pendingRemodelStyle)
-                  : null;
-
-                return (
-                  <>
-                    <div
-                      className="flex flex-wrap items-center justify-between gap-1.5"
-                      data-testid="infra-style-preview-bar"
-                    >
-                      <span className="text-[10px] font-semibold text-[#6B7280]">
-                        Stadium Architecture Variety:
-                      </span>
-                      <div className="flex flex-wrap items-center gap-1">
-                        <button
-                          type="button"
-                          data-testid="infra-style-btn-auto"
-                          data-active={!explicitStyle ? 'true' : 'false'}
-                          onClick={() => {
-                            setPendingRemodelStyle(null);
-                            onSelectStadiumStyle?.('auto', 0);
-                          }}
-                          className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
-                            !explicitStyle
-                              ? 'bg-[#18191F] text-white'
-                              : 'bg-[#F1EFEA] hover:bg-[#EAE7E0] text-[#6B7280] border border-[#E6E3DC]'
-                          }`}
-                        >
-                          Heritage Auto ({STADIUM_STYLE_OPTIONS.find((s) => s.id === resolvedAuto)?.shortName})
-                        </button>
-                        {STADIUM_STYLE_OPTIONS.map((opt) => {
-                          const isActive = explicitStyle === opt.id;
-                          const owned = isStadiumStyleOwned(
-                            opt.id,
-                            resolvedAuto,
-                            explicitStyle,
-                            unlockedStyles
-                          );
-                          const isPending = pendingRemodelStyle === opt.id;
-                          return (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              data-testid={`infra-style-btn-${opt.id}`}
-                              data-active={isActive ? 'true' : 'false'}
-                              data-owned={owned ? 'true' : 'false'}
-                                onClick={() => {
-                                  if (isActive) {
-                                    setPendingRemodelStyle(null);
-                                    return;
-                                  }
-                                  if (owned) {
-                                    setPendingRemodelStyle(null);
-                                    onSelectStadiumStyle?.(opt.id, 0);
-                                  } else {
-                                    setPendingRemodelStyle((prev) =>
-                                      prev === opt.id ? null : opt.id
-                                    );
-                                  }
-                                }}
-                                title={
-                                  isActive
-                                    ? `${opt.name} (Active Blueprint)`
-                                    : owned
-                                    ? `Switch back to owned ${opt.name} (Free)`
-                                    : isPending
-                                    ? `Stop previewing ${opt.name}`
-                                    : `Preview ${opt.name} live in 3D before remodeling (${formatMoney(remodelCostK)})`
-                                }
-                                className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition cursor-pointer inline-flex items-center gap-1 ${
-                                  isActive
-                                    ? 'bg-[#18191F] text-white shadow-2xs'
-                                    : isPending
-                                    ? 'bg-amber-50 text-amber-900 border border-amber-300 ring-1 ring-amber-300/60'
-                                    : owned
-                                    ? 'bg-[#F1EFEA] hover:bg-[#EAE7E0] text-[#18191F] border border-[#D4D0C5]'
-                                    : 'bg-[#F1EFEA] hover:bg-[#EAE7E0] text-[#6B7280] border border-[#E6E3DC] hover:text-[#18191F]'
-                                }`}
-                              >
-                                {!owned && !isActive && (
-                                  <i
-                                    className={`fa-solid ${
-                                      isPending ? 'fa-eye text-amber-700' : 'fa-lock opacity-75'
-                                    } text-[8px]`}
-                                  />
-                                )}
-                                <span>{opt.shortName}</span>
-                                {!owned && !isActive && (
-                                  <span className="text-[9px] font-bold opacity-85 tabular-nums">
-                                    · {formatMoney(remodelCostK)}
-                                  </span>
-                                )}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
-
-                      {pendingRemodelStyle && pendingMeta && (
-                        <div
-                          data-testid="infra-style-remodel-confirm"
-                          className="mt-1 px-3 py-2 rounded-xl bg-amber-50/75 border border-amber-200 flex flex-wrap items-center justify-between gap-2"
-                        >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="px-1.5 py-0.5 rounded-md bg-amber-200/80 text-amber-950 text-[9px] font-black uppercase tracking-wider">
-                                Live 3D Preview
-                              </span>
-                              <span className="text-[11px] font-extrabold text-[#18191F]">
-                                {pendingMeta.name}
-                              </span>
-                            </div>
-                            <div className="text-[10px] text-[#4B5563] mt-0.5">
-                              {pendingMeta.desc} · Remodel fee:{' '}
-                              <span className="font-bold text-rose-700 tabular-nums">
-                                -{formatMoney(remodelCostK)}
-                              </span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              data-testid="infra-style-remodel-cancel-btn"
-                              onClick={() => setPendingRemodelStyle(null)}
-                              className="px-2.5 py-1 rounded-lg bg-white hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#4B5563] text-[10px] font-bold transition cursor-pointer"
-                            >
-                              Cancel Preview
-                            </button>
-                            <button
-                              type="button"
-                              data-testid="infra-style-remodel-pay-btn"
-                              disabled={!canAffordRemodel}
-                              onClick={() => {
-                                onSelectStadiumStyle?.(pendingRemodelStyle, remodelCostK);
-                                setPendingRemodelStyle(null);
-                              }}
-                              className="px-2.5 py-1 rounded-lg bg-[#18191F] hover:bg-[#2A2C35] disabled:bg-rose-50 disabled:text-rose-700 disabled:border disabled:border-rose-200 disabled:cursor-not-allowed text-white text-[10px] font-extrabold transition cursor-pointer tabular-nums"
-                            >
-                              {canAffordRemodel
-                                ? `Pay ${formatMoney(remodelCostK)} & Remodel`
-                                : 'Insufficient Liquidity'}
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </>
-                  );
-                })()}
-
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="text-[10px] font-semibold text-[#6B7280]">
-                  Preview Stadium Expansion Scale (1,000 – 150,000 seats):
-                </span>
-                <div className="flex flex-wrap items-center gap-1">
-                  {(
-                    [
-                      { label: `Current (${formatNum(maxAtt)})`, cap: null },
-                      { label: '5k', cap: 5000 },
-                      { label: '22k', cap: 22000 },
-                      { label: '55k', cap: 55000 },
-                      { label: '120k', cap: 120000 },
-                    ] as const
-                  ).map((item) => {
-                    const isActive = infraPreviewCap === item.cap;
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        data-testid={`infra-scale-btn-${item.cap ?? 'actual'}`}
-                        onClick={() => setInfraPreviewCap(item.cap)}
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition cursor-pointer ${
-                          isActive
-                            ? 'bg-[#18191F] text-white'
-                            : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] text-[#4B5563] border border-[#E6E3DC]'
-                        }`}
-                      >
-                        {item.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
+            {/* Hero 3D Stadium Viewport First — Uncluttered Visual Anchor */}
             <StadiumBowl3D
               club={state.club}
               namingRights={state.stadiumNamingRights}
               pitchDesignId={state.pitchDesign}
               stadiumStyle={pendingRemodelStyle ?? state.stadiumStyle}
+              roofType={state.stadiumRoofType}
+              floodlightType={state.stadiumFloodlightType}
+              scoreboardType={state.stadiumScoreboardType}
               stadiumPolicy={selectedPolicy}
               vipHospitalityActive={vipSuitesShown}
               attendance={0}
@@ -2452,6 +2288,26 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               activeSponsorName={recentSponsorName}
               cameraAngle={cameraAngle}
               onCameraChange={onCameraChange}
+            />
+
+            {/* Smart Tabbed Stadium Configurator Dock (1 Focused Category at a Time) */}
+            <StadiumConfiguratorDock
+              club={state.club}
+              budget={state.budget}
+              maxAtt={maxAtt}
+              stadiumStyle={state.stadiumStyle}
+              unlockedStadiumStyles={state.unlockedStadiumStyles}
+              roofType={state.stadiumRoofType}
+              floodlightType={state.stadiumFloodlightType}
+              scoreboardType={state.stadiumScoreboardType}
+              infraPreviewCap={infraPreviewCap}
+              pendingRemodelStyle={pendingRemodelStyle}
+              onSelectStadiumStyle={onSelectStadiumStyle}
+              onSelectStadiumRoof={onSelectStadiumRoof}
+              onSelectStadiumFloodlight={onSelectStadiumFloodlight}
+              onSelectStadiumScoreboard={onSelectStadiumScoreboard}
+              onChangePreviewCap={setInfraPreviewCap}
+              onChangePendingRemodel={setPendingRemodelStyle}
             />
           </div>
 

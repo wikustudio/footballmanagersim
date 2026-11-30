@@ -106,7 +106,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
       if (!isAutomatedOrLocal) {
         submitFeedbackReport({
           type: 'bug',
-          subject: `[FMS v3.0 Auto Crash Report] ${error.message.slice(0, 60)}`,
+          subject: `[FMS v3.1 Auto Crash Report] ${error.message.slice(0, 60)}`,
           title: error.message,
           description: `Automatic crash captured by ErrorBoundary.\nComponent Stack:\n${errorInfo?.componentStack || 'N/A'}`,
           diagnostics,

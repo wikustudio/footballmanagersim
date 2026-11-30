@@ -6,7 +6,7 @@ import { motion, animate } from 'motion/react';
 import confetti from 'canvas-confetti';
 import * as htmlToImage from 'html-to-image';
 import { Club, GameState, Language, PressureSeasonVerdict, TrophiesObj, UniverseMovement } from '../types';
-import { getLeagueInfo, getDomesticCupInfo, TOURNAMENT_LOGOS, formatMoney, isReserveClub, getLeagueMaxAttendance, calculateExpectedAttendance, getLeagueScaledVal, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
+import { getLeagueInfo, getDomesticCupInfo, TOURNAMENT_LOGOS, formatMoney, getCountryCurrency, isReserveClub, getLeagueMaxAttendance, calculateExpectedAttendance, getLeagueScaledVal, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { ClubLogo } from './ClubLogo';
 import { PrestigeTrophy } from './PrestigeTrophy';
@@ -14,6 +14,7 @@ import { getAllUniverseMovements, getHeadlineCategory, isMajorUniverseHeadline }
 import { ChampionsAlmanacView, TrophyLeadersChartView } from './HistoryAndAlmanacViews';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
 import { buildDeterministicDivisionTable, resolveDivisionClubs } from '../engine/standingsEngine';
+import { safeVibrate } from '../utils/haptics';
 
 interface SeasonFinishModalProps {
   state: GameState;
@@ -244,13 +245,9 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
         spread: 70,
         origin: { y: 0.6 }
       });
-      if (navigator.vibrate) {
-        navigator.vibrate([40, 60, 40, 60, 120]);
-      }
+      safeVibrate([40, 60, 40, 60, 120]);
     } else if (isRelegated) {
-      if (navigator.vibrate) {
-        navigator.vibrate([180, 80, 180]);
-      }
+      safeVibrate([180, 80, 180]);
     }
     return () => {
       confetti.reset();
@@ -258,12 +255,22 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
   }, [isChamp, isPromoted, isRelegated]);
 
 
-  // Keyboard shortcut: Press Enter to proceed (guarded against interactive controls, duplicate calls, or overlapping modals)
+  // Keyboard shortcut: Press Enter to proceed (with 600ms mount grace period so stray Enter from a prior modal never auto-dismisses Season Wrap-Up)
   const hasClosedRef = useRef(false);
+  const mountedAtRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : Date.now());
   useEffect(() => {
+    mountedAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const handleKeyDown = (e: KeyboardEvent) => {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - mountedAtRef.current < 600) return;
       if (e.key === 'Enter' && !e.repeat && !isDownloading && !hasClosedRef.current) {
-        if (typeof document !== 'undefined' && (document.querySelector('[data-wc-modal="true"]') || document.querySelector('[data-pressure-modal="true"]'))) {
+        if (
+          typeof document !== 'undefined' &&
+          (document.querySelector('[data-wc-modal="true"]') ||
+            document.querySelector('[data-pressure-modal="true"]') ||
+            document.querySelector('[data-cup-modal="true"]') ||
+            document.querySelector('[data-decision-day-modal="true"]'))
+        ) {
           return;
         }
         const target = e.target as HTMLElement | null;
@@ -784,7 +791,10 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-1.5 sm:p-4 md:p-6 bg-[#18191F]/50 backdrop-blur-sm overflow-y-auto overscroll-contain"
+      role="dialog"
+      aria-modal="true"
+      data-season-finish-modal="true"
+      className="fixed inset-0 z-[9000] flex flex-col items-center justify-center p-1.5 sm:p-4 md:p-6 bg-[#18191F]/50 backdrop-blur-sm overflow-y-auto overscroll-contain"
     >
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
@@ -871,13 +881,13 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
             {/* Quick Record Ribbon */}
             <div className="flex items-center gap-2 sm:gap-3 bg-white border border-[#E6E3DC] rounded-2xl p-2 sm:p-3 self-start md:self-auto shrink-0 shadow-xs">
               <div className="text-center px-2">
-                <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider">Pts</div>
-                <div className="text-base sm:text-lg font-bold text-amber-700 tabular-nums">{seasonData.pts}</div>
+                <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">Pts</div>
+                <div className="text-base sm:text-lg font-mono font-bold text-amber-700 tabular-nums">{seasonData.pts}</div>
               </div>
               <div className="w-px h-6 bg-[#E6E3DC]" />
               <div className="text-center px-2">
-                <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider">W-D-L</div>
-                <div className="text-xs sm:text-sm font-semibold text-[#18191F] tabular-nums">
+                <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">W-D-L</div>
+                <div className="text-xs sm:text-sm font-mono font-semibold text-[#18191F] tabular-nums">
                   <span className="text-emerald-700">{seasonData.wins}</span>-
                   <span className="text-[#4B5563]">{seasonData.draws}</span>-
                   <span className="text-rose-700">{seasonData.losses}</span>
@@ -885,8 +895,8 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
               </div>
               <div className="w-px h-6 bg-[#E6E3DC]" />
               <div className="text-center px-2">
-                <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider">GD</div>
-                <div className={`text-xs sm:text-sm font-semibold tabular-nums ${goalDiff >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">GD</div>
+                <div className={`text-xs sm:text-sm font-mono font-semibold tabular-nums ${goalDiff >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                   {goalDiff > 0 ? `+${goalDiff}` : goalDiff}
                 </div>
               </div>
@@ -894,8 +904,8 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                 <>
                   <div className="w-px h-6 bg-[#E6E3DC]" />
                   <div className="text-center px-2">
-                    <div className="text-[9px] uppercase font-semibold text-amber-700 tracking-wider">Trophies</div>
-                    <div className="text-sm sm:text-base font-bold text-amber-700 flex items-center justify-center gap-1 tabular-nums">
+                    <div className="text-[10px] uppercase font-semibold text-amber-700 tracking-wider">Trophies</div>
+                    <div className="text-sm sm:text-base font-mono font-bold text-amber-700 flex items-center justify-center gap-1 tabular-nums">
                       <span>{trophyList.length}</span>
                       <span className="text-xs">🏆</span>
                     </div>
@@ -970,7 +980,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                   </div>
                   <div>
                     <div className="text-[10px] font-bold text-amber-800 uppercase tracking-wider flex items-center gap-1.5">
-                      <span className="inline-block w-2 h-2 rounded-full bg-amber-500 animate-ping"></span>
+                      <span className="inline-block w-2 h-2 rounded-full bg-amber-500 ring-2 ring-amber-500/25"></span>
                       Top 3 Global Leaderboard!
                     </div>
                     <div className="text-xs sm:text-sm font-semibold text-[#18191F] mt-0.5">
@@ -1601,8 +1611,8 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
 
                   <div className="overflow-x-auto custom-scrollbar">
                     <div className="w-full sm:min-w-[560px]">
-                      {/* Table Header */}
-                      <div className="flex items-center py-1.5 px-2 sm:px-3 text-[10px] uppercase font-semibold text-[#6B7280] bg-[#F6F5F1] rounded-t-xl border-b border-[#E6E3DC]">
+                      {/* Table Header — border-l-4 border-l-transparent matches row left stripes */}
+                      <div className="flex items-center py-1.5 px-2 sm:px-3 border-l-4 border-l-transparent text-[10px] uppercase font-semibold text-[#6B7280] bg-[#F6F5F1] rounded-t-xl border-b border-[#E6E3DC]">
                         <div className="w-7 sm:w-8 text-center shrink-0">#</div>
                         <div className="flex-1 px-1.5 sm:px-2">Club</div>
                         <div className="hidden sm:block w-9 text-center shrink-0">MP</div>
@@ -1646,7 +1656,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           return (
                             <div
                               key={`${r.name}-${r.pos}`}
-                              className={`flex items-center py-1 sm:py-2 px-2 sm:px-3 transition-colors relative text-xs ${rowBg} ${r.isUser ? (isUserChamp ? 'border-l-4 border-l-amber-500' : isUserPromoted ? 'border-l-4 border-l-emerald-600' : 'border-l-4 border-l-sky-600') : isContinental ? 'border-l-2 border-l-emerald-500' : isPromo ? 'border-l-2 border-l-emerald-500' : isPlayoff ? 'border-l-2 border-l-amber-500' : isRelegationPlayoff ? 'border-l-2 border-l-amber-500' : isDirectRelegation ? 'border-l-2 border-l-rose-500' : isManagerSackingZone ? 'border-l-2 border-l-rose-600' : ''}`}
+                              className={`flex items-center py-1.5 sm:py-2 px-2 sm:px-3 border-l-4 transition-colors relative text-xs ${rowBg} ${r.isUser ? (isUserChamp ? 'border-l-amber-500' : isUserPromoted ? 'border-l-emerald-600' : 'border-l-sky-600') : isContinental || isPromo ? 'border-l-emerald-500' : isPlayoff || isRelegationPlayoff ? 'border-l-amber-500' : isDirectRelegation ? 'border-l-rose-500' : isManagerSackingZone ? 'border-l-rose-600' : 'border-l-transparent'}`}
                             >
                               {/* Position */}
                               <div className={`w-7 sm:w-8 text-center font-bold tabular-nums shrink-0 ${
@@ -1664,20 +1674,20 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                                   logo={r.logo}
                                   isModActive={isModActive}
                                   className="w-4 h-4 sm:w-5 sm:h-5 object-contain shrink-0"
-                                  fallbackClassName="w-4 h-4 sm:w-5 sm:h-5 text-[8px] rounded-md"
+                                  fallbackClassName="w-4 h-4 sm:w-5 sm:h-5 text-[9px] rounded-md"
                                 />
                                 <span className={`truncate font-semibold text-xs py-0.5 leading-normal ${r.isUser ? 'text-[#18191F] font-extrabold' : 'text-[#18191F]'}`}>
                                   {r.name}
                                 </span>
 
                                 {r.isUser && (
-                                  <span className="px-1.5 py-0.5 text-[8px] font-black bg-[#18191F] text-white rounded tracking-wider uppercase shrink-0">
+                                  <span className="px-1.5 py-0.5 text-[9px] sm:text-[10px] leading-none font-black bg-[#18191F] text-white rounded tracking-wider uppercase shrink-0">
                                     YOU
                                   </span>
                                 )}
 
                                 {r.isRival && (
-                                  <span className="px-1.5 py-0.5 text-[8px] font-bold bg-rose-100 text-rose-800 border border-rose-200 rounded tracking-wider uppercase shrink-0">
+                                  <span className="px-1.5 py-0.5 text-[9px] sm:text-[10px] leading-none font-bold bg-rose-100 text-rose-800 border border-rose-200 rounded tracking-wider uppercase shrink-0">
                                     Rival ⚔️
                                   </span>
                                 )}
@@ -1694,7 +1704,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                                   if (!badge) return null;
                                   return (
                                     <span
-                                      className={`px-1.5 py-0.5 text-[8px] font-black uppercase rounded tracking-wider shrink-0 ${
+                                      className={`px-1.5 py-0.5 text-[9px] sm:text-[10px] leading-none font-black uppercase rounded tracking-wider shrink-0 ${
                                         badge === 'C'
                                           ? 'bg-amber-400 text-[#18191F]'
                                           : badge === 'P'
@@ -1737,8 +1747,8 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                         const isTier1Only = getMaxTier(country, clubsDb) === 1;
                         const isBottomTier = seasonData.tier >= getMaxTier(country, clubsDb);
                         return (
-                          <div className="hidden sm:flex p-3 bg-[#FAF9F6] border-t border-[#E6E3DC] items-center justify-between text-[11px] text-[#4B5563] gap-3 flex-wrap shrink-0 rounded-b-xl">
-                            <div className="flex items-center gap-3 flex-wrap">
+                          <div className="flex p-2.5 sm:p-3 bg-[#FAF9F6] border-t border-[#E6E3DC] items-center justify-between text-[10px] sm:text-[11px] text-[#4B5563] gap-x-3 gap-y-1.5 flex-wrap shrink-0 rounded-b-xl">
+                            <div className="flex items-center gap-x-3 gap-y-1.5 flex-wrap">
                               <span className="flex items-center gap-1.5">
                                 <span className="w-2 h-2 rounded-full bg-emerald-600" />
                                 <span>{seasonData.tier === 1 ? getContinentalCupNames(country).cl : 'Promotion (Top 2)'}</span>
@@ -1769,12 +1779,12 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                                 </>
                               )}
 
-                              <span className="flex items-center gap-1.5 border-l border-[#E6E3DC] pl-2">
-                                <span className="px-1 py-0.2 rounded text-[7px] font-black bg-amber-400 text-[#18191F]">C</span>
+                              <span className="flex items-center gap-1.5 sm:border-l sm:border-[#E6E3DC] sm:pl-2">
+                                <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black bg-amber-400 text-[#18191F]">C</span>
                                 <span>Champion</span>
-                                <span className="px-1 py-0.2 rounded text-[7px] font-black bg-emerald-600 text-white ml-0.5">P</span>
+                                <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black bg-emerald-600 text-white ml-0.5">P</span>
                                 <span>Promoted</span>
-                                <span className="px-1 py-0.2 rounded text-[7px] font-black bg-rose-600 text-white ml-0.5">R</span>
+                                <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black bg-rose-600 text-white ml-0.5">R</span>
                                 <span>Relegated</span>
                               </span>
                             </div>
@@ -1982,18 +1992,18 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           {t('Stock Exchange Performance', 'Aktienkurs-Entwicklung')}
                         </h4>
                         <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
-                          {t('Your club is publicly traded. The stock price adjusted to', 'Der Verein ist börsennotiert. Der Aktienkurs reagierte auf die sportliche Saisonleistung und steht nun bei')} <strong className="text-[#18191F]">€{state.stockPrice?.toFixed(2)}</strong>.
+                          {t('Your club is publicly traded. The stock price adjusted to', 'Der Verein ist börsennotiert. Der Aktienkurs reagierte auf die sportliche Saisonleistung und steht nun bei')} <strong className="text-[#18191F]">{getCountryCurrency(state.club.country)}{state.stockPrice?.toFixed(2)}</strong>.
                         </p>
                       </div>
                       <div className="flex gap-2 shrink-0">
                         <div className="bg-[#FAF9F6] border border-[#E6E3DC] p-2.5 rounded-xl text-center min-w-[90px]">
                           <div className="text-[9px] text-[#6B7280] uppercase font-semibold">{t('IPO Base', 'Ausgabepreis')}</div>
-                          <div className="text-sm font-bold text-[#18191F] tabular-nums mt-0.5">€{state.ipoPrice?.toFixed(2)}</div>
+                          <div className="text-sm font-bold text-[#18191F] tabular-nums mt-0.5">{getCountryCurrency(state.club.country)}{state.ipoPrice?.toFixed(2)}</div>
                         </div>
                         <div className="bg-[#FAF9F6] border border-[#E6E3DC] p-2.5 rounded-xl text-center min-w-[90px]">
                           <div className="text-[9px] text-[#6B7280] uppercase font-semibold">{t('Current Price', 'Aktueller Kurs')}</div>
                           <div className={`text-sm font-bold tabular-nums mt-0.5 ${(state.stockPrice || 0) >= (state.ipoPrice || 0) ? 'text-emerald-700' : 'text-rose-700'}`}>
-                            €{state.stockPrice?.toFixed(2)}
+                            {getCountryCurrency(state.club.country)}{state.stockPrice?.toFixed(2)}
                           </div>
                           <div className={`text-[9px] font-bold mt-0.5 ${(state.stockPrice || 0) >= (state.ipoPrice || 0) ? 'text-emerald-700' : 'text-rose-700'}`}>
                             {((((state.stockPrice || 0) - (state.ipoPrice || 1)) / (state.ipoPrice || 1)) * 100).toFixed(1)}%
@@ -2022,7 +2032,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           </span>
                         ) : seasonData.endBudget < 10000 ? (
                           <span>
-                            Treasury reserves stand at {formatMoney(seasonData.endBudget)}. Building a €10M+ cash buffer cushions wage inflation from high-OVR veterans and funds Level 5+ upgrades.
+                            Treasury reserves stand at {formatMoney(seasonData.endBudget)}. Building a {formatMoney(10000, state.club.country)}+ cash buffer cushions wage inflation from high-OVR veterans and funds Level 5+ upgrades.
                           </span>
                         ) : (
                           <span>

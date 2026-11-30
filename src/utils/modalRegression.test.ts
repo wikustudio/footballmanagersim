@@ -1060,11 +1060,12 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
       const { buildActiveNotifications } = await import('../engine/liveSimVisualEngine');
 
-      // 1. Tactical Outcome pitch SVG uses exact 100/62 aspect ratio + clipPath + userSpaceOnUse filter (no corner artifacts)
+      // 1. Tactical Outcome pitch SVG uses exact 100/62 aspect ratio + clipPath + GPU radial-gradient heat blobs (no corner artifacts or CPU blur filter)
       expect(shotCardSrc).toContain('aspect-[100/62]');
       expect(shotCardSrc).toContain('preserveAspectRatio="none"');
       expect(shotCardSrc).toContain('clipPath="url(#tacticalPitchClip)"');
-      expect(shotCardSrc).toContain('filterUnits="userSpaceOnUse"');
+      expect(shotCardSrc).toContain('radialGradient id="heatGradHot"');
+      expect(shotCardSrc).not.toContain('<feGaussianBlur');
 
       // 2. Commercial Sponsorship Deals removes silent auto-sign Negotiate Sponsors button and duplicate Naming Rights Desk link
       expect(workspaceSrc).not.toContain('Negotiate Sponsors');

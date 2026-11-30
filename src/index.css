@@ -2,6 +2,24 @@
 
 @theme {
   --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', Roboto, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@layer base {
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  :focus-visible {
+    outline: 2px solid #18191F;
+    outline-offset: 2px;
+  }
+
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: none;
+  }
 }
 
 @layer utilities {
@@ -18,15 +36,27 @@
 
   .editorial-card {
     background-color: #FFFFFF;
-    border: 1px solid #E6E3DC;
+    border: 1px solid #E5E1D8;
     border-radius: 26px;
-    box-shadow: 0 4px 18px rgba(24, 25, 31, 0.04);
+    box-shadow: 0 1px 2px rgba(24, 25, 31, 0.03), 0 8px 24px -6px rgba(24, 25, 31, 0.055), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    transition: border-color 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   .editorial-well {
     background-color: #F6F5F1;
-    border: 1px solid #EAE7E0;
+    border: 1px solid #EAE6DE;
     border-radius: 16px;
+    transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms cubic-bezier(0.16, 1, 0.3, 1), transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  button.editorial-well:hover,
+  a.editorial-well:hover {
+    background-color: #EFECE4;
+  }
+
+  button.editorial-well:active,
+  a.editorial-well:active {
+    transform: scale(0.985);
   }
 
   .ovr-box {
@@ -341,6 +371,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.font-mono {
+  font-variant-numeric: tabular-nums;
 }
 
 /* Eliminate 300ms mobile tap delays and optimize touch response */
@@ -497,23 +532,23 @@ textarea,
 }
 
 .fms-crowd-bob {
-  animation: fmsCrowdBob 1.75s ease-in-out infinite;
+  animation: fmsCrowdBob 2.35s ease-in-out infinite;
 }
 .fms-crowd-excite {
-  animation: fmsCrowdExcite 0.95s ease-in-out infinite;
+  animation: fmsCrowdExcite 1.05s ease-in-out infinite;
 }
 .fms-crowd-celebrate {
-  animation: fmsCrowdCelebrate 0.7s ease-in-out infinite;
+  animation: fmsCrowdCelebrate 0.75s ease-in-out infinite;
 }
 .fms-flag-wave {
   transform-box: fill-box;
   transform-origin: left bottom;
-  animation: fmsFlagWave 1.4s ease-in-out infinite;
+  animation: fmsFlagWave 1.6s ease-in-out infinite;
 }
 .fms-pyro-glow {
   transform-box: fill-box;
   transform-origin: center;
-  animation: fmsPyroGlow 0.9s ease-in-out infinite;
+  animation: fmsPyroGlow 1.0s ease-in-out infinite;
 }
 .fms-smoke-rise {
   transform-box: fill-box;
@@ -537,6 +572,33 @@ textarea,
   transform-box: fill-box;
   transform-origin: center;
   animation: fmsConfettiDrift 2.6s ease-in-out infinite;
+}
+
+/* Static GPU-cached 3D stadium layers: disable continuous 60Hz SVG mutations so browsers cache Layer 1 & Layer 3 bitmaps at 0ms/frame during idle, orbit, and live matches */
+.fms-stadium-static-layer .fms-crowd-bob,
+.fms-stadium-static-layer .fms-crowd-excite,
+.fms-stadium-static-layer .fms-crowd-celebrate,
+.fms-stadium-static-layer .fms-flag-wave,
+.fms-stadium-static-layer .fms-pyro-glow,
+.fms-stadium-static-layer .fms-smoke-rise,
+.fms-stadium-static-layer .fms-confetti-drift,
+.fms-stadium-static-layer .fms-beacon-pulse {
+  animation: none !important;
+}
+
+/* Pause ambient SVG sub-animations while actively pinching, dragging, or 360°-spinning the 3D stadium stage so 100% of GPU frame budget goes to silky 60fps camera motion */
+.fms-stage-orbiting .fms-crowd-bob,
+.fms-stage-orbiting .fms-crowd-excite,
+.fms-stage-orbiting .fms-crowd-celebrate,
+.fms-stage-orbiting .fms-flag-wave,
+.fms-stage-orbiting .fms-pyro-glow,
+.fms-stage-orbiting .fms-smoke-rise,
+.fms-stage-orbiting .fms-confetti-drift,
+.fms-stage-orbiting .fms-beacon-pulse {
+  animation-play-state: paused !important;
+}
+.fms-stage-orbiting svg {
+  shape-rendering: optimizeSpeed;
 }
 
 /* 3D Training Pitch Drills (Shuttle Sprints, Passing Triangles & Goalkeeper Reflex Dives) */

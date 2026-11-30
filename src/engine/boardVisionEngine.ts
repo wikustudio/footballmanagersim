@@ -486,12 +486,16 @@ export const generateBoardVision = (
         ? '2-Year Division Survival & Focus'
         : durationYears === 5
         ? '5-Year Club Solidification'
-        : 'Top-Flight Foundation & Survival';
+        : club.tier === 1
+        ? 'Top-Flight Foundation & Survival'
+        : 'Division Foundation & Survival';
 
       description = durationYears === 2
         ? 'Ensure short-term stability: safeguard division survival for the next 2 seasons without overspending.'
         : durationYears === 5
-        ? 'Cement the club as an untouchable top-division institution over 5 seasons through organic squad development.'
+        ? (club.tier === 1
+          ? 'Cement the club as an untouchable top-division institution over 5 seasons through organic squad development.'
+          : 'Cement the club as a resilient, well-run division fixture over 5 seasons through organic squad development.')
         : 'Establish the club firmly in the division. Cement our survival, elevate player quality, and avoid financial overextension.';
 
       objectives = [

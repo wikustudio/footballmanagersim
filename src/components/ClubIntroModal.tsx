@@ -115,10 +115,12 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
               </span>
             </div>
             <p className="text-sm sm:text-base font-medium text-[#18191F] leading-relaxed">
-              "{t(
-                `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish, and we've given you ${formatMoney(budget)}. Do not fail us.`,
-                `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten eine Platzierung unter den Top ${targetPos}, und wir haben dir ein Budget von ${formatMoney(budget)} bereitgestellt. Enttäusche uns nicht.`
-              )}"
+              "{budget > 0
+                ? t(
+                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish, and we've given you ${formatMoney(budget)}. Do not fail us.`,
+                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten eine Platzierung unter den Top ${targetPos}, und wir haben dir ein Budget von ${formatMoney(budget)} bereitgestellt. Enttäusche uns nicht.`
+                  )
+                : `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish on a strict zero-transfer-budget model. Do not fail us.`}"
             </p>
           </div>
 
@@ -234,10 +236,10 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className={`text-lg font-bold tabular-nums ${coach.ovrBoost >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  <div className={`text-lg font-mono font-bold tabular-nums ${coach.ovrBoost >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
                     {coach.ovrBoost >= 0 ? `+${coach.ovrBoost}` : coach.ovrBoost}
                   </div>
-                  <div className="text-[9px] uppercase font-semibold text-[#6B7280]">OVR Boost</div>
+                  <div className="text-[10px] uppercase font-semibold text-[#6B7280]">OVR Boost</div>
                 </div>
               </div>
             </div>
@@ -246,31 +248,31 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
           {/* Club Key Specs Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 text-center">
-              <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
+              <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
                 {t('Budget', 'Budget')}
               </div>
-              <div className="text-xs sm:text-sm font-bold text-emerald-700 truncate tabular-nums">
+              <div className="text-xs sm:text-sm font-mono font-bold text-emerald-700 truncate tabular-nums">
                 {formatMoney(budget)}
               </div>
             </div>
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 text-center">
-              <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
+              <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
                 {t('Squad OVR', 'Kader GES')}
               </div>
-              <div className="text-xs sm:text-sm font-bold text-[#18191F] tabular-nums">
+              <div className="text-xs sm:text-sm font-mono font-bold text-[#18191F] tabular-nums">
                 {club.baseOvr}
               </div>
             </div>
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 text-center">
-              <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
+              <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
                 {t('Stadium', 'Stadion')}
               </div>
-              <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate tabular-nums">
+              <div className="text-xs sm:text-sm font-mono font-bold text-[#18191F] truncate tabular-nums">
                 {(club.stadium || 15000).toLocaleString()}
               </div>
             </div>
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 text-center">
-              <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
+              <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider mb-0.5">
                 {t('Season Target', 'Saisonziel')}
               </div>
               <div className="text-xs sm:text-sm font-bold text-sky-700 truncate tabular-nums">

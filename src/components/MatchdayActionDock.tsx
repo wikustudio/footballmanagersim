@@ -114,7 +114,10 @@ export const MatchdayActionDock: React.FC<MatchdayActionDockProps> = ({
       if (e.code !== 'Space' || e.repeat) return;
       if (
         typeof document !== 'undefined' &&
-        document.querySelector('[role="dialog"], [aria-modal="true"], [data-wc-modal="true"]')
+        (document.querySelector('[role="dialog"], [aria-modal="true"], [data-wc-modal="true"]') ||
+          document.querySelector(
+            '[data-season-finish-modal="true"], [data-cup-modal="true"], [data-decision-day-modal="true"], [data-pressure-modal="true"]'
+          ))
       ) {
         return;
       }

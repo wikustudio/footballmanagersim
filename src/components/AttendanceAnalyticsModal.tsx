@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Club, SeasonHistory, StadiumPolicy } from '../types';
-import { formatMoney, formatNum } from '../data/gameConstants';
+import { formatMoney, formatNum, getCountryCurrency } from '../data/gameConstants';
 import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
 import { ClubLogo } from './ClubLogo';
 
@@ -114,7 +114,7 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
             <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3">
               <div className="text-[10px] font-semibold text-[#6B7280]">Avg Ticket Yield</div>
               <div className="text-base font-black text-[#18191F] tabular-nums mt-0.5">
-                €{yieldPerFan} / seat
+                {getCountryCurrency(club.country)}{yieldPerFan} / seat
               </div>
             </div>
           </div>
@@ -123,7 +123,7 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
           <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-4">
             <div className="flex items-center justify-between mb-3">
               <div className="text-xs font-extrabold text-[#18191F]">
-                Attendance Trajectory ({trendRows.length} Snapshots)
+                Attendance Trajectory ({trendRows.length} {trendRows.length === 1 ? 'Snapshot' : 'Snapshots'})
               </div>
               <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
                 Capacity Ceiling: {formatNum(capacity)} seats

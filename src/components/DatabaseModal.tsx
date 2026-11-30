@@ -395,7 +395,7 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             {club.isReserve && (
-                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[8px] font-extrabold uppercase tracking-wider border border-amber-200">
+                              <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-extrabold uppercase tracking-wider border border-amber-200 leading-none">
                                 Res
                               </span>
                             )}

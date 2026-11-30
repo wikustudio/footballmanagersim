@@ -356,7 +356,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                     <i className={`fa-solid fa-bolt text-[10px] shrink-0 ${activeTab === 'staff' ? 'text-amber-300' : 'text-sky-700'}`} title="Synergy Active"></i>
                   ) : null
                 ) : (
-                  <span className={`text-[9px] sm:text-[10px] px-1 sm:px-1.5 py-0.2 rounded font-bold uppercase tracking-wider tabular-nums shrink-0 ${activeTab === 'staff' ? 'bg-rose-500/30 text-rose-200' : 'bg-rose-100 text-rose-700'}`}>
+                  <span className={`text-[10px] leading-none px-1.5 py-0.5 rounded font-bold uppercase tracking-wider tabular-nums shrink-0 ${activeTab === 'staff' ? 'bg-rose-500/30 text-rose-200' : 'bg-rose-100 text-rose-700'}`}>
                     -4
                   </span>
                 )}
@@ -374,7 +374,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
               >
                 <i className="fa-solid fa-briefcase text-[10px] sm:text-[11px] shrink-0"></i>
                 <span className="truncate">{t(lang, 'Job Market', 'Trainermarkt')}</span>
-                <span className={`text-[9px] sm:text-[10px] tabular-nums font-semibold px-1 sm:px-1.5 py-0.2 rounded shrink-0 ${
+                <span className={`text-[10px] leading-none tabular-nums font-semibold px-1.5 py-0.5 rounded shrink-0 ${
                   activeTab === 'market' ? 'bg-white/20 text-white' : 'bg-white text-[#4B5563] border border-[#E6E3DC]'
                 }`}>
                   {market.length}
@@ -393,7 +393,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
               >
                 <i className="fa-solid fa-chess text-[10px] sm:text-[11px] shrink-0"></i>
                 <span className="truncate">{t(lang, 'Philosophy', 'Philosophie')}</span>
-                <span className={`text-[10px] hidden md:inline font-semibold px-1.5 py-0.2 rounded truncate max-w-[90px] ${
+                <span className={`text-[10px] leading-none hidden md:inline font-semibold px-1.5 py-0.5 rounded truncate max-w-[100px] ${
                   activeTab === 'philosophy' ? 'bg-white/20 text-white' : 'bg-white text-[#4B5563] border border-[#E6E3DC]'
                 }`}>
                   {state.tactic || 'Total Football'}
@@ -1813,11 +1813,11 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                       <span className="w-2 h-2 rounded-full bg-rose-600 animate-ping"></span>
                       <span>{t(lang, 'Tactical Obsolescence Active', 'Taktische Entschlüsselung Aktiv')}</span>
                       {((state.club.medicalLevel || 1) >= 5 && (state.club.academyLevel || 1) >= 5) ? (
-                        <span className="px-2 py-0.2 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] tabular-nums">
+                        <span className="px-2 py-0.5 leading-none rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] tabular-nums">
                           {t(lang, '-2 OVR (Facility Immunity)', '-2 GES (Infrastruktur-Schutz)')}
                         </span>
                       ) : (
-                        <span className="px-2 py-0.2 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[9px] tabular-nums">
+                        <span className="px-2 py-0.5 leading-none rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] tabular-nums">
                           -4 OVR Penalty
                         </span>
                       )}
@@ -1944,7 +1944,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                     <div>
                       <div className="text-[10px] uppercase font-semibold text-[#6B7280] mb-1 flex flex-wrap items-center justify-between gap-1.5">
                         <span>{t(lang, 'Philosophical Pivot (5 DP)', 'Philosophischer Pivot (5 DP)')}</span>
-                        <span className={`px-2 py-0.2 rounded-full font-bold text-[9px] border ${
+                        <span className={`px-2 py-0.5 leading-none rounded-full font-bold text-[10px] border ${
                           state.staleTactic && state.tactic === state.staleTactic
                             ? 'bg-rose-50 text-rose-700 border-rose-200'
                             : (state.consecutiveTitlesWithSameTactic || 0) >= 1

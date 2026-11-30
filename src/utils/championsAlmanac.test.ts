@@ -409,8 +409,7 @@ test('getLeagueInfo and buildChampionsAlmanac return valid string league/competi
 test('Champions Almanac displays POINTS instead of RECORD and preserves exact league points across all sources', async () => {
   const fs = await import('node:fs');
   const srcView = fs.readFileSync('src/components/HistoryAndAlmanacViews.tsx', 'utf-8');
-  const rootView = fs.readFileSync('components/HistoryAndAlmanacViews.tsx', 'utf-8');
-  for (const content of [srcView, rootView]) {
+  for (const content of [srcView]) {
     assert.ok(content.includes('>POINTS</th>'), 'Almanac table header must be POINTS');
     assert.ok(!content.includes('>RECORD</th>'), 'Almanac table header must NOT be RECORD');
     assert.ok(!content.includes('All Tiers'), 'Tier filter must only show existing tiers without All Tiers');

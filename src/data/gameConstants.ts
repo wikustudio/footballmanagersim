@@ -320,9 +320,10 @@ export const getLeagueInfo = (tier: number, country: string = 'GER', customName?
   
   // 1. If explicit league exists in static dictionary, return it
   if (countryLeagues && countryLeagues[tier]) {
+    if (!safeCustomName) return countryLeagues[tier];
     return {
       ...countryLeagues[tier],
-      name: safeCustomName || countryLeagues[tier].name
+      name: safeCustomName
     };
   }
 
@@ -1996,6 +1997,19 @@ export interface ExpectedAttendanceParams {
   catchmentMod?: number;
 }
 
+const MULTI_PURPOSE_BOWL_NATIONS = new Set([
+  'IND', 'IDN', 'JPN', 'KOR', 'MEX', 'ECU', 'PER', 'COL', 'CHI', 'BOL', 'AUS', 'PAR'
+]);
+const POLARIZED_TOP_FLIGHT_NATIONS = new Set([
+  'POR', 'SCO', 'TUR', 'GRE', 'CRO', 'IND', 'IDN', 'PER', 'ECU', 'CHI', 'PAR', 'BOL', 'COL', 'SVK'
+]);
+const POLARIZED_LOWER_SHARE_NATIONS = new Set([
+  'IND', 'IDN', 'PER', 'ECU', 'CHI', 'PAR', 'BOL'
+]);
+const SMALL_MARKET_CORE_NATIONS = new Set([
+  'POR', 'SCO', 'GRE', 'CRO', 'SVK', 'NOR', 'DEN', 'AUT', 'SUI'
+]);
+
 export const calculateExpectedAttendance = ({
   club,
   tier: explicitTier,
@@ -2038,9 +2052,7 @@ export const calculateExpectedAttendance = ({
   const ovrDiff = baseOvr - (league.avgOvr || 60);
   const clampVal = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
-  const isMultiPurposeBowlNation = [
-    'IND', 'IDN', 'JPN', 'KOR', 'MEX', 'ECU', 'PER', 'COL', 'CHI', 'BOL', 'AUS', 'PAR'
-  ].includes(code);
+  const isMultiPurposeBowlNation = MULTI_PURPOSE_BOWL_NATIONS.has(code);
 
   const computeGiantBowlDemand = (rawFill: number): number => {
     // In Asia, Latin America (outside River/Boca/Flamengo/Corinthians), & Australia, clubs often rent 55k-85k
@@ -2056,8 +2068,7 @@ export const calculateExpectedAttendance = ({
     const tOvrDiff = baseOvr - (tLeague.avgOvr || 60);
     const tIsHighFillTopTwo = (code === 'GER' || code === 'ENG') && targetTier <= 2;
     const tIsPolarizedTopFlight =
-      targetTier === 1 &&
-      ['POR', 'SCO', 'TUR', 'GRE', 'CRO', 'IND', 'IDN', 'PER', 'ECU', 'CHI', 'PAR', 'BOL', 'COL', 'SVK'].includes(code);
+      targetTier === 1 && POLARIZED_TOP_FLIGHT_NATIONS.has(code);
 
     const expectedRegionalFans = Math.max(tLeague.attBase * 8, 25000);
     const fanMomentum =
@@ -2102,7 +2113,7 @@ export const calculateExpectedAttendance = ({
           ? 0.40
           : code === 'TUR'
           ? 0.52
-          : ['IND', 'IDN', 'PER', 'ECU', 'CHI', 'PAR', 'BOL'].includes(code)
+          : POLARIZED_LOWER_SHARE_NATIONS.has(code)
           ? 0.46
           : 0.48;
       const nonGiantBase = tLeague.attBase * nonGiantShare;
@@ -2210,10 +2221,7 @@ export const calculateExpectedAttendance = ({
           : 0.06;
 
       // Smaller domestic attendance markets scale core floor proportionally while keeping big names well ahead of small peers
-      const marketCoreScale =
-        ['POR', 'SCO', 'GRE', 'CRO', 'SVK', 'NOR', 'DEN', 'AUT', 'SUI'].includes(code)
-          ? 0.58
-          : 1.0;
+      const marketCoreScale = SMALL_MARKET_CORE_NATIONS.has(code) ? 0.58 : 1.0;
 
       const coreFill = (profile === 'giant' ? giantTierFill : challengerTierFill) * marketCoreScale;
       const coreDemand = effectiveBowl * coreFill * clampVal(ovrMult, 0.88, 1.14);
@@ -3062,15 +3070,21 @@ export const getMinAllowedTierForReserve = (country?: string): number => {
   return ['POR', 'ESP', 'ECU', 'USA'].includes(code) ? 2 : 3;
 };
 
+const IS_RESERVE_CACHE = new Map<string, boolean>();
+
 export const isReserveClub = (clubName: string): boolean => {
   if (!clubName) return false;
+  const cached = IS_RESERVE_CACHE.get(clubName);
+  if (cached !== undefined) return cached;
+
   const trimmed = clubName.trim();
-  // EXCEPTION: SSV Jeddeloh II operates as an independent first team in this DB
-  if (trimmed === 'SSV Jeddeloh II' || trimmed.toLowerCase() === 'ssv jeddeloh ii' || trimmed.toLowerCase().includes('jeddeloh ii')) {
-    return false;
-  }
   const lower = trimmed.toLowerCase();
-  if (
+  let result = false;
+
+  // EXCEPTION: SSV Jeddeloh II operates as an independent first team in this DB
+  if (trimmed === 'SSV Jeddeloh II' || lower === 'ssv jeddeloh ii' || lower.includes('jeddeloh ii')) {
+    result = false;
+  } else if (
     lower.endsWith(' ii') ||
     lower.includes(' ii ') ||
     lower.endsWith(' 2') ||
@@ -3093,14 +3107,24 @@ export const isReserveClub = (clubName: string): boolean => {
     lower === 'celta fortuna' ||
     lower === 'rc celta fortuna'
   ) {
-    return true;
+    result = true;
+  } else if (
+    // ' b' suffix (e.g. 'Athletic Club B', 'Real Sociedad B', 'Borussia Dortmund B')
+    // but avoid false positives on generic test or division titles like 'Tier 2 Club B'
+    lower.endsWith(' b') &&
+    !lower.startsWith('tier ') &&
+    !lower.startsWith('league ') &&
+    !lower.startsWith('division ') &&
+    !lower.startsWith('group ')
+  ) {
+    result = true;
   }
-  // ' b' suffix (e.g. 'Athletic Club B', 'Real Sociedad B', 'Borussia Dortmund B')
-  // but avoid false positives on generic test or division titles like 'Tier 2 Club B'
-  if (lower.endsWith(' b') && !lower.startsWith('tier ') && !lower.startsWith('league ') && !lower.startsWith('division ') && !lower.startsWith('group ')) {
-    return true;
+
+  if (IS_RESERVE_CACHE.size > 4000) {
+    IS_RESERVE_CACHE.clear();
   }
-  return false;
+  IS_RESERVE_CACHE.set(clubName, result);
+  return result;
 };
 
 export const getInitials = (name: string): string => {

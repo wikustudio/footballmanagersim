@@ -591,6 +591,9 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
           club={syntheticHomeClub}
           pitchDesignId={venue.pitchDesignId}
           stadiumStyle={venue.stadiumStyle}
+          roofType={venue.roofType}
+          floodlightType={venue.floodlightType}
+          scoreboardType={venue.scoreboardType}
           stadiumPolicy={resolvedVenueStage === 'final' || phase === 'shootout' ? 'ultras' : 'balanced'}
           vipHospitalityActive={true}
           attendance={attendance}
@@ -624,19 +627,28 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
           customBottomBoardText={`${venue.name} · ${venue.city}`}
           customHomeBoardText={`${team.name.toUpperCase()} · ${team.code}`}
           customAwayBoardText={`${opponent.name.toUpperCase()} · ${opponent.code}`}
+          worldCupMode={{
+            active: true,
+            stageLabel,
+            year,
+            isFinal: resolvedVenueStage === 'final',
+            hostFlag: hostNation.flag,
+            homeCode: team.code,
+            awayCode: opponent.code,
+          }}
           containerClassName="h-[340px] sm:h-[410px] rounded-none border-0 shadow-none"
         />
 
         {/* Authentic Host Venue Architectural Tag (Top-Left Floating Overlay) */}
         <div className="pointer-events-none absolute top-2.5 left-2.5 sm:top-3 sm:left-3 z-10">
-          <div className="bg-slate-950/80 backdrop-blur-xs border border-white/15 rounded-xl px-2.5 py-1.5 shadow-md flex items-center gap-2">
+          <div className="bg-slate-950/92 border border-amber-400/35 rounded-xl px-2.5 py-1.5 shadow-md flex items-center gap-2">
             <span className="text-sm leading-none">{hostNation.flag}</span>
             <div className="leading-tight">
               <div className="text-[11px] font-extrabold text-white">
                 {venue.name}
               </div>
-              <div className="text-[9.5px] font-semibold text-amber-300/95">
-                {venue.city} · {formatStadiumStyleLabel(venue.stadiumStyle)}
+              <div className="text-[9.5px] font-semibold text-amber-300">
+                {venue.city} · {venue.atmosphereTag} · {formatStadiumStyleLabel(venue.stadiumStyle)}
               </div>
             </div>
           </div>

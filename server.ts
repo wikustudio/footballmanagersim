@@ -1,4 +1,5 @@
 import express from 'express';
+import compression from 'compression';
 import rateLimit from 'express-rate-limit';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
@@ -48,6 +49,7 @@ async function getUniqueActiveSponsorCapacity(nowIso: string) {
 async function startServer() {
   const app = express();
   app.set('trust proxy', 1);
+  app.use(compression());
   const PORT = process.env.NGINX_PORT
     ? Number(process.env.DEFAULT_APP_PORT || 3000)
     : Number(process.env.PORT || 3000);
@@ -622,7 +624,7 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
     try {
       const { type, subject, title, description, contactEmail, diagnostics, crashReport, crashLogs, timestamp } = req.body || {};
       const reportTypeLabel = type === 'feature' ? 'Feature Request' : 'Bug / Crash Report';
-      const emailSubject = subject || `[FMS v3.0 ${reportTypeLabel}] ${title || 'Untitled Report'}`;
+      const emailSubject = subject || `[FMS v3.1 ${reportTypeLabel}] ${title || 'Untitled Report'}`;
       const submittedAt = timestamp || new Date().toISOString();
 
       const crashSummary = crashReport
@@ -735,7 +737,7 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
               'Accept': 'application/json',
               'Origin': originHeader,
               'Referer': refererHeader,
-              'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (compatible; FootballManagerSim/3.0)'
+              'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (compatible; FootballManagerSim/3.1)'
             },
             body: JSON.stringify(formSubmitPayload)
           });
@@ -762,6 +764,17 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
         hmr: false,
       },
       appType: 'spa',
+    });
+    app.use((req, res, next) => {
+      if (
+        req.method === 'GET' &&
+        (req.path === '/' ||
+          req.path.startsWith('/src/') ||
+          req.headers.accept?.includes('text/html'))
+      ) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+      next();
     });
     app.use(vite.middlewares);
   } else {

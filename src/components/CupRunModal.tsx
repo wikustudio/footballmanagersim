@@ -13,6 +13,7 @@ import { BroadcastBadge } from './BroadcastBadge';
 import { isCanadianMLSClub, isReserveClub, rand } from '../data/gameConstants';
 import { getCompetitionLogo } from '../utils/competitionLogos';
 import { CompetitionLogo } from './CompetitionLogo';
+import { safeVibrate } from '../utils/haptics';
 import {
   normalizeTacticKey,
   getTacticalAdvantage,
@@ -1179,7 +1180,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
           setRecentEvent(`${e.min}' - ${e.text}`);
         });
         setLiveScore({ me: currentMe, opp: currentOpp });
-        if (navigator.vibrate) navigator.vibrate(20);
+        safeVibrate(20);
       }
 
       if (currentMin >= 90) {
@@ -1217,11 +1218,11 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               turn++;
               
               setLiveScore({ me: pMe, opp: pOpp });
-              if (navigator.vibrate) navigator.vibrate([30, 50, 30]);
+              safeVibrate([30, 50, 30]);
             } else {
               if (penIntervalRef.current) clearInterval(penIntervalRef.current);
               penIntervalRef.current = null;
-              if (navigator.vibrate) navigator.vibrate([50, 50, 100]);
+              safeVibrate([50, 50, 100]);
               timeoutRef.current = setTimeout(() => {
                 pendingMatchFinishRef.current = null;
                 setMatchResult({ won: isWin, score: scoreStr, description: magicText + '\n' + desc });
@@ -1231,7 +1232,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
           }, 320);
 
         } else {
-          if (navigator.vibrate) navigator.vibrate([50, 50, 100]);
+          safeVibrate([50, 50, 100]);
           timeoutRef.current = setTimeout(() => {
             pendingMatchFinishRef.current = null;
             setMatchResult({ won: isWin, score: scoreStr, description: magicText + '\n' + desc });
@@ -1687,7 +1688,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         {stage === 'match' && opponent && (
           <div className="flex flex-col items-center justify-center min-h-[360px] animate-in fade-in duration-300 py-2 relative z-10">
             {/* Broadcast Scoreboard Header */}
-            <div className="w-full max-w-md rounded-[24px] border border-[#E6E3DC] overflow-hidden shadow-[0_12px_32px_rgba(24,25,31,0.08)] bg-[#F6F5F1]">
+            <div className="w-full max-w-md shrink-0 rounded-[24px] border border-[#E6E3DC] overflow-hidden shadow-[0_12px_32px_rgba(24,25,31,0.08)] bg-[#F6F5F1]">
               {/* Competition Banner */}
               <div className="px-4 py-2.5 border-b border-[#E6E3DC] flex items-center justify-between bg-white gap-2">
                 <div className="flex items-center gap-2 min-w-0">

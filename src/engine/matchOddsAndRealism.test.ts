@@ -178,7 +178,7 @@ test('World Cup Poisson engine: continuous xG, non-doubled Grand Final scoring, 
   const maxSynergy = calculateDirectorSynergy(coach.preferredSquadDirection, coach.preferredInvestment, coach);
 
   // Direct QF/SF match vs split Grand Final (H1 + H2) should have comparable total goals (NO goal doubling!)
-  const N = 400;
+  const N = 1000;
   let directGoals = 0;
   let splitGoals = 0;
   let equalWins = 0;

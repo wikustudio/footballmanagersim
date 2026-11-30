@@ -108,7 +108,7 @@ test('StadiumBowl3D gates foreground stands and renders amateur surround & mega-
   assert.ok(src.includes('data-testid="open-corner-gable-walls"'));
   // Exterior 3D facade skirt & plaza must be gated to isometric/inspection so endzone camera has zero floating walls
   assert.ok(
-    src.includes("(camera === 'isometric' || camera === 'inspection')"),
+    src.includes("(renderCamera === 'isometric' || renderCamera === 'inspection')"),
     'Expected isometric/inspection camera gating for exterior facade & plaza'
   );
   assert.ok(
@@ -119,6 +119,9 @@ test('StadiumBowl3D gates foreground stands and renders amateur surround & mega-
   assert.ok(src.includes('data-testid="german-floodlight-masts"'));
   assert.ok(src.includes('data-testid="german-facade-portals"'));
   assert.ok(src.includes('data-testid="german-crush-barriers"'));
+  assert.ok(src.includes('data-iconic-stadium={iconicStadium?.id || \'none\'}'));
+  assert.ok(src.includes('<IconicRoofLandmarkLayer'));
+  assert.ok(src.includes('<IconicFacadeDetailLayer'));
 });
 
 

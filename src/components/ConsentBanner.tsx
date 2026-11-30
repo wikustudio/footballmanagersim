@@ -79,7 +79,7 @@ export const ConsentBanner: React.FC = () => {
             aria-label="Privacy and Cookie Consent"
             className="fixed bottom-3 inset-x-3 sm:bottom-5 sm:inset-x-auto sm:right-6 sm:max-w-xl z-[45] pointer-events-auto"
           >
-            <div className="bg-white/95 backdrop-blur-md border border-[#E6E3DC] rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 shadow-[0_20px_50px_rgba(24,25,31,0.16)] text-[#18191F]">
+            <div className="bg-white border border-[#DCD8CE] rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 shadow-[0_20px_50px_rgba(24,25,31,0.22)] text-[#18191F]">
               <div className="flex items-start gap-3 mb-2.5 sm:mb-3.5">
                 <div className="hidden sm:flex w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 items-center justify-center shrink-0 text-sky-700">
                   <i className="fa-solid fa-shield-halved text-sm" aria-hidden="true"></i>

@@ -70,6 +70,46 @@ test('Fluctuating matchday attendances vary realistically across fixtures and av
   assert.ok(attendances[3] > 31087, `Derby matchday (${attendances[3]}) should exceed season average 31087`);
 });
 
+test('buildFluctuatingMatchdayAttendances varies visibly across all non-sold-out fill tiers while 100% sellouts stay full', () => {
+  const fixtures = Array.from({ length: 34 }, (_, idx) => ({
+    matchday: idx + 1,
+    opponentId: 200 + (idx % 17),
+    opponentOvr: 68 + ((idx * 7) % 20),
+    isHome: idx % 2 === 0,
+    result: (idx % 3 === 0 ? 'W' : idx % 3 === 1 ? 'D' : 'L') as 'W' | 'D' | 'L',
+    runningWins: Math.floor(idx / 2),
+    runningLosses: Math.floor(idx / 5),
+    isUpsetWin: idx === 9,
+  }));
+
+  const cap = 74475;
+  // Non-sold-out high-fill club (94% avg) must still show lively variation & many unique figures
+  const highFill = buildFluctuatingMatchdayAttendances({
+    fixtures,
+    targetAvgAtt: Math.round(cap * 0.94),
+    stadiumCapacity: cap,
+    leagueAvgOvr: 77,
+    rivalClubId: 203,
+    seedYear: 2026,
+  });
+  const highUnique = new Set(highFill).size;
+  const highSpread = Math.max(...highFill) - Math.min(...highFill);
+  assert.ok(highUnique >= 15, `94% non-sold-out club should have >= 15 distinct matchday crowds (got ${highUnique})`);
+  assert.ok(highSpread >= 6500, `94% club should have visible >= 6,500-seat swing (got ${highSpread})`);
+  assert.equal(Math.round(highFill.reduce((a, b) => a + b, 0) / highFill.length), Math.round(cap * 0.94));
+
+  // 100% sold-out club stays sold out on every matchday
+  const sellout = buildFluctuatingMatchdayAttendances({
+    fixtures,
+    targetAvgAtt: cap,
+    stadiumCapacity: cap,
+    leagueAvgOvr: 77,
+    rivalClubId: 203,
+    seedYear: 2026,
+  });
+  assert.ok(sellout.every((a) => a === cap), '100% sold-out stadium must stay at capacity every matchday');
+});
+
 test('calculateProbabilisticSeason populates fluctuating matchday attendances averaging to expectedSeasonAtt', () => {
   const club = {
     id: 501,

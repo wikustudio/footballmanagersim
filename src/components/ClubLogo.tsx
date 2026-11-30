@@ -153,7 +153,18 @@ const getPatternBackground = (pattern: string, p: string, s: string) => {
     }
 };
 
+const lookalikeConfigCache = new Map<string, any>();
+
 const getLookalikeConfig = (baseName: string, primaryFallback: string) => {
+    const cacheKey = `${baseName}|${primaryFallback}`;
+    const cached = lookalikeConfigCache.get(cacheKey);
+    if (cached) return cached;
+    const computed = computeLookalikeConfig(baseName, primaryFallback);
+    if (lookalikeConfigCache.size < 2500) lookalikeConfigCache.set(cacheKey, computed);
+    return computed;
+};
+
+const computeLookalikeConfig = (baseName: string, primaryFallback: string) => {
     const lookalikes = [
       { keys: ['Magdeburg'], shape: 'shield', pattern: 'halves-v', sColor: '#ffffff', inner: false, pColor: '#0054a6' },
       { keys: ['São Paulo'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#ff0000' },
@@ -307,7 +318,7 @@ const getLookalikeConfig = (baseName: string, primaryFallback: string) => {
 };
 
 
-export const ClubLogo: React.FC<ClubLogoProps> = ({
+export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
   name: nameProp,
   club,
   size,
@@ -315,7 +326,7 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
   color: colorProp,
   logo: logoProp,
   fallbackLogo: fallbackLogoProp,
-  className = "w-8 h-8 object-contain shrink-0 drop-shadow-md",
+  className = "w-8 h-8 object-contain shrink-0",
   fallbackClassName,
   alt,
   isModActive: isModActiveProp,
@@ -565,10 +576,10 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
   const renderContent = () => {
      if (tStyle === 'none') return null;
      if (tStyle === 'icon') {
-         return <i className={`fas ${cIcon} absolute z-10 drop-shadow-md`} style={{ color: tColor, fontSize: '45%' }}></i>;
+         return <i className={`fas ${cIcon} absolute z-10`} style={{ color: tColor, fontSize: '45%' }}></i>;
      }
      return (
-        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full drop-shadow-md pointer-events-none" style={{ filter: 'drop-shadow(0 1px 3px rgba(0,0,0,0.8))' }}>
+        <svg viewBox="0 0 100 100" className="absolute inset-0 w-full h-full pointer-events-none">
             {innerContent}
         </svg>
      );
@@ -583,7 +594,6 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
       style={{
         background: pBg,
         ...outerStyle,
-        filter: 'drop-shadow(0 1px 2px rgba(0,0,0,0.35))',
         ...(!isClipped ? { border: '1px solid rgba(255,255,255,0.2)' } : {})
       }}
       title={name}
@@ -689,4 +699,4 @@ export const ClubLogo: React.FC<ClubLogoProps> = ({
       {monogramInner}
     </div>
   );
-};
+});

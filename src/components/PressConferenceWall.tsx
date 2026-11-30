@@ -224,7 +224,7 @@ export const PressConferenceWall: React.FC<PressConferenceWallProps> = ({
                   href={sponsor.link_url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group relative p-3.5 rounded-2xl bg-white border border-[#E6E3DC] border-l-4 border-l-amber-500 hover:border-[#18191F] shadow-xs transition-all cursor-pointer flex items-center gap-3 overflow-hidden"
+                  className="group relative p-3.5 rounded-2xl bg-white border border-amber-200/90 hover:border-[#18191F] shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all cursor-pointer flex items-center gap-3 overflow-hidden"
                 >
                   <div className="w-12 h-12 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] shrink-0 p-1.5 flex items-center justify-center">
                     <img
@@ -259,7 +259,7 @@ export const PressConferenceWall: React.FC<PressConferenceWallProps> = ({
                   href="https://wiku.studio"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="group relative p-3.5 rounded-2xl bg-white border border-[#E6E3DC] border-l-4 border-l-emerald-600 hover:border-[#18191F] shadow-xs transition-all cursor-pointer flex items-center gap-3 overflow-hidden"
+                  className="group relative p-3.5 rounded-2xl bg-white border border-emerald-200/90 hover:border-[#18191F] shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all cursor-pointer flex items-center gap-3 overflow-hidden"
                 >
                   <div className="w-12 h-12 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] shrink-0 p-1.5 flex items-center justify-center">
                     <img
@@ -450,8 +450,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
         rel="noopener noreferrer"
         onMouseEnter={() => setHoveredId(sponsor.id)}
         onMouseLeave={() => setHoveredId(null)}
-        style={{ borderLeftColor: accentColor }}
-        className={`shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] border-l-[3px] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden ${
+        className={`shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden ${
           isHovered ? 'border-[#18191F] shadow-sm -translate-y-0.5' : 'hover:border-[#C7C4BC]'
         }`}
       >
@@ -491,8 +490,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
               isPremium: false
             })
           }
-          style={{ borderLeftColor: accentColor }}
-          className="shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] border-l-[3px] hover:border-[#18191F] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden text-left group"
+          className="shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] hover:border-[#18191F] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden text-left group"
         >
           <div className="w-10 h-10 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] shrink-0 p-1.5 flex items-center justify-center">
             <img
@@ -505,7 +503,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
             />
           </div>
           <div className="flex-1 min-w-0 text-left">
-            <div className="text-[9px] font-bold uppercase tracking-wider text-amber-800 leading-none mb-0.5">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-amber-800 leading-none mb-0.5">
               {house.badge}
             </div>
             <div className="font-extrabold text-xs truncate leading-tight text-[#18191F]">
@@ -522,8 +520,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
         href={house.link_url}
         target="_blank"
         rel="noopener noreferrer"
-        style={{ borderLeftColor: accentColor }}
-        className="shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] border-l-[3px] hover:border-[#18191F] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden"
+        className="shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] hover:border-[#18191F] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden"
       >
         <div className="w-10 h-10 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] shrink-0 p-1.5 flex items-center justify-center">
           <img
@@ -536,7 +533,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
           />
         </div>
         <div className="flex-1 min-w-0 text-left">
-          <div className="text-[9px] font-bold uppercase tracking-wider text-emerald-700 leading-none mb-0.5">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 leading-none mb-0.5">
             {house.badge}
           </div>
           <div className="font-extrabold text-xs truncate leading-tight text-[#18191F]">

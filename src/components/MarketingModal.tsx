@@ -517,7 +517,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <i className="fa-solid fa-signs-post"></i>
                   </div>
                   <span className="text-xs font-bold tabular-nums text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-lg">
-                    €250K
+                    {formatMoney(250, state.club.country)}
                   </span>
                 </div>
 
@@ -578,7 +578,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                 ) : (
                   <>
                     <i className="fa-solid fa-paper-plane text-sky-300"></i>
-                    <span>Launch Promo (€250K)</span>
+                    <span>Launch Promo ({formatMoney(250, state.club.country)})</span>
                   </>
                 )}
               </button>
@@ -606,7 +606,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold tabular-nums text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
-                      €1.0M
+                      {formatMoney(1000, state.club.country)}
                     </span>
                     <span className="text-xs font-bold tabular-nums text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded-lg flex items-center gap-1">
                       <i className="fa-solid fa-graduation-cap text-[9px]"></i> 1 DP
@@ -667,13 +667,13 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <span>Spinning Wheel...</span>
                   </>
                 ) : budget < 1000 ? (
-                  <span>Need €1.0M Budget</span>
+                  <span>Need {formatMoney(1000, state.club.country)} Budget</span>
                 ) : dp < 1 ? (
                   <span>Need 1 Director Point</span>
                 ) : (
                   <>
                     <i className="fa-solid fa-route text-purple-300"></i>
-                    <span>Book Tour (€1M + 1 DP)</span>
+                    <span>Book Tour ({formatMoney(1000, state.club.country)} + 1 DP)</span>
                   </>
                 )}
               </button>
@@ -703,7 +703,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold tabular-nums text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
-                      €1.5M
+                      {formatMoney(1500, state.club.country)}
                     </span>
                     {isTourCompletedThisSeason ? (
                       <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-lg flex items-center gap-1">
@@ -816,11 +816,11 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                 ) : !isTier1 ? (
                   <span>Requires Tier 1 Division</span>
                 ) : !hasGlobalTourBudget ? (
-                  <span>Need €1.5M Budget</span>
+                  <span>Need {formatMoney(1500, state.club.country)} Budget</span>
                 ) : (
                   <>
                     <i className="fa-solid fa-plane-departure text-emerald-300"></i>
-                    <span>Launch Tour (€1.5M)</span>
+                    <span>Launch Tour ({formatMoney(1500, state.club.country)})</span>
                   </>
                 )}
               </button>

@@ -1174,7 +1174,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                         const outcome = getHistoryOutcome(h, history[selectedSeason + 1], state.seasonStandingsArchive);
                         if (!outcome) return null;
                         return (
-                          <span className={`px-1.5 py-0.2 rounded text-[8px] font-black uppercase shrink-0 ${
+                          <span className={`px-1.5 py-0.5 rounded text-[9px] leading-none font-black uppercase shrink-0 ${
                             outcome === 'C'
                               ? 'bg-amber-400 text-[#18191F]'
                               : outcome === 'P'
@@ -1242,8 +1242,8 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
             <div className="p-0 sm:p-4 overflow-hidden flex flex-col flex-1 min-h-0 bg-white sm:bg-[#FAF9F6]">
               <div className="w-full max-w-[780px] mx-auto flex flex-col h-full sm:h-fit max-h-full mb-auto bg-white sm:border border-[#E6E3DC] sm:rounded-2xl overflow-hidden shadow-xs">
                 
-                {/* Table Header */}
-                <div className="flex items-center py-1.5 sm:py-2 px-2 sm:px-3.5 bg-[#F6F5F1] border-b border-[#E6E3DC] text-[10px] font-bold text-[#6B7280] uppercase tracking-wider shrink-0">
+                {/* Table Header — matches row border-l-4 + px-2 sm:px-3 for exact vertical column alignment */}
+                <div className="flex items-center py-1.5 sm:py-2 px-2 sm:px-3 border-l-4 border-l-transparent bg-[#F6F5F1] border-b border-[#E6E3DC] text-[10px] font-bold text-[#6B7280] uppercase tracking-wider shrink-0">
                   <div className="w-6 sm:w-8 text-center shrink-0">#</div>
                   <div className="flex-1 px-1.5 sm:px-2 text-left min-w-0">Club</div>
                   <div className="w-7 sm:w-8 text-center shrink-0">MP</div>
@@ -1251,7 +1251,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                   <div className="w-10 sm:w-12 text-center shrink-0 hidden sm:block">GF:GA</div>
                   <div className="w-8 sm:w-10 text-center shrink-0">GD</div>
                   <div className="w-8 sm:w-10 text-center shrink-0 font-bold text-[#18191F]">Pts</div>
-                  <div className="w-16 text-center shrink-0 hidden lg:block">Form</div>
+                  <div className="w-20 text-center shrink-0 hidden lg:block">Form</div>
                 </div>
 
                 {/* Scrollable Rows with Consequence Lines */}
@@ -1275,9 +1275,9 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
 
                     return (
                       <div
-                        key={r.id || r.name}
+                        key={`${r.id ?? r.name}-${r.pos}`}
                         title={consequenceTitle || undefined}
-                        className={`flex items-center py-1 sm:py-2 px-2 sm:px-3 text-xs transition-colors hover:bg-[#F6F5F1] ${consequenceBorder} ${rowBg}`}
+                        className={`flex items-center py-1.5 sm:py-2 px-2 sm:px-3 text-xs transition-colors hover:bg-[#F6F5F1] ${consequenceBorder} ${rowBg}`}
                       >
                         {/* Position */}
                         <div className="w-6 sm:w-8 text-center shrink-0 font-mono font-bold text-[#6B7280] tabular-nums">
@@ -1310,7 +1310,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
 
                           {/* "YOU" Badge */}
                           {r.isUser && (
-                            <span className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase bg-[#18191F] text-white tracking-wider shrink-0">
+                            <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black uppercase bg-[#18191F] text-white tracking-wider shrink-0">
                               YOU
                             </span>
                           )}
@@ -1318,7 +1318,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                           {/* Rival Badge */}
                           {showRivalBadge && (
                             <span
-                              className="px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase bg-rose-50 text-rose-700 border border-rose-200 tracking-wider shrink-0"
+                              className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black uppercase bg-rose-50 text-rose-700 border border-rose-200 tracking-wider shrink-0"
                               title="Club Rival"
                             >
                               Rival
@@ -1338,7 +1338,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                             if (!outcome) return null;
                             return (
                               <span 
-                                className={`px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-black uppercase tracking-wider shrink-0 ${
+                                className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black uppercase tracking-wider shrink-0 ${
                                   outcome === 'C'
                                     ? 'bg-amber-400 text-[#18191F]'
                                     : outcome === 'P'
@@ -1361,7 +1361,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                           {/* Reserve Team Regulation Badge */}
                           {r.isReserve && (
                             <span 
-                              className={`px-1.5 py-0.5 rounded text-[7px] sm:text-[8px] font-black uppercase border shrink-0 tracking-wider ${
+                              className={`px-1.5 py-0.5 rounded text-[9px] leading-none font-black uppercase border shrink-0 tracking-wider ${
                                 canPromoteReserve(r.name) && effectiveSelectedTier > 1
                                   ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
                                   : 'bg-amber-50 text-amber-800 border-amber-200'
@@ -1379,7 +1379,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                           {/* Financial Penalty */}
                           {r.pointsDeducted && r.pointsDeducted > 0 && (
                             <span 
-                              className="px-1 sm:px-1.5 py-0.5 rounded text-[8px] sm:text-[9px] font-bold text-rose-700 bg-rose-50 border border-rose-200 font-mono shrink-0"
+                              className="px-1 sm:px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-bold text-rose-700 bg-rose-50 border border-rose-200 font-mono shrink-0 tabular-nums"
                               title={`Financial penalty: -${r.pointsDeducted} points deducted by league association due to licensing or financial deficit`}
                             >
                               (-{r.pointsDeducted} Pts)
@@ -1389,7 +1389,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                           {/* Pyramid Floor: Relegation Zone Retained Badge */}
                           {isBottomTier && status === 'relegation' && (
                             <span 
-                              className="hidden sm:inline-flex px-1.5 py-0.5 rounded text-[8px] font-semibold text-rose-700 bg-rose-50 border border-rose-200 shrink-0"
+                              className="hidden sm:inline-flex px-1.5 py-0.5 rounded text-[9px] leading-none font-semibold text-rose-700 bg-rose-50 border border-rose-200 shrink-0"
                               title="Pyramid floor: Finished in sporting relegation zone, but retained in this division next season as no lower national tier exists. Manager is immediately relieved of duties for sporting failure."
                             >
                               Sporting Relegation (Pyramid Floor)
@@ -1425,12 +1425,12 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                         </div>
 
                         {/* Form */}
-                        <div className="w-16 flex items-center justify-center gap-0.5 shrink-0 hidden lg:flex">
+                        <div className="w-20 items-center justify-center gap-0.5 shrink-0 hidden lg:flex">
                           {r.form && r.form.length > 0 ? (
                             r.form.map((res, fIdx) => (
                               <span
                                 key={fIdx}
-                                className={`w-3.5 h-3.5 rounded-[3px] flex items-center justify-center text-[7px] font-black ${
+                                className={`w-4 h-4 rounded-[3px] flex items-center justify-center text-[9px] leading-none font-black ${
                                   res === 'W'
                                     ? 'bg-emerald-600 text-white'
                                     : res === 'D'
@@ -1451,8 +1451,8 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                 </div>
 
                 {/* Table Footer Consequence Legend */}
-                <div className="hidden sm:flex px-3.5 py-2.5 bg-[#FAF9F6] border-t border-[#E6E3DC] text-[10px] text-[#6B7280] items-center gap-4 flex-wrap justify-between shrink-0">
-                  <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex px-3 sm:px-3.5 py-2 sm:py-2.5 bg-[#FAF9F6] border-t border-[#E6E3DC] text-[10px] text-[#6B7280] items-center gap-x-3 gap-y-1.5 sm:gap-4 flex-wrap justify-between shrink-0">
+                  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
                     {effectiveSelectedTier === 1 ? (
                       <>
                         <div className="flex items-center gap-1.5">
@@ -1493,34 +1493,34 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                       </>
                     )}
                   </div>
-                  <div className="flex items-center gap-2 text-[10px] text-[#6B7280] mt-1 sm:mt-0 flex-wrap">
+                  <div className="flex items-center gap-2 text-[10px] text-[#6B7280] flex-wrap">
                     {inspectedHist && (
-                      <span className="flex items-center gap-1.5 mr-2">
-                        <span className="px-1 py-0.2 rounded text-[7px] font-black bg-amber-400 text-[#18191F]">C</span>
+                      <span className="flex items-center gap-1.5 mr-1">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black bg-amber-400 text-[#18191F]">C</span>
                         <span>Champion</span>
                         {effectiveSelectedTier > 1 && (
                           <>
-                            <span className="px-1 py-0.2 rounded text-[7px] font-black bg-emerald-600 text-white">P</span>
+                            <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black bg-emerald-600 text-white">P</span>
                             <span>Promoted</span>
                           </>
                         )}
                         {!isTier1Only && !isBottomTier && (
                           <>
-                            <span className="px-1 py-0.2 rounded text-[7px] font-black bg-rose-600 text-white">R</span>
+                            <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black bg-rose-600 text-white">R</span>
                             <span>Relegated</span>
                           </>
                         )}
                       </span>
                     )}
                     {isRivalInThisTier && (
-                      <span className="inline-flex items-center gap-1 mr-2">
-                        <span className="px-1 py-0.2 rounded text-[7px] font-black uppercase bg-rose-50 text-rose-700 border border-rose-200">
+                      <span className="inline-flex items-center gap-1 mr-1">
+                        <span className="px-1.5 py-0.5 rounded text-[9px] leading-none font-black uppercase bg-rose-50 text-rose-700 border border-rose-200">
                           Rival
                         </span>
                         <span>Club Rival</span>
                       </span>
                     )}
-                    <span className="italic">Res. = B-Teams legally barred from promotion to senior division</span>
+                    <span className="italic hidden sm:inline">Res. = B-Teams legally barred from promotion to senior division</span>
                   </div>
                 </div>
               </div>

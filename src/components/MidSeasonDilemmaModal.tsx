@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { GameState } from '../types';
 import { getManagerialDilemmas, ManagerialDilemma } from '../engine/seasonSimEngine';
+import { formatMoney } from '../data/gameConstants';
 import { playSound } from '../utils/audio';
 
 interface MidSeasonDilemmaModalProps {
@@ -82,12 +83,7 @@ export const MidSeasonDilemmaModal: React.FC<MidSeasonDilemmaModalProps> = ({
   const halfwaySnapshot =
     pending?.matchdaySchedule?.[Math.min(currentMd - 1, (pending?.matchdaySchedule?.length || 1) - 1)];
 
-  const formatBudget = (valK: number) => {
-    const absK = Math.abs(valK);
-    const sign = valK < 0 ? '-' : '';
-    if (absK >= 1000) return `${sign}€${(absK / 1000).toFixed(2)}M`;
-    return `${sign}€${Math.round(absK)}k`;
-  };
+  const formatBudget = (valK: number) => formatMoney(valK, gameState.club?.country);
 
   const getToneClasses = (tone: 'emerald' | 'sky' | 'amber' | 'rose') => {
     switch (tone) {

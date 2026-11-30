@@ -593,15 +593,19 @@ export function buildFluctuatingMatchdayAttendances(params: {
 
   const minFloor = Math.min(
     clampedTarget - 1,
-    Math.max(15, Math.round(clampedTarget * 0.56))
+    Math.max(15, Math.round(clampedTarget * 0.52))
   );
   const upHeadroomRatio = (maxCap - clampedTarget) / Math.max(1, clampedTarget);
   const downHeadroomRatio = (clampedTarget - minFloor) / Math.max(1, clampedTarget);
-  // Scale natural swing so clubs at 55%-85% fill see lively ±14%-24% fixture swings,
-  // while clubs at 92%-98% fill swing realistically within their sellout ceiling
-  const swingScale = Math.min(
-    0.24,
-    Math.max(0.05, Math.min(upHeadroomRatio, downHeadroomRatio) * 0.92)
+
+  // Authentic asymmetric fixture swings whenever stadium is NOT 100% sold out:
+  // - Big matches (derbies, top rivals, opener, run-in) surge strongly toward/up to capacity sellouts.
+  // - Cold midweek/winter or lower-table fixtures dip noticeably below season average so attendance
+  //   visibly breathes across matchdays even for high-fill (88%-98%) clubs, while keeping exact mean parity.
+  const upSwing = Math.min(0.32, Math.max(0.06, upHeadroomRatio * 1.45 + 0.04));
+  const downSwing = Math.min(
+    0.34,
+    Math.max(0.11, Math.min(downHeadroomRatio * 0.78, Math.max(upHeadroomRatio * 2.2, 0.14)))
   );
 
   const rawSignals = fixtures.map((m, idx) => {
@@ -610,51 +614,52 @@ export function buildFluctuatingMatchdayAttendances(params: {
 
     // 1. Derby / arch-rival surge
     if (rivalClubId != null && m.opponentId === rivalClubId) {
-      signal += 0.95;
+      signal += 1.05;
     }
 
     // 2. Visiting club stature & star power
     const oppDelta = (m.opponentOvr || leagueAvgOvr) - leagueAvgOvr;
-    signal += Math.max(-0.65, Math.min(0.75, oppDelta * 0.08));
+    signal += Math.max(-0.72, Math.min(0.85, oppDelta * 0.095));
 
     // 3. Calendar rhythm: Opening fortnight, title/survival run-in vs winter/midweek troughs
     if (md === 1 || md === 2) {
-      signal += 0.42;
-    } else if (md >= 31) {
       signal += 0.48;
+    } else if (md >= 31) {
+      signal += 0.54;
     } else if (md >= 11 && md <= 15) {
-      signal -= 0.44; // Cold late-autumn / winter trough
+      signal -= 0.52; // Cold late-autumn / winter trough
     }
     if (md % 5 === 3) {
-      signal -= 0.36; // Midweek floodlit fixture dip
+      signal -= 0.46; // Midweek floodlit fixture dip
     } else if (md % 4 === 0) {
-      signal += 0.28; // Prime weekend slot
+      signal += 0.34; // Prime weekend slot
     }
 
     // 4. Running momentum & upset buzz
     const netWins = (m.runningWins || 0) - (m.runningLosses || 0);
-    signal += Math.max(-0.35, Math.min(0.38, netWins * 0.03));
+    signal += Math.max(-0.38, Math.min(0.42, netWins * 0.035));
     if (m.isUpsetWin) {
-      signal += 0.24;
+      signal += 0.28;
     }
 
-    // 5. Deterministic per-fixture micro-variation so no two matchdays look artificially identical
+    // 5. Deterministic per-fixture weather / matchday buzz so consecutive fixtures always vary naturally
     const hash = Math.sin((seedYear * 37 + md * 131 + (m.opponentId || 7) * 17) * 0.173);
-    signal += hash * 0.28;
+    const wave = Math.cos((md * 2.17 + seedYear * 0.71) * 1.13);
+    signal += hash * 0.34 + wave * 0.24;
 
     return signal;
   });
 
-  // Zero-center raw signals so baseline multiplier is centered around 1.0 before clamping
+  // Zero-center and normalize by standard deviation (not max outlier) so EVERY fixture fluctuates vividly
   const meanSignal = rawSignals.reduce((acc, s) => acc + s, 0) / n;
-  const maxAbsSignal = Math.max(
-    0.5,
-    ...rawSignals.map((s) => Math.abs(s - meanSignal))
-  );
+  const variance =
+    rawSignals.reduce((acc, s) => acc + (s - meanSignal) * (s - meanSignal), 0) / Math.max(1, n);
+  const stdSignal = Math.max(0.28, Math.sqrt(variance));
 
   const attendances = rawSignals.map((s) => {
-    const normalized = (s - meanSignal) / maxAbsSignal; // [-1, 1]
-    const rawAtt = Math.round(clampedTarget * (1 + normalized * swingScale));
+    const z = Math.max(-1.45, Math.min(1.45, (s - meanSignal) / (stdSignal * 1.35)));
+    const mult = z >= 0 ? 1 + z * upSwing : 1 + z * downSwing;
+    const rawAtt = Math.round(clampedTarget * mult);
     return Math.max(minFloor, Math.min(maxCap, rawAtt));
   });
 

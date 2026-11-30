@@ -64,18 +64,18 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
 
   const renderFormattedMessage = (msg: string) => {
     const cleaned = cleanMessage(msg);
-    // Regex to capture OVR/GES boosts or losses, money gains or losses
-    const parts = cleaned.split(/([+-]\s*€?\s*[\d.,]*\d(?:\s*(?:Mio\.|[MKkB]\b))?(?:\s*(?:OVR|GES|Budget|Fans|Einnahmen|Reputation|Rep|Ansehen|DP|MP|Siegchance|Win|Lose|Loss|Sieg|Niederlage|Verlust|Plaetze|Seats|Kapazitaet|Capacity|Zuschauer|Morale|Moral|Youth|Jugend|Squad|Team))?)/gi);
+    // Regex to capture OVR/GES boosts or losses, money gains or losses across all club currencies
+    const parts = cleaned.split(/([+-]\s*(?:[€£$¥₺₩₹]|R\$|A\$|CHF\s|kr\s|zł\s|Rp\s)?\s*[\d.,]*\d(?:\s*(?:Mio\.|[MKkB]\b))?(?:\s*(?:OVR|GES|Budget|Fans|Einnahmen|Reputation|Rep|Ansehen|DP|MP|Siegchance|Win|Lose|Loss|Sieg|Niederlage|Verlust|Plaetze|Seats|Kapazitaet|Capacity|Zuschauer|Morale|Moral|Youth|Jugend|Squad|Team))?)/gi);
 
     return parts.map((part, i) => {
-      if (/^\+\s*€?\s*[\d.,]/i.test(part)) {
+      if (/^\+\s*(?:[€£$¥₺₩₹]|R\$|A\$|CHF\s|kr\s|zł\s|Rp\s)?\s*[\d.,]/i.test(part)) {
         return (
           <span key={i} className="text-emerald-700 font-bold tracking-tight tabular-nums">
             {part}
           </span>
         );
       }
-      if (/^-\s*€?\s*[\d.,]/i.test(part)) {
+      if (/^-\s*(?:[€£$¥₺₩₹]|R\$|A\$|CHF\s|kr\s|zł\s|Rp\s)?\s*[\d.,]/i.test(part)) {
         return (
           <span key={i} className="text-rose-700 font-bold tracking-tight tabular-nums">
             {part}
@@ -101,7 +101,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
         let icon = 'fa-circle-info text-sky-700';
         let badgeBg = 'bg-sky-50 border-sky-200 text-sky-700';
         let containerBorder = 'border-[#E6E3DC]';
-        let containerBg = 'bg-white/95';
+        let containerBg = 'bg-white';
         let containerGlow = 'shadow-[0_16px_44px_rgba(24,25,31,0.14)]';
         let kicker: string | null = null;
         let kickerClass = 'text-sky-700';
@@ -110,7 +110,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
           icon = 'fa-trophy text-amber-700';
           badgeBg = 'bg-amber-50 border-amber-200 text-amber-700';
           containerBorder = 'border-amber-300';
-          containerBg = 'bg-gradient-to-r from-amber-50 via-white to-amber-50/70';
+          containerBg = 'bg-gradient-to-r from-amber-50 via-white to-amber-50';
           containerGlow = 'shadow-[0_18px_50px_rgba(217,119,6,0.18)]';
           kicker = 'League Champions · Domestic Crown';
           kickerClass = 'text-amber-800';
@@ -118,7 +118,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
           icon = 'fa-medal text-sky-700';
           badgeBg = 'bg-sky-50 border-sky-200 text-sky-700';
           containerBorder = 'border-sky-300';
-          containerBg = 'bg-gradient-to-r from-sky-50 via-white to-sky-50/70';
+          containerBg = 'bg-gradient-to-r from-sky-50 via-white to-sky-50';
           containerGlow = 'shadow-[0_18px_50px_rgba(2,132,199,0.16)]';
           kicker = 'Runner-Up Promotion · Top 2 Ascent';
           kickerClass = 'text-sky-800';
@@ -126,7 +126,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
           icon = 'fa-arrow-trend-up text-sky-700';
           badgeBg = 'bg-sky-50 border-sky-200 text-sky-700';
           containerBorder = 'border-sky-200';
-          containerBg = 'bg-gradient-to-r from-sky-50 via-white to-emerald-50/60';
+          containerBg = 'bg-gradient-to-r from-sky-50 via-white to-emerald-50';
           containerGlow = 'shadow-[0_16px_44px_rgba(2,132,199,0.14)]';
           kicker = 'Promotion Secured · Division Ascent';
           kickerClass = 'text-sky-800';
@@ -134,19 +134,19 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
           icon = 'fa-check text-emerald-700';
           badgeBg = 'bg-emerald-50 border-emerald-200 text-emerald-700';
           containerBorder = 'border-emerald-200';
-          containerBg = 'bg-white/95';
+          containerBg = 'bg-white';
           containerGlow = 'shadow-[0_16px_44px_rgba(16,185,129,0.14)]';
         } else if (toast.type === 'error') {
           icon = 'fa-xmark text-rose-700';
           badgeBg = 'bg-rose-50 border-rose-200 text-rose-700';
           containerBorder = 'border-rose-200';
-          containerBg = 'bg-white/95';
+          containerBg = 'bg-white';
           containerGlow = 'shadow-[0_16px_44px_rgba(225,29,72,0.14)]';
         } else if (toast.type === 'warning') {
           icon = 'fa-exclamation text-amber-700';
           badgeBg = 'bg-amber-50 border-amber-200 text-amber-700';
           containerBorder = 'border-amber-200';
-          containerBg = 'bg-white/95';
+          containerBg = 'bg-white';
         }
 
         return (
@@ -157,11 +157,11 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
               zIndex: toasts.length - index,
               opacity: revIndex > 2 ? 0 : 1
             }}
-            className={`row-start-1 col-start-1 flex items-center gap-3.5 px-4 sm:px-5 py-3 sm:py-3.5 rounded-2xl sm:rounded-[24px] ${containerBg} backdrop-blur-md border ${containerBorder} ${containerGlow} toast-enter pointer-events-auto w-[92vw] sm:w-auto max-w-[95vw] sm:max-w-lg mx-auto transition-all duration-300 ease-out`}
+            className={`row-start-1 col-start-1 flex items-center gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-2.5 sm:py-3.5 rounded-2xl sm:rounded-[24px] ${containerBg} border ${containerBorder} ${containerGlow} toast-enter pointer-events-auto w-[92vw] sm:w-auto max-w-[95vw] sm:max-w-lg mx-auto transition-all duration-300 ease-out`}
           >
             {/* Icon Badge */}
-            <div className={`w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl ${badgeBg} border flex items-center justify-center shrink-0`}>
-              <i className={`fas ${icon} text-sm sm:text-base`}></i>
+            <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl ${badgeBg} border flex items-center justify-center shrink-0`}>
+              <i className={`fas ${icon} text-xs sm:text-base`}></i>
             </div>
 
             {/* Content Text */}

@@ -44,7 +44,7 @@ const TACTIC_SHORT_LABELS: Record<string, string> = {
   Defensive: 'Low Block',
 };
 
-export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
+export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(({
   tactic = 'Total Football',
   subTick = 0,
   schedule,
@@ -52,19 +52,9 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
   clubOvr,
   playedMatchdays,
   onChangeTactic,
-  onSelectTactic,
 }) => {
-  const [ambientTick, setAmbientTick] = useState(0);
-
-  // Smooth ambient tactical fluctuation even prior to kickoff so heatmap visibly breathes
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      setAmbientTick((t) => (t + 1) % 24);
-    }, 1100);
-    return () => window.clearInterval(id);
-  }, []);
-
-  const effectiveTick = subTick + ambientTick;
+  // Update heatmap cleanly on matchday / live-sim phase progression without burning idle CPU/GPU every 1.1s
+  const effectiveTick = Math.floor(subTick / 2);
 
   const outcome = useMemo(
     () => buildTacticalOutcomeHeatmap(tactic, clubOvr, schedule, upToIdx, effectiveTick),
@@ -131,10 +121,10 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
                   ? `Active Philosophy: ${sys.key}`
                   : `${sys.key} locked on summary — open Philosophy to adapt tactical system`
               }
-              className={`px-2 py-0.5 rounded-lg text-[9px] font-extrabold transition ${
+              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition ${
                 active
-                  ? 'bg-[#18191F] text-white shadow-2xs cursor-pointer'
-                  : 'bg-[#F1EFEA] text-[#9CA3AF] border border-[#E6E3DC]/70 opacity-60 cursor-not-allowed grayscale'
+                  ? 'bg-[#18191F] text-white shadow-xs cursor-pointer'
+                  : 'bg-[#F5F3EE] text-[#8A8881] border border-[#E6E3DC] opacity-75 cursor-not-allowed'
               }`}
             >
               {TACTIC_SHORT_LABELS[sys.key] || sys.shortLabel}
@@ -144,8 +134,8 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
       </div>
 
       {/* Projected Match Outcome Probability Strip */}
-      <div className="mb-2.5 bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2">
-        <div className="flex items-center justify-between text-[10px] font-bold mb-1 tabular-nums">
+      <div className="mb-2.5 bg-[#F6F5F1] border border-[#EAE6DE] rounded-xl p-2.5">
+        <div className="flex items-center justify-between text-[10px] font-mono font-bold mb-1.5 tabular-nums">
           <span className="text-emerald-700">Win {outcome.winProb}%</span>
           <span className="text-[#6B7280]">Draw {outcome.drawProb}%</span>
           <span className="text-rose-700">Loss {outcome.lossProb}%</span>
@@ -184,16 +174,26 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
             <clipPath id="tacticalPitchClip">
               <rect x="0" y="0" width="100" height="62" />
             </clipPath>
-            <filter
-              id="tacticalHeatBlur"
-              filterUnits="userSpaceOnUse"
-              x="0"
-              y="0"
-              width="100"
-              height="62"
-            >
-              <feGaussianBlur stdDeviation={isDefensiveRelaxed ? '4.0' : '3.4'} />
-            </filter>
+            <radialGradient id="heatGradHot" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={outcome.heatGlow} stopOpacity="0.92" />
+              <stop offset="52%" stopColor={outcome.heatTint} stopOpacity="0.52" />
+              <stop offset="100%" stopColor={outcome.heatTint} stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="heatGradWarm" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor={outcome.heatTint} stopOpacity="0.82" />
+              <stop offset="58%" stopColor={outcome.heatTint} stopOpacity="0.34" />
+              <stop offset="100%" stopColor={outcome.heatTint} stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="heatGradSky" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.72" />
+              <stop offset="58%" stopColor="#0EA5E9" stopOpacity="0.28" />
+              <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0" />
+            </radialGradient>
+            <radialGradient id="heatGradCool" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#10B981" stopOpacity="0.58" />
+              <stop offset="60%" stopColor="#047857" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="#047857" stopOpacity="0" />
+            </radialGradient>
           </defs>
 
           <g clipPath="url(#tacticalPitchClip)">
@@ -203,23 +203,32 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
               <rect key={x} x={x} y="0" width="10" height="62" fill="#185E35" />
             ))}
 
-            {/* Tactically Driven Spatial Heat Blobs (Smoothly Fluctuating) */}
-            <g filter="url(#tacticalHeatBlur)">
+            {/* Soft Radial-Gradient Spatial Heat Blobs (Zero CPU feGaussianBlur Convolution) */}
+            <g>
               {outcome.zones.map((z) => {
-                const color = getHeatColor(z.intensity, outcome.heatTint, outcome.heatGlow, outcome.tacticKey);
                 const py = 5 + (z.row + 0.5) * (52 / 4);
                 const px = 5 + (z.col + 0.5) * (90 / 6);
-                const radius = (isDefensiveRelaxed ? 4.8 : 5.5) + z.intensity * (isDefensiveRelaxed ? 6.8 : 8.2);
-                const maxOp = isDefensiveRelaxed ? 0.68 : 0.88;
+                const radius = (isDefensiveRelaxed ? 9.5 : 10.5) + z.intensity * (isDefensiveRelaxed ? 9.5 : 11.5);
+                const maxOp = isDefensiveRelaxed ? 0.72 : 0.92;
+                const fillGrad = isDefensiveRelaxed
+                  ? z.intensity >= 0.48
+                    ? 'url(#heatGradSky)'
+                    : 'url(#heatGradCool)'
+                  : z.intensity >= 0.78
+                  ? 'url(#heatGradHot)'
+                  : z.intensity >= 0.52
+                  ? 'url(#heatGradWarm)'
+                  : z.intensity >= 0.30
+                  ? 'url(#heatGradSky)'
+                  : 'url(#heatGradCool)';
                 return (
                   <circle
                     key={z.id}
                     cx={px}
                     cy={py}
                     r={radius}
-                    fill={color}
-                    opacity={Math.min(maxOp, 0.08 + z.intensity * (isDefensiveRelaxed ? 0.56 : 0.72))}
-                    style={{ transition: 'r 0.65s ease, opacity 0.65s ease, fill 0.5s ease' }}
+                    fill={fillGrad}
+                    opacity={Math.min(maxOp, 0.14 + z.intensity * (isDefensiveRelaxed ? 0.58 : 0.76))}
                   />
                 );
               })}
@@ -246,22 +255,22 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = ({
 
       {/* 3 Tactical Output Index Tiles */}
       <div className="grid grid-cols-3 gap-1.5">
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center">
+        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center min-w-0">
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Attack</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.attackIndex}</div>
-          <div className="text-[9px] font-semibold text-[#6B7280]">Threat idx</div>
+          <div className="text-[10px] font-medium text-[#6B7280] truncate">Threat idx</div>
         </div>
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center">
+        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center min-w-0">
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Press</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.pressIntensity}</div>
-          <div className="text-[9px] font-semibold text-[#6B7280]">PPDA tempo</div>
+          <div className="text-[10px] font-medium text-[#6B7280] truncate">PPDA tempo</div>
         </div>
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center">
+        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center min-w-0">
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Control</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.controlIndex}</div>
-          <div className="text-[9px] font-semibold text-[#6B7280]">Compactness</div>
+          <div className="text-[10px] font-medium text-[#6B7280] truncate">Compactness</div>
         </div>
       </div>
     </div>
   );
-};
+});

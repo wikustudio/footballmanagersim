@@ -52,29 +52,29 @@ export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financ
       </div>
 
       {/* Integrated Financial Summary Strip */}
-      <div className="text-[10px] grid grid-cols-3 gap-1 text-center bg-white border border-[#E6E3DC] rounded-xl p-2 relative z-10 tabular-nums">
-        <div className="flex flex-col items-center">
-          <span className="text-[#6B7280] uppercase font-semibold text-[8px] tracking-wider mb-0.5">
+      <div className="text-[11px] grid grid-cols-3 gap-1 text-center bg-white border border-[#E6E3DC] rounded-xl p-2 relative z-10 tabular-nums">
+        <div className="flex flex-col items-center min-w-0">
+          <span className="text-[#6B7280] uppercase font-semibold text-[10px] tracking-wider mb-0.5 truncate w-full">
             {t('Est. Rev', 'Einnahmen')}
           </span>
-          <span className="text-emerald-700 font-bold truncate">
-            {financials.estRevenue >= 1 ? `+${formatMoney(financials.estRevenue)}` : '€0'}
+          <span className="text-emerald-700 font-bold truncate w-full">
+            {financials.estRevenue >= 1 ? `+${formatMoney(financials.estRevenue)}` : formatMoney(0)}
           </span>
         </div>
-        <div className="flex flex-col items-center border-x border-[#E6E3DC] px-1">
-          <span className="text-[#6B7280] uppercase font-semibold text-[8px] tracking-wider mb-0.5">
+        <div className="flex flex-col items-center border-x border-[#E6E3DC] px-1 min-w-0">
+          <span className="text-[#6B7280] uppercase font-semibold text-[10px] tracking-wider mb-0.5 truncate w-full">
             {t('Expenses', 'Ausgaben')}
           </span>
-          <span className="text-rose-700 font-bold truncate">
-            {financials.wages >= 1 ? `-${formatMoney(financials.wages)}` : '€0'}
+          <span className="text-rose-700 font-bold truncate w-full">
+            {financials.wages >= 1 ? `-${formatMoney(financials.wages)}` : formatMoney(0)}
           </span>
         </div>
-        <div className="flex flex-col items-center">
-          <span className="text-[#6B7280] uppercase font-semibold text-[8px] tracking-wider mb-0.5">
+        <div className="flex flex-col items-center min-w-0">
+          <span className="text-[#6B7280] uppercase font-semibold text-[10px] tracking-wider mb-0.5 truncate w-full">
             {t('Proj. Margin', 'Prognose')}
           </span>
           <span
-            className={`font-bold truncate ${
+            className={`font-bold truncate w-full ${
               financials.net >= 0 ? 'text-sky-700' : 'text-rose-700'
             }`}
           >

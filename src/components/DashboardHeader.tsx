@@ -327,7 +327,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                     >
                       <i className={`fas ${item.icon} text-[10px]`}></i>
                       <span className="whitespace-nowrap">{item.title}</span>
-                      <span className="ml-0.5 px-1 py-0.2 rounded bg-white/20 text-white font-mono text-[9px] font-black">
+                      <span className="ml-0.5 px-1 py-0.5 leading-none rounded bg-white/20 text-white font-mono text-[10px] font-black">
                         {item.count}x
                       </span>
                     </div>
@@ -511,7 +511,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
               <i className={`fas ${tactic.icon} text-[10px] text-sky-400`}></i>
               <span className="font-medium text-[11px] uppercase tracking-wide truncate">{state.tactic}</span>
               {state.staleTactic && state.tactic === state.staleTactic && (
-                <span className="px-1.5 py-0.2 rounded text-[8px] bg-rose-500/20 text-rose-300 border border-rose-400/30 animate-pulse font-bold">
+                <span className="px-1.5 py-0.5 leading-none rounded text-[9px] sm:text-[10px] bg-rose-500/20 text-rose-300 border border-rose-400/30 animate-pulse font-bold">
                   STALE (-4)
                 </span>
               )}

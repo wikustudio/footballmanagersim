@@ -325,11 +325,11 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
                   >
                     <div>
                       <div className="flex items-center justify-between gap-1">
-                        <span className={`text-[8px] uppercase font-extrabold tracking-wider truncate ${meta.accentText}`}>
+                        <span className={`text-[10px] uppercase font-extrabold tracking-wider truncate ${meta.accentText}`}>
                           {meta.badge}
                         </span>
                         {isFree && hasClaimedFree && (
-                          <span className="text-[8px] font-bold uppercase px-1.5 py-0.5 rounded bg-white text-[#6B7280] border border-[#E6E3DC]">
+                          <span className="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded bg-white text-[#6B7280] border border-[#E6E3DC]">
                             Claimed
                           </span>
                         )}
@@ -436,7 +436,7 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
                     }`}
                   >
                     <img src={preset.url} alt={preset.label} className="w-7 h-7 rounded object-cover" />
-                    <span className="text-[8px] text-[#4B5563] font-semibold truncate w-full text-center">
+                    <span className="text-[9px] sm:text-[10px] text-[#4B5563] font-semibold truncate w-full text-center">
                       {preset.label}
                     </span>
                   </button>
@@ -463,7 +463,7 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
                   <span className="font-extrabold text-[#18191F] text-xs sm:text-sm truncate">
                     {brandName.trim() || 'Your Brand Name'}
                   </span>
-                  <span className={`text-[8px] sm:text-[9px] px-2 py-0.5 rounded font-extrabold tracking-wider uppercase ${activeTierMeta.previewBadgeStyle}`}>
+                  <span className={`text-[10px] px-2 py-0.5 rounded font-extrabold tracking-wider uppercase ${activeTierMeta.previewBadgeStyle}`}>
                     {activeTierMeta.previewBadgeText}
                   </span>
                 </div>

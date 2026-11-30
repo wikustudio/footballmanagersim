@@ -29,7 +29,7 @@ interface SeasonHistoryTableProps {
   onOpenTable?: () => void;
 }
 
-export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
+export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(({
   state,
   lang,
   clubsDb,
@@ -236,31 +236,31 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
 
     if (hasBl && hasDfb && hasCl && hasCwc) {
       icons.push(
-        <span key="quadruple" className="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black bg-purple-100 text-purple-800 border border-purple-300 uppercase tracking-wider whitespace-nowrap">
+        <span key="quadruple" className="ml-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black bg-purple-100 text-purple-800 border border-purple-300 uppercase tracking-wider whitespace-nowrap">
           Quadruple
         </span>
       );
     } else if (hasBl && hasDfb && hasCl) {
       icons.push(
-        <span key="triple" className="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black bg-amber-100 text-amber-900 border border-amber-300 uppercase tracking-wider whitespace-nowrap">
+        <span key="triple" className="ml-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black bg-amber-100 text-amber-900 border border-amber-300 uppercase tracking-wider whitespace-nowrap">
           Triple
         </span>
       );
     } else if (hasBl && hasDfb && hasEl) {
       icons.push(
-        <span key="kleines-triple" className="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black bg-orange-100 text-orange-900 border border-orange-300 uppercase tracking-wider whitespace-nowrap">
+        <span key="kleines-triple" className="ml-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black bg-orange-100 text-orange-900 border border-orange-300 uppercase tracking-wider whitespace-nowrap">
           Triple
         </span>
       );
     } else if (hasBl && hasDfb && hasEcl) {
       icons.push(
-        <span key="ecl-triple" className="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black bg-emerald-100 text-emerald-900 border border-emerald-300 uppercase tracking-wider whitespace-nowrap">
+        <span key="ecl-triple" className="ml-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black bg-emerald-100 text-emerald-900 border border-emerald-300 uppercase tracking-wider whitespace-nowrap">
           Mini Triple
         </span>
       );
     } else if (hasBl && hasDfb) {
       icons.push(
-        <span key="double" className="ml-1 px-1.5 py-0.5 rounded text-[8px] font-black bg-sky-100 text-sky-900 border border-sky-300 uppercase tracking-wider whitespace-nowrap">
+        <span key="double" className="ml-1 px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black bg-sky-100 text-sky-900 border border-sky-300 uppercase tracking-wider whitespace-nowrap">
           Double
         </span>
       );
@@ -286,21 +286,21 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
           </h3>
         </div>
 
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap max-w-full">
           {hasWorldCupArchive && onOpenWorldCupHistory && (
             <button
               type="button"
               onClick={onOpenWorldCupHistory}
-              className="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold transition cursor-pointer"
+              className="px-2.5 py-1 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
             >
               WC Archive
             </button>
           )}
-          <div className="inline-flex items-center gap-1">
+          <div className="flex flex-wrap items-center gap-1">
             <button
               type="button"
               onClick={() => setSubView('context')}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer border ${
+              className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer border whitespace-nowrap ${
                 subView === 'context'
                   ? 'bg-[#18191F] text-white border-[#18191F]'
                   : 'bg-[#F6F5F1] text-[#4B5563] border-[#E6E3DC] hover:bg-[#EAE7E0]'
@@ -311,7 +311,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
             <button
               type="button"
               onClick={() => setSubView((v) => (v === 'trophies' ? 'context' : 'trophies'))}
-              className={`px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer border tabular-nums ${
+              className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-bold transition cursor-pointer border tabular-nums whitespace-nowrap ${
                 subView === 'trophies'
                   ? 'bg-[#18191F] text-white border-[#18191F]'
                   : 'bg-[#F6F5F1] text-[#18191F] border-[#E6E3DC] hover:bg-[#EAE7E0]'
@@ -370,12 +370,12 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
 
       {/* Trophy Collection Header + 6-Tile Strip Summary */}
       <div className="px-4 sm:px-5 pt-2.5 pb-3 bg-white border-b border-[#E6E3DC] shrink-0">
-        <div className="flex items-center justify-between gap-2 mb-2">
-          <div className="text-[11px] text-[#6B7280] font-medium">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 mb-2">
+          <div className="text-[11px] text-[#6B7280] font-medium min-w-0">
             <span className="font-extrabold text-[#18191F]">Trophy collection</span>
-            <span className="mx-1.5 text-[#C7C4BC]">·</span>
+            <span className="mx-1 sm:mx-1.5 text-[#C7C4BC]">·</span>
             <span className="tabular-nums">{domesticTrophiesCount} domestic</span>
-            <span className="mx-1.5 text-[#C7C4BC]">·</span>
+            <span className="mx-1 sm:mx-1.5 text-[#C7C4BC]">·</span>
             <span className="tabular-nums">{intlTrophiesCount} international</span>
           </div>
           {onOpenTrophyCabinet && (
@@ -480,7 +480,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                   />
                   <span>{item.count}</span>
                 </div>
-                <div className="text-[9px] font-semibold text-[#6B7280] truncate mt-0.5">
+                <div className="text-[10px] font-semibold text-[#6B7280] truncate leading-tight mt-0.5">
                   {item.label}
                 </div>
               </div>
@@ -541,13 +541,13 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
         )}
       </div>
 
-      {/* Column Headers (Campaign Archive) */}
-      <div className="flex items-center justify-between text-[10px] text-[#6B7280] font-bold uppercase tracking-wider px-4 sm:px-5 py-2 border-b border-[#E6E3DC] bg-[#FAF9F6] shrink-0">
+      {/* Column Headers (Campaign Archive — px-6 matches px-3 container + px-3 row card) */}
+      <div className="flex items-center justify-between text-[10px] text-[#6B7280] font-bold uppercase tracking-wider px-6 py-2 border-b border-[#E6E3DC] bg-[#FAF9F6] shrink-0">
         <div className="min-w-0 flex-1 pr-2">Campaign archive</div>
         <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
-          <div className="w-6 text-center">OVR</div>
-          <div className="w-6 text-center">Pos</div>
-          <div className="w-14 sm:w-15 text-center">W–D–L</div>
+          <div className="w-7 text-center">OVR</div>
+          <div className="w-7 text-center">Pos</div>
+          <div className="w-[62px] sm:w-[66px] text-center">W–D–L</div>
           <div className="hidden xl:block w-6 text-center">GF</div>
           <div className="hidden xl:block w-6 text-center">GA</div>
           <div className="hidden sm:block w-11 sm:w-12 text-right">Att</div>
@@ -614,11 +614,12 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                 className="w-5 h-5 object-contain shrink-0"
               />
               <div className="min-w-0">
-                <div className="font-extrabold text-[#18191F] text-[12px] truncate leading-tight">
+                <div className="font-extrabold text-[#18191F] text-[12px] sm:text-[13px] truncate leading-tight">
                   {resolvedClubName}
                 </div>
-                <div className="text-[10px] font-medium text-[#6B7280] truncate">
-                  Current campaign in progress · Tier {state.club.tier || 1}
+                <div className="text-[10px] font-medium text-[#6B7280] truncate mt-0.5">
+                  <span className="sm:hidden">Tier {state.club.tier || 1} · In progress</span>
+                  <span className="hidden sm:inline">Current campaign in progress · Tier {state.club.tier || 1}</span>
                 </div>
               </div>
             </div>
@@ -627,12 +628,12 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                 <button
                   type="button"
                   onClick={onOpenTable}
-                  className="text-[10px] font-bold text-[#18191F] bg-white hover:bg-[#EAE7E0] px-2.5 py-0.5 rounded-full border border-[#E6E3DC] transition cursor-pointer"
+                  className="text-[10px] font-bold text-[#18191F] bg-white hover:bg-[#EAE7E0] px-2 sm:px-2.5 py-0.5 rounded-full border border-[#E6E3DC] transition cursor-pointer whitespace-nowrap"
                 >
                   Table →
                 </button>
               )}
-              <span className="text-[10px] font-extrabold text-white bg-[#18191F] px-2.5 py-0.5 rounded-full uppercase tracking-wider shrink-0">
+              <span className="text-[10px] font-extrabold text-white bg-[#18191F] px-2 sm:px-2.5 py-0.5 rounded-full uppercase tracking-wider shrink-0">
                 Active
               </span>
             </div>
@@ -771,7 +772,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                 className="flex flex-col py-2 px-3 bg-white hover:bg-[#F6F5F1] transition-all rounded-xl border border-[#E6E3DC]"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1 pr-2 overflow-hidden">
+                  <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 pr-1 sm:pr-2 overflow-hidden">
                     <div className="px-1.5 py-0.5 bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC] rounded-md flex items-center justify-center text-[10px] font-bold tabular-nums shrink-0">
                       {h.year}
                     </div>
@@ -785,30 +786,30 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                       className="w-6 h-6 object-contain shrink-0"
                     />
                     <div className="flex flex-col justify-center min-w-0">
-                      <div className="font-bold tracking-tight text-[#18191F] truncate text-[12px] sm:text-[13px] leading-normal py-0.5">
+                      <div className="font-bold tracking-tight text-[#18191F] truncate text-[12px] sm:text-[13px] leading-snug">
                         {displayName}
                       </div>
-                      <div className="flex items-center gap-1.5 mt-0.5 flex-wrap">
-                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-[#F6F5F1] text-[#4B5563] border border-[#E6E3DC] truncate leading-none">
+                      <div className="flex items-center gap-1 sm:gap-1.5 mt-0.5 flex-wrap">
+                        <span className="px-1.5 py-0.5 rounded text-[9.5px] sm:text-[10px] font-bold bg-[#F6F5F1] text-[#4B5563] border border-[#E6E3DC] truncate leading-none">
                           {h.leagueTag === '1. BL' ? 'GER 1' : h.leagueTag === '2. BL' ? 'GER 2' : h.leagueTag}
                         </span>
                         {outcome === 'C' && (
-                          <span className="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-amber-400 text-[#18191F] shrink-0" title="Champion">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black uppercase bg-amber-400 text-[#18191F] shrink-0" title="Champion">
                             C
                           </span>
                         )}
                         {outcome === 'P' && (
-                          <span className="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-emerald-600 text-white shrink-0" title="Promoted">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black uppercase bg-emerald-600 text-white shrink-0" title="Promoted">
                             P
                           </span>
                         )}
                         {outcome === 'R' && (
-                          <span className="px-1.5 py-0.2 rounded text-[8px] font-black uppercase bg-rose-600 text-white shrink-0" title="Relegated">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-black uppercase bg-rose-600 text-white shrink-0" title="Relegated">
                             R
                           </span>
                         )}
                         {h.pointsDeducted && h.pointsDeducted > 0 ? (
-                          <span className="px-1.5 py-0.5 rounded text-[8px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 leading-none">
+                          <span className="px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-extrabold bg-rose-50 text-rose-700 border border-rose-200 leading-none tabular-nums">
                             -{h.pointsDeducted} Pts
                           </span>
                         ) : null}
@@ -822,10 +823,10 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                     </span>
                   ) : (
                     <div className="flex items-center justify-end gap-1.5 sm:gap-2 font-medium text-[11px] sm:text-[12px] text-[#4B5563] tabular-nums shrink-0">
-                      <div className="w-6 text-center font-extrabold text-[#18191F]">
+                      <div className="w-7 text-center font-extrabold text-[#18191F]">
                         {h.ovr ?? '—'}
                       </div>
-                      <div className="w-6 text-center font-bold text-[#18191F]">
+                      <div className="w-7 text-center font-bold text-[#18191F]">
                         {h.pos ?? '—'}.
                       </div>
                       {(() => {
@@ -838,7 +839,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
                             : Math.max(0, Math.min(34 - w, Math.round((34 - w) * 0.35)));
                         const l = h.losses != null ? Math.max(0, Number(h.losses)) : Math.max(0, 34 - w - d);
                         return (
-                          <div className="w-14 sm:w-15 text-center font-mono text-[10px] px-1 py-0.5 rounded bg-[#F6F5F1] border border-[#E6E3DC]">
+                          <div className="w-[62px] sm:w-[66px] text-center font-mono text-[10px] px-1 py-0.5 rounded bg-[#F6F5F1] border border-[#E6E3DC]">
                             <span className="text-emerald-700 font-bold">{w}</span>
                             <span className="text-[#9CA3AF]">-</span>
                             <span className="text-[#4B5563]">{d}</span>
@@ -869,7 +870,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
 
                 {h.trophiesThisYear && Object.keys(h.trophiesThisYear).some((k) => (h.trophiesThisYear[k] || 0) > 0) && (
                   <div className="flex items-center gap-1.5 pl-[34px] mt-1.5 pb-0.5 flex-wrap">
-                    <span className="text-[9px] font-bold text-[#6B7280] uppercase tracking-wider mr-1">
+                    <span className="text-[10px] font-bold text-[#6B7280] uppercase tracking-wider mr-1">
                       {isDe ? 'Honours:' : 'Honours:'}
                     </span>
                     {renderTrophyIcons(h.trophiesThisYear, h.country, displayName, rowId, h.tier)}
@@ -913,4 +914,9 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = ({
       </div>
     </div>
   );
-};
+}, (prev, next) =>
+  prev.state === next.state &&
+  prev.lang === next.lang &&
+  prev.clubsDb === next.clubsDb &&
+  prev.isModActive === next.isModActive
+);

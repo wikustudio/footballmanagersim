@@ -3,6 +3,9 @@ import {
   PitchDesignId,
   PreGameDirective,
   StadiumArchitectureStyle,
+  StadiumFloodlightType,
+  StadiumRoofType,
+  StadiumScoreboardType,
 } from '../types';
 import { MatchTimeOfDay } from './liveSimVisualEngine';
 
@@ -22,7 +25,81 @@ export interface WorldCupVenue {
   pitchDesignId: PitchDesignId;
   timeOfDay: MatchTimeOfDay;
   atmosphereTag: string;
+  roofType: StadiumRoofType;
+  floodlightType: StadiumFloodlightType;
+  scoreboardType: StadiumScoreboardType;
   isFinalVenue?: boolean;
+}
+
+/**
+ * Resolves authentic 3D stadium architectural hardware (roof, floodlights, scoreboard)
+ * for every real-world World Cup host venue so Wembley's Sky Arch, Lusail/SoFi's Halo Ring,
+ * Maracanã/Azteca's Grand Bowls, and Olympiastadion's Olympic Track look unmistakable in 3D!
+ */
+export function resolveWorldCupVenueHardware(
+  name: string,
+  stadiumStyle: StadiumArchitectureStyle,
+  capacity: number
+): {
+  roofType: StadiumRoofType;
+  floodlightType: StadiumFloodlightType;
+  scoreboardType: StadiumScoreboardType;
+} {
+  const n = (name || '').toLowerCase();
+  if (n.includes('wembley') || n.includes('fnb') || n.includes('soccer city') || n.includes('king fahd')) {
+    return { roofType: 'arch_crown', floodlightType: 'modern_ring', scoreboardType: 'ribbon_wall' };
+  }
+  if (
+    n.includes('lusail') ||
+    n.includes('sofi') ||
+    n.includes('allianz') ||
+    n.includes('mercedes-benz') ||
+    n.includes('at&t') ||
+    n.includes('stade de france') ||
+    n.includes('saitama') ||
+    n.includes('al bayt') ||
+    n.includes('khalifa') ||
+    n.includes('education city') ||
+    n.includes('maracan')
+  ) {
+    return { roofType: 'floating_ring', floodlightType: 'halo_paddles', scoreboardType: 'center_halo' };
+  }
+  if (
+    n.includes('olympiastadion') ||
+    n.includes('olimpico') ||
+    n.includes('luzhniki') ||
+    n.includes('rose bowl') ||
+    n.includes('centenario') ||
+    n.includes('monumental')
+  ) {
+    return {
+      roofType: n.includes('rose bowl') || n.includes('centenario') ? 'open_air' : 'truss_canopy',
+      floodlightType: stadiumStyle === 'olympic_track' ? 'classic_pylons' : 'twin_towers',
+      scoreboardType: n.includes('centenario') || n.includes('rose bowl') ? 'retro_clock' : 'ribbon_wall',
+    };
+  }
+  if (
+    n.includes('san siro') ||
+    n.includes('bernab') ||
+    n.includes('camp nou') ||
+    n.includes('metlife') ||
+    n.includes('azteca') ||
+    n.includes('signal iduna') ||
+    n.includes('old trafford') ||
+    n.includes('anfield')
+  ) {
+    return { roofType: 'cable_tension', floodlightType: 'led_gantries', scoreboardType: 'dual_jumbotron' };
+  }
+  if (stadiumStyle === 'olympic_track') {
+    return { roofType: 'truss_canopy', floodlightType: 'classic_pylons', scoreboardType: 'ribbon_wall' };
+  }
+  if (stadiumStyle === 'english_box') {
+    return { roofType: 'truss_canopy', floodlightType: 'led_gantries', scoreboardType: 'dual_jumbotron' };
+  }
+  if (capacity >= 70000) {
+    return { roofType: 'floating_ring', floodlightType: 'halo_paddles', scoreboardType: 'dual_jumbotron' };
+  }
+  return { roofType: 'truss_canopy', floodlightType: 'modern_ring', scoreboardType: 'dual_jumbotron' };
 }
 
 interface HostVenueSeed {
@@ -1052,11 +1129,15 @@ export function getHostCountryStadiumRoster(
     ];
   }
 
-  return ordered.map((seed, idx) => ({
-    ...seed,
-    timeOfDay: idx === 0 ? 'night' : 'day',
-    isFinalVenue: idx === 0,
-  }));
+  return ordered.map((seed, idx) => {
+    const hw = resolveWorldCupVenueHardware(seed.name, seed.stadiumStyle, seed.capacity);
+    return {
+      ...seed,
+      ...hw,
+      timeOfDay: idx === 0 ? 'night' : 'day',
+      isFinalVenue: idx === 0,
+    };
+  });
 }
 
 /**

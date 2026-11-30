@@ -283,7 +283,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                 }`}
               >
                 <span>{t('Academy Call-Up', 'Jugend-Abruf')}</span>
-                <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-mono tabular-nums ${
+                <span className={`text-[10px] px-1.5 py-0.5 leading-none rounded-full font-mono tabular-nums ${
                   activeTab === 'academy' ? 'bg-white/20 text-white' : 'bg-emerald-100 text-emerald-800'
                 }`}>
                   {state.youthPipeline.length}
@@ -591,7 +591,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
               <div className="text-[10px] font-semibold tracking-wider text-emerald-700 uppercase px-1 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <span>{t('Incubator Squad Pull (Cost of OVR)', 'Jugendakademie-Abruf (GES-Integration)')}</span>
-                  <span className={`px-2 py-0.5 rounded-full text-[9px] font-mono font-bold border tabular-nums ${
+                  <span className={`px-2 py-0.5 rounded-full text-[10px] leading-none font-mono font-bold border tabular-nums ${
                     isCallUpCapped
                       ? 'bg-rose-50 text-rose-700 border-rose-200'
                       : 'bg-emerald-50 text-emerald-700 border-emerald-200'
@@ -649,22 +649,22 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                               <span className="text-[#6B7280] font-mono text-[11px]">· {p.position}</span>
                             )}
                             {isLoaned && (
-                              <span className="bg-sky-50 text-sky-700 border border-sky-200 text-[9px] px-1.5 py-0.2 rounded-full font-bold">
+                              <span className="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] leading-none px-1.5 py-0.5 rounded-full font-bold">
                                 {t('On Loan', 'Verliehen')}
                               </span>
                             )}
                             {isReady && (
-                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[9px] px-1.5 py-0.2 rounded-full font-bold">
+                              <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] leading-none px-1.5 py-0.5 rounded-full font-bold">
                                 {t('Matured', 'Reif')}
                               </span>
                             )}
                             {hasNlzBonus && (
-                              <span className="bg-sky-50 text-sky-700 border border-sky-200 text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold">
+                              <span className="bg-sky-50 text-sky-700 border border-sky-200 text-[10px] leading-none px-1.5 py-0.5 rounded-full font-mono font-bold">
                                 {t('+1 NLZ Bonus', '+1 NLZ-Bonus')}
                               </span>
                             )}
                             {hasFeederBonus && (
-                              <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[9px] px-1.5 py-0.2 rounded-full font-mono font-bold">
+                              <span className="bg-amber-50 text-amber-800 border border-amber-200 text-[10px] leading-none px-1.5 py-0.5 rounded-full font-mono font-bold">
                                 {t('+1 Feeder', '+1 Farmteam')}
                               </span>
                             )}

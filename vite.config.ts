@@ -71,7 +71,7 @@ export default defineConfig({
     devSourcemap: false,
   },
   resolve: {
-    dedupe: ['react', 'react-dom', 'motion', 'motion/react'],
+    dedupe: ['react', 'react-dom', 'motion', 'motion/react', 'three'],
   },
   optimizeDeps: {
     holdUntilCrawlEnd: true,
@@ -90,6 +90,9 @@ export default defineConfig({
       'html-to-image',
       '@supabase/supabase-js',
       'workbox-window',
+      'three',
+      'three/examples/jsm/controls/OrbitControls.js',
+      'three/examples/jsm/environments/RoomEnvironment.js',
     ],
   },
   build: {
@@ -99,6 +102,7 @@ export default defineConfig({
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
+            if (id.includes('/three/')) return 'vendor-three';
             if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'vendor-charts';
             if (id.includes('@supabase')) return 'vendor-supabase';
             return 'vendor';
@@ -119,7 +123,7 @@ export default defineConfig({
       manifest: false, // Single source of truth: /public/manifest.json linked in index.html
       includeAssets: ['manifest.json', 'favicon.ico', 'favicon.png', 'favicon.svg', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'assets/a_footballsim_logo.jpg'],
       devOptions: {
-        enabled: true,
+        enabled: false,
         type: 'module',
       },
       workbox: {

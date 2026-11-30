@@ -42,7 +42,7 @@ export const EventUI: React.FC<EventUIProps> = ({ event, lang, isModActive, onRe
       resolvingRef.current = false;
       setIsResolving(false);
       timerRef.current = null;
-    }, 320);
+    }, 1200);
   };
 
   const t = (en: string, de?: string, _ignoredEs?: string) =>
@@ -138,7 +138,7 @@ export const EventUI: React.FC<EventUIProps> = ({ event, lang, isModActive, onRe
       const isNeg = isNegativeText(txt);
       const colorClass = isNeg
         ? 'bg-rose-50 border-rose-200 text-rose-800'
-        : txt.includes('+€') || txt.includes('+GES') || txt.includes('+OVR')
+        : /\+(?:€|£|\$|¥|₺|₩|₹|R\$|A\$|CHF|kr|zł|Rp)/.test(txt) || txt.includes('+GES') || txt.includes('+OVR')
         ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
         : 'bg-white border-[#E6E3DC] text-[#52525B]';
 
@@ -378,9 +378,7 @@ export const EventUI: React.FC<EventUIProps> = ({ event, lang, isModActive, onRe
                       type="button"
                       onClick={(e) => {
                         e.stopPropagation();
-                        if (isResolving) return;
-                        setIsResolving(true);
-                        onResolve(idx + 1);
+                        handleChoice(idx + 1);
                       }}
                       disabled={isResolving}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#18191F] hover:bg-[#2A2B33] disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 text-white font-semibold text-xs tracking-wide shadow-sm transition-all duration-150 cursor-pointer"
@@ -401,9 +399,7 @@ export const EventUI: React.FC<EventUIProps> = ({ event, lang, isModActive, onRe
             type="button"
             onClick={(e) => {
               e.stopPropagation();
-              if (isResolving) return;
-              setIsResolving(true);
-              onResolve(999);
+              handleChoice(999);
             }}
             disabled={isResolving}
             className="w-full text-[#6B6A64] hover:text-rose-700 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold py-3 px-4 rounded-xl transition-all duration-200 flex items-center justify-center gap-2 bg-[#F6F5F1] hover:bg-rose-50 border border-[#E6E3DC] hover:border-rose-200 cursor-pointer mt-2"

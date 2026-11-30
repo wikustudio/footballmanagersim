@@ -1571,12 +1571,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubClTitle}>
                                 <i className="fas fa-trophy text-2xl text-slate-600"></i>
                                 {c.trophyCounts.cl > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.cl}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">{clubClTitle}</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubClTitle}</div>
                             </div>
                           )}
 
@@ -1585,12 +1585,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubElTitle}>
                                 <i className="fas fa-trophy text-2xl text-amber-600"></i>
                                 {c.trophyCounts.el > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.el}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">{clubElTitle}</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubElTitle}</div>
                             </div>
                           )}
 
@@ -1599,12 +1599,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubEclTitle}>
                                 <i className="fas fa-trophy text-2xl text-emerald-600"></i>
                                 {c.trophyCounts.ecl > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.ecl}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">{clubEclTitle}</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubEclTitle}</div>
                             </div>
                           )}
 
@@ -1613,12 +1613,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title="Global Club Cup">
                                 <i className="fas fa-globe text-2xl text-amber-600"></i>
                                 {c.trophyCounts.cwc > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.cwc}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">Club Cup</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">Club Cup</div>
                             </div>
                           )}
 
@@ -1634,12 +1634,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                                   className="w-8 h-8 object-contain"
                                 />
                                 {c.trophyCounts.bl > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.bl}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">{clubLeagueTitle}</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubLeagueTitle}</div>
                             </div>
                           )}
 
@@ -1648,12 +1648,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubCupTitle}>
                                 <i className="fas fa-trophy text-2xl text-slate-600"></i>
                                 {c.trophyCounts.dfb > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.dfb}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">{clubCupTitle}</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubCupTitle}</div>
                             </div>
                           )}
 
@@ -1662,12 +1662,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-9 h-9 flex items-center justify-center relative" title="League Cup">
                                 <i className="fas fa-award text-xl text-emerald-700"></i>
                                 {c.trophyCounts.efl > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.efl}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">League Cup</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">League Cup</div>
                             </div>
                           )}
 
@@ -1676,12 +1676,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-9 h-9 flex items-center justify-center relative" title="Supercup">
                                 <i className="fas fa-shield-alt text-xl text-amber-600"></i>
                                 {c.trophyCounts.supercup > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.supercup}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">Supercup</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">Supercup</div>
                             </div>
                           )}
 
@@ -1690,12 +1690,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-9 h-9 flex items-center justify-center relative" title={t("Lower League", "Untere Liga")}>
                                 <i className="fas fa-medal text-xl text-[#4B5563]"></i>
                                 {c.trophyCounts.lower > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.lower}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">Lower Div</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">Lower Div</div>
                             </div>
                           )}
 
@@ -1704,12 +1704,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               <div className="w-9 h-9 flex items-center justify-center relative" title={getDomesticCupInfo(clubCountry, 4, c.name, matchClub?.id).name || 'Regional Cup'}>
                                 <i className="fas fa-shield-halved text-xl text-amber-600"></i>
                                 {c.trophyCounts.reg > 1 && (
-                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                  <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.reg}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[9px] text-[#4B5563] text-center mt-1 font-semibold max-w-[70px] truncate">Regional</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">Regional</div>
                             </div>
                           )}
                         </div>
@@ -1761,19 +1761,19 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       {/* Stats bento */}
                       <div className="grid grid-cols-3 gap-2 bg-[#FAF9F6] p-3 rounded-2xl border border-[#E6E3DC] mb-4 text-center">
                         <div>
-                          <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+                          <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
                             {t('Wins', 'Siege')}
                           </div>
                           <div className="text-sm font-extrabold text-emerald-700 tabular-nums">{nat.wins}</div>
                         </div>
                         <div>
-                          <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+                          <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
                             {t('Matches', 'Spiele')}
                           </div>
                           <div className="text-sm font-extrabold text-[#18191F] tabular-nums">{nat.matches}</div>
                         </div>
                         <div>
-                          <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+                          <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
                             Win %
                           </div>
                           <div className="text-sm font-extrabold text-amber-700 tabular-nums">{winPct}%</div>
@@ -1808,7 +1808,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                             >
                               <i className="fas fa-trophy text-3xl text-amber-600"></i>
                               {nat.trophiesCount > 1 && (
-                                <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[9px] font-extrabold px-1.5 py-0.2 rounded-md shadow-xs tabular-nums">
+                                <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                   x{nat.trophiesCount}
                                 </span>
                               )}

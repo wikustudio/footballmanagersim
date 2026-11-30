@@ -3,6 +3,9 @@ export type ViewMode = 'game' | 'about' | 'leaderboard';
 export type GameMode = 'standard' | 'realistic';
 export type StadiumPolicy = 'balanced' | 'ultras' | 'commercial' | 'family';
 export type StadiumArchitectureStyle = 'english_box' | 'olympic_track' | 'continental_bowl' | 'open_terrace';
+export type StadiumRoofType = 'auto' | 'open_air' | 'truss_canopy' | 'floating_ring' | 'cable_tension' | 'arch_crown';
+export type StadiumFloodlightType = 'auto' | 'classic_pylons' | 'modern_ring' | 'twin_towers' | 'halo_paddles' | 'led_gantries';
+export type StadiumScoreboardType = 'auto' | 'classic_corner' | 'dual_jumbotron' | 'center_halo' | 'retro_clock' | 'ribbon_wall';
 
 export interface SponsorSlot {
   id: string;
@@ -485,6 +488,9 @@ export interface GameState {
   pressureCommitment?: { year: number; targetPos: number; choice: PressureChoiceId } | null;
   pitchDesign?: PitchDesignId;
   stadiumStyle?: StadiumArchitectureStyle;
+  stadiumRoofType?: StadiumRoofType;
+  stadiumFloodlightType?: StadiumFloodlightType;
+  stadiumScoreboardType?: StadiumScoreboardType;
   stadiumNamingRights?: StadiumNamingRightsDeal | null;
   namingRightsSignedYear?: number;
   supercupPlayedYear?: number;

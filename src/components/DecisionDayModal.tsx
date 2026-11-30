@@ -9,6 +9,7 @@ import { BroadcastBadge } from './BroadcastBadge';
 import { TEAMS } from '../mod-data/teams';
 import { ALL_CLUBS as CLUBS } from '../data/clubsData';
 import { getLeagueInfo } from '../data/gameConstants';
+import { safeVibrate } from '../utils/haptics';
 import {
   DecisionDayType,
   getDecisionDayStakesSummary,
@@ -281,8 +282,13 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
       winTitle = `Promoted to ${higherLeague?.name || 'Higher Division'}`;
       winDesc = `Playoff Winners! Elevates ${userClub.name} into ${higherLeague?.name || 'the higher league'} for next season.`;
 
-      drawTitle = 'Shootout Decider';
-      drawDesc = 'Deadlock after regulation leads directly to a sudden-death penalty shootout.';
+      drawTitle = isTwoLegged && currentLeg === 1 ? 'Level Heading to Leg 2' : 'Shootout Decider';
+      drawDesc =
+        isTwoLegged && currentLeg === 1
+          ? 'Tie remains all square heading into the decisive home return leg (penalties only if level after 180\').'
+          : isTwoLegged
+          ? 'Aggregate deadlock after 180 minutes leads directly to a sudden-death penalty shootout.'
+          : 'Deadlock after regulation leads directly to a sudden-death penalty shootout.';
 
       lossTitle = 'Playoff Finalist';
       lossDesc = `Remain in ${currentLeague?.name || 'current tier'} as playoff finalist for the upcoming campaign.`;
@@ -683,13 +689,13 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
           setRecentEvent(`${e.min}' - ${e.text}`);
         });
         setLiveScore({ me: currentMe, opp: currentOpp });
-        if (navigator.vibrate) navigator.vibrate(20);
+        safeVibrate(20);
       }
 
       if (currentMin >= 90) {
         if (intervalRef.current) clearInterval(intervalRef.current);
         intervalRef.current = null;
-        if (navigator.vibrate) navigator.vibrate([50, 50, 100]);
+        safeVibrate([50, 50, 100]);
         timeoutRef.current = setTimeout(() => {
           finalizeCurrentLeg();
         }, 750);
@@ -1044,11 +1050,11 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
               {/* Head Coach Pill */}
               <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl sm:rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-right shrink-0">
-                <div className="text-[9px] sm:text-[10px] text-[#6B7280] uppercase tracking-wider font-semibold">Head Coach</div>
-                <div className="text-xs sm:text-xs font-bold text-[#18191F] truncate max-w-[85px] sm:max-w-[140px] mt-0.5">
+                <div className="text-[10px] text-[#6B7280] uppercase tracking-wider font-semibold">Head Coach</div>
+                <div className="text-xs font-bold text-[#18191F] truncate max-w-[115px] sm:max-w-[155px] mt-0.5">
                   {gameState.currentCoach?.name || 'Head Coach'}
                 </div>
-                <div className="text-[10px] text-[#6B7280] truncate max-w-[140px] hidden sm:block">
+                <div className="text-[10px] text-[#6B7280] truncate max-w-[155px] hidden sm:block">
                   {gameState.currentCoach?.role || 'Tactical Lead'}
                 </div>
               </div>
@@ -1471,7 +1477,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
             {/* Scrollable Stage 2 Body */}
             <div ref={matchScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-start">
-              <div className="w-full max-w-md my-2 sm:my-auto rounded-[24px] border border-[#E6E3DC] overflow-hidden shadow-[0_12px_32px_rgba(24,25,31,0.08)] bg-white">
+              <div className="w-full max-w-md my-1 sm:my-2 shrink-0 rounded-[24px] border border-[#E6E3DC] overflow-hidden shadow-[0_12px_32px_rgba(24,25,31,0.08)] bg-white">
                 {/* Scoreboard Header */}
                 <div className="px-4 py-2.5 border-b border-[#E6E3DC] flex items-center justify-between bg-[#FAF9F6] gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -1554,7 +1560,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       className="w-12 h-12 sm:w-16 sm:h-16 object-contain mb-1.5 sm:mb-2 drop-shadow-sm"
                       fallbackClassName="w-12 h-12 sm:w-16 sm:h-16 text-sm sm:text-base rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5 sm:mb-2"
                     />
-                    <div className="text-xs font-bold text-[#18191F] truncate max-w-[95px] sm:max-w-[130px] py-0.5 leading-normal">{userClub.name}</div>
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate w-full max-w-full sm:max-w-[160px] py-0.5 leading-normal">{userClub.name}</div>
                     <div className="text-[10px] text-[#6B7280] tabular-nums mt-0.5">OVR {playerOvr}</div>
                   </div>
 
@@ -1587,7 +1593,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       className="w-12 h-12 sm:w-16 sm:h-16 object-contain mb-1.5 sm:mb-2 drop-shadow-sm"
                       fallbackClassName="w-12 h-12 sm:w-16 sm:h-16 text-sm sm:text-base rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5 sm:mb-2"
                     />
-                    <div className="text-xs font-bold text-[#18191F] truncate max-w-[95px] sm:max-w-[130px] py-0.5 leading-normal">{oppClub.name}</div>
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate w-full max-w-full sm:max-w-[160px] py-0.5 leading-normal">{oppClub.name}</div>
                     <div className="text-[10px] text-[#6B7280] tabular-nums mt-0.5">OVR {localOpponentOvr}</div>
                   </div>
                 </div>
@@ -1602,7 +1608,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               </div>
 
               {/* Match Stakes Panel: On Mobile, streamlined 1-line live status pill; on desktop, full matrix */}
-              <div className="mt-3 sm:mt-4 w-full max-w-md">
+              <div className="mt-3 sm:mt-4 w-full max-w-md shrink-0">
                 <div className="sm:hidden px-3.5 py-2.5 rounded-2xl bg-[#F6F5F1] border border-[#E6E3DC] text-center shadow-sm">
                   <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center justify-center gap-2">
                     <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
@@ -1678,8 +1684,8 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
             </div>
 
             {/* Body */}
-            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-center text-center space-y-4">
-              <div className="w-full max-w-md bg-[#F6F5F1] border border-[#E6E3DC] rounded-3xl p-5 sm:p-6 shadow-sm">
+            <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-start text-center space-y-4">
+              <div className="w-full max-w-md my-auto shrink-0 bg-[#F6F5F1] border border-[#E6E3DC] rounded-3xl p-5 sm:p-6 shadow-sm">
                 <div className="text-[10px] font-bold uppercase tracking-widest text-[#6B7280] mb-4">
                   First Leg Result (Away)
                 </div>
@@ -1726,12 +1732,12 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                     {leg1Result.me > leg1Result.opp
                       ? `Advantage ${userClub.name} (+${leg1Result.me - leg1Result.opp} Agg)`
                       : leg1Result.me === leg1Result.opp
-                      ? 'All Square on Aggregate (0-0)'
+                      ? `All Square on Aggregate (${leg1Result.me}–${leg1Result.opp})`
                       : `Deficit to Overturn (-${leg1Result.opp - leg1Result.me} Agg)`}
                   </div>
                   <div className="text-xs text-[#4B5563] mt-1 leading-relaxed">
                     {leg1Result.me > leg1Result.opp
-                      ? `Crucial road advantage! A home victory or draw in Leg 2 seals promotion.`
+                      ? `Crucial road advantage! A home victory or draw in Leg 2 seals ${ddType === 'relegation' ? 'survival' : 'promotion'}.`
                       : leg1Result.me === leg1Result.opp
                       ? `Honors even heading to your home ground. Winner of Leg 2 takes all (penalties if drawn on aggregate).`
                       : `You must overturn the deficit in front of home supporters in Leg 2.`}
@@ -1815,7 +1821,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
             {/* Scrollable Stage 3 Body */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-start text-center">
-              <div className="my-auto w-full flex flex-col items-center justify-center">
+              <div className="my-auto shrink-0 w-full flex flex-col items-center justify-center">
               {/* Grand Emblem: Prestige Trophy for Title, Upward Arrow for Playoff, Shield for Relegation */}
               {ddType === 'title' ? (
                 <div className="mb-3">

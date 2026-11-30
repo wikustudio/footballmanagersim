@@ -880,38 +880,40 @@ export const TrophyLeadersChartView: React.FC<TrophyLeadersChartViewProps> = ({
       {/* Filter Controls Bar */}
       <div className="rounded-2xl border border-[#E6E3DC] bg-[#FAF9F6] p-3 sm:p-4 space-y-3">
         {/* Top Row: Scope Switcher (Country & Tier vs International Competition) + Era Accounting Mode */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 pb-3 border-b border-[#E6E3DC]">
-          <div className="flex items-center gap-1 bg-[#EFECE4] p-1 rounded-xl border border-[#E6E3DC]">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 pb-3 border-b border-[#E6E3DC]">
+          <div className="grid grid-cols-2 sm:flex items-center gap-1 bg-[#EFECE4] p-1 rounded-xl border border-[#E6E3DC] w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setScope('country_tier')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center truncate ${
                 scope === 'country_tier'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#4B5563] hover:text-[#18191F]'
               }`}
             >
-              By Country & Tier
+              <span className="sm:hidden">Country &amp; Tier</span>
+              <span className="hidden sm:inline">By Country &amp; Tier</span>
             </button>
             <button
               type="button"
               onClick={() => setScope('international')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors cursor-pointer text-center truncate ${
                 scope === 'international'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#4B5563] hover:text-[#18191F]'
               }`}
             >
-              By International Competition
+              <span className="sm:hidden">International</span>
+              <span className="hidden sm:inline">By International Competition</span>
             </button>
           </div>
 
           {/* Era Accounting Toggle: Historic All-Time vs Fresh from Start Year */}
-          <div className="flex items-center gap-1 bg-[#EFECE4] p-1 rounded-xl border border-[#E6E3DC]">
+          <div className="grid grid-cols-2 sm:flex items-center gap-1 bg-[#EFECE4] p-1 rounded-xl border border-[#E6E3DC] w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setAccountingMode('fresh_from_start')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer text-center truncate ${
                 effectiveAccounting === 'fresh_from_start'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#6B7280] hover:text-[#18191F]'
@@ -923,14 +925,15 @@ export const TrophyLeadersChartView: React.FC<TrophyLeadersChartViewProps> = ({
             <button
               type="button"
               onClick={() => setAccountingMode('all_time')}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-[11px] font-bold transition-colors cursor-pointer text-center truncate ${
                 effectiveAccounting === 'all_time'
                   ? 'bg-[#18191F] text-white shadow-sm'
                   : 'text-[#6B7280] hover:text-[#18191F]'
               }`}
               title="Count all historical lore titles (1950+) combined with live simulated seasons"
             >
-              All-Time (Incl. 1950+ Lore)
+              <span className="sm:hidden">All-Time (1950+)</span>
+              <span className="hidden sm:inline">All-Time (Incl. 1950+ Lore)</span>
             </button>
           </div>
         </div>
@@ -1205,12 +1208,12 @@ export const TrophyLeadersChartView: React.FC<TrophyLeadersChartViewProps> = ({
                           </span>
                         )}
                         {team.isUserClub && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#18191F] text-white text-[9px] font-black uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-[#18191F] text-white text-[10px] leading-none font-black uppercase">
                             YOU
                           </span>
                         )}
                         {team.isPastManagerClub && (
-                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[9px] font-black uppercase">
+                          <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 text-[10px] leading-none font-black uppercase">
                             EX
                           </span>
                         )}

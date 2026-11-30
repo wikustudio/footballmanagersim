@@ -20,7 +20,7 @@ export const TIER1_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureStyle>
   'GER:4': 'continental_bowl',  // RB Leipzig — Red Bull Arena
   'GER:5': 'continental_bowl',  // VfB Stuttgart — MHPArena (track removed 2011)
   'GER:6': 'continental_bowl',  // Eintracht Frankfurt — Deutsche Bank Park
-  'GER:7': 'continental_bowl',  // SC Freiburg — Europa-Park Stadion
+  'GER:7': 'english_box',       // SC Freiburg — Europa-Park Stadion (modern rectangular cantilevered steel box)
   'GER:8': 'continental_bowl',  // TSG 1899 Hoffenheim — PreZero Arena
   'GER:10': 'continental_bowl', // SV Werder Bremen — Weserstadion (track removed 2002)
   'GER:11': 'continental_bowl', // FC Augsburg — WWK Arena
@@ -75,8 +75,8 @@ export const TIER1_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureStyle>
 
   // === ITA (Serie A — 18 clubs, authentic mix of bowls, boxes & classic Italian athletics stadiums) ===
   'ITA:901': 'continental_bowl', // Juventus FC — Allianz Stadium (football-only bowl, no track!)
-  'ITA:902': 'continental_bowl', // Inter Milan — San Siro / Giuseppe Meazza
-  'ITA:903': 'continental_bowl', // AC Milan — San Siro / Giuseppe Meazza
+  'ITA:902': 'english_box',      // Inter Milan — San Siro / Giuseppe Meazza (rectangular 4-tower cauldron)
+  'ITA:903': 'english_box',      // AC Milan — San Siro / Giuseppe Meazza (rectangular 4-tower cauldron)
   'ITA:904': 'olympic_track',    // SSC Napoli — Stadio Diego Armando Maradona (athletics track)
   'ITA:905': 'english_box',      // Atalanta BC — Gewiss Stadium (renovated steep football-only box)
   'ITA:906': 'olympic_track',    // AS Roma — Stadio Olimpico (iconic Olympic track)

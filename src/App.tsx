@@ -45,7 +45,7 @@ import {
   resolveDecisionDayOutcome,
   shouldPauseInlineSimBeforeMd34,
 } from './engine/decisionDayEngine';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
   Club,
@@ -65,6 +65,9 @@ import {
   WorkspaceTab,
   PitchDesignId,
   StadiumArchitectureStyle,
+  StadiumRoofType,
+  StadiumFloodlightType,
+  StadiumScoreboardType,
   CameraAngle,
   SupercupResult,
 } from './types';
@@ -100,6 +103,7 @@ import {
   getClubMaxBankLoan,
   setGlobalYear,
   setGlobalCurrencyCountry,
+  getCountryCurrency,
   getLoanOptions,
   MANAGER_SKILLS, SPONSOR_BRANDS, TOURNAMENT_LOGOS, sanitizePlayerName, getAcademyCallUpCap, getAcademyScoutCap, isTacticalSynergy } from './data/gameConstants';
 
@@ -119,6 +123,9 @@ import {
   checkSupercupEligibility,
   getPitchDesign,
   getStadiumStyleMeta,
+  getStadiumRoofMeta,
+  getStadiumFloodlightMeta,
+  getStadiumScoreboardMeta,
   resolveClubStadiumStyle,
 } from './engine/liveSimVisualEngine';
 import {
@@ -958,6 +965,9 @@ export const sanitizeGameState = (state: any): GameState | null => {
       : undefined,
     pitchDesign: state.pitchDesign || 'emerald_stripe',
     stadiumStyle: state.stadiumStyle || undefined,
+    stadiumRoofType: state.stadiumRoofType || 'auto',
+    stadiumFloodlightType: state.stadiumFloodlightType || 'auto',
+    stadiumScoreboardType: state.stadiumScoreboardType || 'auto',
     stadiumNamingRights: state.stadiumNamingRights && typeof state.stadiumNamingRights === 'object' && (state.stadiumNamingRights.yearsLeft ?? 0) > 0
       ? state.stadiumNamingRights
       : null,
@@ -1361,6 +1371,9 @@ export default function App() {
           if (sanitizedIdb) {
             latestGameStateRef.current = sanitizedIdb;
             setGameState(sanitizedIdb);
+            if (sanitizedIdb.pendingSeasonFinishData && !sanitizedIdb.isCareerOver) {
+              setSeasonFinishData(sanitizedIdb.pendingSeasonFinishData);
+            }
           }
         }
       } catch (e) {
@@ -1801,6 +1814,13 @@ export default function App() {
     return gameState?.pendingSeasonFinishData || null;
   });
 
+  // Always hydrate Season Wrap-Up modal if gameState carries a pendingSeasonFinishData payload (e.g. IndexedDB recovery or save load)
+  useEffect(() => {
+    if (gameState?.pendingSeasonFinishData && !gameState?.isCareerOver) {
+      setSeasonFinishData((prev: any) => prev || gameState.pendingSeasonFinishData);
+    }
+  }, [gameState?.pendingSeasonFinishData, gameState?.isCareerOver]);
+
   // Surgical auto-heal if user is currently viewing SeasonFinishModal after SGV Freiberg 7-1 Decision Day win
   useEffect(() => {
     if (seasonFinishData && (seasonFinishData.clubName === 'SGV Freiberg' || seasonFinishData.clubName?.includes('Freiberg')) && seasonFinishData.tier === 4 && (seasonFinishData.pos === 3 || seasonFinishData.pts === 67)) {
@@ -1877,6 +1897,8 @@ export default function App() {
     return gameState?.pendingInternationalTournament || null;
   });
   const [isSimulating, setIsSimulating] = useState<boolean>(false);
+  const isSimulatingRef = useRef<boolean>(false);
+  isSimulatingRef.current = isSimulating;
   const [showSimulatingOverlay, setShowSimulatingOverlay] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [cameraAngle, setCameraAngle] = useState<CameraAngle>('isometric');
@@ -2161,6 +2183,39 @@ export default function App() {
         remodelCostK > 0 ? 'success' : 'info'
       );
     }
+  };
+
+  const handleSelectStadiumRoof = (roofType: StadiumRoofType) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const updated: GameState = { ...prev, stadiumRoofType: roofType };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const meta = getStadiumRoofMeta(roofType);
+    showToast(`Stadium roof updated: ${meta.name}`, 'info');
+  };
+
+  const handleSelectStadiumFloodlight = (floodlightType: StadiumFloodlightType) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const updated: GameState = { ...prev, stadiumFloodlightType: floodlightType };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const meta = getStadiumFloodlightMeta(floodlightType);
+    showToast(`Floodlights updated: ${meta.name}`, 'info');
+  };
+
+  const handleSelectStadiumScoreboard = (scoreboardType: StadiumScoreboardType) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const updated: GameState = { ...prev, stadiumScoreboardType: scoreboardType };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const meta = getStadiumScoreboardMeta(scoreboardType);
+    showToast(`Scoreboard updated: ${meta.name}`, 'info');
   };
 
   const handleSignNamingRights = (offer: NamingRightsOffer) => {
@@ -2513,11 +2568,22 @@ export default function App() {
     if (latestAfterWc && !latestAfterWc.isCareerOver && !latestAfterWc.pendingForcedEvent && !pendingEvent && (eventQueue || []).length === 0 && Math.random() < 0.40) {
       const rivalName = getSameTierSagaRivalName(latestAfterWc.club, latestAfterWc.currentRival);
       const saga = generateTransferSaga(latestAfterWc.club, rivalName);
+      const activeSessionId = careerSessionIdRef.current;
       setTimeout(() => {
         const snap = latestGameStateRef.current;
-        if (!snap || snap.isCareerOver || snap.pendingForcedEvent || snap.pendingSeasonFinishData) return;
+        if (
+          careerSessionIdRef.current !== activeSessionId ||
+          isSimulatingRef.current ||
+          !snap ||
+          snap.isCareerOver ||
+          snap.pendingForcedEvent ||
+          snap.pendingSeasonFinishData ||
+          snap.seasonPhase === 'mid'
+        ) {
+          return;
+        }
         setGameState(prev => {
-          if (!prev || prev.isCareerOver) return prev;
+          if (!prev || prev.isCareerOver || prev.seasonPhase === 'mid' || isSimulatingRef.current) return prev;
           const next = { ...prev, activeTransferSaga: saga };
           latestGameStateRef.current = next;
           return next;
@@ -2540,11 +2606,22 @@ export default function App() {
     if (latestAfterDecline && !latestAfterDecline.isCareerOver && !latestAfterDecline.pendingForcedEvent && !pendingEvent && (eventQueue || []).length === 0 && Math.random() < 0.40) {
       const rivalName = getSameTierSagaRivalName(latestAfterDecline.club, latestAfterDecline.currentRival);
       const saga = generateTransferSaga(latestAfterDecline.club, rivalName);
+      const activeSessionId = careerSessionIdRef.current;
       setTimeout(() => {
         const snap = latestGameStateRef.current;
-        if (!snap || snap.isCareerOver || snap.pendingForcedEvent || snap.pendingSeasonFinishData) return;
+        if (
+          careerSessionIdRef.current !== activeSessionId ||
+          isSimulatingRef.current ||
+          !snap ||
+          snap.isCareerOver ||
+          snap.pendingForcedEvent ||
+          snap.pendingSeasonFinishData ||
+          snap.seasonPhase === 'mid'
+        ) {
+          return;
+        }
         setGameState(prev => {
-          if (!prev || prev.isCareerOver) return prev;
+          if (!prev || prev.isCareerOver || prev.seasonPhase === 'mid' || isSimulatingRef.current) return prev;
           const next = { ...prev, activeTransferSaga: saga };
           latestGameStateRef.current = next;
           return next;
@@ -2704,7 +2781,7 @@ export default function App() {
 
   // Synchronize gameState.club & gameState.history with modded club in clubsDb whenever clubsDb updates
   useEffect(() => {
-    if (!gameState || !clubsDb || clubsDb.length === 0 || isSimulating) return;
+    if (!isAppReady || !gameState || !clubsDb || clubsDb.length === 0 || isSimulating) return;
     const dbClub = clubsDb.find(c => 
       c.id === gameState.club.id || 
       String(c.id) === String(gameState.club.id) ||
@@ -2804,7 +2881,7 @@ export default function App() {
         };
       });
     }
-  }, [clubsDb, isModActive, gameState?.club.id]);
+  }, [clubsDb, isModActive, gameState?.club.id, isAppReady]);
 
   const autostartDoneRef = useRef(false);
 
@@ -3370,12 +3447,13 @@ export default function App() {
     const isSacked = seasonFinishData.isSackedRelegation;
 
     // If the head coach's contract expired and wasn't renewed in the Season Finish modal, they depart
+    const latestSnap = latestGameStateRef.current || gameState;
     const wasCoachExpired = seasonFinishData.coachAtStartOfSim && (seasonFinishData.coachAtStartOfSim.contractYearsLeft ?? 0) <= 0;
-    if (wasCoachExpired && !gameState.currentCoach) {
+    if (wasCoachExpired && !latestSnap.currentCoach) {
       const coachName = seasonFinishData.coachAtStartOfSim.name;
       showToast(lang === 'de' ? `Vertrag von Cheftrainer ${coachName} ist ausgelaufen.` : `Head Coach ${coachName}'s contract has expired.`, 'info');
-    } else if (gameState.currentCoach && (gameState.currentCoach.contractYearsLeft ?? 0) <= 0) {
-      const coachName = gameState.currentCoach.name;
+    } else if (latestSnap.currentCoach && (latestSnap.currentCoach.contractYearsLeft ?? 0) <= 0) {
+      const coachName = latestSnap.currentCoach.name;
       setGameState(prev => {
         if (!prev || !prev.currentCoach) return prev;
         const updated = { ...prev, club: { ...prev.club } };
@@ -3468,16 +3546,17 @@ export default function App() {
     
     const activeSessionId = careerSessionIdRef.current;
 
-    if ((gameState as any).pendingRandomEvent) {
+    if ((latestSnap as any).pendingRandomEvent) {
         setGameState(prev => {
             if (!prev) return prev;
             const updated = { ...prev };
             delete (updated as any).pendingRandomEvent;
+            latestGameStateRef.current = updated;
             return updated;
         });
         setTimeout(() => {
           if (careerSessionIdRef.current !== activeSessionId || !latestGameStateRef.current) return;
-          triggerRandomSeasonEvent(gameState);
+          triggerRandomSeasonEvent(latestGameStateRef.current);
         }, 100);
     }
     
@@ -4634,10 +4713,11 @@ export default function App() {
     if (toastMessage) {
       showToast(toastMessage, toastType);
     } else {
+      const currSym = getCountryCurrency(gameState?.club?.country);
       showToast(
         lang === 'de'
-          ? `Börsengang erfolgreich abgeschlossen! +${formatMoney(capitalRaisedK)} Eigenkapital zugeführt (€${finalIpoPrice.toFixed(2)}/Aktie).`
-          : `Initial Public Offering Executed! +${formatMoney(capitalRaisedK)} in equity capital raised (€${finalIpoPrice.toFixed(2)}/share).`,
+          ? `Börsengang erfolgreich abgeschlossen! +${formatMoney(capitalRaisedK)} Eigenkapital zugeführt (${currSym}${finalIpoPrice.toFixed(2)}/Aktie).`
+          : `Initial Public Offering Executed! +${formatMoney(capitalRaisedK)} in equity capital raised (${currSym}${finalIpoPrice.toFixed(2)}/share).`,
         'success'
       );
     }
@@ -4943,8 +5023,8 @@ export default function App() {
     });
     showToast(
       lang === 'de'
-        ? `📺 TV-POKAL-JACKPOT! Live-Übertragung gegen ${giantName} bringt +€350k und +5 Moral!`
-        : `📺 TV CUP JACKPOT! Live broadcast tie vs. ${giantName} injects +€350k and +5 Morale!`,
+        ? `📺 TV-POKAL-JACKPOT! Live-Übertragung gegen ${giantName} bringt +${formatMoney(350)} und +5 Moral!`
+        : `📺 TV CUP JACKPOT! Live broadcast tie vs. ${giantName} injects +${formatMoney(350)} and +5 Morale!`,
       'success'
     );
   };
@@ -6465,7 +6545,7 @@ export default function App() {
     // Fallback if the strict filter is too aggressive
     let validClubs = currentClubsDb.filter(c => c.baseOvr <= maxAllowedOvr && !isReserveClub(c.name) && !c.isReserve);
     if (validClubs.filter(c => targetTiers.includes(c.tier)).length === 0) {
-      validClubs = currentClubsDb.filter(c => c.baseOvr <= Math.max(86, maxAllowedOvr + 5));
+      validClubs = currentClubsDb.filter(c => c.baseOvr <= Math.max(86, maxAllowedOvr + 5) && !isReserveClub(c.name) && !c.isReserve);
     }
 
     // Candidates matching targetTiers
@@ -6620,7 +6700,7 @@ export default function App() {
     // Removed the "curTier >= 2" restriction so Elite Tier 1 managers can get Fallen Giant offers
     if (!isBadSeason && rep >= 30 && result.length < count) {
       const fallenGiantCandidates = currentClubsDb.filter(
-        (c) => c.id !== state.club.id && c.isInsolventGiant && Math.abs(c.tier - curTier) <= 2 && !result.some((r) => r.id === c.id)
+        (c) => c.id !== state.club.id && !isReserveClub(c.name) && !c.isReserve && c.isInsolventGiant && Math.abs(c.tier - curTier) <= 2 && !result.some((r) => r.id === c.id)
       );
       if (fallenGiantCandidates.length > 0 && (count >= 5 || (!isHeavyweightEligible && Math.random() < 0.70))) {
         const pickedFallenGiant = fallenGiantCandidates[Math.floor(Math.random() * fallenGiantCandidates.length)];
@@ -6679,7 +6759,7 @@ export default function App() {
       } else {
         // Fallback to any club in targetTiers not yet picked
         const fallbackTarget = currentClubsDb.filter(
-          (c) => c.id !== state.club.id && targetTiers.includes(c.tier) && !result.some((r) => r.id === c.id)
+          (c) => c.id !== state.club.id && !isReserveClub(c.name) && !c.isReserve && targetTiers.includes(c.tier) && !result.some((r) => r.id === c.id)
         );
         if (fallbackTarget.length > 0) {
           const picked = fallbackTarget[Math.floor(Math.random() * fallbackTarget.length)];
@@ -6687,7 +6767,7 @@ export default function App() {
         } else {
           // Absolute fallback to available League 1 club if CL winner / high rep, otherwise any available club
           const absoluteFallback = currentClubsDb.filter(
-            (c) => c.id !== state.club.id && (!hasWonCL || c.tier === 1) && !result.some((r) => r.id === c.id)
+            (c) => c.id !== state.club.id && !isReserveClub(c.name) && !c.isReserve && (!hasWonCL || c.tier === 1) && !result.some((r) => r.id === c.id)
           );
           if (absoluteFallback.length > 0) {
             const picked = absoluteFallback[Math.floor(Math.random() * absoluteFallback.length)];
@@ -7094,6 +7174,11 @@ export default function App() {
       updated.stadiumNamingRights = null;
       updated.namingRightsSignedYear = undefined;
       updated.stadiumStyle = resolvedNewClub.stadiumStyle || undefined;
+      updated.unlockedStadiumStyles = [];
+      updated.pitchDesign = 'emerald_stripe';
+      updated.stadiumRoofType = 'auto';
+      updated.stadiumFloodlightType = 'auto';
+      updated.stadiumScoreboardType = 'auto';
       updated.vipHospitality = false;
       updated.stadiumPolicy = 'atmosphere';
       updated.isPublic = false;
@@ -11761,23 +11846,33 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }, 2200);
     }
 
-    // Evaluate Season-End Media & Board Performance Pressure Verdict
-    const pressureOutcome = resolveSeasonEndPressure(
-      state,
-      {
-        finalPos: approxPos,
-        pts: netPts,
-        tier: seasonLeague,
-        nextTier,
-        wonTrophy,
-        isSacked: Boolean(isSackedRelegation || sackedJobOffer),
-        survivedPlayoff,
-        completedSeasonYear,
-        schedule: syncedPending?.matchdaySchedule,
-      },
-      cleanNewClubsDb,
-      isModActive
-    );
+    // Evaluate Season-End Media & Board Performance Pressure Verdict (defensively guarded so Season Wrap-Up can never abort)
+    let pressureOutcome: ReturnType<typeof resolveSeasonEndPressure> = {
+      verdict: null,
+      boardTrustDelta: 0,
+      repDelta: 0,
+      nextMediaPressure: state.mediaPressure ?? 40,
+    };
+    try {
+      pressureOutcome = resolveSeasonEndPressure(
+        state,
+        {
+          finalPos: approxPos,
+          pts: netPts,
+          tier: seasonLeague,
+          nextTier,
+          wonTrophy,
+          isSacked: Boolean(isSackedRelegation || sackedJobOffer),
+          survivedPlayoff,
+          completedSeasonYear,
+          schedule: syncedPending?.matchdaySchedule,
+        },
+        cleanNewClubsDb,
+        isModActive
+      );
+    } catch (pressureErr) {
+      console.warn('Non-fatal resolveSeasonEndPressure error:', pressureErr);
+    }
     if (pressureOutcome.boardTrustDelta !== 0) {
       state.clubImpactScore = Math.max(
         impactFloor,
@@ -12099,6 +12194,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       );
       // If an unexpected error occurred during 2nd-half completion, ensure we NEVER trap the user in the Winter Transfer Window ('mid') or drop their completed season history!
       if (!isStartPhase) {
+        let recoveredFinishPayload: any = null;
         setGameState(prev => {
           if (!prev) return prev;
           const fallbackHist = completedHistorySnap || prev.history || [];
@@ -12109,10 +12205,40 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             maxFallbackHistYr > 0 ? maxFallbackHistYr + 1 : 0,
             (prev.startYear || prev.year) + fallbackHist.length
           );
+          const latestSeasonEntry = fallbackHist.length > 0 ? fallbackHist[fallbackHist.length - 1] : null;
+          if (!prev.pendingSeasonFinishData && latestSeasonEntry) {
+            recoveredFinishPayload = {
+              year: latestSeasonEntry.year || completedSeasonYearSnap || prev.year,
+              clubName: latestSeasonEntry.clubName || prev.club.name,
+              clubColor: prev.club.color,
+              clubLogo: prev.club.logo,
+              tier: latestSeasonEntry.tier || prev.club.tier || 1,
+              nextLeague: prev.club.tier || 1,
+              nextTier: prev.club.tier || 1,
+              pos: latestSeasonEntry.pos || 10,
+              wins: latestSeasonEntry.wins || 0,
+              draws: latestSeasonEntry.draws || 0,
+              losses: latestSeasonEntry.losses || 0,
+              pts: latestSeasonEntry.pts || 0,
+              gf: latestSeasonEntry.gf || 0,
+              ga: latestSeasonEntry.ga || 0,
+              revenue: latestSeasonEntry.revenue || 0,
+              wages: latestSeasonEntry.wages || 0,
+              netProfit: (latestSeasonEntry.revenue || 0) - (latestSeasonEntry.wages || 0),
+              endBudget: prev.budget,
+              trophiesThisYear: latestSeasonEntry.trophies || {},
+              euroNextSeason: null,
+              newBaseOvr: prev.club.baseOvr,
+              startOvr: prev.club.baseOvr,
+              seasonStartOvr: prev.club.baseOvr,
+              totalSkillPoints: prev.skillPoints || 0,
+            };
+          }
           const recovered: GameState = {
             ...prev,
             seasonPhase: 'start',
             pendingSeasonState: null,
+            pendingSeasonFinishData: prev.pendingSeasonFinishData || recoveredFinishPayload,
             year: safeRecoveredYear,
             seasonCount: Math.max(prev.seasonCount || 1, fallbackHist.length + 1, safeRecoveredYear - (prev.startYear || prev.year) + 1),
             history: fallbackHist,
@@ -12126,6 +12252,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           latestGameStateRef.current = recovered;
           return recovered;
         });
+        if (recoveredFinishPayload) {
+          setSeasonFinishData(recoveredFinishPayload);
+        }
       }
       showToast(
         lang === 'de'
@@ -15488,15 +15617,17 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     popEvent();
   };
 
-  const actionCosts = getActionCosts();
-  const financials = calculateFinancials();
+  const actionCosts = useMemo(() => getActionCosts(), [gameState]);
+  const financials = useMemo(() => calculateFinancials(), [gameState]);
   const isBillionaire = !!gameState?.billionaireTakeoverYear;
-  const supercupEligibility = gameState
-    ? checkSupercupEligibility(gameState, clubsDb)
-    : null;
-  const activeNotifications = gameState
-    ? buildActiveNotifications(gameState, financials)
-    : [];
+  const supercupEligibility = useMemo(
+    () => (gameState ? checkSupercupEligibility(gameState, clubsDb) : null),
+    [gameState, clubsDb]
+  );
+  const activeNotifications = useMemo(
+    () => (gameState ? buildActiveNotifications(gameState, financials) : []),
+    [gameState, financials]
+  );
   const quickActions: QuickActionItem[] = gameState
     ? [
         { id: 'sim', label: gameState.seasonPhase === 'mid' ? 'Simulate 2nd Half' : 'Simulate 1st Half', category: 'Matchday', icon: 'fa-play', onSelect: () => { setActiveTab('overview'); handleSimulateSeason(); } },
@@ -15645,8 +15776,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       <main className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-12 flex flex-col ${
         viewMode === 'leaderboard'
           ? 'pt-20 sm:pt-20'
-          : gameState && !gameState.isCareerOver
-          ? 'pt-28 lg:pt-20'
+          : viewMode === 'game' && gameState && !gameState.isCareerOver
+          ? 'pt-[118px] sm:pt-28 lg:pt-20'
           : 'pt-16 sm:pt-20'
       }`}>
         <h1 className="sr-only">Football Manager Sim</h1>
@@ -15741,23 +15872,23 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 const isDefTactic = gameState.tactic === 'Defensive' || gameState.tactic === 'Catenaccio' || gameState.tactic === 'Park the Bus';
                 const maxDebtYears = isDefTactic ? 4 : 3;
                 return (
-                  <div className={`w-full ${isStructured ? 'bg-amber-50 border-amber-200' : 'bg-rose-50 border-rose-200'} border rounded-2xl p-3 shadow-sm flex items-center justify-between gap-3`}>
-                    <div className="flex items-center gap-3">
+                  <div className={`w-full ${isStructured ? 'bg-amber-50 border-amber-200' : 'bg-rose-50 border-rose-200'} border rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3`}>
+                    <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
                       <div className={`w-8 h-8 rounded-full ${isStructured ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'} flex items-center justify-center shrink-0`}>
                         <i className={`fas ${isStructured ? 'fa-building-columns' : 'fa-triangle-exclamation'} text-sm`}></i>
                       </div>
-                      <div>
-                        <div className="flex items-center gap-2">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <span className={`${isStructured ? 'text-amber-900' : 'text-rose-800'} font-extrabold text-xs uppercase tracking-wide`}>
                             {isStructured ? 'Structured Debt' : 'Bankruptcy Risk'}
                           </span>
                           {!isStructured && (
-                            <span className="bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[9px] px-1.5 py-0.5 rounded uppercase tabular-nums">
+                            <span className="bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none">
                               Year {Math.min(maxDebtYears, (gameState.seasonsInDebt || 0) + (gameState.budget < 0 ? 1 : 0))} / {maxDebtYears}
                             </span>
                           )}
                         </div>
-                        <p className={`text-[11px] ${isStructured ? 'text-amber-800' : 'text-rose-800'} mt-0.5 leading-tight`}>
+                        <p className={`text-[11px] sm:text-xs ${isStructured ? 'text-amber-800' : 'text-rose-800'} mt-0.5 leading-snug`}>
                           {isStructured
                             ? `-${formatMoney(Math.abs(gameState.budget))} deficit. Operating profit pauses insolvency timer.`
                             : `-${formatMoney(Math.abs(gameState.budget))} deficit. ${maxDebtYears} years = Insolvency & possible sack.`}
@@ -15767,7 +15898,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                     <button
                       type="button"
                       onClick={handleSellPlayer}
-                      className={`${isStructured ? 'bg-amber-800 hover:bg-amber-900 text-white' : 'bg-rose-700 hover:bg-rose-800 text-white'} text-xs font-bold px-3.5 py-1.5 rounded-xl transition cursor-pointer shrink-0`}
+                      className={`${isStructured ? 'bg-amber-800 hover:bg-amber-900 text-white' : 'bg-rose-700 hover:bg-rose-800 text-white'} text-xs font-bold px-3.5 py-2 sm:py-1.5 rounded-xl transition cursor-pointer shrink-0 w-full sm:w-auto text-center`}
                     >
                       Sell Players
                     </button>
@@ -15812,6 +15943,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onOpenSupercup={() => setShowSupercupModal(true)}
               onSelectPitchDesign={handleSelectPitchDesign}
               onSelectStadiumStyle={handleSelectStadiumStyle}
+              onSelectStadiumRoof={handleSelectStadiumRoof}
+              onSelectStadiumFloodlight={handleSelectStadiumFloodlight}
+              onSelectStadiumScoreboard={handleSelectStadiumScoreboard}
               onSelectStadiumPolicy={handleSelectStadiumPolicy}
               onToggleVipHospitality={handleToggleVipHospitality}
               onOpenNamingRights={() => setShowNamingRightsModal(true)}
@@ -16170,7 +16304,17 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           lang={lang}
           initialTab={coachMarketTab}
           onSelectPhilosophy={handleSelectPhilosophy}
-          onClose={() => setShowCoachMarketModal(false)}
+          onClose={() => {
+            setShowCoachMarketModal(false);
+            const deferredEvt = pendingMidEventAfterPressureRef.current || pendingMidEventAfterPressure;
+            if (deferredEvt) {
+              pendingMidEventAfterPressureRef.current = null;
+              setPendingMidEventAfterPressure(null);
+              if (isValidGameEvent(deferredEvt)) {
+                enqueueEvent(deferredEvt);
+              }
+            }
+          }}
           onInitMarket={(pool) => {
              setGameState(prev => {
                 if (!prev || (prev.coachMarketPool && prev.coachMarketPool.length > 0)) return prev;
@@ -16652,12 +16796,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onOpenCoachMarket={() => {
                 setShowPressureModal(false);
                 setPressureIsCrisisTrigger(false);
-                const pendingEvt = pendingMidEventAfterPressureRef.current || pendingMidEventAfterPressure;
-                pendingMidEventAfterPressureRef.current = null;
-                setPendingMidEventAfterPressure(null);
-                if (pendingEvt && isValidGameEvent(pendingEvt)) {
-                  enqueueEvent(pendingEvt);
-                }
+                // Keep any deferred mid-season event queued until CoachMarketModal closes so it never collides on top
                 setCoachMarketTab('market');
                 setShowCoachMarketModal(true);
               }}
@@ -16911,25 +17050,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       )}
       </AnimatePresence>
 
-      {activeTransferSaga && !seasonFinishData && !activeModal && !internationalTournament && !offSeasonEvent && (
+      {activeTransferSaga && !isSimulating && !showSimulatingOverlay && !decisionDay && !cupRun && !showCoachMarketModal && !seasonFinishData && !activeModal && !internationalTournament && !offSeasonEvent && (
         <TransferSagaModal
           saga={activeTransferSaga}
           onSelectOption={handleResolveTransferSaga}
           onClose={() => {
-            const stallOpt = activeTransferSaga.options.find(
-              o => o.budgetChange >= 0 || canAffordWithCreditLimit(Math.abs(o.budgetChange), true)
-            );
-            if (stallOpt) {
-              handleResolveTransferSaga(stallOpt);
-            } else {
-              setGameState(prev => {
-                if (!prev) return prev;
-                const next = { ...prev, activeTransferSaga: null };
-                latestGameStateRef.current = next;
-                return next;
-              });
-              setActiveTransferSaga(null);
-            }
+            setGameState(prev => {
+              if (!prev) return prev;
+              const next = { ...prev, activeTransferSaga: null };
+              latestGameStateRef.current = next;
+              return next;
+            });
+            setActiveTransferSaga(null);
+            showToast('Transfer negotiation closed — walked away from the table.', 'info');
           }}
         />
       )}

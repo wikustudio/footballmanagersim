@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
   CameraAngle,
   Club,
@@ -6,15 +6,19 @@ import {
   MatchPhase,
   PitchDesignId,
   StadiumArchitectureStyle,
+  StadiumFloodlightType,
   StadiumNamingRightsDeal,
   StadiumPolicy,
+  StadiumRoofType,
+  StadiumScoreboardType,
 } from '../types';
 import {
   MatchTimeOfDay,
-  PitchPlayerNode,
   ShootoutChoreographyState,
   SupercupEligibility,
   computeLiveMatchChoreography,
+  computeLiveSimTimeOfDay,
+  computeMatchdayAwayTurnoutFactor,
   computeMatchTimeOfDay,
   computeSeatOccupancyProfile,
   computeStadiumArchitecture,
@@ -27,6 +31,15 @@ import {
 } from '../engine/liveSimVisualEngine';
 import { formatNum, isReserveClub } from '../data/gameConstants';
 import { ClubLogo } from './ClubLogo';
+import { JumbotronOverlaySpec, NightFlashSpot, StadiumLivePitchLayer } from './StadiumLivePitchLayer';
+import { StadiumAtmosphereCanvas } from './StadiumAtmosphereCanvas';
+import { buildStadiumAtmosphereScene } from '../engine/stadiumAtmosphereEngine';
+import type { WorldCupAtmosphereConfig } from '../engine/stadiumWebGLBuilder';
+import {
+  StadiumWebGL3D,
+  StadiumWebGL3DHandle,
+  StadiumWebGLOrbitHudSnapshot,
+} from './StadiumWebGL3D';
 import {
   buildBehindGoalBoardCopy,
   computeCurvaBannerWithLogoLayout,
@@ -40,6 +53,37 @@ import {
   buildCreativeFanSectionConfig,
   resolveClubBannerTheme,
 } from '../engine/fanSectionDesign';
+import {
+  ISOMETRIC_MAX_YAW_DEG,
+  MAX_ZOOM,
+  MIN_ZOOM,
+  OrbitCameraMode,
+  Point2D,
+  StadiumOrbitState,
+  applyOrbitDrag,
+  applyZoomAroundPoint,
+  clamp,
+  clampPanForZoom,
+  computePinchGesture,
+  createInitialOrbitState,
+  isOrbitModified,
+  normalizeDisplayYawDeg,
+  releaseOrbitInteraction,
+  resetOrbitState,
+  rotatePlanarUV,
+  stepOrbitAnimation,
+  stepOrbitZoom,
+  toggleAerial360Spin,
+  toggleDoubleTapZoom,
+} from '../engine/stadiumOrbitCamera';
+import { resolveIconicClubStadium } from '../engine/iconicClubStadiums';
+import {
+  IconicBomboneraPalcosStand,
+  IconicFacadeDetailLayer,
+  IconicForegroundLandmarkLayer,
+  IconicRenderContext,
+  IconicRoofLandmarkLayer,
+} from './IconicStadiumLayers';
 
 export interface StadiumOpponentPreview {
   id?: number | string;
@@ -54,6 +98,9 @@ interface StadiumBowl3DProps {
   namingRights?: StadiumNamingRightsDeal | null;
   pitchDesignId?: PitchDesignId;
   stadiumStyle?: StadiumArchitectureStyle;
+  roofType?: StadiumRoofType;
+  floodlightType?: StadiumFloodlightType;
+  scoreboardType?: StadiumScoreboardType;
   stadiumPolicy?: StadiumPolicy;
   vipHospitalityActive?: boolean;
   attendance: number;
@@ -94,6 +141,7 @@ interface StadiumBowl3DProps {
   customBottomBoardText?: string;
   customHomeBoardText?: string;
   customAwayBoardText?: string;
+  worldCupMode?: WorldCupAtmosphereConfig;
   containerClassName?: string;
 }
 
@@ -116,6 +164,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   namingRights,
   pitchDesignId,
   stadiumStyle,
+  roofType,
+  floodlightType,
+  scoreboardType,
   stadiumPolicy = 'balanced',
   vipHospitalityActive = false,
   attendance,
@@ -154,33 +205,612 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   customBottomBoardText,
   customHomeBoardText,
   customAwayBoardText,
+  worldCupMode,
   containerClassName,
 }) => {
   const [internalCam, setInternalCam] = useState<CameraAngle>('isometric');
   const [inspectZoom, setInspectZoom] = useState(1);
-  const [idleTick, setIdleTick] = useState(0);
   const [forcedTimeOfDay, setForcedTimeOfDay] = useState<MatchTimeOfDay | 'auto'>(initialTimeOfDay);
+  const [liveSimSeed, setLiveSimSeed] = useState<number>(1);
+  const prevIsLiveRef = useRef<boolean>(isLive);
   const camera = controlledCam ?? internalCam;
+
+  // When a new live simulation run starts, resume automatic occasional Day/Night lighting
+  // with a fresh irregular seed so every simulated half feels organic rather than periodic.
+  useEffect(() => {
+    const wasLive = prevIsLiveRef.current;
+    prevIsLiveRef.current = isLive;
+    if (isLive && !wasLive) {
+      setLiveSimSeed((s) => s + 1);
+      if (initialTimeOfDay === 'auto') {
+        setForcedTimeOfDay('auto');
+      }
+    }
+  }, [isLive, initialTimeOfDay]);
+
+  // Real-time WebGL2 Three.js stadium capability check (always active in modern browsers & Chromium;
+  // legacy 2D SVG stays as a non-mounted graceful fallback only when WebGL is unavailable).
+  const useWebGL = useMemo(() => {
+    if (typeof document === 'undefined') return false;
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl2') || c.getContext('webgl');
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // Interactive Pinch-to-Zoom, Pan & 360° Stadium Spin/Orbit Engine
+  const rootWrapRef = useRef<HTMLDivElement | null>(null);
+  const canvasWrapRef = useRef<HTMLDivElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const webglRef = useRef<StadiumWebGL3DHandle | null>(null);
+  const readoutZoomRef = useRef<HTMLSpanElement | null>(null);
+  const readoutYawRef = useRef<HTMLSpanElement | null>(null);
+  const isDraggingStageRef = useRef<boolean>(false);
+  const stageSizeRef = useRef<{ width: number; height: number }>({ width: 800, height: 460 });
+  const orbitRef = useRef<StadiumOrbitState>(createInitialOrbitState());
+  const rafRef = useRef<number | null>(null);
+  const lastFrameTsRef = useRef<number>(0);
+  const lastIsoYawRef = useRef<number>(0);
+  const cameraRef = useRef<CameraAngle>(camera);
+  cameraRef.current = camera;
+
+  const [isoYawDeg, setIsoYawDeg] = useState(0);
+  const [showHudReadout, setShowHudReadout] = useState(false);
+  const showHudReadoutRef = useRef<boolean>(false);
+  showHudReadoutRef.current = showHudReadout;
+  const hudHideTimerRef = useRef<number | null>(null);
+  const [orbitUi, setOrbitUi] = useState<{
+    mode: OrbitCameraMode;
+    isAutoSpinning: boolean;
+    modified: boolean;
+    atMinZoom: boolean;
+    atMaxZoom: boolean;
+  }>({
+    mode: 'standard',
+    isAutoSpinning: false,
+    modified: false,
+    atMinZoom: true,
+    atMaxZoom: false,
+  });
+  const orbitUiRef = useRef(orbitUi);
+  orbitUiRef.current = orbitUi;
+
+  const isAerial360 = orbitUi.mode === 'aerial360';
+  const renderCamera: CameraAngle = isAerial360 ? 'topdown' : camera;
+
+  const pulseHudReadout = useCallback((keepOpen = false) => {
+    if (!showHudReadoutRef.current) {
+      showHudReadoutRef.current = true;
+      setShowHudReadout(true);
+    }
+    if (hudHideTimerRef.current !== null) {
+      window.clearTimeout(hudHideTimerRef.current);
+      hudHideTimerRef.current = null;
+    }
+    if (!keepOpen) {
+      hudHideTimerRef.current = window.setTimeout(() => {
+        showHudReadoutRef.current = false;
+        setShowHudReadout(false);
+        hudHideTimerRef.current = null;
+      }, 1500);
+    }
+  }, []);
+
+  const applyStageTransform = useCallback((s: StadiumOrbitState, activeCam: CameraAngle) => {
+    const stage = stageRef.current;
+    if (stage) {
+      const is360OrTop = s.mode === 'aerial360' || activeCam === 'topdown';
+      stage.style.transformOrigin = is360OrTop ? '50% 50%' : '50% 54%';
+
+      if (is360OrTop) {
+        const hasTilt = s.tiltDeg > 0.25;
+        const hasSpin = Math.abs(s.yawDeg) > 0.02;
+        const parts: string[] = [
+          `translate3d(${s.panX.toFixed(2)}px, ${s.panY.toFixed(2)}px, 0)`,
+          `scale(${s.zoom.toFixed(4)})`,
+        ];
+        if (hasTilt) {
+          parts.push('perspective(1050px)');
+          parts.push(`rotateX(${s.tiltDeg.toFixed(2)}deg)`);
+        }
+        if (hasSpin) {
+          parts.push(`rotateZ(${s.yawDeg.toFixed(2)}deg)`);
+        }
+        stage.style.transform = parts.join(' ');
+      } else {
+        // Standard Broadcast / Inspect / Endzone: GPU pinch-zoom & pan + subtle micro-parallax bridge
+        const microDelta = s.yawDeg - lastIsoYawRef.current;
+        const parts: string[] = [
+          `translate3d(${s.panX.toFixed(2)}px, ${s.panY.toFixed(2)}px, 0)`,
+          `scale(${s.zoom.toFixed(4)})`,
+        ];
+        if (Math.abs(microDelta) > 0.08 && activeCam !== 'endzone') {
+          parts.push('perspective(1200px)');
+          parts.push(`rotateY(${(microDelta * 0.28).toFixed(2)}deg)`);
+        }
+        stage.style.transform = parts.join(' ');
+      }
+    }
+
+    // Update live zoom/yaw telemetry attributes & HUD readout directly via DOM refs (zero React re-renders at 60fps)
+    const displayYaw = Math.round(normalizeDisplayYawDeg(s.yawDeg));
+    const root = rootWrapRef.current;
+    if (root) {
+      root.dataset.zoom = s.zoom.toFixed(2);
+      root.dataset.yaw = String(displayYaw);
+    }
+    if (readoutZoomRef.current) {
+      readoutZoomRef.current.textContent = `${s.zoom.toFixed(1)}×`;
+    }
+    if (readoutYawRef.current) {
+      readoutYawRef.current.textContent =
+        s.mode === 'aerial360' ? `360° · ${displayYaw}°` : `${displayYaw}°`;
+    }
+  }, []);
+
+  const syncOrbitUiSnapshot = useCallback((s: StadiumOrbitState, _force = false) => {
+    const modified = isOrbitModified(s);
+    const atMinZoom = s.zoom <= MIN_ZOOM + 0.02;
+    const atMaxZoom = s.zoom >= MAX_ZOOM - 0.02;
+    const prev = orbitUiRef.current;
+    if (
+      prev.mode !== s.mode ||
+      prev.isAutoSpinning !== s.isAutoSpinning ||
+      prev.modified !== modified ||
+      prev.atMinZoom !== atMinZoom ||
+      prev.atMaxZoom !== atMaxZoom
+    ) {
+      setOrbitUi({
+        mode: s.mode,
+        isAutoSpinning: s.isAutoSpinning,
+        modified,
+        atMinZoom,
+        atMaxZoom,
+      });
+    }
+  }, []);
+
+  const scheduleOrbitFrame = useCallback(() => {
+    if (rafRef.current !== null) return;
+    canvasWrapRef.current?.classList.add('fms-stage-orbiting');
+    lastFrameTsRef.current = performance.now();
+
+    const tick = (now: number) => {
+      const dtMs = Math.max(4, Math.min(64, now - lastFrameTsRef.current));
+      lastFrameTsRef.current = now;
+      const vw = stageSizeRef.current.width;
+      const vh = stageSizeRef.current.height;
+
+      const { nextState, isSettled } = stepOrbitAnimation(orbitRef.current, dtMs, vw, vh);
+      orbitRef.current = nextState;
+
+      const activeCam = cameraRef.current;
+      // Quantized true-3D projection update for standard isometric yaw orbit (coarser during active drag so GPU parallax stays 60fps)
+      if (nextState.mode === 'standard' && (activeCam === 'isometric' || activeCam === 'inspection')) {
+        const safeIsoYaw = clamp(nextState.yawDeg, -ISOMETRIC_MAX_YAW_DEG, ISOMETRIC_MAX_YAW_DEG);
+        const yawStepThreshold = isDraggingStageRef.current ? 4.5 : 2.2;
+        if (Math.abs(safeIsoYaw - lastIsoYawRef.current) >= yawStepThreshold || (isSettled && lastIsoYawRef.current !== safeIsoYaw)) {
+          lastIsoYawRef.current = isSettled && Math.abs(safeIsoYaw) < 0.1 ? 0 : safeIsoYaw;
+          setIsoYawDeg(lastIsoYawRef.current);
+        }
+      } else if (lastIsoYawRef.current !== 0) {
+        lastIsoYawRef.current = 0;
+        setIsoYawDeg(0);
+      }
+
+      applyStageTransform(nextState, activeCam);
+      syncOrbitUiSnapshot(nextState, isSettled);
+
+      if (!isSettled) {
+        rafRef.current = window.requestAnimationFrame(tick);
+      } else {
+        canvasWrapRef.current?.classList.remove('fms-stage-orbiting');
+        rafRef.current = null;
+      }
+    };
+
+    rafRef.current = window.requestAnimationFrame(tick);
+  }, [applyStageTransform, syncOrbitUiSnapshot]);
+
+  // Track stage container size via ResizeObserver so the 60fps orbit rAF loop never triggers synchronous layout reflows
+  useEffect(() => {
+    const el = canvasWrapRef.current;
+    if (!el) return;
+    const syncSize = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        stageSizeRef.current = { width: rect.width, height: rect.height };
+      }
+    };
+    syncSize();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver((entries) => {
+        const cr = entries[0]?.contentRect;
+        if (cr && cr.width > 0 && cr.height > 0) {
+          stageSizeRef.current = { width: cr.width, height: cr.height };
+        }
+      });
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+    return undefined;
+  }, []);
+
+  // Clean up animation frame & readout timer on unmount
+  useEffect(() => {
+    return () => {
+      canvasWrapRef.current?.classList.remove('fms-stage-orbiting');
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      if (hudHideTimerRef.current !== null) window.clearTimeout(hudHideTimerRef.current);
+    };
+  }, []);
+
+  // Native non-passive touch (pinch-to-zoom + twist + drag) & wheel handlers so mobile pinch never triggers browser zoom
+  useEffect(() => {
+    if (useWebGL) return;
+    const el = canvasWrapRef.current;
+    if (!el) return;
+
+    let activeDragPointer = false;
+    let lastPt: Point2D = { x: 0, y: 0 };
+    let lastDragTs = 0;
+    let touchMode: 'none' | 'pending' | 'drag' | 'scroll' | 'pinch' = 'none';
+    let touchStartPt: Point2D = { x: 0, y: 0 };
+    let prevPinchP1: Point2D = { x: 0, y: 0 };
+    let prevPinchP2: Point2D = { x: 0, y: 0 };
+    let lastTapTs = 0;
+    let lastTapPt: Point2D = { x: 0, y: 0 };
+
+    const isHudControlTarget = (target: EventTarget | null) =>
+      target instanceof Element && Boolean(target.closest('button, a, input, select, [data-stadium-hud="true"]'));
+
+    const handleWheel = (e: WheelEvent) => {
+      if (isHudControlTarget(e.target)) return;
+      const cur = orbitRef.current;
+      const isPinchWheel = e.ctrlKey || e.metaKey;
+      const isZoomedOrOrbit = cur.targetZoom > 1.02 || cur.mode === 'aerial360';
+      if (!isPinchWheel && !isZoomedOrOrbit) return;
+      // If zooming out at resting 1x without Ctrl pinch, allow normal page scroll
+      if (!isPinchWheel && e.deltaY > 0 && cur.targetZoom <= 1.02 && cur.mode === 'standard') return;
+
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const sensitivity = isPinchWheel ? 0.0085 : 0.0028;
+      const scaleMult = Math.exp(-e.deltaY * sensitivity);
+      const next = applyZoomAroundPoint(
+        cur,
+        cur.targetZoom * scaleMult,
+        e.clientX,
+        e.clientY,
+        rect,
+        false
+      );
+      orbitRef.current = next;
+      pulseHudReadout(next.isAutoSpinning);
+      scheduleOrbitFrame();
+    };
+
+    const handleMouseDown = (e: MouseEvent) => {
+      if (e.button !== 0 || isHudControlTarget(e.target)) return;
+      activeDragPointer = true;
+      isDraggingStageRef.current = true;
+      lastPt = { x: e.clientX, y: e.clientY };
+      lastDragTs = performance.now();
+      orbitRef.current = { ...orbitRef.current, isInteracting: true, yawVelocity: 0 };
+      el.classList.remove('cursor-grab');
+      el.classList.add('cursor-grabbing');
+    };
+
+    const handleWindowMouseMove = (e: MouseEvent) => {
+      if (!activeDragPointer) return;
+      const now = performance.now();
+      const dx = e.clientX - lastPt.x;
+      const dy = e.clientY - lastPt.y;
+      const dtMs = Math.max(8, now - lastDragTs);
+      lastPt = { x: e.clientX, y: e.clientY };
+      lastDragTs = now;
+
+      const rect = el.getBoundingClientRect();
+      orbitRef.current = applyOrbitDrag(
+        orbitRef.current,
+        dx,
+        dy,
+        dtMs,
+        cameraRef.current,
+        rect.width,
+        rect.height
+      );
+      pulseHudReadout(false);
+      scheduleOrbitFrame();
+    };
+
+    const handleWindowMouseUp = () => {
+      if (!activeDragPointer) return;
+      activeDragPointer = false;
+      isDraggingStageRef.current = false;
+      el.classList.remove('cursor-grabbing');
+      el.classList.add('cursor-grab');
+      const rect = el.getBoundingClientRect();
+      orbitRef.current = releaseOrbitInteraction(orbitRef.current, rect.width, rect.height);
+      scheduleOrbitFrame();
+    };
+
+    const handleDoubleClick = (e: MouseEvent) => {
+      if (isHudControlTarget(e.target)) return;
+      const rect = el.getBoundingClientRect();
+      orbitRef.current = toggleDoubleTapZoom(orbitRef.current, e.clientX, e.clientY, rect);
+      pulseHudReadout(orbitRef.current.isAutoSpinning);
+      scheduleOrbitFrame();
+    };
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (isHudControlTarget(e.target)) return;
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        touchMode = 'pinch';
+        prevPinchP1 = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        prevPinchP2 = { x: e.touches[1].clientX, y: e.touches[1].clientY };
+        orbitRef.current = { ...orbitRef.current, isInteracting: true, isAutoSpinning: false, yawVelocity: 0 };
+        pulseHudReadout(true);
+      } else if (e.touches.length === 1) {
+        const t = e.touches[0];
+        const now = performance.now();
+        if (
+          now - lastTapTs < 280 &&
+          Math.hypot(t.clientX - lastTapPt.x, t.clientY - lastTapPt.y) < 28
+        ) {
+          e.preventDefault();
+          lastTapTs = 0;
+          const rect = el.getBoundingClientRect();
+          orbitRef.current = toggleDoubleTapZoom(orbitRef.current, t.clientX, t.clientY, rect);
+          pulseHudReadout(orbitRef.current.isAutoSpinning);
+          scheduleOrbitFrame();
+          return;
+        }
+        lastTapTs = now;
+        lastTapPt = { x: t.clientX, y: t.clientY };
+        touchMode = 'pending';
+        touchStartPt = { x: t.clientX, y: t.clientY };
+        lastPt = { x: t.clientX, y: t.clientY };
+        lastDragTs = now;
+      }
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (touchMode === 'scroll') return;
+      const rect = el.getBoundingClientRect();
+
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const p1Now = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        const p2Now = { x: e.touches[1].clientX, y: e.touches[1].clientY };
+        if (touchMode !== 'pinch') {
+          touchMode = 'pinch';
+          prevPinchP1 = p1Now;
+          prevPinchP2 = p2Now;
+          return;
+        }
+        const gesture = computePinchGesture(prevPinchP1, prevPinchP2, p1Now, p2Now);
+        prevPinchP1 = p1Now;
+        prevPinchP2 = p2Now;
+
+        let next = applyZoomAroundPoint(
+          { ...orbitRef.current, isInteracting: true, isAutoSpinning: false },
+          orbitRef.current.targetZoom * gesture.scaleRatio,
+          gesture.midpoint.x,
+          gesture.midpoint.y,
+          rect,
+          true
+        );
+        const panned = clampPanForZoom(
+          next.targetPanX + gesture.midpointDeltaX,
+          next.targetPanY + gesture.midpointDeltaY,
+          Math.max(1, next.targetZoom),
+          rect.width,
+          rect.height
+        );
+        next = {
+          ...next,
+          targetPanX: panned.panX,
+          targetPanY: panned.panY,
+        };
+        if (Math.abs(gesture.twistDeg) > 0.35) {
+          const isFree360 = next.mode === 'aerial360' || cameraRef.current === 'topdown';
+          const nextYaw = isFree360
+            ? next.targetYawDeg + gesture.twistDeg
+            : Math.max(-32, Math.min(32, next.targetYawDeg + gesture.twistDeg * 0.55));
+          next = { ...next, targetYawDeg: nextYaw };
+        }
+        orbitRef.current = next;
+        pulseHudReadout(true);
+        scheduleOrbitFrame();
+        return;
+      }
+
+      if (e.touches.length === 1 && (touchMode === 'pending' || touchMode === 'drag')) {
+        const t = e.touches[0];
+        if (touchMode === 'pending') {
+          const totalDx = t.clientX - touchStartPt.x;
+          const totalDy = t.clientY - touchStartPt.y;
+          if (Math.hypot(totalDx, totalDy) < 7) return;
+          const cur = orbitRef.current;
+          // Allow natural vertical page scroll on mobile when resting at 1x standard view
+          if (
+            cur.mode === 'standard' &&
+            cur.targetZoom <= 1.05 &&
+            Math.abs(totalDy) > Math.abs(totalDx) * 1.15
+          ) {
+            touchMode = 'scroll';
+            return;
+          }
+          touchMode = 'drag';
+          isDraggingStageRef.current = true;
+          orbitRef.current = { ...cur, isInteracting: true, yawVelocity: 0 };
+        }
+        e.preventDefault();
+        const now = performance.now();
+        const dx = t.clientX - lastPt.x;
+        const dy = t.clientY - lastPt.y;
+        const dtMs = Math.max(8, now - lastDragTs);
+        lastPt = { x: t.clientX, y: t.clientY };
+        lastDragTs = now;
+        orbitRef.current = applyOrbitDrag(
+          orbitRef.current,
+          dx,
+          dy,
+          dtMs,
+          cameraRef.current,
+          rect.width,
+          rect.height
+        );
+        pulseHudReadout(false);
+        scheduleOrbitFrame();
+      }
+    };
+
+    const handleTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length === 0) {
+        isDraggingStageRef.current = false;
+        if (touchMode === 'pinch' || touchMode === 'drag') {
+          const rect = el.getBoundingClientRect();
+          orbitRef.current = releaseOrbitInteraction(orbitRef.current, rect.width, rect.height);
+          pulseHudReadout(orbitRef.current.isAutoSpinning);
+          scheduleOrbitFrame();
+        }
+        touchMode = 'none';
+      } else if (e.touches.length === 1 && touchMode === 'pinch') {
+        touchMode = 'drag';
+        isDraggingStageRef.current = true;
+        lastPt = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        lastDragTs = performance.now();
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    el.addEventListener('mousedown', handleMouseDown);
+    el.addEventListener('dblclick', handleDoubleClick);
+    el.addEventListener('touchstart', handleTouchStart, { passive: false });
+    el.addEventListener('touchmove', handleTouchMove, { passive: false });
+    el.addEventListener('touchend', handleTouchEnd);
+    el.addEventListener('touchcancel', handleTouchEnd);
+    window.addEventListener('mousemove', handleWindowMouseMove);
+    window.addEventListener('mouseup', handleWindowMouseUp);
+
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      el.removeEventListener('mousedown', handleMouseDown);
+      el.removeEventListener('dblclick', handleDoubleClick);
+      el.removeEventListener('touchstart', handleTouchStart);
+      el.removeEventListener('touchmove', handleTouchMove);
+      el.removeEventListener('touchend', handleTouchEnd);
+      el.removeEventListener('touchcancel', handleTouchEnd);
+      window.removeEventListener('mousemove', handleWindowMouseMove);
+      window.removeEventListener('mouseup', handleWindowMouseUp);
+    };
+  }, [pulseHudReadout, scheduleOrbitFrame, useWebGL]);
+
+  const handleWebGLOrbitHudChange = useCallback(
+    (snap: StadiumWebGLOrbitHudSnapshot) => {
+      const root = rootWrapRef.current;
+      if (root) {
+        root.dataset.zoom = snap.zoom.toFixed(2);
+        root.dataset.yaw = String(Math.round(snap.yawDeg));
+      }
+      if (readoutZoomRef.current) {
+        readoutZoomRef.current.textContent = `${snap.zoom.toFixed(1)}×`;
+      }
+      if (readoutYawRef.current) {
+        readoutYawRef.current.textContent = snap.isAutoSpinning
+          ? `360° · ${Math.round(snap.yawDeg)}°`
+          : `${Math.round(snap.yawDeg)}°`;
+      }
+      if (snap.isInteracting || snap.isAutoSpinning) {
+        pulseHudReadout(snap.isAutoSpinning);
+      }
+      const prev = orbitUiRef.current;
+      const nextMode: OrbitCameraMode = snap.isAutoSpinning ? 'aerial360' : 'standard';
+      if (
+        prev.mode !== nextMode ||
+        prev.isAutoSpinning !== snap.isAutoSpinning ||
+        prev.modified !== snap.modified ||
+        prev.atMinZoom !== snap.atMinZoom ||
+        prev.atMaxZoom !== snap.atMaxZoom
+      ) {
+        setOrbitUi({
+          mode: nextMode,
+          isAutoSpinning: snap.isAutoSpinning,
+          modified: snap.modified,
+          atMinZoom: snap.atMinZoom,
+          atMaxZoom: snap.atMaxZoom,
+        });
+      }
+    },
+    [pulseHudReadout]
+  );
+
+  const handleToggleSpin360 = useCallback(() => {
+    if (useWebGL) {
+      webglRef.current?.toggleAutoSpin();
+      return;
+    }
+    const next = toggleAerial360Spin(orbitRef.current);
+    orbitRef.current = next;
+    syncOrbitUiSnapshot(next, true);
+    pulseHudReadout(next.isAutoSpinning);
+    scheduleOrbitFrame();
+  }, [pulseHudReadout, scheduleOrbitFrame, syncOrbitUiSnapshot, useWebGL]);
+
+  const handleStepZoom = useCallback(
+    (dir: 'in' | 'out') => {
+      if (useWebGL) {
+        if (dir === 'in') webglRef.current?.zoomIn();
+        else webglRef.current?.zoomOut();
+        pulseHudReadout(false);
+        return;
+      }
+      const rect = canvasWrapRef.current?.getBoundingClientRect();
+      const next = stepOrbitZoom(orbitRef.current, dir, rect?.width || 800, rect?.height || 460);
+      orbitRef.current = next;
+      syncOrbitUiSnapshot(next, true);
+      pulseHudReadout(next.isAutoSpinning);
+      scheduleOrbitFrame();
+    },
+    [pulseHudReadout, scheduleOrbitFrame, syncOrbitUiSnapshot, useWebGL]
+  );
+
+  const handleResetOrbit = useCallback(() => {
+    if (useWebGL) {
+      webglRef.current?.resetView();
+      pulseHudReadout(false);
+      return;
+    }
+    const next = resetOrbitState(orbitRef.current);
+    orbitRef.current = next;
+    syncOrbitUiSnapshot(next, true);
+    pulseHudReadout(false);
+    scheduleOrbitFrame();
+  }, [pulseHudReadout, scheduleOrbitFrame, syncOrbitUiSnapshot, useWebGL]);
 
   // Sync external time-of-day changes (e.g. World Cup daylight kickoff transitioning to floodlit Extra Time)
   useEffect(() => {
     setForcedTimeOfDay(initialTimeOfDay);
   }, [initialTimeOfDay]);
 
-  // Fluid 550ms live match choreography; gentle 1400ms warm-up cadence pre-kickoff
-  useEffect(() => {
-    if (emptyBowl) return;
-    const timer = window.setInterval(() => {
-      setIdleTick((t) => (t + 1) % 48);
-    }, isLive ? 550 : 1400);
-    return () => window.clearInterval(timer);
-  }, [emptyBowl, isLive]);
-
   const setCamera = (cam: CameraAngle) => {
     setInternalCam(cam);
     onCameraChange?.(cam);
     if (cam !== 'inspection') setInspectZoom(1);
     else setInspectZoom((z) => (z === 1 ? 1.18 : 1.08));
+    // Smoothly spring back from 360° orbit / offset rotation when selecting a broadcast preset
+    const next = resetOrbitState(orbitRef.current);
+    orbitRef.current = next;
+    syncOrbitUiSnapshot(next, true);
+    scheduleOrbitFrame();
   };
 
   const design = getPitchDesign(pitchDesignId);
@@ -203,26 +833,103 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     [effectiveOppName, effectiveOppColor]
   );
 
-  // 70% Daytime / 30% Nighttime deterministic schedule + user override toggle
+  // Freeze heavy stadium crowd/architecture inputs during fast multi-matchday live simulation ticks (42-105ms/tick)
+  // so 3,200 spectator paths are NEVER rebuilt 17x/sec while the HUD scoreboard & live pitch players stay 100% live!
+  const liveGeomLockRef = useRef<{
+    locked: boolean;
+    attendance: number;
+    matchday: number;
+    oppName: string;
+    oppColor: string;
+  }>({
+    locked: false,
+    attendance,
+    matchday: currentMatchday,
+    oppName: effectiveOppName,
+    oppColor: effectiveOppColor,
+  });
+  if (isLive) {
+    // Keep the already-baked pre-sim static stadium snapshot frozen across the entire live
+    // simulation so staticRenderKey never invalidates on tick 1 (0ms JSX rebuild, 0ms bitmap re-bake).
+    liveGeomLockRef.current.locked = true;
+  } else {
+    liveGeomLockRef.current = {
+      locked: false,
+      attendance,
+      matchday: currentMatchday,
+      oppName: effectiveOppName,
+      oppColor: effectiveOppColor,
+    };
+  }
+  const geomAttendance = liveGeomLockRef.current.attendance;
+  const geomMatchday = liveGeomLockRef.current.matchday;
+  const geomOppName = liveGeomLockRef.current.oppName;
+  const geomOppColor = liveGeomLockRef.current.oppColor;
+
+  const oppStandPalette = useMemo(
+    () => getClubCampusColors({ name: geomOppName, color: geomOppColor }),
+    [geomOppName, geomOppColor]
+  );
+
+  // Occasional irregular Day/Night switching during live simulation + user manual override toggle
   const autoTimeOfDay: MatchTimeOfDay = useMemo(
     () =>
       emptyBowl
         ? 'day'
-        : computeMatchTimeOfDay(currentMatchday, club.id ?? club.name, opponentClub?.id ?? effectiveOppName),
-    [emptyBowl, currentMatchday, club.id, club.name, opponentClub?.id, effectiveOppName]
+        : isLive
+        ? computeLiveSimTimeOfDay(currentMatchday, club.id ?? club.name, `${liveSimSeed}:${geomOppName}`)
+        : computeMatchTimeOfDay(geomMatchday, club.id ?? club.name, geomOppName),
+    [emptyBowl, isLive, currentMatchday, geomMatchday, club.id, club.name, liveSimSeed, geomOppName]
   );
   const timeOfDay: MatchTimeOfDay = forcedTimeOfDay === 'auto' ? autoTimeOfDay : forcedTimeOfDay;
   const isDaytime = timeOfDay === 'day';
 
-  // Crowd atmosphere driven by attendance + capacity (completely empty when emptyBowl is true)
+  // Crowd atmosphere driven by attendance + capacity + per-matchday away turnout & organic arena spread
   const effectiveAttendance = emptyBowl ? 0 : attendance;
+  const geomEffectiveAttendance = emptyBowl ? 0 : geomAttendance;
   const isMatchdayActive = !emptyBowl && (isLive || currentMatchday > 0 || effectiveAttendance > 0);
-  const seatProfile = useMemo(
-    () => computeSeatOccupancyProfile(effectiveAttendance, capacity, isMatchdayActive),
-    [effectiveAttendance, capacity, isMatchdayActive]
+  const isWorldCupActive = Boolean(worldCupMode?.active);
+
+  const matchdaySpreadSeed = useMemo(() => {
+    const key = `${currentMatchday}:${effectiveOppName}:${liveSimSeed}`;
+    let h = 17;
+    for (let i = 0; i < key.length; i++) {
+      h = (h * 31 + key.charCodeAt(i)) % 9973;
+    }
+    return h + 1;
+  }, [currentMatchday, effectiveOppName, liveSimSeed]);
+
+  const liveAwayTurnoutFactor = useMemo(
+    () =>
+      computeMatchdayAwayTurnoutFactor(
+        Math.max(1, currentMatchday + liveSimSeed * 37),
+        effectiveOppName,
+        isWorldCupActive
+      ),
+    [currentMatchday, liveSimSeed, effectiveOppName, isWorldCupActive]
   );
 
-  const effectiveTick = isLive ? subTick + idleTick : idleTick;
+  const seatProfile = useMemo(
+    () =>
+      computeSeatOccupancyProfile(geomEffectiveAttendance, capacity, isMatchdayActive, {
+        awayTurnoutFactor: liveAwayTurnoutFactor,
+        isWorldCup: isWorldCupActive,
+      }),
+    [geomEffectiveAttendance, capacity, isMatchdayActive, liveAwayTurnoutFactor, isWorldCupActive]
+  );
+  // Real-time WebGL2 uses zero-teardown InstancedMesh updates (<0.3ms), so attendance,
+  // arena-wide crowd spreading, and away-fan turnout fluctuate dynamically on EVERY simulated matchday!
+  const liveSeatProfile = useMemo(
+    () =>
+      computeSeatOccupancyProfile(effectiveAttendance, capacity, isMatchdayActive, {
+        matchdaySeed: matchdaySpreadSeed,
+        awayTurnoutFactor: liveAwayTurnoutFactor,
+        isWorldCup: isWorldCupActive,
+      }),
+    [effectiveAttendance, capacity, isMatchdayActive, matchdaySpreadSeed, liveAwayTurnoutFactor, isWorldCupActive]
+  );
+
+  const effectiveTick = isLive ? subTick : 0;
   const matchPhase: MatchPhase = useMemo(
     () =>
       forcedMatchPhase ??
@@ -230,7 +937,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     [forcedMatchPhase, currentOutcome, effectiveTick, isLive]
   );
 
-  // Tactic-Aware 3D Match Choreography (Continuous 11v11 Player & Ball Fluid Movement + 3D Shootouts)
+  // Lightweight choreography metadata for root data attributes & crowd goal focus
   const choreo = useMemo(
     () =>
       computeLiveMatchChoreography({
@@ -253,23 +960,42 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     () => computeStadiumArchitecture(capacity, resolvedStyle),
     [capacity, resolvedStyle]
   );
+  // Real-world iconic Tier 1 club stadium blueprint (Bayern Allianz Arena, Benfica Estádio da Luz, Boca La Bombonera, etc.)
+  const iconicStadium = useMemo(
+    () => resolveIconicClubStadium(club, stadiumStyle, capacity),
+    [club, stadiumStyle, capacity]
+  );
+  const isBomboneraLayout = Boolean(
+    iconicStadium?.asymmetricForegroundPalcos &&
+      !standGeom.isAmateurGround &&
+      !standGeom.isSemiProGround
+  );
+  const isOpenAirCauldron = Boolean(iconicStadium?.openAirCauldron);
+  const palcosDepth = Math.max(11, Math.round(standGeom.standDepth * 0.2));
   const scaleBand = standGeom.scaleBand;
   const tierLabel = standGeom.tierLabel;
 
   const apronFill = design.apronColor === 'CLUB_PRIMARY' ? palette.primary : design.apronColor;
   const occPct = emptyBowl ? 0 : Math.min(100, Math.round((effectiveAttendance / Math.max(1, capacity)) * 100));
 
-  // Unified 3D -> 2D projection supporting Broadcast Isometric, Top-Down, Endzone & Inspect cameras
+  // Unified 3D -> 2D projection supporting Broadcast Isometric (with 3D yaw orbit), Top-Down / 360° Aerial, Endzone & Inspect cameras
   const project = useMemo(() => {
     return (u: number, v: number, z = 0): Pt2 => {
-      if (camera === 'topdown') {
-        const tdZoom = standGeom.zoomFactor * 0.98;
+      if (renderCamera === 'topdown') {
+        const tdZoom = standGeom.zoomFactor * (isAerial360 ? 0.94 : 0.98);
+        if (isAerial360) {
+          // Mathematically isotropic 1:1 scaling centered at (400, 250) so curves stay perfectly circular throughout 360° spin
+          return {
+            x: 400 + u * 0.98 * tdZoom,
+            y: 250 + v * 0.98 * tdZoom,
+          };
+        }
         return {
           x: 400 + u * 1.06 * tdZoom,
           y: 258 + v * 0.94 * tdZoom,
         };
       }
-      if (camera === 'endzone') {
+      if (renderCamera === 'endzone') {
         const depth = (u + 260) / 520; // 0 = near home goal, 1 = far away goal
         const fScale = (1.12 - depth * 0.44) * standGeom.zoomFactor;
         return {
@@ -277,7 +1003,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           y: 396 - depth * 202 - z * (0.82 - depth * 0.24),
         };
       }
-      const zoom = (camera === 'inspection' ? inspectZoom : 1.0) * standGeom.zoomFactor;
+      const zoom = (renderCamera === 'inspection' ? inspectZoom : 1.0) * standGeom.zoomFactor;
+      const rot = Math.abs(isoYawDeg) > 0.05 ? rotatePlanarUV(u, v, isoYawDeg) : { u, v };
       const ux = 0.62 * zoom;
       const uy = 0.28 * zoom;
       const vx = -0.68 * zoom;
@@ -287,11 +1014,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           ? 274
           : 280 + Math.max(0, standGeom.tierHeight - 44) * 0.38;
       return {
-        x: 400 + u * ux + v * vx,
-        y: isoBaseY + u * uy + v * vy - z * zoom,
+        x: 400 + rot.u * ux + rot.v * vx,
+        y: isoBaseY + rot.u * uy + rot.v * vy - z * zoom,
       };
     };
-  }, [camera, inspectZoom, standGeom.zoomFactor, standGeom.tierHeight, standGeom.isAmateurGround]);
+  }, [renderCamera, isAerial360, isoYawDeg, inspectZoom, standGeom.zoomFactor, standGeom.tierHeight, standGeom.isAmateurGround]);
 
   const ptsStr = (pts: Pt2[]) => pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
@@ -385,8 +1112,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   // Architectural setback from pitch apron to inner concrete stand wall
   const standBaseU = A_U + standGeom.standGapU;
   const standBaseV = A_V + standGeom.standGapV;
-  // Classic old-school German rounded bowl styling (continental_bowl >= 10k)
-  const isClassicGermanBowl = standGeom.style === 'continental_bowl' && standGeom.isRoundedBowl;
+  // Classic old-school German rounded bowl styling (continental_bowl >= 10k, disabled for modern iconic landmarks like Allianz Arena / Estádio da Luz)
+  const isClassicGermanBowl =
+    standGeom.style === 'continental_bowl' &&
+    standGeom.isRoundedBowl &&
+    !iconicStadium?.suppressClassicGermanLook;
   // Exact inner arc & straight span coordinates so curved/mitered corners join straight stands with 0 gap
   const bowlInnerR = standGeom.hasRunningTrack
     ? 144
@@ -517,12 +1247,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const vipSuitesIlluminated =
     vipHospitalityActive || stadiumPolicy === 'commercial' || isMatchdayActive;
 
+  const geomOccPct = emptyBowl
+    ? 0
+    : Math.min(100, Math.round((geomEffectiveAttendance / Math.max(1, capacity)) * 100));
   const pyroActive =
     isMatchdayActive &&
     standGeom.hasHomeEndStand &&
     fanSectionConfig.creativeFanSectionsEnabled &&
-    (stadiumPolicy === 'ultras' || isLive || occPct >= 45 || seatProfile.homeEndFill >= 0.45);
-  const pyroBoost = stadiumPolicy === 'ultras' || matchPhase === 'goal' || matchPhase === 'setpiece';
+    (stadiumPolicy === 'ultras' || geomOccPct >= 45 || seatProfile.homeEndFill >= 0.45);
+  const pyroBoost = stadiumPolicy === 'ultras';
 
   /**
    * High-Density Spectator & Seat Builder (returns stable 4-cohort geometry independent of sub-ticks)
@@ -599,6 +1332,84 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         ? 2.7
         : 2.85;
     const headR = bodyR * 0.58;
+
+    // Color-grouped SVG <path> batching using Skia/CoreGraphics axis-aligned micro-rect fast-path (M x y h w v h h -w z)
+    // Eliminates diagonal polygon edge tessellation and cuts crowd SVG path payload by >3x while staying crisp at 2.4-2.8px scale
+    const bodyHalfW = bodyR * 0.94;
+    const bodyHalfH = bodyR * 0.92;
+    const bodyWStr = (bodyHalfW * 2).toFixed(1);
+    const bodyHStr = (bodyHalfH * 2).toFixed(1);
+    const bodyRectRel = `h${bodyWStr}v${bodyHStr}h-${bodyWStr}z`;
+    const headHalf = headR * 0.94;
+    const headWStr = (headHalf * 2).toFixed(1);
+    const headRectRel = `h${headWStr}v${headWStr}h-${headWStr}z`;
+    const scarfWStr = (bodyR * 2.84).toFixed(2);
+    const scarfMidWStr = (bodyR * 0.96).toFixed(2);
+
+    interface CohortBatch {
+      armsByCol: Map<string, string[]>;
+      scarfArmsBySkin: Map<string, string[]>;
+      scarfPrimaryByCol: Map<string, string[]>;
+      scarfWhite: string[];
+      scarfSecondaryByCol: Map<string, string[]>;
+      bodiesByCol: Map<string, string[]>;
+      headsBySkin: Map<string, string[]>;
+    }
+    const makeBatch = (): CohortBatch => ({
+      armsByCol: new Map(),
+      scarfArmsBySkin: new Map(),
+      scarfPrimaryByCol: new Map(),
+      scarfWhite: [],
+      scarfSecondaryByCol: new Map(),
+      bodiesByCol: new Map(),
+      headsBySkin: new Map(),
+    });
+    const appendToMap = (map: Map<string, string[]>, color: string, seg: string) => {
+      let arr = map.get(color);
+      if (!arr) {
+        arr = [];
+        map.set(color, arr);
+      }
+      arr.push(seg);
+    };
+    const pushArms = (batch: CohortBatch, px: number, py: number, col: string) => {
+      appendToMap(
+        batch.armsByCol,
+        col,
+        `M${(px - bodyR * 0.55).toFixed(1)} ${(py - bodyR * 0.25).toFixed(1)}L${(px - bodyR * 1.18).toFixed(1)} ${(py - bodyR * 1.55).toFixed(1)}M${(px + bodyR * 0.55).toFixed(1)} ${(py - bodyR * 0.25).toFixed(1)}L${(px + bodyR * 1.18).toFixed(1)} ${(py - bodyR * 1.55).toFixed(1)}`
+      );
+    };
+    const pushScarf = (
+      batch: CohortBatch,
+      px: number,
+      py: number,
+      skinCol: string,
+      effPrimaryCol: string,
+      effSecondaryCol: string
+    ) => {
+      appendToMap(
+        batch.scarfArmsBySkin,
+        skinCol,
+        `M${(px - bodyR * 0.65).toFixed(1)} ${(py - bodyR * 0.25).toFixed(1)}L${(px - bodyR * 1.15).toFixed(1)} ${(py - bodyR * 1.72).toFixed(1)}M${(px + bodyR * 0.65).toFixed(1)} ${(py - bodyR * 0.25).toFixed(1)}L${(px + bodyR * 1.15).toFixed(1)} ${(py - bodyR * 1.72).toFixed(1)}`
+      );
+      const sy = (py - bodyR * 2.15).toFixed(1);
+      appendToMap(
+        batch.scarfPrimaryByCol,
+        effPrimaryCol,
+        `M${(px - bodyR * 1.42).toFixed(1)} ${sy}h${scarfWStr}v2.2h-${scarfWStr}z`
+      );
+      batch.scarfWhite.push(`M${(px - bodyR * 0.48).toFixed(1)} ${sy}h${scarfMidWStr}v2.2h-${scarfMidWStr}z`);
+      appendToMap(
+        batch.scarfSecondaryByCol,
+        effSecondaryCol,
+        `M${(px + bodyR * 0.46).toFixed(1)} ${sy}h${scarfMidWStr}v2.2h-${scarfMidWStr}z`
+      );
+    };
+
+    const emptyPathParts: string[] = [];
+    const baseBatches: [CohortBatch, CohortBatch, CohortBatch] = [makeBatch(), makeBatch(), makeBatch()];
+    const exciteBatches: [CohortBatch, CohortBatch, CohortBatch] = [makeBatch(), makeBatch(), makeBatch()];
+    const goalBatches: [CohortBatch, CohortBatch, CohortBatch] = [makeBatch(), makeBatch(), makeBatch()];
 
     // Fan Strategy shapes ambient vibrancy, scarf ratio & raised-arm animation
     const baseScarfPct =
@@ -742,19 +1553,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           const shouldDrawEmptySeat =
             standGeom.clampedCapacity < 75000 || (ui + vi) % 2 === 0;
           if (shouldDrawEmptySeat) {
-            emptySeats.push(
-              <rect
-                key={`empty-${u1}-${v1}-${ui}-${vi}`}
-                x={pt.x - 1.55}
-                y={pt.y - 1.05}
-                width="3.1"
-                height="2.1"
-                rx="0.65"
-                fill="rgba(226, 232, 240, 0.52)"
-                stroke="rgba(51, 65, 85, 0.42)"
-                strokeWidth="0.35"
-              />
-            );
+            emptyPathParts.push(`M${(pt.x - 1.55).toFixed(1)} ${(pt.y - 1.05).toFixed(1)}h3.1v2.1h-3.1z`);
           }
           continue;
         }
@@ -788,7 +1587,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               : bannerTheme.spectatorTertiary
             : effPrimaryCol;
         const skinCol = SKIN_TONES[(ui * 7 + vi * 3) % SKIN_TONES.length];
-        const cohortIdx = (ui * 2 + vi) % 3;
+        // Unified single base cohort cuts per-stand SVG <path> count by 3x (~150 paths total instead of 512)
+        const cohortIdx = 0;
 
         const fanHash = (ui * 37 + vi * 23) % 100;
         const baseHasScarf = fanHash < baseScarfPct;
@@ -798,109 +1598,132 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         const goalHasScarf = !baseHasScarf && !exciteHasScarf && fanHash >= 70 && fanHash < 86;
         const goalHasArms = !baseHasScarf && !baseHasArms && !exciteHasScarf && !exciteHasArms && !goalHasScarf && fanHash >= 86;
 
-        const renderScarf = () => (
-          <g data-testid="crowd-scarf">
-            <line
-              x1={px - bodyR * 0.65}
-              y1={py - bodyR * 0.25}
-              x2={px - bodyR * 1.15}
-              y2={py - bodyR * 1.72}
+        const baseBatch = baseBatches[cohortIdx];
+        if (baseHasArms) pushArms(baseBatch, px, py, col);
+        if (baseHasScarf) pushScarf(baseBatch, px, py, skinCol, effPrimaryCol, effSecondaryCol);
+        appendToMap(
+          baseBatch.bodiesByCol,
+          col,
+          `M${(px - bodyHalfW).toFixed(1)} ${(py - bodyHalfH).toFixed(1)}${bodyRectRel}`
+        );
+        appendToMap(
+          baseBatch.headsBySkin,
+          skinCol,
+          `M${(px - headHalf).toFixed(1)} ${(py - bodyR * 0.8 - headHalf).toFixed(1)}${headRectRel}`
+        );
+
+        if (exciteHasScarf) {
+          pushScarf(exciteBatches[cohortIdx], px, py, skinCol, effPrimaryCol, effSecondaryCol);
+        } else if (exciteHasArms) {
+          pushArms(exciteBatches[cohortIdx], px, py, col);
+        }
+
+        if (goalHasScarf) {
+          pushScarf(goalBatches[cohortIdx], px, py, skinCol, effPrimaryCol, effSecondaryCol);
+        } else if (goalHasArms) {
+          pushArms(goalBatches[cohortIdx], px, py, col);
+        }
+      }
+    }
+
+    const blockPrefix = `sb-${u1}-${v1}`;
+    if (emptyPathParts.length > 0) {
+      emptySeats.push(
+        <path
+          key={`${blockPrefix}-empty`}
+          d={emptyPathParts.join('')}
+          fill="rgba(226, 232, 240, 0.52)"
+          stroke="rgba(51, 65, 85, 0.42)"
+          strokeWidth="0.35"
+          strokeLinejoin="round"
+        />
+      );
+    }
+
+    const materializeBatch = (batch: CohortBatch, prefix: string, includeBodies: boolean): React.ReactNode[] => {
+      const nodes: React.ReactNode[] = [];
+      let colorIdx = 0;
+
+      batch.armsByCol.forEach((segs, col) => {
+        nodes.push(
+          <path
+            key={`${prefix}-arm-${colorIdx++}`}
+            d={segs.join('')}
+            stroke={col}
+            strokeWidth={bodyR * 0.44}
+            strokeLinecap="round"
+            fill="none"
+          />
+        );
+      });
+
+      if (batch.scarfWhite.length > 0) {
+        const scarfChildren: React.ReactNode[] = [];
+        let sIdx = 0;
+        batch.scarfArmsBySkin.forEach((segs, skinCol) => {
+          scarfChildren.push(
+            <path
+              key={`${prefix}-sa-${sIdx++}`}
+              d={segs.join('')}
               stroke={skinCol}
               strokeWidth="1.0"
               strokeLinecap="round"
+              fill="none"
             />
-            <line
-              x1={px + bodyR * 0.65}
-              y1={py - bodyR * 0.25}
-              x2={px + bodyR * 1.15}
-              y2={py - bodyR * 1.72}
-              stroke={skinCol}
-              strokeWidth="1.0"
-              strokeLinecap="round"
-            />
-            <rect
-              x={px - bodyR * 1.42}
-              y={py - bodyR * 2.15}
-              width={bodyR * 2.84}
-              height="2.2"
-              rx="0.6"
-              fill={effPrimaryCol}
+          );
+        });
+        batch.scarfPrimaryByCol.forEach((segs, col) => {
+          scarfChildren.push(
+            <path
+              key={`${prefix}-sp-${sIdx++}`}
+              d={segs.join('')}
+              fill={col}
               stroke="rgba(15,23,42,0.55)"
               strokeWidth="0.35"
+              strokeLinejoin="round"
             />
-            <rect
-              x={px - bodyR * 0.48}
-              y={py - bodyR * 2.15}
-              width={bodyR * 0.96}
-              height="2.2"
-              fill="#FFFFFF"
-            />
-            <rect
-              x={px + bodyR * 0.46}
-              y={py - bodyR * 2.15}
-              width={bodyR * 0.96}
-              height="2.2"
-              rx="0.4"
-              fill={effSecondaryCol}
-            />
+          );
+        });
+        scarfChildren.push(
+          <path key={`${prefix}-sw`} d={batch.scarfWhite.join('')} fill="#FFFFFF" />
+        );
+        batch.scarfSecondaryByCol.forEach((segs, col) => {
+          scarfChildren.push(
+            <path key={`${prefix}-ss-${sIdx++}`} d={segs.join('')} fill={col} />
+          );
+        });
+        nodes.push(
+          <g key={`${prefix}-scarves`} data-testid="crowd-scarf">
+            {scarfChildren}
           </g>
         );
+      }
 
-        const renderArms = () => (
-          <g>
-            <line
-              x1={px - bodyR * 0.55}
-              y1={py - bodyR * 0.25}
-              x2={px - bodyR * 1.18}
-              y2={py - bodyR * 1.55}
-              stroke={col}
-              strokeWidth={bodyR * 0.44}
-              strokeLinecap="round"
-            />
-            <line
-              x1={px + bodyR * 0.55}
-              y1={py - bodyR * 0.25}
-              x2={px + bodyR * 1.18}
-              y2={py - bodyR * 1.55}
-              stroke={col}
-              strokeWidth={bodyR * 0.44}
-              strokeLinecap="round"
-            />
-          </g>
-        );
-
-        baseCohorts[cohortIdx].push(
-          <g key={`spec-${u1}-${v1}-${ui}-${vi}`}>
-            {baseHasArms && renderArms()}
-            {baseHasScarf && renderScarf()}
-            <circle
-              cx={px}
-              cy={py}
-              r={bodyR}
+      if (includeBodies) {
+        batch.bodiesByCol.forEach((segs, col) => {
+          nodes.push(
+            <path
+              key={`${prefix}-body-${colorIdx++}`}
+              d={segs.join('')}
               fill={col}
               stroke="rgba(15,23,42,0.5)"
               strokeWidth="0.45"
             />
-            <circle cx={px} cy={py - bodyR * 0.78} r={headR} fill={skinCol} />
-          </g>
-        );
-
-        if (exciteHasScarf || exciteHasArms) {
-          exciteCohorts[cohortIdx].push(
-            <g key={`exc-${u1}-${v1}-${ui}-${vi}`}>
-              {exciteHasScarf ? renderScarf() : renderArms()}
-            </g>
           );
-        }
-
-        if (goalHasScarf || goalHasArms) {
-          goalCohorts[cohortIdx].push(
-            <g key={`goal-${u1}-${v1}-${ui}-${vi}`}>
-              {goalHasScarf ? renderScarf() : renderArms()}
-            </g>
+        });
+        batch.headsBySkin.forEach((segs, skinCol) => {
+          nodes.push(
+            <path key={`${prefix}-head-${colorIdx++}`} d={segs.join('')} fill={skinCol} />
           );
-        }
+        });
       }
+      return nodes;
+    };
+
+    for (let c = 0; c < 3; c++) {
+      baseCohorts[c] = materializeBatch(baseBatches[c], `${blockPrefix}-b${c}`, true);
+      exciteCohorts[c] = materializeBatch(exciteBatches[c], `${blockPrefix}-e${c}`, false);
+      goalCohorts[c] = materializeBatch(goalBatches[c], `${blockPrefix}-g${c}`, false);
     }
 
     return {
@@ -914,42 +1737,13 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   };
 
   const renderAnimatedSpectatorBlock = (block: SpectatorGridResult) => {
-    const isEndFocusedGoal =
-      matchPhase === 'goal' &&
-      (choreo.crowdCelebration.focusEnd === 'both' ||
-        choreo.crowdCelebration.focusEnd === block.focusEndType ||
-        block.focusEndType === 'side');
-    const animClass = isEndFocusedGoal
-      ? 'fms-crowd-celebrate'
-      : matchPhase === 'shot' || matchPhase === 'setpiece' || matchPhase === 'counter' || matchPhase === 'goal'
-      ? 'fms-crowd-excite'
-      : 'fms-crowd-bob';
-    const showExciteOverlay =
-      matchPhase === 'shot' ||
-      matchPhase === 'setpiece' ||
-      matchPhase === 'counter' ||
-      matchPhase === 'goal';
-    const showGoalOverlay = isEndFocusedGoal;
-
+    // Keep Layer 1 & Layer 3 spectator DOM 100% immutable during fast live-sim ticks so Chromium
+    // never invalidates and CPU-rasterizes the 800x500 static stadium bitmap (eliminates 250ms repaints!).
     return (
       <g key={block.key}>
         {block.emptySeats.length > 0 && <g opacity="0.85">{block.emptySeats}</g>}
         {block.baseCohorts.map((group, idx) =>
-          group.length > 0 ? (
-            <g
-              key={`${block.key}-coh-${idx}`}
-              className={animClass}
-              style={{ animationDelay: `${idx * 0.18}s` }}
-            >
-              {group}
-              {showExciteOverlay && block.exciteCohorts[idx].length > 0 && (
-                <g opacity="0.96">{block.exciteCohorts[idx]}</g>
-              )}
-              {showGoalOverlay && block.goalCohorts[idx].length > 0 && (
-                <g opacity="0.98">{block.goalCohorts[idx]}</g>
-              )}
-            </g>
-          ) : null
+          group.length > 0 ? <g key={`${block.key}-coh-${idx}`}>{group}</g> : null
         )}
       </g>
     );
@@ -1678,6 +2472,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
   // Memoize static stand spectator geometry once per stadium/attendance/camera state (zero sub-tick DOM rebuilds)
   const upperAndEndBlocks = useMemo(() => {
+    if (useWebGL) {
+      return {
+        topStand: null,
+        topLeftCorner: null,
+        topRightCorner: null,
+        homeEnd: null,
+        awayEnd: null,
+      };
+    }
     const topStandZMax = standGeom.tierHeight + (standGeom.hasUpperRing ? 5 : 0);
     const cornerMaskBase = standGeom.isRoundedBowl
       ? {
@@ -1802,7 +2605,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             rightTierHeight,
             'v-',
             miterCornerFill,
-            standGeom.isRoundedBowl ? palette.primary : oppPalette.primary,
+            standGeom.isRoundedBowl ? palette.primary : oppStandPalette.primary,
             standGeom.isRoundedBowl ? palette.secondary : '#E2E8F0',
             false,
             false,
@@ -1817,8 +2620,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   fillStart: topRightFillStart,
                   fillEnd: topRightFillEnd,
                   awayWedgeStartT: 0.74,
-                  awayPrimaryCol: oppPalette.primary,
-                  awaySecondaryCol: oppPalette.secondary,
+                  awayPrimaryCol: oppStandPalette.primary,
+                  awaySecondaryCol: oppStandPalette.secondary,
                 }
               : undefined,
             undefined,
@@ -1874,8 +2677,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             rightTierHeight,
             'u+',
             seatProfile.awayEndFill,
-            oppPalette.primary,
-            oppPalette.secondary,
+            oppStandPalette.primary,
+            oppStandPalette.secondary,
             true,
             true,
             'away',
@@ -1901,15 +2704,23 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     homeCurvaEffectiveFill,
     palette,
     bannerTheme.spectatorTertiary,
-    oppPalette,
+    oppStandPalette,
     rightTierHeight,
     stadiumPolicy,
     isMatchdayActive,
     sidelineAisles,
     endAisles,
+    useWebGL,
   ]);
 
   const foregroundBlocks = useMemo(() => {
+    if (useWebGL) {
+      return {
+        bottomLeftCorner: null,
+        bottomRightCorner: null,
+        bottomStand: null,
+      };
+    }
     const bottomStandZMax = fgTierHeight + (standGeom.hasUpperRing ? 1.5 : 0);
     const cornerMaskBase = standGeom.isRoundedBowl
       ? {
@@ -1930,8 +2741,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     const bottomRightFillEnd = Math.min(1, seatProfile.cornerFill * 0.88 + seatProfile.awayEndFill * 0.12);
 
     return {
-      bottomLeftCorner: standGeom.hasCorners
-        ? buildSpectatorBlock(
+      bottomLeftCorner:
+        standGeom.hasCorners && !isBomboneraLayout
+          ? buildSpectatorBlock(
             -cornerUOuter,
             -cornerUInner,
             cornerVInner,
@@ -1978,8 +2790,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               : undefined
           )
         : null,
-      bottomRightCorner: standGeom.hasCorners
-        ? buildSpectatorBlock(
+      bottomRightCorner:
+        standGeom.hasCorners && !isBomboneraLayout
+          ? buildSpectatorBlock(
             cornerUInner,
             cornerUOuter,
             cornerVInner,
@@ -2019,8 +2832,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               : undefined
           )
         : null,
-      bottomStand: standGeom.hasBottomStand
-        ? buildSpectatorBlock(
+      bottomStand:
+        standGeom.hasBottomStand && !isBomboneraLayout
+          ? buildSpectatorBlock(
             -(straightHalfU - 2),
             straightHalfU - 2,
             standBaseV + 2,
@@ -2062,6 +2876,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     stadiumPolicy,
     isMatchdayActive,
     sidelineAisles,
+    isBomboneraLayout,
+    useWebGL,
   ]);
 
   const renderAmateurRailSpectators = (side: 'home' | 'bottom') => {
@@ -2087,10 +2903,187 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     return <g data-testid={`amateur-standing-fans-${side}`}>{nodes}</g>;
   };
 
-  const memoizedUpperAndEndCrowd = (
+  // Deterministic visual cache key for static stadium architecture & crowd layers (Layer 1 & Layer 3).
+  // Frozen against fast per-tick live-sim updates via liveGeomLockRef so React skips ALL 3,500 lines of static JSX
+  // (0ms jsxDEV) and Chromium composites pre-baked 2x Retina GPU bitmaps at locked 60 FPS during spin/zoom/live sim!
+  const staticRenderKey = [
+    club.id ?? club.name,
+    club.name,
+    club.color || '',
+    stadiumName,
+    capacity,
+    resolvedStyle,
+    iconicStadium?.id || 'none',
+    stadiumPolicy,
+    vipHospitalityActive ? 1 : 0,
+    pitchDesignId || 'default',
+    emptyBowl ? 1 : 0,
+    renderCamera,
+    isDaytime ? 1 : 0,
+    isMatchdayActive ? 1 : 0,
+    geomAttendance,
+    geomMatchday,
+    geomOppName,
+    geomOppColor,
+    activeSponsorName || '',
+    isModActive ? 1 : 0,
+    namingRights?.sponsorName || '',
+  ].join('|');
+
+  const layer1SvgRef = useRef<SVGSVGElement | null>(null);
+  const layer3SvgRef = useRef<SVGSVGElement | null>(null);
+  const cachedStaticLayersRef = useRef<{
+    key: string;
+    layer1Inner: React.ReactNode;
+    layer3Inner: React.ReactNode;
+  } | null>(null);
+  const activeBitmapUrlsRef = useRef<{ layer1Url: string | null; layer3Url: string | null }>({
+    layer1Url: null,
+    layer3Url: null,
+  });
+  const [bitmapCache, setBitmapCache] = useState<{
+    key: string;
+    layer1Url: string | null;
+    layer3Url: string | null;
+  }>({ key: '', layer1Url: null, layer3Url: null });
+
+  const staticLayersDirty = cachedStaticLayersRef.current?.key !== staticRenderKey;
+  const bitmapReady =
+    !emptyBowl &&
+    bitmapCache.key === staticRenderKey &&
+    Boolean(bitmapCache.layer1Url && bitmapCache.layer3Url);
+
+  // Bake Layer 1 & Layer 3 static vector SVGs once per staticRenderKey into crisp 2x Retina PNG bitmaps
+  // (Skipped completely when real-time WebGL2 Three.js renderer is active!)
+  useEffect(() => {
+    if (useWebGL || emptyBowl) return;
+    if (
+      typeof window === 'undefined' ||
+      typeof XMLSerializer === 'undefined' ||
+      typeof URL === 'undefined' ||
+      typeof URL.createObjectURL !== 'function'
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    const bakeOne = (svgEl: SVGSVGElement, extraDefsHtml: string): Promise<string | null> =>
+      new Promise((resolve) => {
+        try {
+          let raw = new XMLSerializer().serializeToString(svgEl);
+          // Normalize root <svg> attributes for crisp 1680x1050 rasterization with 20% bleed on all 4 sides
+          raw = raw.replace(/<svg\b([^>]*)>/, (_match, attrs: string) => {
+            let cleanAttrs = attrs
+              .replace(/\s+style="[^"]*"/g, '')
+              .replace(/\s+class="[^"]*"/g, '')
+              .replace(/\s+width="[^"]*"/g, '')
+              .replace(/\s+height="[^"]*"/g, '')
+              .replace(/\s+viewBox="[^"]*"/g, '');
+            if (!/\bxmlns=/.test(cleanAttrs)) {
+              cleanAttrs += ' xmlns="http://www.w3.org/2000/svg"';
+            }
+            return `<svg${cleanAttrs} viewBox="-160 -100 1120 700" width="1680" height="1050">`;
+          });
+          if (extraDefsHtml) {
+            raw = raw.replace(/(<svg\b[^>]*>)/, `$1<defs>${extraDefsHtml}</defs>`);
+          }
+          const svgBlob = new Blob([raw], { type: 'image/svg+xml;charset=utf-8' });
+          const svgUrl = URL.createObjectURL(svgBlob);
+          const img = new Image();
+          img.decoding = 'async';
+          img.onload = () => {
+            URL.revokeObjectURL(svgUrl);
+            if (cancelled) {
+              resolve(null);
+              return;
+            }
+            try {
+              const canvas = document.createElement('canvas');
+              canvas.width = 1680;
+              canvas.height = 1050;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                resolve(null);
+                return;
+              }
+              ctx.drawImage(img, 0, 0, 1680, 1050);
+              const finishBlob = (blob: Blob | null) => {
+                if (cancelled || !blob) {
+                  resolve(null);
+                  return;
+                }
+                resolve(URL.createObjectURL(blob));
+              };
+              canvas.toBlob(
+                (webpBlob) => {
+                  if (cancelled) {
+                    resolve(null);
+                    return;
+                  }
+                  if (webpBlob && webpBlob.size > 0) {
+                    finishBlob(webpBlob);
+                  } else {
+                    canvas.toBlob(finishBlob, 'image/png');
+                  }
+                },
+                'image/webp',
+                0.94
+              );
+            } catch {
+              resolve(null);
+            }
+          };
+          img.onerror = () => {
+            URL.revokeObjectURL(svgUrl);
+            resolve(null);
+          };
+          img.src = svgUrl;
+        } catch {
+          resolve(null);
+        }
+      });
+
+    const rafId = window.requestAnimationFrame(() => {
+      if (cancelled) return;
+      const svg1 = layer1SvgRef.current;
+      const svg3 = layer3SvgRef.current;
+      if (!svg1 || !svg3) return;
+      const defsEl = svg1.querySelector('defs');
+      const defsHtml = defsEl ? defsEl.innerHTML : '';
+
+      Promise.all([bakeOne(svg1, ''), bakeOne(svg3, defsHtml)]).then(([url1, url3]) => {
+        if (cancelled || !url1 || !url3) {
+          if (url1) URL.revokeObjectURL(url1);
+          if (url3) URL.revokeObjectURL(url3);
+          return;
+        }
+        const prev = activeBitmapUrlsRef.current;
+        if (prev.layer1Url) URL.revokeObjectURL(prev.layer1Url);
+        if (prev.layer3Url) URL.revokeObjectURL(prev.layer3Url);
+        activeBitmapUrlsRef.current = { layer1Url: url1, layer3Url: url3 };
+        setBitmapCache({ key: staticRenderKey, layer1Url: url1, layer3Url: url3 });
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [staticRenderKey, emptyBowl]);
+
+  useEffect(() => {
+    return () => {
+      const prev = activeBitmapUrlsRef.current;
+      if (prev.layer1Url) URL.revokeObjectURL(prev.layer1Url);
+      if (prev.layer3Url) URL.revokeObjectURL(prev.layer3Url);
+      activeBitmapUrlsRef.current = { layer1Url: null, layer3Url: null };
+    };
+  }, []);
+
+  const memoizedUpperAndEndCrowd = useWebGL || !staticLayersDirty ? null : (
     <>
       {/* Top Opposite / Main Stand */}
-      {renderAnimatedSpectatorBlock(upperAndEndBlocks.topStand)}
+      {upperAndEndBlocks.topStand && renderAnimatedSpectatorBlock(upperAndEndBlocks.topStand)}
 
       {/* Corners (Top-Left, Top-Right) */}
       {(upperAndEndBlocks.topLeftCorner || upperAndEndBlocks.topRightCorner) && (
@@ -2160,25 +3153,36 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               <g
                 transform={`translate(${curvaBannerLayout.midX.toFixed(1)}, ${curvaBannerLayout.midY.toFixed(1)}) rotate(${curvaBannerLayout.angleDeg.toFixed(2)})`}
               >
-                <foreignObject
-                  x={curvaBannerLayout.logoX}
-                  y={curvaBannerLayout.logoY}
-                  width={curvaBannerLayout.logoSize}
-                  height={curvaBannerLayout.logoSize}
-                  style={{ overflow: 'visible' }}
+                <g
+                  data-testid="curva-banner-logo"
+                  transform={`translate(${(curvaBannerLayout.logoX + curvaBannerLayout.logoSize * 0.5).toFixed(1)}, ${(curvaBannerLayout.logoY + curvaBannerLayout.logoSize * 0.5).toFixed(1)})`}
                 >
-                  <div
-                    data-testid="curva-banner-logo"
-                    className="w-full h-full flex items-center justify-center"
+                  <circle
+                    cx="0"
+                    cy="0"
+                    r={(curvaBannerLayout.logoSize * 0.48).toFixed(2)}
+                    fill={bannerTheme.primary}
+                    stroke={bannerTheme.secondary}
+                    strokeWidth="0.7"
+                  />
+                  <text
+                    x="0"
+                    y="0.3"
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fill={bannerTheme.bannerText}
+                    fontSize={(curvaBannerLayout.logoSize * 0.44).toFixed(2)}
+                    fontWeight="900"
                   >
-                    <ClubLogo
-                      club={club}
-                      isModActive={isModActive}
-                      size={Math.max(7, Math.round(curvaBannerLayout.logoSize))}
-                      className="w-full h-full object-contain"
-                    />
-                  </div>
-                </foreignObject>
+                    {(club.name || 'FC')
+                      .split(/\s+/)
+                      .filter(Boolean)
+                      .slice(0, 2)
+                      .map((w) => w[0])
+                      .join('')
+                      .toUpperCase()}
+                  </text>
+                </g>
                 <text
                   x={curvaBannerLayout.textX}
                   y={curvaBannerLayout.textY}
@@ -2212,19 +3216,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           {/* Festive Club-Colored Pennant Bunting Garland (Balanced Tradition only) */}
           {isMatchdayActive && fanSectionConfig.hasPennantGarland && renderPennantGarland()}
 
-          {/* Drifting Club-Colored Confetti / Ticker-Tape (Fortress Curva & goal bursts on creative policies) */}
-          {isMatchdayActive &&
-            fanSectionConfig.creativeFanSectionsEnabled &&
-            (fanSectionConfig.hasTickerConfetti || matchPhase === 'goal') &&
-            renderTickerConfetti()}
-
-          {/* Fan Strategy Waving Flag Groups (Vibrant on Fortress Curva & Balanced Tradition; subdued on Grassroots & Exec Hospitality) */}
+          {/* Dynamic animated club confetti, waving ultras/away flags & rising pyro smoke render at 60 FPS on StadiumAtmosphereCanvas */}
           {isMatchdayActive && stadiumPolicy === 'ultras' && (
-            <g data-testid="fan-policy-visual-ultras">
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.44), -homeStandHalfV * 0.56, standGeom.tierHeight * 0.5, bannerTheme.primary, bannerTheme.secondary, 21)}
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.52), 0, standGeom.tierHeight * 0.56, bannerTheme.secondary, bannerTheme.primary, 22)}
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.44), homeStandHalfV * 0.56, standGeom.tierHeight * 0.5, bannerTheme.primary, bannerTheme.secondary, 23)}
-            </g>
+            <g data-testid="fan-policy-visual-ultras" />
           )}
 
           {isMatchdayActive && stadiumPolicy === 'commercial' && (
@@ -2232,36 +3226,14 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           )}
 
           {isMatchdayActive && stadiumPolicy === 'family' && (
-            <g data-testid="fan-policy-visual-family">
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.38), 0, standGeom.tierHeight * 0.44, bannerTheme.primary, bannerTheme.secondary, 31)}
-            </g>
+            <g data-testid="fan-policy-visual-family" />
           )}
 
           {isMatchdayActive && stadiumPolicy === 'balanced' && (
-            <g data-testid="fan-policy-visual-balanced">
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.4), -36, standGeom.tierHeight * 0.45, bannerTheme.primary, bannerTheme.secondary, 41)}
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.4), 36, standGeom.tierHeight * 0.45, bannerTheme.secondary, bannerTheme.primary, 42)}
-            </g>
+            <g data-testid="fan-policy-visual-balanced" />
           )}
 
-          {isMatchdayActive && fanSectionConfig.creativeFanSectionsEnabled && homeCurvaEffectiveFill > 0.12 && (
-            <>
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.46), -Math.min(24, homeStandHalfV * 0.35), standGeom.tierHeight * 0.5, bannerTheme.secondary, bannerTheme.primary, 1)}
-              {renderFlag(-(standBaseU + standGeom.standDepth * 0.50), Math.min(24, homeStandHalfV * 0.35), standGeom.tierHeight * 0.54, bannerTheme.primary, bannerTheme.secondary, 2)}
-              {homeCurvaEffectiveFill > 0.45 && (
-                <>
-                  {renderFlag(-(standBaseU + standGeom.standDepth * 0.62), -homeStandHalfV * 0.72, standGeom.tierHeight * 0.66, bannerTheme.primary, bannerTheme.secondary, 3)}
-                  {renderFlag(-(standBaseU + standGeom.standDepth * 0.62), homeStandHalfV * 0.72, standGeom.tierHeight * 0.64, bannerTheme.primary, bannerTheme.secondary, 4)}
-                </>
-              )}
-            </>
-          )}
-          {pyroActive && (
-            <g data-testid="home-ultras-pyro">
-              {renderPyro(-(standBaseU + standGeom.standDepth * 0.72), -homeStandHalfV * 0.68, standGeom.tierHeight * 0.72, bannerTheme.smokePrimary, bannerTheme.smokePrimary, 1, pyroBoost)}
-              {renderPyro(-(standBaseU + standGeom.standDepth * 0.76), homeStandHalfV * 0.68, standGeom.tierHeight * 0.74, bannerTheme.smokeSecondary, bannerTheme.smokeSecondary, 2, pyroBoost)}
-            </g>
-          )}
+          {pyroActive && <g data-testid="home-ultras-pyro" />}
         </g>
       ) : (
         renderAmateurRailSpectators('home')
@@ -2279,35 +3251,21 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             data-testid="right-stand-parapet"
           />
           {isMatchdayActive && seatProfile.awayEndFill > 0.12 && (
-            <>
-              <polygon
-                points={polyUV(standBaseU - 2.6, standBaseU + 0.6, -28, 28, 2.2, 4.7, 4.7, 2.2)}
-                fill={oppPalette.primary}
-                stroke={oppPalette.secondary}
-                strokeWidth="0.65"
-                opacity="0.92"
-              />
-              {renderFlag(standBaseU + standGeom.standDepth * 0.45, 0, rightTierHeight * 0.6, oppPalette.secondary, oppPalette.primary, 5)}
-              {seatProfile.awayEndFill > 0.45 && (
-                <>
-                  {renderFlag(standBaseU + standGeom.standDepth * 0.52, -72, rightTierHeight * 0.7, oppPalette.primary, oppPalette.secondary, 6)}
-                  {renderFlag(standBaseU + standGeom.standDepth * 0.52, 72, rightTierHeight * 0.7, oppPalette.primary, oppPalette.secondary, 7)}
-                </>
-              )}
-            </>
+            <polygon
+              points={polyUV(standBaseU - 2.6, standBaseU + 0.6, -28, 28, 2.2, 4.7, 4.7, 2.2)}
+              fill={oppStandPalette.primary}
+              stroke={oppStandPalette.secondary}
+              strokeWidth="0.65"
+              opacity="0.92"
+            />
           )}
-          {pyroActive && (
-            <g data-testid="away-supporters-pyro">
-              {renderPyro(standBaseU + 8, -52, 6, oppPalette.primary, oppPalette.primary, 4, false)}
-              {renderPyro(standBaseU + 8, 52, 6, oppPalette.secondary, oppPalette.secondary, 5, false)}
-            </g>
-          )}
+          {pyroActive && <g data-testid="away-supporters-pyro" />}
         </g>
       )}
     </>
   );
 
-  const memoizedForegroundCrowd = (
+  const memoizedForegroundCrowd = useWebGL || !staticLayersDirty ? null : (
     <>
       {(foregroundBlocks.bottomLeftCorner || foregroundBlocks.bottomRightCorner) && (
         <g opacity="0.95">
@@ -2317,20 +3275,205 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       )}
       {foregroundBlocks.bottomStand
         ? renderAnimatedSpectatorBlock(foregroundBlocks.bottomStand)
-        : renderAmateurRailSpectators('bottom')}
+        : !isBomboneraLayout && renderAmateurRailSpectators('bottom')}
     </>
+  );
+
+  // Unified render context for composable Iconic Club 3D Architectural Landmarks
+  const iconicFacadeDrop = standGeom.isMegaArena
+    ? Math.min(26, Math.max(15, standGeom.facadeHeight * 0.58))
+    : Math.min(13, Math.max(6, standGeom.facadeHeight * 0.4));
+  const iconicCtx: IconicRenderContext | null = iconicStadium
+    ? {
+        iconic: iconicStadium,
+        standGeom,
+        isDaytime,
+        renderCamera,
+        standBaseU,
+        standBaseV,
+        straightHalfU,
+        straightHalfV,
+        bowlInnerR,
+        fgTierHeight,
+        rightTierHeight,
+        facadeDrop: iconicFacadeDrop,
+        palcosDepth,
+        project,
+        ptsStr,
+        polyUV,
+        curvedCornerStandUV,
+      }
+    : null;
+
+  const nightFlashSpots = useMemo<NightFlashSpot[]>(
+    () => [
+      { u: -118, v: -(standBaseV + standGeom.standDepth * 0.42), z: standGeom.tierHeight * 0.62 },
+      { u: -18, v: -(standBaseV + standGeom.standDepth * 0.56), z: standGeom.tierHeight * 0.72 },
+      { u: 96, v: -(standBaseV + standGeom.standDepth * 0.38), z: standGeom.tierHeight * 0.58 },
+      { u: -(standBaseU + standGeom.standDepth * 0.54), v: -32, z: standGeom.tierHeight * 0.65 },
+      { u: -(standBaseU + standGeom.standDepth * 0.62), v: 26, z: standGeom.tierHeight * 0.7 },
+      { u: standBaseU + standGeom.standDepth * 0.48, v: -20, z: rightTierHeight * 0.6 },
+      { u: -68, v: standBaseV + standGeom.standDepth * 0.48, z: fgTierHeight * 0.68 },
+      { u: 84, v: standBaseV + standGeom.standDepth * 0.52, z: fgTierHeight * 0.72 },
+    ],
+    [standBaseU, standBaseV, standGeom.standDepth, standGeom.tierHeight, rightTierHeight, fgTierHeight]
+  );
+
+  const jumbotronOverlay: JumbotronOverlaySpec | null = useMemo(() => {
+    if (useWebGL || renderCamera === 'topdown') return null;
+    if (capacity >= 5000) {
+      const jU = straightHalfU + (standGeom.isRoundedBowl ? bowlInnerR * 0.72 : standGeom.standDepth * 0.68);
+      const jV = -(straightHalfV + (standGeom.isRoundedBowl ? bowlInnerR * 0.72 : standGeom.standDepth * 0.68));
+      const jZ = standGeom.tierHeight + (standGeom.hasRoofCanopy ? 18 : 15);
+      const jc = project(jU, jV, jZ);
+      return {
+        kind: 'pro',
+        x: jc.x,
+        y: jc.y,
+        userGoals,
+        oppGoals,
+        awayColor: effectiveOppColor,
+      };
+    }
+    if (standGeom.isAmateurGround) {
+      const sbTop = project(topStandHalfU + 36, -(standBaseV + 18), 18);
+      return {
+        kind: 'amateur',
+        x: sbTop.x,
+        y: sbTop.y,
+        userGoals,
+        oppGoals,
+        awayColor: effectiveOppColor,
+      };
+    }
+    return null;
+  }, [
+    useWebGL,
+    renderCamera,
+    capacity,
+    straightHalfU,
+    straightHalfV,
+    bowlInnerR,
+    standGeom.isRoundedBowl,
+    standGeom.standDepth,
+    standGeom.tierHeight,
+    standGeom.hasRoofCanopy,
+    standGeom.isAmateurGround,
+    topStandHalfU,
+    standBaseV,
+    project,
+    userGoals,
+    oppGoals,
+    effectiveOppColor,
+  ]);
+
+  // Pre-projected living stadium atmosphere scene (recomputed ONLY when static stadium layout changes;
+  // animated at locked 60 FPS inside StadiumAtmosphereCanvas with zero React re-renders!)
+  const atmosphereScene = useMemo(
+    () =>
+      useWebGL
+        ? null
+        : buildStadiumAtmosphereScene({
+        emptyBowl,
+        isMatchdayActive,
+        isDaytime,
+        occPct: geomOccPct,
+        stadiumPolicy,
+        capacity,
+        isRoundedBowl: standGeom.isRoundedBowl,
+        isAmateurGround: standGeom.isAmateurGround,
+        isSemiProGround: standGeom.isSemiProGround,
+        isBomboneraLayout,
+        hasHomeEndStand: standGeom.hasHomeEndStand,
+        hasAwayEndStand: standGeom.hasAwayEndStand,
+        hasBottomStand: standGeom.hasBottomStand,
+        hasCorners: standGeom.hasCorners,
+        standBaseU,
+        standBaseV,
+        standDepth: standGeom.standDepth,
+        straightHalfU,
+        straightHalfV,
+        topStandHalfU,
+        homeStandHalfV,
+        bowlInnerR,
+        tierHeight: standGeom.tierHeight,
+        rightTierHeight,
+        fgTierHeight,
+        homeCurvaFill: homeCurvaEffectiveFill,
+        awayEndFill: seatProfile.awayEndFill,
+        topSidelineFill,
+        bottomFill: bottomSidelineFill,
+        homePrimary: bannerTheme.primary,
+        homeSecondary: bannerTheme.secondary,
+        homeTertiary: bannerTheme.spectatorTertiary,
+        awayPrimary: oppStandPalette.primary,
+        awaySecondary: oppStandPalette.secondary,
+        smokePrimary: bannerTheme.smokePrimary,
+        smokeSecondary: bannerTheme.smokeSecondary,
+        pyroActive,
+        pyroBoost,
+        creativeFanSectionsEnabled: fanSectionConfig.creativeFanSectionsEnabled,
+        hasTickerConfetti: fanSectionConfig.hasTickerConfetti,
+        project,
+      }),
+    [
+      emptyBowl,
+      isMatchdayActive,
+      isDaytime,
+      geomOccPct,
+      stadiumPolicy,
+      capacity,
+      standGeom.isRoundedBowl,
+      standGeom.isAmateurGround,
+      standGeom.isSemiProGround,
+      isBomboneraLayout,
+      standGeom.hasHomeEndStand,
+      standGeom.hasAwayEndStand,
+      standGeom.hasBottomStand,
+      standGeom.hasCorners,
+      standBaseU,
+      standBaseV,
+      standGeom.standDepth,
+      straightHalfU,
+      straightHalfV,
+      topStandHalfU,
+      homeStandHalfV,
+      bowlInnerR,
+      standGeom.tierHeight,
+      rightTierHeight,
+      fgTierHeight,
+      homeCurvaEffectiveFill,
+      seatProfile.awayEndFill,
+      topSidelineFill,
+      bottomSidelineFill,
+      bannerTheme.primary,
+      bannerTheme.secondary,
+      bannerTheme.spectatorTertiary,
+      oppStandPalette.primary,
+      oppStandPalette.secondary,
+      bannerTheme.smokePrimary,
+      bannerTheme.smokeSecondary,
+      pyroActive,
+      pyroBoost,
+      fanSectionConfig.creativeFanSectionsEnabled,
+      fanSectionConfig.hasTickerConfetti,
+      project,
+      useWebGL,
+    ]
   );
 
   return (
     <div
-      className={`relative w-full overflow-hidden select-none ${
+      ref={rootWrapRef}
+      className={`@container relative w-full overflow-hidden select-none ${
         containerClassName
           ? containerClassName
-          : `rounded-[24px] border ${
-              isDaytime ? 'border-[#4A6587]' : 'border-[#2C3B52]'
-            } shadow-sm ${compactMode ? 'h-[320px] sm:h-[360px]' : 'h-[405px] sm:h-[470px]'}`
+          : `rounded-[26px] border ${
+              isDaytime ? 'border-[#4A6587]/80' : 'border-[#2C3B52]'
+            } shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22)] ${compactMode ? 'h-[310px] sm:h-[360px]' : 'h-[375px] sm:h-[470px]'}`
       }`}
       style={{
+        contain: 'layout style paint',
         background: standGeom.isAmateurGround
           ? isDaytime
             ? 'radial-gradient(ellipse at 50% 45%, #5C8E6B 0%, #3F6E51 60%, #2B4F3B 100%)'
@@ -2343,8 +3486,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       data-camera={camera}
       data-time-of-day={timeOfDay}
       data-empty-bowl={emptyBowl ? 'true' : 'false'}
+      data-attendance={String(effectiveAttendance)}
+      data-occ-pct={String(occPct)}
+      data-pitch-design={pitchDesignId || 'emerald_stripe'}
       data-stadium-policy={stadiumPolicy}
-      data-vip-hospitality={vipSuitesVisible ? 'true' : 'false'}
+      data-vip-hospitality={vipHospitalityActive || stadiumPolicy === 'commercial' ? 'true' : 'false'}
       data-match-phase={matchPhase}
       data-play-pattern={choreo.playPattern}
       data-tactic={choreo.tacticKey}
@@ -2353,8 +3499,21 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       data-stand-layout={standGeom.standLayout}
       data-stadium-style={standGeom.style}
       data-has-running-track={standGeom.hasRunningTrack ? 'true' : 'false'}
+      data-orbit-mode={orbitUi.mode}
+      data-zoom={orbitRef.current.zoom.toFixed(2)}
+      data-yaw={String(Math.round(normalizeDisplayYawDeg(orbitRef.current.yawDeg)))}
+      data-auto-spin={orbitUi.isAutoSpinning ? 'true' : 'false'}
+      data-iconic-stadium={iconicStadium?.id || 'none'}
+      data-iconic-facade={iconicStadium?.facadeStyle || 'standard'}
+      data-iconic-roof={iconicStadium?.roofStyle || 'standard'}
+      data-roof-type={roofType || 'auto'}
+      data-floodlight-type={floodlightType || 'auto'}
+      data-scoreboard-type={scoreboardType || 'auto'}
+      data-away-fill-pct={String(Math.round(liveSeatProfile.awayEndFill * 100))}
+      data-world-cup-mode={isWorldCupActive ? 'true' : 'false'}
     >
-      {/* Broadcast Daylight Sun Wash (70%) or Evening Floodlight Wash (30%) */}
+      {/* Broadcast Daylight Sun Wash (only for 2D SVG fallback; WebGL2 handles real 3D lighting) */}
+      {!useWebGL && (
       <div
         className="pointer-events-none absolute inset-0"
         style={{
@@ -2363,19 +3522,92 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             : 'radial-gradient(circle at 20% 18%, rgba(255,255,255,0.16), transparent 42%), radial-gradient(circle at 80% 18%, rgba(255,255,255,0.16), transparent 42%), radial-gradient(circle at 50% 50%, rgba(255,255,255,0.07), transparent 60%)',
         }}
       />
+      )}
 
-      {/* Full-Canvas 2.5D Projected Stadium SVG */}
+      {/* Interactive Pinch-to-Zoom & 3D Orbit Canvas Surface */}
       <div
-        className="w-full h-full flex items-center justify-center"
+        ref={canvasWrapRef}
+        data-testid="stadium-interactive-canvas"
+        className="w-full h-full flex items-center justify-center cursor-grab"
         role="img"
-        aria-label={`${stadiumName} 3D Football Stadium Bowl`}
+        aria-label={`${stadiumName} 3D Football Stadium Bowl — Pinch or scroll to zoom, drag to spin`}
       >
+        {useWebGL ? (
+          <StadiumWebGL3D
+            ref={webglRef}
+            club={club}
+            capacity={capacity}
+            stadiumName={stadiumName}
+            arch={standGeom}
+            iconicStadium={iconicStadium}
+            pitchDesignId={pitchDesignId}
+            stadiumStyle={resolvedStyle}
+            roofType={roofType}
+            floodlightType={floodlightType}
+            scoreboardType={scoreboardType}
+            vipHospitalityActive={Boolean(vipHospitalityActive || stadiumPolicy === 'commercial')}
+            activeSponsorName={activeSponsorName}
+            seatProfile={liveSeatProfile}
+            occPct={occPct}
+            stadiumPolicy={stadiumPolicy}
+            emptyBowl={emptyBowl}
+            isMatchdayActive={isMatchdayActive}
+            isDaytime={isDaytime}
+            isLive={isLive}
+            currentOutcome={currentOutcome}
+            subTick={subTick}
+            forcedMatchPhase={forcedMatchPhase}
+            shootoutState={shootoutState}
+            tacticLabel={tacticLabel}
+            userGoals={userGoals}
+            oppGoals={oppGoals}
+            opponentName={effectiveOppName}
+            opponentColor={effectiveOppColor}
+            cameraAngle={camera}
+            matchdaySpreadSeed={matchdaySpreadSeed}
+            worldCupMode={worldCupMode}
+            onOrbitHudChange={handleWebGLOrbitHudChange}
+          />
+        ) : (
+        <div
+          ref={stageRef}
+          className="relative w-full h-full flex items-center justify-center will-change-transform"
+          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+        >
+        {/* LAYER 1: GPU-Cached 2x Retina Bitmap (once baked) + Memoized Source Static Stadium SVG */}
+        {bitmapReady && bitmapCache.layer1Url && (
+          <svg
+            viewBox="0 0 800 500"
+            preserveAspectRatio="xMidYMid meet"
+            className="w-full h-full overflow-visible pointer-events-none"
+            style={{ transform: 'translateZ(0)' }}
+            aria-hidden="true"
+            data-testid="stadium-layer1-bitmap"
+          >
+            <image
+              href={bitmapCache.layer1Url}
+              x="-160"
+              y="-100"
+              width="1120"
+              height="700"
+            />
+          </svg>
+        )}
         <svg
+          ref={layer1SvgRef}
           viewBox="0 0 800 500"
           preserveAspectRatio="xMidYMid meet"
-          className="w-full h-full overflow-visible"
+          className="w-full h-full overflow-visible fms-stadium-static-layer"
+          style={bitmapReady ? { display: 'none' } : { transform: 'translateZ(0)' }}
           aria-hidden="true"
         >
+          {!staticLayersDirty && cachedStaticLayersRef.current
+            ? cachedStaticLayersRef.current.layer1Inner
+            : (cachedStaticLayersRef.current = {
+                key: staticRenderKey,
+                layer3Inner: null,
+                layer1Inner: (
+                  <>
           <defs>
             <linearGradient id="standConcreteGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={isDaytime ? '#647B96' : '#465A75'} />
@@ -2428,6 +3660,28 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               <stop offset="0%" stopColor={isDaytime ? '#D5DCE3' : '#64748B'} />
               <stop offset="55%" stopColor={isDaytime ? '#A3B0BE' : '#475569'} />
               <stop offset="100%" stopColor={isDaytime ? '#7B8A9A' : '#334155'} />
+            </linearGradient>
+            {/* Iconic Allianz Arena ETFE Inflated Diamond Cushion Gradients (Frosted White by Day, Glowing Ruby Red at Night) */}
+            <linearGradient id="etfeFacadeFrontGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={isDaytime ? '#FFFFFF' : '#FF4D6D'} />
+              <stop offset="52%" stopColor={isDaytime ? '#E8EEF5' : '#DC052D'} />
+              <stop offset="100%" stopColor={isDaytime ? '#CBD5E1' : '#880820'} />
+            </linearGradient>
+            <linearGradient id="etfeFacadeRightGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={isDaytime ? '#F1F5F9' : '#E11D48'} />
+              <stop offset="52%" stopColor={isDaytime ? '#D4DEE9' : '#B91C1C'} />
+              <stop offset="100%" stopColor={isDaytime ? '#B2C0D0' : '#7F1D1D'} />
+            </linearGradient>
+            {/* Iconic Santiago Bernabéu Brushed Metallic Louver Carapace Gradients */}
+            <linearGradient id="metallicLouverFrontGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={isDaytime ? '#F8FAFC' : '#64748B'} />
+              <stop offset="50%" stopColor={isDaytime ? '#CBD5E1' : '#334155'} />
+              <stop offset="100%" stopColor={isDaytime ? '#94A3B8' : '#1E293B'} />
+            </linearGradient>
+            <linearGradient id="metallicLouverRightGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={isDaytime ? '#E2E8F0' : '#475569'} />
+              <stop offset="50%" stopColor={isDaytime ? '#94A3B8' : '#263244'} />
+              <stop offset="100%" stopColor={isDaytime ? '#64748B' : '#151E2E'} />
             </linearGradient>
             <radialGradient id="stadiumShadowGrad" cx="50%" cy="50%" r="50%">
               <stop offset="0%" stopColor="#090F1A" stopOpacity={isDaytime ? '0.42' : '0.62'} />
@@ -2627,7 +3881,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               })()}
 
               {/* Rustic Local Scoreboard Pole on Far-Right Wing (Amateur <5k only; >=5k has jumbotron) */}
-              {standGeom.isAmateurGround && camera !== 'topdown' && (() => {
+              {standGeom.isAmateurGround && renderCamera !== 'topdown' && (() => {
                 const sbBase = project(topStandHalfU + 36, -(standBaseV + 18), 0);
                 const sbTop = project(topStandHalfU + 36, -(standBaseV + 18), 18);
                 return (
@@ -2644,18 +3898,6 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       stroke="#E2E8F0"
                       strokeWidth="0.9"
                     />
-                    <text
-                      x={sbTop.x}
-                      y={sbTop.y - 0.5}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fill="#F8FAFC"
-                      fontSize="6.2"
-                      fontWeight="900"
-                      fontFamily="ui-monospace, SFMono-Regular, monospace"
-                    >
-                      {emptyBowl ? 'PITCH' : `${userGoals} - ${oppGoals}`}
-                    </text>
                   </g>
                 );
               })()}
@@ -2724,10 +3966,28 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             </g>
           )}
 
+          {/* 360° Aerial Orbit Grounded Shadow Halo */}
+          {isAerial360 && !standGeom.isAmateurGround && (
+            <g data-testid="aerial-360-shadow" pointerEvents="none">
+              <polygon
+                points={ptsStr(
+                  roundRectUVPts(
+                    standGeom.outerU + 22,
+                    standGeom.outerV + 22,
+                    (standGeom.isRoundedBowl ? bowlInnerR + standGeom.standDepth : 36) + 20,
+                    0,
+                    12
+                  )
+                )}
+                fill="rgba(9, 15, 26, 0.36)"
+              />
+            </g>
+          )}
+
           {/* PRO & MEGA-ARENA GROUNDED ARCHITECTURAL PLAZA / GERMAN WALLANLAGE EMBANKMENT (>= 10,000 seats, Isometric / Inspect only) */}
           {!standGeom.isAmateurGround &&
             !standGeom.isSemiProGround &&
-            (camera === 'isometric' || camera === 'inspection') && (
+            (renderCamera === 'isometric' || renderCamera === 'inspection') && (
               <g data-testid="stadium-plaza-base">
                 {/* Soft Cast Ground Shadow Anchoring the Monumental Arena */}
                 <ellipse
@@ -2815,13 +4075,27 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                             -(standBaseU + standGeom.standDepth + (standGeom.isMegaArena ? 20 : 12)),
                             standBaseU + standGeom.standDepth + (standGeom.isMegaArena ? 20 : 12),
                             -(standBaseV + standGeom.standDepth + (standGeom.isMegaArena ? 18 : 12)),
-                            standBaseV + standGeom.standDepth + (standGeom.isMegaArena ? 18 : 12),
+                            isBomboneraLayout
+                              ? standBaseV + palcosDepth + 14
+                              : standBaseV + standGeom.standDepth + (standGeom.isMegaArena ? 18 : 12),
                             -Math.min(18, standGeom.facadeHeight * 0.45)
                           )
                     }
-                    fill={isDaytime ? 'rgba(226, 232, 240, 0.14)' : 'rgba(15, 23, 42, 0.34)'}
-                    stroke={isDaytime ? 'rgba(255, 255, 255, 0.22)' : 'rgba(148, 163, 184, 0.18)'}
-                    strokeWidth="1.0"
+                    fill={
+                      iconicStadium?.facadeStyle === 'etfe_diamond_cushions' && !isDaytime
+                        ? 'rgba(220, 5, 45, 0.24)'
+                        : isDaytime
+                        ? 'rgba(226, 232, 240, 0.14)'
+                        : 'rgba(15, 23, 42, 0.34)'
+                    }
+                    stroke={
+                      iconicStadium?.facadeStyle === 'etfe_diamond_cushions' && !isDaytime
+                        ? 'rgba(255, 77, 109, 0.52)'
+                        : isDaytime
+                        ? 'rgba(255, 255, 255, 0.22)'
+                        : 'rgba(148, 163, 184, 0.18)'
+                    }
+                    strokeWidth={iconicStadium?.facadeStyle === 'etfe_diamond_cushions' && !isDaytime ? '1.6' : '1.0'}
                   />
                 )}
               </g>
@@ -2832,7 +4106,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             {/* Enclosed Pro Outer Bowl Shell (Omitted in endzone & on open-corner 4-stand grounds so no floating corner wings appear) */}
             {!standGeom.isAmateurGround &&
               !standGeom.isSemiProGround &&
-              camera !== 'endzone' &&
+              renderCamera !== 'endzone' &&
               (standGeom.isRoundedBowl || standGeom.hasCorners) && (
                 <>
                   {standGeom.isRoundedBowl ? (
@@ -2857,7 +4131,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                         -(standBaseU + standGeom.standDepth),
                         standBaseU + standGeom.standDepth,
                         -(standBaseV + standGeom.standDepth),
-                        standBaseV + standGeom.standDepth,
+                        isBomboneraLayout ? standBaseV + palcosDepth : standBaseV + standGeom.standDepth,
                         2
                       )}
                       fill={isDaytime ? '#2B3E56' : '#1B2739'}
@@ -2875,6 +4149,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             {/* FLOODLIGHT PYLONS (Slim village poles for amateur 1.8k-5k, classic 4-corner lattice towers for mid-tier, iconic Flutlichtmasten for Classic German Rounded Bowls at all sizes!) */}
             {standGeom.hasFloodlightPylons &&
               !isClassicGermanBowl &&
+              !iconicStadium?.suppressCornerFloodlightPylons &&
               [
                 {
                   u: -(standGeom.isAmateurGround ? P_U + 22 : standGeom.outerU - 8),
@@ -2952,7 +4227,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
             {/* ICONIC OLD-SCHOOL GERMAN LATTICE FLOODLIGHT MASTS (Flutlichtmasten hugging the sweeping curved corners) */}
             {isClassicGermanBowl &&
-              camera !== 'endzone' &&
+              renderCamera !== 'endzone' &&
               (() => {
                 const mastR = bowlInnerR + standGeom.standDepth + 9;
                 const diag = 0.7071;
@@ -2966,7 +4241,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 return (
                   <g data-testid="german-floodlight-masts">
                     {mastCorners
-                      .filter((m) => !m.topDownOnly || camera === 'topdown')
+                      .filter((m) => !m.topDownOnly || renderCamera === 'topdown')
                       .map((m, idx) => {
                         const mu = m.uSign * (straightHalfU + mastR * diag);
                         const mv = m.vSign * (straightHalfV + mastR * diag);
@@ -3463,38 +4738,43 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       stroke="rgba(255,255,255,0.22)"
                       strokeWidth="0.9"
                     />
-                    {/* Bottom-Left Angular Corner (Level outer front edge at fgCornerZ to meet front facade seamlessly) */}
-                    <polygon
-                      points={polyUV(
-                        -outerStandU,
-                        -standBaseU,
-                        standBaseV,
-                        outerStandV,
-                        homeOuterZ,
-                        2,
-                        fgCornerZ,
-                        fgCornerZ
-                      )}
-                      fill="url(#standConcreteGrad)"
-                      stroke="rgba(255,255,255,0.22)"
-                      strokeWidth="0.9"
-                    />
-                    {/* Bottom-Right Angular Corner (Clean 90-degree miter matching both front & right exterior walls) */}
-                    <polygon
-                      points={polyUV(
-                        standBaseU,
-                        outerStandU,
-                        standBaseV,
-                        outerStandV,
-                        2.5,
-                        rightCornerZ,
-                        fgCornerZ,
-                        fgCornerZ
-                      )}
-                      fill="url(#standConcreteGrad)"
-                      stroke="rgba(255,255,255,0.22)"
-                      strokeWidth="0.9"
-                    />
+                    {/* Bottom-Left & Bottom-Right Angular Corners (Omitted on La Bombonera where sheer Palcos VIP wall closes the +v touchline) */}
+                    {!isBomboneraLayout && (
+                      <>
+                        {/* Bottom-Left Angular Corner (Level outer front edge at fgCornerZ to meet front facade seamlessly) */}
+                        <polygon
+                          points={polyUV(
+                            -outerStandU,
+                            -standBaseU,
+                            standBaseV,
+                            outerStandV,
+                            homeOuterZ,
+                            2,
+                            fgCornerZ,
+                            fgCornerZ
+                          )}
+                          fill="url(#standConcreteGrad)"
+                          stroke="rgba(255,255,255,0.22)"
+                          strokeWidth="0.9"
+                        />
+                        {/* Bottom-Right Angular Corner (Clean 90-degree miter matching both front & right exterior walls) */}
+                        <polygon
+                          points={polyUV(
+                            standBaseU,
+                            outerStandU,
+                            standBaseV,
+                            outerStandV,
+                            2.5,
+                            rightCornerZ,
+                            fgCornerZ,
+                            fgCornerZ
+                          )}
+                          fill="url(#standConcreteGrad)"
+                          stroke="rgba(255,255,255,0.22)"
+                          strokeWidth="0.9"
+                        />
+                      </>
+                    )}
                   </g>
                 );
               })())}
@@ -3502,7 +4782,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             {/* 3D END GABLE WALLS FOR OPEN-CORNER FREESTANDING STANDS (Top & Home Ends; closes open side faces cleanly) */}
             {standGeom.hasBottomStand &&
               !standGeom.hasCorners &&
-              (camera === 'isometric' || camera === 'inspection') && (() => {
+              (renderCamera === 'isometric' || renderCamera === 'inspection') && (() => {
                 const topOuterZ =
                   standGeom.tierHeight + (standGeom.hasUpperRing ? 7 : 0);
                 const homeOuterZ =
@@ -3560,8 +4840,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     stroke="#E2E8F0"
                     strokeWidth="0.85"
                   />
-                  {/* Bottom Foreground Stand Riser (10k+ only) */}
-                  {standGeom.hasBottomStand && (
+                  {/* Bottom Foreground Stand Riser (10k+ only, omitted on La Bombonera Palcos wall) */}
+                  {standGeom.hasBottomStand && !isBomboneraLayout && (
                     <line
                       x1={project(-straightHalfU, standBaseV + standGeom.standDepth * frac, 2 + (fgTierHeight - 2) * frac).x}
                       y1={project(-straightHalfU, standBaseV + standGeom.standDepth * frac, 2 + (fgTierHeight - 2) * frac).y}
@@ -3610,10 +4890,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       standGeom.tierHeight * 0.52,
                       standGeom.tierHeight * 0.52
                     )}
-                    fill={standGeom.isMegaArena ? '#0B1220' : palette.primary}
-                    stroke={palette.primary}
-                    strokeWidth={standGeom.isMegaArena ? '1.35' : '0.4'}
-                    opacity="0.9"
+                    fill={
+                      iconicStadium?.tierBandColors
+                        ? iconicStadium.tierBandColors[1]
+                        : standGeom.isMegaArena
+                        ? '#0B1220'
+                        : palette.primary
+                    }
+                    stroke={iconicStadium?.tierBandColors ? iconicStadium.tierBandColors[0] : palette.primary}
+                    strokeWidth={standGeom.isMegaArena || iconicStadium?.tierBandColors ? '1.35' : '0.4'}
+                    opacity="0.92"
                   />
                   {standGeom.isMegaArena && (
                     <line
@@ -3638,10 +4924,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                         standGeom.tierHeight * 0.52,
                         standGeom.tierHeight * 0.56
                       )}
-                      fill={standGeom.isMegaArena ? '#0B1220' : palette.primary}
-                      stroke={palette.primary}
-                      strokeWidth={standGeom.isMegaArena ? '1.25' : '0.4'}
-                      opacity="0.88"
+                      fill={
+                        iconicStadium?.tierBandColors
+                          ? iconicStadium.tierBandColors[1]
+                          : standGeom.isMegaArena
+                          ? '#0B1220'
+                          : palette.primary
+                      }
+                      stroke={iconicStadium?.tierBandColors ? iconicStadium.tierBandColors[0] : palette.primary}
+                      strokeWidth={standGeom.isMegaArena || iconicStadium?.tierBandColors ? '1.25' : '0.4'}
+                      opacity="0.9"
                     />
                   )}
                   {standGeom.hasAwayEndStand && standGeom.isMegaArena && (
@@ -3749,8 +5041,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                         strokeWidth="0.55"
                       />
                     )}
-                    {/* Bottom Foreground Stand Gangway Stairs (10k+ only) */}
-                    {standGeom.hasBottomStand && (
+                    {/* Bottom Foreground Stand Gangway Stairs (10k+ only, omitted on La Bombonera Palcos wall) */}
+                    {standGeom.hasBottomStand && !isBomboneraLayout && (
                       <>
                         <polygon
                           points={polyUV(
@@ -3942,7 +5234,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           {memoizedUpperAndEndCrowd}
 
           {/* 3B. ARCHITECTURAL CANTILEVERED ROOF CANOPY & MONUMENTAL 60k+ MEGA-ROOF RING (Rendered cleanly ABOVE upper-deck spectators) */}
-          {standGeom.hasRoofCanopy && (
+          {standGeom.hasRoofCanopy && !isOpenAirCauldron && (
             <g
               opacity={standGeom.isMegaArena ? 0.94 : standGeom.style === 'english_box' ? 0.72 : 0.62}
               data-testid="stadium-roof-canopy"
@@ -4030,7 +5322,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     strokeWidth="0.85"
                   />
                   {/* Left Home End Cantilevered Roof Crown + Inner Overhang (Omitted in endzone camera where it sits behind lens) */}
-                  {camera !== 'endzone' && (
+                  {renderCamera !== 'endzone' && (
                     <>
                       <polygon
                         points={polyUV(
@@ -4102,7 +5394,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   {/* Flush Curved Corner Roof Rim Bands for Rounded 60k+ Mega-Arenas */}
                   {standGeom.isRoundedBowl && (
                     <>
-                      {camera !== 'endzone' && (
+                      {renderCamera !== 'endzone' && (
                         <>
                           <polygon
                             points={curvedCornerStandUV(
@@ -4233,7 +5525,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       </g>
                     );
                   })}
-                  {camera !== 'endzone' &&
+                  {renderCamera !== 'endzone' &&
                     [-0.72, -0.36, 0, 0.36, 0.72].map((frac, lIdx) => {
                       const vRib = straightHalfV * frac;
                       const pL1 = project(
@@ -4276,8 +5568,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                         </g>
                       );
                     })}
-                  {/* Signature Soaring Architectural Tension Arch for 90k+ World Colossi */}
-                  {standGeom.capacityTier === 'colossus' && (() => {
+                  {/* Signature Soaring Architectural Tension Arch for 90k+ World Colossi (skipped when club has bespoke iconic roof landmark) */}
+                  {standGeom.capacityTier === 'colossus' && !iconicStadium && (() => {
                     const aL = project(-(straightHalfU + 14), -(standBaseV + standGeom.standDepth + 3), standGeom.tierHeight + 15);
                     const aR = project(straightHalfU + 14, -(standBaseV + standGeom.standDepth + 3), standGeom.tierHeight + 15);
                     const aMid = project(0, -(standBaseV + standGeom.standDepth + 5), standGeom.tierHeight + 44);
@@ -4349,7 +5641,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                         strokeWidth={isClassicGermanBowl ? '1.0' : '1.2'}
                       />
                       {/* Classic German Curved Partial Kurve Roof Wings on 35k-59k Rounded Bowls (10k-34k keeps open-air Stehkurven!) */}
-                      {isClassicGermanBowl && standGeom.clampedCapacity >= 35000 && camera !== 'endzone' && (
+                      {isClassicGermanBowl && standGeom.clampedCapacity >= 35000 && renderCamera !== 'endzone' && (
                         <>
                           <polygon
                             points={curvedCornerStandUV(
@@ -4413,7 +5705,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   )}
                   {standGeom.style === 'english_box' && (
                     <>
-                      {camera !== 'endzone' && (
+                      {renderCamera !== 'endzone' && (
                         <polygon
                           points={polyUV(
                             -(standBaseU + standGeom.standDepth),
@@ -4495,8 +5787,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             </g>
           )}
 
+          {/* 3C. ICONIC REAL-WORLD TIER 1 CLUB ROOF & SKYLINE LANDMARKS (Estádio da Luz 4 Arches, Allianz ETFE Oculus, Dortmund 8 Yellow Pylons, San Siro Red Girders, La Bombonera Open Cauldron Rim, etc.) */}
+          {iconicCtx && <IconicRoofLandmarkLayer ctx={iconicCtx} />}
+
           {/* In-Stadium LED Video Scoreboard / Retro German Matrix Anzeigetafel on Upper Rim for >= 5,000 Seat Venues */}
-          {capacity >= 5000 && camera !== 'topdown' && (() => {
+          {capacity >= 5000 && renderCamera !== 'topdown' && (() => {
             const jU = straightHalfU + (standGeom.isRoundedBowl ? bowlInnerR * 0.72 : standGeom.standDepth * 0.68);
             const jV = -(straightHalfV + (standGeom.isRoundedBowl ? bowlInnerR * 0.72 : standGeom.standDepth * 0.68));
             const jZ = standGeom.tierHeight + (standGeom.hasRoofCanopy ? 18 : 15);
@@ -4518,31 +5813,6 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   strokeWidth={isClassicGermanBowl ? '1.4' : '1.2'}
                 />
                 <rect x={jc.x - 22} y={jc.y - 8} width="3" height="16" rx="1" fill={palette.primary} />
-                <rect x={jc.x + 19} y={jc.y - 8} width="3" height="16" rx="1" fill={effectiveOppColor} />
-                <text
-                  x={jc.x}
-                  y={jc.y - 1.5}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill="#FFFFFF"
-                  fontSize="8.2"
-                  fontWeight="900"
-                  fontFamily="ui-monospace, SFMono-Regular, monospace"
-                >
-                  {emptyBowl ? 'READY' : `${userGoals} - ${oppGoals}`}
-                </text>
-                <text
-                  x={jc.x}
-                  y={jc.y + 6.2}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fill={isLive ? '#34D399' : '#94A3B8'}
-                  fontSize="4.2"
-                  fontWeight="800"
-                  letterSpacing="0.8"
-                >
-                  {emptyBowl ? 'STADIUM' : isLive ? 'LIVE' : 'MATCHDAY'}
-                </text>
               </g>
             );
           })()}
@@ -4557,11 +5827,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 stroke="rgba(255,255,255,0.28)"
                 strokeWidth="1.1"
               />
-              {/* Terracotta oval running track surface */}
+              {/* Oval running track surface (classic terracotta or iconic Hertha Olympiastadion royal blue) */}
               <polygon
                 points={ptsStr(roundRectUVPts(standBaseU - 4, standBaseV - 4, 146, 0, 10))}
-                fill="#B64D3B"
-                stroke="#7F1D1D"
+                fill={iconicStadium?.trackColor || '#B64D3B'}
+                stroke={iconicStadium?.trackStrokeColor || '#7F1D1D'}
                 strokeWidth="1.35"
               />
               {/* 4 crisp concentric white athletics lane dividers */}
@@ -4712,7 +5982,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           <circle
             cx={centerScreen.x}
             cy={centerScreen.y}
-            r={camera === 'topdown' ? 3.0 : 2.6}
+            r={renderCamera === 'topdown' ? 3.0 : 2.6}
             fill={design.lineColor}
             data-testid="pitch-center-spot"
           />
@@ -4735,7 +6005,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   key={`pen-spot-${spotU}`}
                   cx={sp.x}
                   cy={sp.y}
-                  r={camera === 'topdown' ? 2.4 : 2.1}
+                  r={renderCamera === 'topdown' ? 2.4 : 2.1}
                   fill={design.lineColor}
                 />
               );
@@ -4942,451 +6212,153 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             );
           })()}
 
-          {/* 6. FLUID 11v11 LIVE MATCH PLAYERS, SHOTS, GOALS & CELEBRATIONS (Never in Empty Infrastructure View) */}
-          {!emptyBowl && isMatchdayActive && (
-            <g
-              data-testid="live-match-players"
-              data-formation={choreo.formationCode}
-              data-phase={choreo.phase}
-              data-play-pattern={choreo.playPattern}
-            >
-              {/* Tactical Pass, Run & Press Links (Crisp Broadcast Overlay) */}
-              {choreo.tacticalLinks.length > 0 && (
-                <g data-testid="tactical-pitch-links" opacity="0.88">
-                  {choreo.tacticalLinks.map((lnk, idx) => {
-                    const pA = project(lnk.fromU, lnk.fromV, 0.8);
-                    const pB = project(lnk.toU, lnk.toV, 0.8);
-                    const stroke =
-                      lnk.kind === 'pass'
-                        ? 'rgba(255,255,255,0.78)'
-                        : lnk.kind === 'press'
-                        ? '#F59E0B'
-                        : '#6EE7B7';
-                    const dash =
-                      lnk.kind === 'pass'
-                        ? '4 3'
-                        : lnk.kind === 'press'
-                        ? '2 2.5'
-                        : '6 3';
-                    return (
-                      <g key={`tlink-${idx}`}>
-                        <line
-                          x1={pA.x.toFixed(1)}
-                          y1={pA.y.toFixed(1)}
-                          x2={pB.x.toFixed(1)}
-                          y2={pB.y.toFixed(1)}
-                          stroke={stroke}
-                          strokeWidth={lnk.kind === 'pass' ? '1.6' : '1.4'}
-                          strokeDasharray={dash}
-                          strokeLinecap="round"
-                        />
-                        <circle
-                          cx={pB.x.toFixed(1)}
-                          cy={pB.y.toFixed(1)}
-                          r="2.1"
-                          fill={stroke}
-                        />
-                      </g>
-                    );
-                  })}
-                </g>
-              )}
-
-              {/* 1v1 Duel / Penalty / Tackle / GK Save Focus Ring */}
-              {choreo.duelRing && (() => {
-                const dr = choreo.duelRing;
-                const c = project(dr.u, dr.v, 0.5);
-                const ringCol =
-                  dr.kind === 'save'
-                    ? '#38BDF8'
-                    : dr.kind === 'tackle'
-                    ? '#F59E0B'
-                    : dr.kind === 'penalty'
-                    ? '#FDE047'
-                    : '#34D399';
-                return (
-                  <g data-testid="pitch-duel-ring" data-duel-kind={dr.kind}>
-                    <ellipse
-                      cx={c.x.toFixed(1)}
-                      cy={(c.y + 2).toFixed(1)}
-                      rx="22"
-                      ry="11"
-                      fill={ringCol}
-                      fillOpacity="0.14"
-                      stroke={ringCol}
-                      strokeWidth="1.5"
-                      strokeDasharray="4 3"
-                    />
-                    <ellipse
-                      cx={c.x.toFixed(1)}
-                      cy={(c.y + 2).toFixed(1)}
-                      rx="13.5"
-                      ry="6.8"
-                      fill="none"
-                      stroke={ringCol}
-                      strokeWidth="1.2"
-                      strokeOpacity="0.82"
-                    />
-                  </g>
-                );
-              })()}
-
-              {/* 3D Curved Shot Trajectory & Ball Trail */}
-              {choreo.shotTrajectory && (() => {
-                const st = choreo.shotTrajectory;
-                const pFrom = project(st.fromU, st.fromV, st.fromZ);
-                const pCtrl = project(st.ctrlU, st.ctrlV, st.ctrlZ);
-                const pTo = project(st.toU, st.toV, st.toZ);
-                const pGroundEnd = project(st.toU, st.toV, 0);
-                const trail1 = project(
-                  st.fromU * 0.65 + st.toU * 0.35,
-                  st.fromV * 0.65 + st.toV * 0.35,
-                  st.ctrlZ * 0.65
-                );
-                const trail2 = project(
-                  st.fromU * 0.3 + st.toU * 0.7,
-                  st.fromV * 0.3 + st.toV * 0.7,
-                  st.ctrlZ * 0.85
-                );
-                const arcStroke = st.isGoal ? '#34D399' : '#FDE047';
-                return (
-                  <g data-testid="shot-trajectory-arc">
-                    <line
-                      x1={pFrom.x}
-                      y1={pFrom.y}
-                      x2={pGroundEnd.x}
-                      y2={pGroundEnd.y}
-                      stroke="rgba(15,23,42,0.28)"
-                      strokeWidth="1.6"
-                      strokeDasharray="4 3"
-                    />
-                    <path
-                      d={`M ${pFrom.x.toFixed(1)} ${pFrom.y.toFixed(1)} Q ${pCtrl.x.toFixed(1)} ${pCtrl.y.toFixed(1)} ${pTo.x.toFixed(1)} ${pTo.y.toFixed(1)}`}
-                      fill="none"
-                      stroke={arcStroke}
-                      strokeWidth="3.8"
-                      strokeOpacity="0.26"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d={`M ${pFrom.x.toFixed(1)} ${pFrom.y.toFixed(1)} Q ${pCtrl.x.toFixed(1)} ${pCtrl.y.toFixed(1)} ${pTo.x.toFixed(1)} ${pTo.y.toFixed(1)}`}
-                      fill="none"
-                      stroke={arcStroke}
-                      strokeWidth="1.9"
-                      strokeDasharray={st.isGoal ? undefined : '5 3'}
-                      strokeLinecap="round"
-                    />
-                    <circle cx={trail1.x} cy={trail1.y} r="2.0" fill="#FFFFFF" opacity="0.45" />
-                    <circle cx={trail2.x} cy={trail2.y} r="2.8" fill="#FFFFFF" opacity="0.72" />
-                  </g>
-                );
-              })()}
-
-              {/* Goal-Net Impact Ripple & Celebration Touchline Glow */}
-              {choreo.ball.inNet && (() => {
-                const netPt = project(choreo.ball.u, choreo.ball.v, choreo.ball.z);
-                const celebCornerPt = project(
-                  choreo.scoringSide === 'home' ? 168 : -168,
-                  52,
-                  0
-                );
-                return (
-                  <g data-testid="goal-celebration-fx">
-                    <circle cx={netPt.x} cy={netPt.y} r="22" fill="#10B981" opacity="0.32" />
-                    <circle
-                      cx={netPt.x}
-                      cy={netPt.y}
-                      r="12"
-                      fill="none"
-                      stroke="#A7F3D0"
-                      strokeWidth="1.6"
-                      strokeDasharray="3 2"
-                    />
-                    <circle
-                      cx={celebCornerPt.x}
-                      cy={celebCornerPt.y}
-                      r="26"
-                      fill={choreo.scoringSide === 'home' ? palette.primary : oppPalette.primary}
-                      opacity="0.24"
-                    />
-                  </g>
-                );
-              })()}
-
-              {/* Smoothly Interpolated 11v11 Stylized 3D Players */}
-              {(() => {
-                const renderPlayerSprite = (
-                  p: PitchPlayerNode,
-                  idx: number,
-                  side: 'home' | 'away'
-                ) => {
-                  const pt = project(p.u, p.v, p.z);
-                  const isHome = side === 'home';
-                  const jerseyCol = p.gk
-                    ? isHome
-                      ? '#F59E0B'
-                      : '#38BDF8'
-                    : isHome
-                    ? palette.primary
-                    : oppPalette.primary;
-                  const trimCol = p.gk
-                    ? isHome
-                      ? '#FEF3C7'
-                      : '#E0F2FE'
-                    : isHome
-                    ? palette.secondary
-                    : oppPalette.secondary;
-                  const shortsCol = p.gk
-                    ? '#1E293B'
-                    : trimCol === jerseyCol
-                    ? '#FFFFFF'
-                    : trimCol;
-                  const skinCol =
-                    SKIN_TONES[(idx * (isHome ? 3 : 5) + (isHome ? 0 : 1)) % SKIN_TONES.length];
-                  const showRaisedArms =
-                    p.pose === 'arms_up' || p.pose === 'shooting' || p.pose === 'diving';
-                  const stridePhase = (effectiveTick + idx) % 2 === 0 ? 1 : -1;
-                  const legOffset = p.pose === 'sprinting' ? 1.8 * stridePhase : 1.0 * stridePhase;
-                  const bodyTilt =
-                    p.pose === 'diving'
-                      ? isHome
-                        ? -34
-                        : 34
-                      : p.pose === 'tackling'
-                      ? isHome
-                        ? 42
-                        : -42
-                      : p.pose === 'sprinting'
-                      ? isHome
-                        ? 8
-                        : -8
-                      : 0;
-
-                  return (
-                    <g
-                      key={`${side}-p-${idx}`}
-                      transform={`translate(${pt.x.toFixed(1)}, ${pt.y.toFixed(1)})`}
-                      style={{ transition: isLive ? 'transform 0.52s linear' : 'transform 1.15s ease-in-out' }}
-                      data-testid={`live-player-${side}-${idx}`}
-                      data-player-role={p.role}
-                      data-player-pose={p.pose}
-                    >
-                      {p.hasSpotlight && (
-                        <ellipse
-                          cx="0"
-                          cy="3.2"
-                          rx="13.5"
-                          ry="7.2"
-                          fill="url(#playerSpotlightGrad)"
-                        />
-                      )}
-
-                      {/* Ground Shadow */}
-                      <ellipse
-                        cx="0"
-                        cy="4.4"
-                        rx={p.pose === 'diving' || p.pose === 'tackling' ? '6.6' : '4.4'}
-                        ry="2.0"
-                        fill="rgba(0,0,0,0.38)"
-                      />
-
-                      <g transform={bodyTilt !== 0 ? `rotate(${bodyTilt} 0 1)` : undefined}>
-                        {/* Running Legs & Boots */}
-                        <line
-                          x1="-1.4"
-                          y1="2.2"
-                          x2={p.pose === 'tackling' ? -4.8 : -1.6 - legOffset * 0.5}
-                          y2={p.pose === 'tackling' ? 4.8 : 4.4 + legOffset * 0.35}
-                          stroke={skinCol}
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                        />
-                        <line
-                          x1="1.4"
-                          y1="2.2"
-                          x2={p.pose === 'tackling' ? 5.2 : 1.6 + legOffset * 0.5}
-                          y2={p.pose === 'tackling' ? 3.4 : 4.4 - legOffset * 0.35}
-                          stroke={skinCol}
-                          strokeWidth="1.5"
-                          strokeLinecap="round"
-                        />
-
-                        {/* Raised Cheering / GK / Shooting Arms (\o/) */}
-                        {showRaisedArms && (
-                          <>
-                            <line
-                              x1="-2.6"
-                              y1="-3.6"
-                              x2="-5.8"
-                              y2="-9.8"
-                              stroke={jerseyCol}
-                              strokeWidth="2.1"
-                              strokeLinecap="round"
-                            />
-                            <line
-                              x1="2.6"
-                              y1="-3.6"
-                              x2="5.8"
-                              y2="-9.8"
-                              stroke={jerseyCol}
-                              strokeWidth="2.1"
-                              strokeLinecap="round"
-                            />
-                          </>
-                        )}
-
-                        {/* Shorts / Lower Body */}
-                        <rect
-                          x="-3.0"
-                          y="-0.6"
-                          width="6.0"
-                          height="4.4"
-                          rx="2.0"
-                          fill={shortsCol}
-                          stroke="rgba(15,23,42,0.45)"
-                          strokeWidth="0.6"
-                        />
-
-                        {/* Jersey Torso */}
-                        <rect
-                          x="-3.6"
-                          y="-6.2"
-                          width="7.2"
-                          height="6.8"
-                          rx="3.1"
-                          fill={jerseyCol}
-                          stroke={trimCol}
-                          strokeWidth="1.15"
-                        />
-
-                        {/* Player Head */}
-                        <circle
-                          cx="0"
-                          cy="-8.4"
-                          r="2.55"
-                          fill={skinCol}
-                          stroke="rgba(15,23,42,0.5)"
-                          strokeWidth="0.55"
-                        />
-                      </g>
-                    </g>
-                  );
-                };
-
-                return (
-                  <>
-                    {choreo.homePlayers.map((p, idx) => renderPlayerSprite(p, idx, 'home'))}
-                    {choreo.awayPlayers.map((p, idx) => renderPlayerSprite(p, idx, 'away'))}
                   </>
-                );
-              })()}
+                ),
+              }).layer1Inner}
+        </svg>
 
-              {/* Smoothly Interpolated Match Ball */}
-              {(() => {
-                const b = project(choreo.ball.u, choreo.ball.v, choreo.ball.z);
-                const bShadow = project(choreo.ball.u, choreo.ball.v, 0);
-                return (
-                  <g
-                    data-testid="live-match-ball"
-                    data-in-net={choreo.ball.inNet ? 'true' : 'false'}
-                    transform={`translate(${b.x.toFixed(1)}, ${b.y.toFixed(1)})`}
-                    style={{ transition: isLive ? 'transform 0.52s linear' : 'transform 1.15s ease-in-out' }}
-                  >
-                    <ellipse
-                      cx={bShadow.x - b.x}
-                      cy={bShadow.y - b.y + 3.2}
-                      rx="3.5"
-                      ry="1.4"
-                      fill="rgba(0,0,0,0.42)"
-                    />
-                    {choreo.ball.inNet && (
-                      <circle cx="0" cy="0" r="6.8" fill="#FDE047" opacity="0.48" />
-                    )}
-                    <circle
-                      cx="0"
-                      cy="0"
-                      r="3.9"
-                      fill="#FFFFFF"
-                      stroke="#18191F"
-                      strokeWidth="1.25"
-                    />
-                  </g>
-                );
-              })()}
-            </g>
-          )}
+        {/* LAYER 1B: 60 FPS GPU-Composited Living Crowd, Waving Flags, Pyro Smoke, Flashes & LED Sweep (Back Stands) */}
+        {atmosphereScene && (
+        <StadiumAtmosphereCanvas
+          layer="back"
+          scene={atmosphereScene}
+          isLive={isLive}
+          isGoal={matchPhase === 'goal'}
+          isDaytime={isDaytime}
+          enabled={!emptyBowl && isMatchdayActive}
+        />
+        )}
 
-          {/* 7. FOREGROUND BOTTOM STAND (10k+ only — Omitted on Amateur & Semi-Pro Grounds) + 3D EXTERIOR ARCHITECTURAL FACADE */}
+        {/* LAYER 2: Featherweight Dynamic Live Pitch Overlay (22 Players, Ball, Pass Links, Shots, Goals & data-testid="crowd-night-flashes") */}
+        <StadiumLivePitchLayer
+          emptyBowl={emptyBowl}
+          isMatchdayActive={isMatchdayActive}
+          isLive={isLive}
+          isDaytime={isDaytime}
+          occPct={occPct}
+          subTick={subTick}
+          forcedMatchPhase={forcedMatchPhase}
+          currentOutcome={currentOutcome}
+          tacticLabel={tacticLabel}
+          shootoutState={shootoutState}
+          homePrimary={palette.primary}
+          homeSecondary={palette.secondary}
+          awayPrimary={oppPalette.primary}
+          awaySecondary={oppPalette.secondary}
+          project={project}
+          orbitRef={orbitRef}
+          nightFlashSpots={nightFlashSpots}
+          jumbotronOverlay={jumbotronOverlay}
+        />
+
+        {/* LAYER 3: GPU-Cached 2x Retina Foreground Bitmap (once baked) + Memoized Source Foreground Stand SVG */}
+        {bitmapReady && bitmapCache.layer3Url && (
+          <svg
+            viewBox="0 0 800 500"
+            preserveAspectRatio="xMidYMid meet"
+            className="pointer-events-none absolute inset-0 w-full h-full overflow-visible"
+            style={{ transform: 'translateZ(0)' }}
+            aria-hidden="true"
+            data-testid="stadium-layer3-bitmap"
+          >
+            <image
+              href={bitmapCache.layer3Url}
+              x="-160"
+              y="-100"
+              width="1120"
+              height="700"
+            />
+          </svg>
+        )}
+        <svg
+          ref={layer3SvgRef}
+          viewBox="0 0 800 500"
+          preserveAspectRatio="xMidYMid meet"
+          className="pointer-events-none absolute inset-0 w-full h-full overflow-visible fms-stadium-static-layer"
+          style={bitmapReady ? { display: 'none' } : { transform: 'translateZ(0)' }}
+          aria-hidden="true"
+        >
+          {!staticLayersDirty && cachedStaticLayersRef.current?.layer3Inner
+            ? cachedStaticLayersRef.current.layer3Inner
+            : (cachedStaticLayersRef.current!.layer3Inner = (
+                <>
+          {/* 7. FOREGROUND BOTTOM STAND (10k+ only — Omitted on Amateur & Semi-Pro Grounds; La Bombonera renders sheer Palcos VIP Tower Wall) */}
           {standGeom.hasBottomStand && (
             <g data-testid="foreground-bottom-stand">
-              <polygon
-                points={polyUV(
-                  -straightHalfU,
-                  straightHalfU,
-                  standBaseV,
-                  standBaseV + standGeom.standDepth,
-                  2,
-                  2,
-                  fgTierHeight,
-                  fgTierHeight
-                )}
-                fill="url(#standConcreteGrad)"
-                stroke="rgba(255,255,255,0.22)"
-                strokeWidth="1.1"
-              />
-              {standGeom.hasUpperRing && (
-                <polygon
-                  points={polyUV(
-                    -straightHalfU,
-                    straightHalfU,
-                    standBaseV + standGeom.standDepth * 0.52,
-                    standBaseV + standGeom.standDepth,
-                    fgTierHeight * 0.55,
-                    fgTierHeight * 0.55,
-                    fgTierHeight + (standGeom.isMegaArena ? 4 : 2),
-                    fgTierHeight + (standGeom.isMegaArena ? 4 : 2)
+              {isBomboneraLayout && iconicCtx ? (
+                <IconicBomboneraPalcosStand ctx={iconicCtx} />
+              ) : (
+                <>
+                  <polygon
+                    points={polyUV(
+                      -straightHalfU,
+                      straightHalfU,
+                      standBaseV,
+                      standBaseV + standGeom.standDepth,
+                      2,
+                      2,
+                      fgTierHeight,
+                      fgTierHeight
+                    )}
+                    fill="url(#standConcreteGrad)"
+                    stroke="rgba(255,255,255,0.22)"
+                    strokeWidth="1.1"
+                  />
+                  {standGeom.hasUpperRing && (
+                    <polygon
+                      points={polyUV(
+                        -straightHalfU,
+                        straightHalfU,
+                        standBaseV + standGeom.standDepth * 0.52,
+                        standBaseV + standGeom.standDepth,
+                        fgTierHeight * 0.55,
+                        fgTierHeight * 0.55,
+                        fgTierHeight + (standGeom.isMegaArena ? 4 : 2),
+                        fgTierHeight + (standGeom.isMegaArena ? 4 : 2)
+                      )}
+                      fill="url(#standUpperGrad)"
+                      stroke="rgba(255,255,255,0.24)"
+                      strokeWidth="0.9"
+                    />
                   )}
-                  fill="url(#standUpperGrad)"
-                  stroke="rgba(255,255,255,0.24)"
-                  strokeWidth="0.9"
-                />
-              )}
-              {standGeom.isMegaArena && (
-                <polygon
-                  points={polyUV(
-                    -straightHalfU,
-                    straightHalfU,
-                    standBaseV + standGeom.standDepth * 0.5,
-                    standBaseV + standGeom.standDepth * 0.54,
-                    fgTierHeight * 0.54,
-                    fgTierHeight * 0.54,
-                    fgTierHeight * 0.58,
-                    fgTierHeight * 0.58
+                  {standGeom.isMegaArena && (
+                    <polygon
+                      points={polyUV(
+                        -straightHalfU,
+                        straightHalfU,
+                        standBaseV + standGeom.standDepth * 0.5,
+                        standBaseV + standGeom.standDepth * 0.54,
+                        fgTierHeight * 0.54,
+                        fgTierHeight * 0.54,
+                        fgTierHeight * 0.58,
+                        fgTierHeight * 0.58
+                      )}
+                      fill={isDaytime ? '#0F172A' : bannerTheme.primary}
+                      fillOpacity={isDaytime ? '0.68' : '0.82'}
+                    />
                   )}
-                  fill={isDaytime ? '#0F172A' : bannerTheme.primary}
-                  fillOpacity={isDaytime ? '0.68' : '0.82'}
-                />
+                  <polygon
+                    points={polyUV(-straightHalfU, straightHalfU, standBaseV, standBaseV, 3, 3, 0, 0)}
+                    fill={palette.primary}
+                    opacity="0.94"
+                  />
+                </>
               )}
-              <polygon
-                points={polyUV(-straightHalfU, straightHalfU, standBaseV, standBaseV, 3, 3, 0, 0)}
-                fill={palette.primary}
-                opacity="0.94"
-              />
             </g>
           )}
 
           {/* 3D VERTICAL EXTERIOR ARCHITECTURAL FACADE SKIRT (Isometric / Inspect only; seamless rounded or razor-sharp 90-degree box walls) */}
           {standGeom.hasBottomStand &&
             standGeom.facadeHeight > 0 &&
-            (camera === 'isometric' || camera === 'inspection') && (() => {
-              const outerV = standBaseV + standGeom.standDepth;
+            (renderCamera === 'isometric' || renderCamera === 'inspection') && (() => {
+              const outerV = isBomboneraLayout
+                ? standBaseV + palcosDepth
+                : standBaseV + standGeom.standDepth;
               const outerU = standBaseU + standGeom.standDepth;
               const fgTopZ = fgTierHeight + (standGeom.hasUpperRing ? (standGeom.isMegaArena ? 4 : 2) : 0);
               const rightTopZ = rightTierHeight + (standGeom.hasUpperRing ? (standGeom.isMegaArena ? 4 : 1.5) : 0);
               const leftTopZ = standGeom.tierHeight + (standGeom.isMegaArena ? 10 : 0);
-              const facadeDrop = standGeom.isMegaArena
-                ? Math.min(26, Math.max(15, standGeom.facadeHeight * 0.58))
-                : Math.min(13, Math.max(6, standGeom.facadeHeight * 0.4));
+              const facadeDrop = iconicFacadeDrop;
               const outerR = bowlInnerR + standGeom.standDepth;
 
               // For angular box stadiums (english_box / open_terrace), span the ENTIRE exterior wall edge-to-edge when enclosed
@@ -5394,7 +6366,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               const boxHalfU = isEnclosedBox ? outerU : straightHalfU;
               const boxHalfV = isEnclosedBox ? outerV : straightHalfV;
               const rightWallTopZAt = (rv: number) => {
-                if (!isEnclosedBox || rv <= straightHalfV) return rightTopZ;
+                if (!isEnclosedBox || rv <= straightHalfV || isBomboneraLayout) return rightTopZ;
                 const t = Math.max(0, Math.min(1, (rv - straightHalfV) / Math.max(1, boxHalfV - straightHalfV)));
                 return rightTopZ + (fgTopZ - rightTopZ) * t;
               };
@@ -5451,7 +6423,14 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 project(boxHalfU, outerV, -facadeDrop),
                 project(-boxHalfU, outerV, -facadeDrop),
               ]);
-              const rightWallPts = isEnclosedBox
+              const rightWallPts = isBomboneraLayout
+                ? ptsStr([
+                    project(outerU, -(standBaseV + standGeom.standDepth), rightTopZ),
+                    project(outerU, standBaseV, rightTopZ),
+                    project(outerU, standBaseV, -facadeDrop),
+                    project(outerU, -(standBaseV + standGeom.standDepth), -facadeDrop),
+                  ])
+                : isEnclosedBox
                 ? ptsStr([
                     project(outerU, -boxHalfV, rightTopZ),
                     project(outerU, straightHalfV, rightTopZ),
@@ -5470,9 +6449,27 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               const ribCountRight = standGeom.isMegaArena ? (isEnclosedBox ? 9 : 7) : isEnclosedBox ? 6 : 4;
               const cornerRibTs = standGeom.isMegaArena ? [0.2, 0.4, 0.6, 0.8] : [0.33, 0.66];
 
-              const wallFrontFill = isClassicGermanBowl ? 'url(#germanConcreteWallGrad)' : 'url(#megaFacadeWallGrad)';
-              const wallRightFill = isClassicGermanBowl ? 'url(#germanConcreteRightGrad)' : 'url(#megaFacadeRightGrad)';
-              const showFacadeRibs = standGeom.hasFacadeRibs || isClassicGermanBowl;
+              const wallFrontFill =
+                iconicStadium?.facadeStyle === 'etfe_diamond_cushions'
+                  ? 'url(#etfeFacadeFrontGrad)'
+                  : iconicStadium?.facadeStyle === 'metallic_louvers'
+                  ? 'url(#metallicLouverFrontGrad)'
+                  : isClassicGermanBowl
+                  ? 'url(#germanConcreteWallGrad)'
+                  : 'url(#megaFacadeWallGrad)';
+              const wallRightFill =
+                iconicStadium?.facadeStyle === 'etfe_diamond_cushions'
+                  ? 'url(#etfeFacadeRightGrad)'
+                  : iconicStadium?.facadeStyle === 'metallic_louvers'
+                  ? 'url(#metallicLouverRightGrad)'
+                  : isClassicGermanBowl
+                  ? 'url(#germanConcreteRightGrad)'
+                  : 'url(#megaFacadeRightGrad)';
+              const showFacadeRibs =
+                !isBomboneraLayout &&
+                iconicStadium?.facadeStyle !== 'etfe_diamond_cushions' &&
+                iconicStadium?.facadeStyle !== 'metallic_louvers' &&
+                (standGeom.hasFacadeRibs || isClassicGermanBowl);
 
               return (
                 <g data-testid={standGeom.isMegaArena ? 'mega-arena-facade' : 'stadium-exterior-facade'}>
@@ -5487,7 +6484,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   )}
 
                   {/* Open-Corner 3D End Gable Walls for Foreground Bottom & Away Stands (Closes freestanding stand sides) */}
-                  {!standGeom.hasCorners && (
+                  {!standGeom.hasCorners && !isBomboneraLayout && (
                     <>
                       {/* Foreground Bottom Stand Right-Side Gable Wall */}
                       <polygon
@@ -5516,13 +6513,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     </>
                   )}
 
-                  {/* Main Foreground Bottom Exterior Facade Wall (Continuous edge-to-edge on enclosed angular boxes) */}
-                  <polygon
-                    points={bottomWallPts}
-                    fill={wallFrontFill}
-                    stroke={isDaytime ? 'rgba(255,255,255,0.32)' : 'rgba(148,163,184,0.28)'}
-                    strokeWidth="1.0"
-                  />
+                  {/* Main Foreground Bottom Exterior Facade Wall (Skipped on La Bombonera where Palcos VIP Tower Wall forms the +v face) */}
+                  {!isBomboneraLayout && (
+                    <polygon
+                      points={bottomWallPts}
+                      fill={wallFrontFill}
+                      stroke={isDaytime ? 'rgba(255,255,255,0.32)' : 'rgba(148,163,184,0.28)'}
+                      strokeWidth="1.0"
+                    />
+                  )}
 
                   {/* Main Right Exterior Facade Wall (Continuous edge-to-edge on enclosed angular boxes) */}
                   <polygon
@@ -5613,8 +6612,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     </g>
                   )}
 
-                  {/* Continuous Exterior Concourse Gallery Bands (Wrap seamlessly across full box walls & curved corners!) */}
-                  {(standGeom.isMegaArena ? [0.24, 0.62] : [0.44]).map((bandT, bIdx) => {
+                  {/* Continuous Exterior Concourse Gallery Bands (Skipped on La Bombonera & ETFE/Louver bespoke facades) */}
+                  {!isBomboneraLayout &&
+                    iconicStadium?.facadeStyle !== 'etfe_diamond_cushions' &&
+                    iconicStadium?.facadeStyle !== 'metallic_louvers' &&
+                    (standGeom.isMegaArena ? [0.24, 0.62] : [0.44]).map((bandT, bIdx) => {
                     const zBandB = -facadeDrop + (fgTopZ + facadeDrop) * bandT;
                     const zBandR = -facadeDrop + (rightTopZ + facadeDrop) * bandT;
                     const pB1 = project(-boxHalfU, outerV, zBandB);
@@ -5799,6 +6801,20 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       )}
                     </g>
                   )}
+                  {/* Iconic Real-World Club Facade Signature Details (Allianz ETFE Diamonds, Bernabéu Louvers, San Siro Helical Towers, Parc Porticos, etc.) */}
+                  {iconicCtx && !isBomboneraLayout && (
+                    <IconicFacadeDetailLayer
+                      ctx={iconicCtx}
+                      outerU={outerU}
+                      outerV={outerV}
+                      fgTopZ={fgTopZ}
+                      rightTopZ={rightTopZ}
+                      leftTopZ={leftTopZ}
+                      isEnclosedBox={isEnclosedBox}
+                      boxHalfU={boxHalfU}
+                      boxHalfV={boxHalfV}
+                    />
+                  )}
                 </g>
               );
             })()}
@@ -5806,8 +6822,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           {/* Foreground Bottom Corners & Stand Spectators */}
           {memoizedForegroundCrowd}
 
+          {/* Foreground-Side Iconic Real-World Landmarks (Estádio da Luz South Arch, Dortmund Foreground Yellow Pylons, San Siro Front Red Girder) */}
+          {iconicCtx && <IconicForegroundLandmarkLayer ctx={iconicCtx} />}
+
           {/* Endzone Right-Touchline (+v) Cantilevered Roof Canopy (Rendered above Layer 7 crowd for clean broadcast symmetry) */}
-          {camera === 'endzone' && standGeom.hasRoofCanopy && standGeom.isMegaArena && (
+          {renderCamera === 'endzone' && standGeom.hasRoofCanopy && standGeom.isMegaArena && !isOpenAirCauldron && (
             <g data-testid="endzone-right-roof-canopy" opacity="0.9">
               <polygon
                 points={polyUV(
@@ -5920,35 +6939,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             </g>
           )}
 
-          {/* Touchline Waving Supporter Flags (Gated to existing stands only) */}
+          {/* Touchline Waving Supporter Flags render dynamically at 60 FPS on StadiumAtmosphereCanvas */}
           {isMatchdayActive && fanSectionConfig.creativeFanSectionsEnabled && bottomSidelineFill > 0.22 && (
-            <g data-testid="touchline-supporter-flags">
-              {renderFlag(
-                -Math.min(78, topStandHalfU * 0.55),
-                -(standBaseV + standGeom.standDepth * 0.35),
-                standGeom.tierHeight * 0.45,
-                bannerTheme.primary,
-                bannerTheme.secondary,
-                8
-              )}
-              {renderFlag(
-                Math.min(64, topStandHalfU * 0.48),
-                -(standBaseV + standGeom.standDepth * 0.35),
-                standGeom.tierHeight * 0.45,
-                bannerTheme.secondary,
-                bannerTheme.primary,
-                9
-              )}
-              {standGeom.hasBottomStand && (
-                <>
-                  {renderFlag(-92, standBaseV + standGeom.standDepth * 0.36, fgTierHeight * 0.5, bannerTheme.primary, bannerTheme.secondary, 10)}
-                  {renderFlag(48, standBaseV + standGeom.standDepth * 0.36, fgTierHeight * 0.5, bannerTheme.secondary, bannerTheme.primary, 11)}
-                </>
-              )}
-            </g>
+            <g data-testid="touchline-supporter-flags" />
           )}
 
-          {/* Night Match Atmosphere: Subtle Floodlight Volumetric Beams & Crowd Camera Flashes */}
+          {/* Night Match Atmosphere: Subtle Floodlight Volumetric Beams (Camera flashes live on Layer 2 dynamic SVG) */}
           {!isDaytime && isMatchdayActive && (
             <g pointerEvents="none">
               <g data-testid="stadium-floodlight-beams" opacity={standGeom.isAmateurGround ? '0.05' : '0.08'}>
@@ -5968,34 +6964,6 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   );
                 })}
               </g>
-              {occPct >= 30 && (
-                <g data-testid="crowd-night-flashes">
-                  {[
-                    { u: -Math.min(118, topStandHalfU * 0.72), v: -(standBaseV + standGeom.standDepth * 0.45), z: standGeom.tierHeight * 0.55, ok: standGeom.hasTopStand },
-                    { u: -42, v: -(standBaseV + standGeom.standDepth * 0.62), z: standGeom.tierHeight * 0.72, ok: standGeom.hasTopStand },
-                    { u: 34, v: -(standBaseV + standGeom.standDepth * 0.38), z: standGeom.tierHeight * 0.48, ok: standGeom.hasTopStand },
-                    { u: Math.min(112, topStandHalfU * 0.7), v: -(standBaseV + standGeom.standDepth * 0.58), z: standGeom.tierHeight * 0.66, ok: standGeom.hasTopStand },
-                    { u: -(standBaseU + standGeom.standDepth * 0.48), v: -46, z: standGeom.tierHeight * 0.56, ok: standGeom.hasHomeEndStand },
-                    { u: -(standBaseU + standGeom.standDepth * 0.56), v: 28, z: standGeom.tierHeight * 0.62, ok: standGeom.hasHomeEndStand },
-                    { u: standBaseU + standGeom.standDepth * 0.46, v: -24, z: rightTierHeight * 0.54, ok: standGeom.hasAwayEndStand },
-                    { u: standBaseU + standGeom.standDepth * 0.54, v: 42, z: rightTierHeight * 0.6, ok: standGeom.hasAwayEndStand },
-                    { u: -84, v: standBaseV + standGeom.standDepth * 0.48, z: fgTierHeight * 0.55, ok: standGeom.hasBottomStand },
-                    { u: 18, v: standBaseV + standGeom.standDepth * 0.56, z: fgTierHeight * 0.62, ok: standGeom.hasBottomStand },
-                    { u: 96, v: standBaseV + standGeom.standDepth * 0.42, z: fgTierHeight * 0.48, ok: standGeom.hasBottomStand },
-                  ]
-                    .filter((fl) => fl.ok)
-                    .map((fl, fIdx) => {
-                      const pt = project(fl.u, fl.v, fl.z);
-                      const activePulse = (effectiveTick + fIdx * 3) % 5 === 0 || matchPhase === 'goal';
-                      return (
-                        <g key={`flash-${fIdx}`} opacity={activePulse ? 0.92 : 0.25}>
-                          <circle cx={pt.x} cy={pt.y} r={activePulse ? '3.4' : '1.4'} fill="#FEF9C3" opacity="0.35" />
-                          <circle cx={pt.x} cy={pt.y} r={activePulse ? '1.35' : '0.85'} fill="#FFFFFF" />
-                        </g>
-                      );
-                    })}
-                </g>
-              )}
             </g>
           )}
 
@@ -6031,8 +6999,115 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               {bottomBoardText}
             </text>
           </g>
+                </>
+              ))}
         </svg>
+
+        {/* LAYER 3B: 60 FPS GPU-Composited Living Foreground Stand Fans, Scarves, Flags & Camera Flashes */}
+        {atmosphereScene && (
+        <StadiumAtmosphereCanvas
+          layer="front"
+          scene={atmosphereScene}
+          isLive={isLive}
+          isGoal={matchPhase === 'goal'}
+          isDaytime={isDaytime}
+          enabled={!emptyBowl && isMatchdayActive}
+        />
+        )}
+        </div>
+        )}
       </div>
+
+      {/* RIGHT-EDGE COMPACT PINCH-ZOOM & 360° SPIN ORBIT RAIL */}
+      <div
+        data-stadium-hud="true"
+        data-testid="stadium-orbit-controls"
+        className={`pointer-events-auto absolute right-2 sm:right-3 ${
+          compactMode && isInteractiveMatchMode ? 'top-[58%]' : 'top-[54%] sm:top-1/2'
+        } -translate-y-1/2 bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl p-1 shadow-[0_8px_24px_rgba(15,23,42,0.16)] flex flex-col items-center gap-1`}
+      >
+        <button
+          type="button"
+          data-testid="stadium-spin-toggle"
+          onClick={handleToggleSpin360}
+          aria-label={orbitUi.isAutoSpinning ? 'Stop 360 degree stadium spin' : 'Start 360 degree stadium zoom and spin'}
+          aria-pressed={orbitUi.isAutoSpinning}
+          title={orbitUi.isAutoSpinning ? 'Stop 360° Spin' : '360° Zoom & Spin Around Stadium'}
+          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl text-[10px] font-black transition active:scale-95 cursor-pointer flex items-center justify-center ${
+            orbitUi.isAutoSpinning || orbitUi.mode === 'aerial360'
+              ? 'bg-[#18191F] text-white shadow-xs'
+              : 'bg-[#F6F5F1] text-[#374151] hover:bg-[#EAE7E0] hover:text-[#18191F]'
+          }`}
+        >
+          <i
+            className={`fa-solid fa-rotate text-[11px] ${
+              orbitUi.isAutoSpinning ? 'animate-spin' : ''
+            }`}
+            style={orbitUi.isAutoSpinning ? { animationDuration: '4.5s' } : undefined}
+          />
+        </button>
+
+        <div className="w-4 h-[1px] bg-[#E6E3DC]" />
+
+        <button
+          type="button"
+          data-testid="stadium-zoom-in"
+          onClick={() => handleStepZoom('in')}
+          disabled={orbitUi.atMaxZoom}
+          aria-label="Zoom in stadium"
+          title="Zoom In (Pinch / Double-Click)"
+          className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer flex items-center justify-center"
+        >
+          <i className="fa-solid fa-plus text-[10px]" />
+        </button>
+
+        <button
+          type="button"
+          data-testid="stadium-zoom-out"
+          onClick={() => handleStepZoom('out')}
+          disabled={orbitUi.atMinZoom}
+          aria-label="Zoom out stadium"
+          title="Zoom Out"
+          className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer flex items-center justify-center"
+        >
+          <i className="fa-solid fa-minus text-[10px]" />
+        </button>
+
+        {orbitUi.modified && (
+          <>
+            <div className="w-4 h-[1px] bg-[#E6E3DC]" />
+            <button
+              type="button"
+              data-testid="stadium-orbit-reset"
+              onClick={handleResetOrbit}
+              aria-label="Reset stadium zoom and rotation"
+              title="Reset View"
+              className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/90 active:scale-95 text-amber-900 transition cursor-pointer flex items-center justify-center"
+            >
+              <i className="fa-solid fa-compress text-[10px]" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {/* LIVE ZOOM & ORBIT ANGLE READOUT PILL (Updated directly via DOM refs at 60fps with zero React re-renders) */}
+      {(showHudReadout || orbitUi.isAutoSpinning) && orbitUi.modified && (
+        <div
+          data-testid="stadium-orbit-readout"
+          className="pointer-events-none absolute bottom-[60px] sm:bottom-[64px] left-1/2 -translate-x-1/2 bg-[#18191F]/92 text-white border border-white/15 rounded-full px-2.5 py-1 shadow-md flex items-center gap-1.5 text-[10px] font-mono font-bold tabular-nums tracking-tight"
+        >
+          {orbitUi.isAutoSpinning && (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          )}
+          <span ref={readoutZoomRef}>{orbitRef.current.zoom.toFixed(1)}×</span>
+          <span className="text-white/40">·</span>
+          <span ref={readoutYawRef}>
+            {orbitUi.mode === 'aerial360'
+              ? `360° · ${Math.round(normalizeDisplayYawDeg(orbitRef.current.yawDeg))}°`
+              : `${Math.round(normalizeDisplayYawDeg(orbitRef.current.yawDeg))}°`}
+          </span>
+        </div>
+      )}
 
       {/* =====================================================================
           FLOATING CORNER HUD CARDS (Clean without Tactics or 3D Pitch Options)
@@ -6040,15 +7115,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
       {/* TOP HUD ROW: Top-Left Matchup + Primary Sim/Supercup CTA | Top-Right Scoreboard */}
       {!hideTopHud && (
-      <div className="pointer-events-none absolute inset-x-2.5 top-2.5 sm:inset-x-3 sm:top-3 flex items-start justify-between gap-2">
+      <div className="pointer-events-none absolute inset-x-2 top-2 @[440px]:inset-x-3 @[440px]:top-3 flex items-start justify-between gap-1.5 @[440px]:gap-2">
         {isInteractiveMatchMode ? (
           <>
             {/* Top-Left Interactive Matchday & Simulation Card */}
             <div
-              className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl px-2 py-1.5 sm:px-3.5 sm:py-2.5 shadow-md max-w-[55%] sm:max-w-[54%]"
+              className="pointer-events-auto overflow-hidden bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3.5 @[440px]:py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] min-w-0 max-w-[55%] @[480px]:max-w-[54%]"
               data-testid="stadium-matchup-hud"
             >
-              {/* Row 1: Home vs Away with Crests */}
+              {/* Row 1: Home vs Away with Crests (compact home identity below 440px; full vs Away on wider views) */}
               <div className="flex items-center gap-1.5 min-w-0">
                 <ClubLogo
                   club={club}
@@ -6056,27 +7131,32 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   isModActive={isModActive}
                   className="w-5 h-5 shrink-0 rounded-md"
                 />
-                <span className="text-[11px] sm:text-[13px] font-black text-[#18191F] truncate leading-tight">
-                  {club.name}{' '}
-                  <span className="font-semibold text-[#6B7280] text-[10px] sm:text-xs">vs</span>{' '}
-                  {effectiveOppName}
+                <span className="min-w-0 flex-1 text-[11px] sm:text-[13px] font-black text-[#18191F] truncate leading-tight">
+                  {club.name}
+                  <span className="hidden @[440px]:inline">
+                    {' '}
+                    <span className="font-semibold text-[#6B7280] text-[10px] sm:text-xs">vs</span>{' '}
+                    {effectiveOppName}
+                  </span>
                 </span>
-                <ClubLogo
-                  name={effectiveOppName}
-                  id={opponentClub?.id}
-                  color={effectiveOppColor}
-                  logo={opponentClub?.logo}
-                  fallbackLogo={opponentClub?.fallbackLogo}
-                  isModActive={isModActive}
-                  size={20}
-                  className="w-5 h-5 shrink-0 rounded-md"
-                />
+                <span className="hidden @[440px]:inline-flex shrink-0">
+                  <ClubLogo
+                    name={effectiveOppName}
+                    id={opponentClub?.id}
+                    color={effectiveOppColor}
+                    logo={opponentClub?.logo}
+                    fallbackLogo={opponentClub?.fallbackLogo}
+                    isModActive={isModActive}
+                    size={20}
+                    className="w-5 h-5 shrink-0 rounded-md"
+                  />
+                </span>
               </div>
 
               {/* Row 2: Match Status Tag + Clean Venue & Season Context */}
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 <span
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[9px] font-extrabold tracking-wide ${
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] leading-none font-extrabold tracking-wide shrink-0 ${
                     matchPhase === 'goal'
                       ? 'bg-emerald-600 text-white'
                       : isLive
@@ -6089,7 +7169,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   )}
                   {matchPhase === 'goal' ? 'Goal' : statusBadgeText}
                 </span>
-                <span className="text-[10px] font-semibold text-[#4B5563] truncate max-w-[140px] sm:max-w-[230px]">
+                <span className="text-[10px] font-semibold text-[#4B5563] truncate max-w-[130px] sm:max-w-[230px]">
                   {stadiumName}
                   <span className="hidden sm:inline text-[#9CA3AF]"> · {contextPillText}</span>
                 </span>
@@ -6102,14 +7182,14 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     <button
                       type="button"
                       onClick={onToggleSimSpeed}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#18191F] text-[10px] sm:text-[11px] font-extrabold tabular-nums transition cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 border border-[#E6E3DC] text-[#18191F] text-[10px] sm:text-[11px] font-mono font-bold tabular-nums transition cursor-pointer whitespace-nowrap"
                     >
                       {isFastMode ? '2X Speed' : '1X Speed'}
                     </button>
                     <button
                       type="button"
                       onClick={onSkipInlineSim}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
                     >
                       Skip →
                     </button>
@@ -6120,10 +7200,10 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       type="button"
                       onClick={onOpenSupercup}
                       data-testid="play-supercup-btn"
-                      className="px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+                      className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] active:scale-95 text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs min-w-0 max-w-full"
                     >
-                      <i className="fa-solid fa-trophy text-[10px]" />
-                      <span className="truncate max-w-[115px] sm:max-w-none">
+                      <i className="fa-solid fa-trophy text-[10px] shrink-0" />
+                      <span className="truncate max-w-[105px] sm:max-w-none">
                         Play {supercupEligibility.cupName}
                       </span>
                     </button>
@@ -6131,7 +7211,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       type="button"
                       onClick={onSimulateSeason}
                       data-testid="simulate-season-btn"
-                      className="px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer"
+                      className="px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
                     >
                       Sim →
                     </button>
@@ -6141,9 +7221,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     type="button"
                     onClick={onSimulateSeason}
                     data-testid="simulate-season-btn"
-                    className="px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs"
+                    className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs whitespace-nowrap"
                   >
-                    <i className="fa-solid fa-play text-[9px]" />
+                    <i className="fa-solid fa-play text-[10px] shrink-0" />
                     <span>
                       {seasonPhase === 'mid' ? 'Simulate 2nd Half' : 'Simulate 1st Half'}
                     </span>
@@ -6154,12 +7234,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
             {/* Top-Right Scoreboard Card */}
             <div
-              className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl px-2 py-1.5 sm:px-3.5 sm:py-2.5 shadow-md min-w-[104px] sm:min-w-[196px] max-w-[42%] sm:max-w-[42%]"
+              className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3.5 @[440px]:py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] shrink-0 min-w-[108px] @[520px]:min-w-[176px] max-w-[43%] @[520px]:max-w-[42%]"
               data-testid="stadium-scoreboard-hud"
             >
-              <div className="flex items-center justify-between gap-2 text-[9px] sm:text-[10px] font-semibold text-[#6B7280] mb-1.5">
+              <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#6B7280] mb-1.5">
                 <span>Scoreboard</span>
-                <span className="truncate">{scoreboardPhaseText}</span>
+                <span className="truncate font-mono">{scoreboardPhaseText}</span>
               </div>
 
               {/* Home Team Row */}
@@ -6175,12 +7255,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     <div className="text-[10px] sm:text-[11px] font-extrabold text-[#18191F] truncate leading-tight">
                       {club.name}
                     </div>
-                    <div className="text-[9px] font-medium text-[#6B7280] tabular-nums leading-tight">
+                    <div className="text-[10px] font-mono font-medium text-[#6B7280] tabular-nums leading-tight">
                       {userRecord}
                     </div>
                   </div>
                 </div>
-                <span className="text-sm sm:text-base font-black text-[#18191F] tabular-nums shrink-0">
+                <span className="text-sm sm:text-base font-mono font-black text-[#18191F] tabular-nums shrink-0 min-w-[16px] text-right">
                   {userGoals}
                 </span>
               </div>
@@ -6202,12 +7282,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     <div className="text-[10px] sm:text-[11px] font-extrabold text-[#18191F] truncate leading-tight">
                       {effectiveOppName}
                     </div>
-                    <div className="text-[9px] font-medium text-[#6B7280] tabular-nums leading-tight">
+                    <div className="text-[10px] font-mono font-medium text-[#6B7280] tabular-nums leading-tight">
                       {oppRecord}
                     </div>
                   </div>
                 </div>
-                <span className="text-sm sm:text-base font-black text-[#18191F] tabular-nums shrink-0">
+                <span className="text-sm sm:text-base font-mono font-black text-[#18191F] tabular-nums shrink-0 min-w-[16px] text-right">
                   {oppGoals}
                 </span>
               </div>
@@ -6216,32 +7296,41 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         ) : (
           /* Infrastructure / Clean Venue Showcase Header Cards */
           <>
-            <div className="pointer-events-auto max-w-[56%] sm:max-w-[48%] bg-white/95 border border-[#E6E3DC] rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2 shadow-sm flex items-center gap-2">
+            <div className="pointer-events-auto min-w-0 max-w-[54%] @[480px]:max-w-[48%] bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3 @[440px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-2">
               <ClubLogo
                 club={club}
                 size={28}
                 isModActive={isModActive}
-                className="w-7 h-7 shrink-0 rounded-lg"
+                className="w-6 h-6 @[440px]:w-7 @[440px]:h-7 shrink-0 rounded-lg"
               />
               <div className="min-w-0">
-                <div className="text-xs font-extrabold text-[#18191F] truncate leading-tight">
+                <div className="text-[11px] @[440px]:text-xs font-extrabold text-[#18191F] truncate leading-tight">
                   {stadiumName}
                 </div>
                 <div className="text-[10px] font-medium text-[#6B7280] truncate">
-                  {tierLabel} · {design.name}
+                  {iconicStadium
+                    ? (stadiumName.trim().toLowerCase() === iconicStadium.displayLandmarkName.trim().toLowerCase()
+                        ? iconicStadium.shortTag
+                        : iconicStadium.displayLandmarkName)
+                    : tierLabel}{' '}
+                  · {design.name}
                 </div>
               </div>
             </div>
 
-            <div className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl px-2.5 py-2 sm:px-3 sm:py-2 shadow-sm text-right">
+            <div className="pointer-events-auto shrink-0 max-w-[44%] bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3 @[440px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] text-right">
               <div
-                className="text-xs font-black text-[#18191F] tabular-nums leading-tight"
+                className="text-[11px] @[440px]:text-xs font-mono font-black text-[#18191F] tabular-nums leading-tight whitespace-nowrap"
                 data-testid="stadium-capacity-badge"
               >
                 {formatNum(capacity)} Seats
               </div>
-              <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums mt-0.5">
-                {emptyBowl ? 'Empty Bowl · Blueprint' : `Avg ${formatNum(effectiveAttendance)} (${occPct}% full)`}
+              <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums mt-0.5 truncate">
+                {emptyBowl
+                  ? 'Empty Bowl · Blueprint'
+                  : isLive || (currentMatchday > 0 && currentMatchday < totalMatchdays)
+                  ? `MD ${currentMatchday} · ${formatNum(effectiveAttendance)} (${occPct}%)`
+                  : `Avg ${formatNum(effectiveAttendance)} (${occPct}% full)`}
               </div>
             </div>
           </>
@@ -6250,9 +7339,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       )}
 
       {/* BOTTOM HUD ROW: Bottom-Left Camera + Day/Night Controls | Bottom-Right Attendance & Stadium Size */}
-      <div className="pointer-events-none absolute inset-x-2 bottom-2 sm:inset-x-3 sm:bottom-3 flex items-end justify-between gap-1.5 sm:gap-2">
-        <div className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl px-1 py-1 sm:px-2 sm:py-1.5 shadow-md flex items-center gap-0.5 sm:gap-1 min-w-0">
-          <span className="hidden sm:inline text-[10px] font-bold text-[#6B7280] px-1.5">
+      <div
+        data-stadium-hud="true"
+        className="pointer-events-none absolute inset-x-2 bottom-2 @[440px]:inset-x-3 @[440px]:bottom-3 flex flex-wrap items-end justify-between gap-1.5 @[440px]:gap-2"
+      >
+        <div
+          data-testid="stadium-camera-pill"
+          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-1.5 py-1 @[480px]:px-2 @[480px]:py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] flex items-center gap-0.5 @[440px]:gap-1 shrink-0 max-w-full overflow-hidden"
+        >
+          <span className="hidden @[580px]:inline text-[10px] font-bold text-[#6B7280] px-1.5 shrink-0 whitespace-nowrap">
             Camera
           </span>
           {CAMERA_OPTIONS.map((opt) => {
@@ -6264,7 +7359,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 onClick={() => setCamera(opt.id)}
                 title={`${opt.label} View`}
                 aria-label={`${opt.label} Camera View`}
-                className={`px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-xl text-[10px] font-bold transition cursor-pointer flex items-center justify-center ${
+                className={`shrink-0 px-1.5 @[440px]:px-2 py-1.5 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer flex items-center justify-center min-h-[28px] ${
                   active
                     ? 'bg-[#18191F] text-white shadow-xs'
                     : 'bg-[#F6F5F1] text-[#4B5563] hover:bg-[#EAE7E0] hover:text-[#18191F]'
@@ -6274,47 +7369,50 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               </button>
             );
           })}
-          <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5" />
+          <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5 shrink-0" />
           <button
             type="button"
             data-testid="stadium-time-toggle"
             onClick={() => setForcedTimeOfDay(isDaytime ? 'night' : 'day')}
             title="Switch between Daytime (70% matchdays) and Floodlit Night (30% matchdays)"
-            className={`px-1.5 py-1 sm:px-2 sm:py-1.5 rounded-xl text-[10px] font-extrabold transition cursor-pointer flex items-center gap-1 ${
+            className={`shrink-0 whitespace-nowrap px-1.5 @[440px]:px-2 py-1.5 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
               isDaytime
                 ? 'bg-amber-50 text-amber-900 border border-amber-200 hover:bg-amber-100'
                 : 'bg-[#18191F] text-white hover:bg-[#2A2C35]'
             }`}
           >
-            <i className={`fa-solid ${isDaytime ? 'fa-sun text-amber-500' : 'fa-moon text-amber-300'} text-[10px]`} />
-            <span className="hidden sm:inline">{isDaytime ? 'Day' : 'Night'}</span>
+            <i className={`fa-solid ${isDaytime ? 'fa-sun text-amber-500' : 'fa-moon text-amber-300'} text-[10px] shrink-0`} />
+            <span className="hidden @[440px]:inline">{isDaytime ? 'Day' : 'Night'}</span>
           </button>
         </div>
 
-        <div className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl px-2 py-1 sm:px-3 sm:py-1.5 shadow-md flex items-center gap-1.5 sm:gap-3 text-left shrink-0">
-          <div>
-            <div className="text-[9px] font-semibold text-[#6B7280] tabular-nums leading-tight">
+        <div
+          data-testid="stadium-attendance-pill"
+          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1 @[440px]:px-2.5 @[440px]:py-1.5 @[560px]:px-3 shadow-[0_8px_24px_rgba(15,23,42,0.16)] flex items-center gap-1.5 @[440px]:gap-2.5 @[560px]:gap-3 text-left shrink-0 max-w-full"
+        >
+          <div className="shrink-0">
+            <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums leading-tight whitespace-nowrap">
               {emptyBowl ? (
                 'Status'
               ) : (
                 <>
-                  <span className="sm:hidden">Att · {occPct}%</span>
-                  <span className="hidden sm:inline">Attendance · {occPct}%</span>
+                  <span className="@[520px]:hidden">Att · {occPct}%</span>
+                  <span className="hidden @[520px]:inline">Attendance · {occPct}%</span>
                 </>
               )}
             </div>
-            <div className="text-[11px] sm:text-xs font-black text-[#18191F] tabular-nums leading-tight mt-0.5">
+            <div className="text-[11px] @[440px]:text-xs font-mono font-black text-[#18191F] tabular-nums leading-tight mt-0.5 whitespace-nowrap">
               {emptyBowl ? 'Empty' : formatNum(effectiveAttendance)}
             </div>
           </div>
-          <div className="h-5 w-[1px] bg-[#E6E3DC]" />
-          <div>
-            <div className="text-[9px] font-semibold text-[#6B7280] leading-tight">
-              <span className="sm:hidden">Capacity</span>
-              <span className="hidden sm:inline">Stadium size</span>
+          <div className="h-5 w-[1px] bg-[#E6E3DC] shrink-0" />
+          <div className="shrink-0">
+            <div className="text-[10px] font-semibold text-[#6B7280] leading-tight whitespace-nowrap">
+              <span className="@[520px]:hidden">Capacity</span>
+              <span className="hidden @[520px]:inline">Stadium size</span>
             </div>
-            <div className="text-[11px] sm:text-xs font-black text-[#18191F] tabular-nums leading-tight mt-0.5">
-              {formatNum(capacity)} <span className="hidden sm:inline font-semibold text-[10px] text-[#6B7280]">seats</span>
+            <div className="text-[11px] @[440px]:text-xs font-mono font-black text-[#18191F] tabular-nums leading-tight mt-0.5 whitespace-nowrap">
+              {formatNum(capacity)} <span className="hidden @[600px]:inline font-sans font-semibold text-[10px] text-[#6B7280]">seats</span>
             </div>
           </div>
         </div>

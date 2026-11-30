@@ -30,7 +30,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
             <span className="text-[11px] lowercase bg-gradient-to-r from-sky-400 via-blue-400 to-indigo-300 bg-clip-text text-transparent font-extrabold not-italic">
               sky
             </span>
-            <span className="text-[9px] uppercase tracking-wider text-white font-black bg-red-600 px-1 py-0.2 rounded">
+            <span className="text-[9px] uppercase tracking-wider text-white font-black bg-red-600 px-1 py-[1px] rounded">
               SPORT
             </span>
           </div>
@@ -69,9 +69,9 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'rtl':
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px] tracking-tight">
-            <span className="bg-red-600 text-white px-1 py-0.2 rounded-l-[2px]">R</span>
-            <span className="bg-blue-600 text-white px-1 py-0.2">T</span>
-            <span className="bg-yellow-500 text-black px-1 py-0.2 rounded-r-[2px]">L</span>
+            <span className="bg-red-600 text-white px-1 py-[1px] rounded-l-[2px]">R</span>
+            <span className="bg-blue-600 text-white px-1 py-[1px]">T</span>
+            <span className="bg-yellow-500 text-black px-1 py-[1px] rounded-r-[2px]">L</span>
           </div>
         );
 
@@ -85,7 +85,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
 
       case 'tsn':
         return (
-          <div className="flex items-center select-none font-black italic text-[10px] tracking-tight bg-red-600 text-white px-1.5 py-0.2 rounded">
+          <div className="flex items-center select-none font-black italic text-[10px] tracking-tight bg-red-600 text-white px-1.5 py-[1px] rounded">
             <span>TSN</span>
           </div>
         );
@@ -93,7 +93,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'onesoccer':
         return (
           <div className="flex items-center gap-1 select-none font-bold text-[9px] tracking-tight">
-            <span className="inline-flex items-center justify-center px-1.5 py-0.2 rounded bg-sky-500 text-black font-black text-[8.5px] shadow-sm">
+            <span className="inline-flex items-center justify-center px-1.5 py-[1px] rounded bg-sky-500 text-black font-black text-[8.5px] shadow-sm">
               1
             </span>
             <span className="text-white font-extrabold italic tracking-tight text-[9px]">SOCCER</span>
@@ -104,13 +104,13 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-0.5 select-none font-extrabold text-[9px]">
             <span className="text-emerald-400 font-black">GOAL</span>
-            <span className="text-white text-[8px] bg-emerald-600/60 px-0.8 py-0.1 rounded">.tv</span>
+            <span className="text-white text-[8px] bg-emerald-600/60 px-1 py-[1px] rounded">.tv</span>
           </div>
         );
 
       case 'dazn':
         return (
-          <div className="flex items-center select-none font-mono font-black text-[9px] tracking-widest bg-yellow-400 text-black px-1.5 py-0.2 rounded">
+          <div className="flex items-center select-none font-mono font-black text-[9px] tracking-widest bg-yellow-400 text-black px-1.5 py-[1px] rounded">
             <span>DAZN</span>
           </div>
         );
@@ -118,7 +118,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'tnt':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
-            <span className="bg-gradient-to-r from-pink-500 to-purple-600 text-white px-1 py-0.2 rounded text-[8px]">
+            <span className="bg-gradient-to-r from-pink-500 to-purple-600 text-white px-1 py-[1px] rounded text-[8px]">
               TNT
             </span>
             <span className="text-pink-300 tracking-wider">SPORTS</span>
@@ -127,7 +127,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
 
       case 'canal':
         return (
-          <div className="flex items-center select-none font-black italic text-[9px] tracking-tight bg-white text-black px-1 py-0.2 rounded">
+          <div className="flex items-center select-none font-black italic text-[9px] tracking-tight bg-white text-black px-1 py-[1px] rounded">
             <span>CANAL+</span>
           </div>
         );
@@ -138,7 +138,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
             <span className="text-[10px]"></span>
             <span className="font-semibold text-white/90">tv</span>
             {network.tagline !== 'LEAGUES CUP' && (
-              <span className="text-[8px] font-black uppercase text-emerald-400 ml-0.5 bg-emerald-500/20 px-1 py-0.2 rounded">MLS</span>
+              <span className="text-[8px] font-black uppercase text-emerald-400 ml-0.5 bg-emerald-500/20 px-1 py-[1px] rounded">MLS</span>
             )}
           </div>
         );
@@ -147,7 +147,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-1 select-none font-black italic text-[9px] tracking-tight">
             <span className="text-emerald-400 not-italic font-black">SPORT</span>
-            <span className="bg-emerald-500 text-zinc-950 px-1 py-0.2 rounded font-black not-italic text-[8px]">TV</span>
+            <span className="bg-emerald-500 text-zinc-950 px-1 py-[1px] rounded font-black not-italic text-[8px]">TV</span>
           </div>
         );
 
@@ -163,7 +163,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px] tracking-tight">
             <span className="text-orange-400 lowercase text-[10px] font-extrabold">rtve</span>
-            <span className="text-[7.5px] uppercase font-bold text-white bg-orange-600 px-1 py-0.2 rounded ml-0.5">PLAY</span>
+            <span className="text-[7.5px] uppercase font-bold text-white bg-orange-600 px-1 py-[1px] rounded ml-0.5">PLAY</span>
           </div>
         );
 
@@ -186,7 +186,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 's4c':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px] text-white">
-            <span className="bg-red-600 px-1 py-0.2 rounded text-[8px] font-black">S4C</span>
+            <span className="bg-red-600 px-1 py-[1px] rounded text-[8px] font-black">S4C</span>
             <span className="text-red-400 italic text-[8.5px]">SGORIO</span>
           </div>
         );
@@ -194,7 +194,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'orf':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
-            <span className="bg-white text-zinc-950 px-1 py-0.2 rounded-[2px] font-black text-[8px]">ORF</span>
+            <span className="bg-white text-zinc-950 px-1 py-[1px] rounded-[2px] font-black text-[8px]">ORF</span>
             <span className="text-red-400 text-[8px] font-bold">SPORT+</span>
           </div>
         );
@@ -210,7 +210,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'srfsport':
         return (
           <div className="flex items-center gap-1 select-none font-bold text-[9px]">
-            <span className="bg-red-600 text-white font-black px-1 py-0.2 rounded-[2px] text-[8px]">SRF</span>
+            <span className="bg-red-600 text-white font-black px-1 py-[1px] rounded-[2px] text-[8px]">SRF</span>
             <span className="text-zinc-200 text-[8px] font-bold">SPORT</span>
           </div>
         );
@@ -218,7 +218,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'tvp':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
-            <span className="bg-blue-600 text-white px-1 py-0.2 rounded font-black text-[8px]">TVP</span>
+            <span className="bg-blue-600 text-white px-1 py-[1px] rounded font-black text-[8px]">TVP</span>
             <span className="text-red-400 font-bold text-[8px]">SPORT</span>
           </div>
         );
@@ -234,7 +234,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'aspor':
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px]">
-            <span className="bg-red-600 text-white font-black px-1 py-0.2 rounded text-[8px]">A</span>
+            <span className="bg-red-600 text-white font-black px-1 py-[1px] rounded text-[8px]">A</span>
             <span className="text-white font-bold text-[8.5px] ml-0.5">SPOR</span>
           </div>
         );
@@ -257,7 +257,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'tv4':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
-            <span className="bg-red-600 text-white px-1 py-0.2 rounded-full font-black text-[8px]">4</span>
+            <span className="bg-red-600 text-white px-1 py-[1px] rounded-full font-black text-[8px]">4</span>
             <span className="text-white text-[8px] uppercase">PLAY</span>
           </div>
         );
@@ -274,7 +274,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
             <span className="text-sky-400 font-extrabold">CBS</span>
-            <span className="bg-blue-600 text-white px-1 py-0.2 rounded text-[7.5px] font-black uppercase">GOLAZO</span>
+            <span className="bg-blue-600 text-white px-1 py-[1px] rounded text-[7.5px] font-black uppercase">GOLAZO</span>
           </div>
         );
 
@@ -355,7 +355,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-0.5 select-none font-bold text-[9px] tracking-tight">
             <span className="text-sky-400 font-extrabold lowercase text-[10px]">coupang</span>
-            <span className="text-[7.5px] uppercase font-bold text-white bg-sky-600 px-1 py-0.2 rounded ml-0.5">play</span>
+            <span className="text-[7.5px] uppercase font-bold text-white bg-sky-600 px-1 py-[1px] rounded ml-0.5">play</span>
           </div>
         );
 
@@ -370,7 +370,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'l1max':
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px]">
-            <span className="bg-red-600 text-white font-black px-1 py-0.2 rounded text-[8px]">L1</span>
+            <span className="bg-red-600 text-white font-black px-1 py-[1px] rounded text-[8px]">L1</span>
             <span className="text-amber-400 font-black italic text-[9px] ml-0.5">MAX</span>
           </div>
         );
@@ -387,14 +387,14 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
             <span className="text-sky-400 font-black tracking-wide text-[9.5px]">VOYO</span>
-            <span className="text-white text-[7.5px] bg-blue-600 px-1 py-0.2 rounded uppercase">SPORT</span>
+            <span className="text-white text-[7.5px] bg-blue-600 px-1 py-[1px] rounded uppercase">SPORT</span>
           </div>
         );
 
       case 'maxsport':
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px]">
-            <span className="bg-rose-600 text-white font-black italic px-1 py-0.2 rounded text-[8px]">MAX</span>
+            <span className="bg-rose-600 text-white font-black italic px-1 py-[1px] rounded text-[8px]">MAX</span>
             <span className="text-white font-bold text-[8.5px] ml-0.5">Sport</span>
           </div>
         );
@@ -413,7 +413,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
             <span className="text-[11px] lowercase bg-gradient-to-r from-sky-400 via-blue-400 to-indigo-300 bg-clip-text text-transparent font-extrabold not-italic">
               sky
             </span>
-            <span className="text-[9px] uppercase tracking-wider text-white font-black bg-red-600 px-1 py-0.2 rounded">
+            <span className="text-[9px] uppercase tracking-wider text-white font-black bg-red-600 px-1 py-[1px] rounded">
               SPORTS
             </span>
             <span className="text-amber-400 font-black not-italic text-[10px] ml-0.5">+</span>
@@ -436,7 +436,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'zdf':
         return (
           <div className="flex items-center gap-1 select-none font-bold text-[9px]">
-            <span className="inline-flex items-center justify-center px-1.5 py-0.2 rounded bg-[#fa7d00] text-white font-black text-[8.5px] shadow-sm">
+            <span className="inline-flex items-center justify-center px-1.5 py-[1px] rounded bg-[#fa7d00] text-white font-black text-[8.5px] shadow-sm">
               ZDF
             </span>
             <span className="text-white font-extrabold italic tracking-tight text-[9px]">sportstudio</span>
@@ -445,7 +445,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
 
       case 'magenta':
         return (
-          <div className="flex items-center select-none font-black text-[9px] tracking-tight bg-[#e20074] text-white px-1.5 py-0.2 rounded shadow-sm">
+          <div className="flex items-center select-none font-black text-[9px] tracking-tight bg-[#e20074] text-white px-1.5 py-[1px] rounded shadow-sm">
             <span>MAGENTA SPORT</span>
           </div>
         );
@@ -494,14 +494,14 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-0.5 select-none font-bold text-[9px]">
             <span className="text-emerald-400 font-extrabold">sporttotal</span>
-            <span className="bg-emerald-600 text-white text-[7.5px] px-0.8 py-0.1 rounded font-black">.tv</span>
+            <span className="bg-emerald-600 text-white text-[7.5px] px-1 py-[1px] rounded font-black">.tv</span>
           </div>
         );
 
       case 'nationalleaguetv':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
-            <span className="bg-amber-500 text-black px-1 py-0.2 rounded text-[8px] font-black uppercase">
+            <span className="bg-amber-500 text-black px-1 py-[1px] rounded text-[8px] font-black uppercase">
               NLTV
             </span>
             <span className="text-amber-200 text-[8px] font-bold uppercase tracking-wider">LIVE</span>
@@ -511,10 +511,10 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'feftv':
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px]">
-            <span className="bg-red-600 text-white px-1 py-0.2 rounded-l text-[8px] font-black">
+            <span className="bg-red-600 text-white px-1 py-[1px] rounded-l text-[8px] font-black">
               FEF
             </span>
-            <span className="bg-amber-500 text-black px-1 py-0.2 rounded-r text-[8px] font-black">
+            <span className="bg-amber-500 text-black px-1 py-[1px] rounded-r text-[8px] font-black">
               TV
             </span>
           </div>
@@ -524,7 +524,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-0.5 select-none font-black text-[9px]">
             <span className="text-blue-400 font-extrabold">FFF</span>
-            <span className="bg-blue-600 text-white px-1 py-0.2 rounded text-[7.5px] uppercase font-bold">
+            <span className="bg-blue-600 text-white px-1 py-[1px] rounded text-[7.5px] uppercase font-bold">
               tv
             </span>
           </div>
@@ -534,7 +534,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
             <span className="text-emerald-400 font-black lowercase text-[10.5px]">now</span>
-            <span className="text-white text-[8px] font-extrabold uppercase bg-emerald-700/60 px-1 py-0.2 rounded">
+            <span className="text-white text-[8px] font-extrabold uppercase bg-emerald-700/60 px-1 py-[1px] rounded">
               SERIE C
             </span>
           </div>
@@ -543,7 +543,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'raisport':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px]">
-            <span className="bg-blue-600 text-white px-1 py-0.2 rounded text-[8px] font-black">Rai</span>
+            <span className="bg-blue-600 text-white px-1 py-[1px] rounded text-[8px] font-black">Rai</span>
             <span className="text-blue-300 font-bold text-[8.5px]">Sport</span>
           </div>
         );
@@ -578,10 +578,10 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
       case 'custom_mod':
         return (
           <div className="flex items-center gap-1 select-none font-black text-[9px] tracking-tight">
-            <span className="bg-white/10 text-white px-1.5 py-0.2 rounded font-extrabold text-[8.5px] border border-white/20">
+            <span className="bg-white/10 text-white px-1.5 py-[1px] rounded font-extrabold text-[8.5px] border border-white/20">
               {network.shortName}
             </span>
-            <span className="text-[7.5px] uppercase font-bold text-sky-300 bg-sky-500/20 px-1 py-0.2 rounded">
+            <span className="text-[7.5px] uppercase font-bold text-sky-300 bg-sky-500/20 px-1 py-[1px] rounded">
               LIVE
             </span>
           </div>

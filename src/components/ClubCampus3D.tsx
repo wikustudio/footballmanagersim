@@ -10,6 +10,7 @@ import {
 import { formatMoney, formatNum } from '../data/gameConstants';
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
 import { ClubLogo } from './ClubLogo';
+import { ClubCampusWebGL3D } from './ClubCampusWebGL3D';
 
 export type CampusSceneType =
   | 'hq'
@@ -82,8 +83,20 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
 }) => {
   const [camIdx, setCamIdx] = useState<0 | 1 | 2>(0);
   const [previewCommLevel, setPreviewCommLevel] = useState<number | null>(null);
+  const [isDaytime, setIsDaytime] = useState<boolean>(true);
   const palette = useMemo(() => getClubCampusColors(club), [club]);
   const pitchDesign = getPitchDesign(pitchDesignId);
+
+  const useWebGL = useMemo(() => {
+    if (scene !== 'hq' && scene !== 'training') return false;
+    if (typeof document === 'undefined') return false;
+    try {
+      const c = document.createElement('canvas');
+      return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+    } catch {
+      return false;
+    }
+  }, [scene]);
 
   const computedCommLevel = useMemo(() => {
     if (typeof commercialLevel === 'number') {
@@ -541,7 +554,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
 
   return (
     <div
-      className="relative w-full overflow-hidden rounded-[24px] border border-[#2A3446] shadow-sm select-none h-[335px] sm:h-[370px]"
+      className="relative w-full overflow-hidden rounded-[26px] border border-[#2A3446]/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.2)] select-none h-[335px] sm:h-[370px]"
       style={{
         background:
           scene === 'training'
@@ -550,8 +563,31 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
       }}
       data-testid={`campus-3d-${scene}`}
       data-commercial-level={scene === 'hq' ? effectiveCommLevel : undefined}
+      data-render-engine={useWebGL ? 'webgl2' : 'svg'}
     >
-      {/* Scene SVG Canvas */}
+      {/* Real-Time Three.js WebGL2 Campus Canvas (Training Pitch & Commercial HQ) OR SVG Fallback/Boardroom */}
+      {useWebGL && (scene === 'hq' || scene === 'training') ? (
+        <div
+          className="w-full h-full cursor-grab active:cursor-grabbing"
+          data-testid={scene === 'hq' ? 'hq-campus-3d' : 'training-pitch-3d'}
+        >
+          <ClubCampusWebGL3D
+            sceneKind={scene}
+            club={club}
+            pitchDesignId={pitchDesignId}
+            academyLevel={academyLevel}
+            medicalLevel={medicalLevel}
+            activeTactic={activeTactic}
+            hqSpec={hqSpec}
+            commercialLevel={effectiveCommLevel}
+            valuationLabel={formatMoney(valuationK)}
+            revenueLabel={formatMoney(estRevenueK)}
+            isPublic={isPublic}
+            camIdx={camIdx}
+            isDaytime={isDaytime}
+          />
+        </div>
+      ) : (
       <div className="w-full h-full flex items-center justify-center" style={camTransform}>
         {/* =====================================================================
             SCENE 1: REDESIGNED 3D COMMERCIAL HQ & MEGASTORE CAMPUS (L1 -> L5)
@@ -1561,9 +1597,10 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           </svg>
         )}
       </div>
+      )}
 
       {/* Top-Left Editorial Title & Action Card */}
-      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 bg-white/95 backdrop-blur-md border border-[#E6E3DC] rounded-2xl p-2 sm:p-2.5 shadow-sm max-w-[57%] sm:max-w-[52%]">
+      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 bg-white/95 border border-[#E6E3DC] rounded-2xl p-2 sm:p-2.5 shadow-sm max-w-[57%] sm:max-w-[52%]">
         <div className="flex items-center gap-2 sm:gap-2.5">
           <ClubLogo club={club} size={30} isModActive={isModActive} className="w-6 h-6 sm:w-8 sm:h-8 shrink-0 rounded-lg" />
           <div className="min-w-0">
@@ -1574,7 +1611,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
                 ? `${shortCity} Training Pitch`
                 : `${shortCity} Boardroom`}
             </div>
-            <div className="text-[9.5px] sm:text-[10px] font-medium text-[#6B7280] truncate">
+            <div className="text-[10px] font-medium text-[#6B7280] truncate">
               {scene === 'hq'
                 ? `Level ${effectiveCommLevel} · ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]} (Acad L${academyLevel} / Med L${medicalLevel})`
                 : scene === 'training'
@@ -1589,7 +1626,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
               <button
                 type="button"
                 onClick={onPrimaryAction}
-                className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#18191F] text-white text-[9.5px] sm:text-[10px] font-bold hover:bg-[#2A2C35] transition cursor-pointer whitespace-nowrap"
+                className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#18191F] text-white text-[10px] font-bold hover:bg-[#2A2C35] transition cursor-pointer whitespace-nowrap"
               >
                 {primaryActionLabel}
               </button>
@@ -1598,7 +1635,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
               <button
                 type="button"
                 onClick={onSecondaryAction}
-                className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#F5F4F0] text-[#18191F] border border-[#E6E3DC] text-[9.5px] sm:text-[10px] font-bold hover:bg-[#EAE7E0] transition cursor-pointer whitespace-nowrap"
+                className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#F5F4F0] text-[#18191F] border border-[#E6E3DC] text-[10px] font-bold hover:bg-[#EAE7E0] transition cursor-pointer whitespace-nowrap"
               >
                 {secondaryActionLabel}
               </button>
@@ -1608,10 +1645,10 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
       </div>
 
       {/* Top-Right Scene Metric Card */}
-      <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 bg-white/95 backdrop-blur-md border border-[#E6E3DC] rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-sm text-right max-w-[38%] sm:max-w-none">
+      <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 bg-white/95 border border-[#E6E3DC] rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-sm text-right max-w-[38%] sm:max-w-none">
         {scene === 'hq' && (
           <>
-            <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 sm:gap-1.5 flex-wrap">
+            <div className="text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 sm:gap-1.5 flex-wrap">
               <span>Club Valuation</span>
               {isPublic && <span className="font-bold text-emerald-700">Listed PLC</span>}
             </div>
@@ -1625,14 +1662,14 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
             <div className="text-[10px] sm:text-xs font-extrabold text-[#18191F] tabular-nums truncate">
               {squadSize}/{maxSquadSize} Active · {morale}%
             </div>
-            <div className="text-[9px] sm:text-[10px] font-semibold text-[#4B5563] truncate">
+            <div className="text-[10px] font-semibold text-[#4B5563] truncate">
               {activeTactic}
             </div>
           </>
         )}
         {scene === 'boardroom' && (
           <>
-            <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 sm:gap-1.5 flex-wrap">
+            <div className="text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 sm:gap-1.5 flex-wrap">
               <span>Club Impact</span>
               <span className="font-bold text-[#18191F]">{shieldsCount} Shield{shieldsCount === 1 ? '' : 's'}</span>
             </div>
@@ -1645,7 +1682,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
 
       {/* Bottom HUD Row */}
       <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 sm:inset-x-3 sm:bottom-3 flex flex-wrap items-end justify-between gap-1.5">
-        <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-[#E6E3DC] rounded-xl p-1 shadow-sm flex items-center gap-0.5 sm:gap-1">
+        <div className="pointer-events-auto bg-white/96 border border-white/80 ring-1 ring-black/[0.04] rounded-2xl p-1 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-wrap items-center gap-0.5 sm:gap-1 max-w-full">
           <span className="hidden sm:inline text-[10px] font-bold text-[#6B7280] px-1.5">Camera</span>
           {[0, 1, 2].map((idx) => (
             <button
@@ -1653,8 +1690,8 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
               type="button"
               onClick={() => setCamIdx(idx as 0 | 1 | 2)}
               aria-label={`Campus Camera View ${idx + 1}`}
-              className={`px-1.5 sm:px-2 py-1 rounded-lg text-[10px] font-bold transition cursor-pointer flex items-center justify-center ${
-                camIdx === idx ? 'bg-[#18191F] text-white' : 'text-[#4B5563] hover:bg-[#F5F4F0]'
+              className={`px-2 py-1.5 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer flex items-center justify-center min-h-[28px] ${
+                camIdx === idx ? 'bg-[#18191F] text-white shadow-xs' : 'text-[#4B5563] hover:bg-[#F5F4F0]'
               }`}
             >
               {idx === 0 ? (
@@ -1675,10 +1712,28 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
             </button>
           ))}
 
+          {(scene === 'hq' || scene === 'training') && (
+            <>
+              <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5" />
+              <button
+                type="button"
+                data-testid={`campus-tod-toggle-${scene}`}
+                onClick={() => setIsDaytime((prev) => !prev)}
+                className={`px-2 py-1 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer min-h-[28px] whitespace-nowrap ${
+                  isDaytime
+                    ? 'bg-[#F6F5F1] text-[#18191F] hover:bg-[#EAE7E0]'
+                    : 'bg-[#18191F] text-amber-300 hover:bg-[#2A2C35]'
+                }`}
+              >
+                {isDaytime ? '☀ Day' : '☾ Night'}
+              </button>
+            </>
+          )}
+
           {scene === 'hq' && (
             <>
               <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5" />
-              <span className="hidden md:inline text-[9px] font-bold text-[#6B7280] px-1">Scale:</span>
+              <span className="hidden md:inline text-[10px] font-bold text-[#6B7280] px-1">Scale:</span>
               {[1, 2, 3, 4, 5].map((lvl) => {
                 const active = effectiveCommLevel === lvl;
                 return (
@@ -1687,8 +1742,8 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
                     type="button"
                     data-testid={`hq-level-btn-${lvl}`}
                     onClick={() => setPreviewCommLevel(lvl === computedCommLevel ? null : lvl)}
-                    className={`px-1.5 py-0.5 rounded-md text-[9px] font-extrabold transition cursor-pointer ${
-                      active ? 'bg-[#18191F] text-white' : 'bg-[#F6F5F1] text-[#4B5563] hover:bg-[#EAE7E0]'
+                    className={`px-1.5 py-1 rounded-lg text-[10px] font-mono font-extrabold transition active:scale-95 cursor-pointer ${
+                      active ? 'bg-[#18191F] text-white shadow-xs' : 'bg-[#F6F5F1] text-[#4B5563] hover:bg-[#EAE7E0]'
                     }`}
                   >
                     L{lvl}
@@ -1699,19 +1754,19 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           )}
         </div>
 
-        <div className="pointer-events-auto bg-white/95 backdrop-blur-md border border-[#E6E3DC] rounded-xl px-2.5 py-1 sm:px-3 sm:py-1.5 shadow-sm flex items-center gap-2 sm:gap-3 text-left ml-auto">
+        <div className="pointer-events-auto bg-white/96 border border-white/80 ring-1 ring-black/[0.04] rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-2 sm:gap-3 text-left ml-auto">
           {scene === 'hq' && (
             <>
               <div>
-                <div className="text-[8.5px] sm:text-[9px] font-semibold text-[#6B7280]">Est. Revenue</div>
-                <div className="text-[11px] sm:text-xs font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Est. Revenue</div>
+                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
                   {formatMoney(estRevenueK)}
                 </div>
               </div>
               <div className="h-5 w-[1px] bg-[#E6E3DC]" />
               <div>
-                <div className="text-[8.5px] sm:text-[9px] font-semibold text-[#6B7280]">Supporters</div>
-                <div className="text-[11px] sm:text-xs font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Supporters</div>
+                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
                   {formatNum(club.fanBase || 0)}
                 </div>
               </div>
@@ -1720,15 +1775,15 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           {scene === 'training' && (
             <>
               <div>
-                <div className="text-[8.5px] sm:text-[9px] font-semibold text-[#6B7280]">Squad Rating</div>
-                <div className="text-[11px] sm:text-xs font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Squad Rating</div>
+                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
                   {club.baseOvr} OVR
                 </div>
               </div>
               <div className="h-5 w-[1px] bg-[#E6E3DC]" />
               <div>
-                <div className="text-[8.5px] sm:text-[9px] font-semibold text-[#6B7280]">Youth Pipeline</div>
-                <div className="text-[11px] sm:text-xs font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Youth Pipeline</div>
+                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
                   {youthCount}/{getIncubatorCapacity(academyLevel)}
                 </div>
               </div>
@@ -1737,15 +1792,15 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           {scene === 'boardroom' && (
             <>
               <div>
-                <div className="text-[8.5px] sm:text-[9px] font-semibold text-[#6B7280]">Roadmap</div>
-                <div className="text-[11px] sm:text-xs font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Roadmap</div>
+                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
                   {roadmapGoalsDone}/{roadmapGoalsTotal} Goals
                 </div>
               </div>
               <div className="h-5 w-[1px] bg-[#E6E3DC]" />
               <div>
-                <div className="text-[8.5px] sm:text-[9px] font-semibold text-[#6B7280]">Director Pts</div>
-                <div className="text-[11px] sm:text-xs font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Director Pts</div>
+                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
                   {skillPoints} DP
                 </div>
               </div>

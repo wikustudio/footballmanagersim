@@ -5023,8 +5023,8 @@ export const generateRandomEvent = (currentState: GameState): GameEvent | null =
               title: { en: 'Accept Restructuring Terms', de: 'Restrukturierung akzeptieren' },
               goodPct: 100,
               goodTxt: {
-                en: cappedLboHit < 0 ? `LBO fees absorbed without debt (${formatMoney(cappedLboHit)})` : 'Treasury protected at €0 (+1 Rep)',
-                de: cappedLboHit < 0 ? `LBO-Gebühren ohne Verschuldung gedeckt (${formatMoney(cappedLboHit)})` : 'Kasse bei 0 € geschützt (+1 Rep)'
+                en: cappedLboHit < 0 ? `LBO fees absorbed without debt (${formatMoney(cappedLboHit)})` : `Treasury protected at ${formatMoney(0)} (+1 Rep)`,
+                de: cappedLboHit < 0 ? `LBO-Gebühren ohne Verschuldung gedeckt (${formatMoney(cappedLboHit)})` : `Kasse bei ${formatMoney(0)} geschützt (+1 Rep)`
               }
             },
             opt2: {
