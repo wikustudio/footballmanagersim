@@ -1,6 +1,7 @@
 import express from 'express';
 import compression from 'compression';
 import rateLimit from 'express-rate-limit';
+import fs from 'fs';
 import path from 'path';
 import { createServer as createViteServer } from 'vite';
 import crypto from 'crypto';
@@ -755,7 +756,65 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
     }
   });
 
-  // Vite middleware for development
+  const distPath = path.join(process.cwd(), 'dist');
+  const distIndexPath = path.join(distPath, 'index.html');
+
+  const getLatestSourceMtimeMs = (): number => {
+    let latest = 0;
+    const visit = (target: string) => {
+      try {
+        const st = fs.statSync(target);
+        if (st.isDirectory()) {
+          for (const entry of fs.readdirSync(target)) {
+            if (entry === 'node_modules' || entry === 'dist' || entry.startsWith('.')) continue;
+            visit(path.join(target, entry));
+          }
+        } else if (st.mtimeMs > latest) {
+          latest = st.mtimeMs;
+        }
+      } catch {
+        // Ignore transient fs errors
+      }
+    };
+    visit(path.join(process.cwd(), 'index.html'));
+    visit(path.join(process.cwd(), 'src'));
+    return latest;
+  };
+
+  let freshDistCache: { checkedAt: number; fresh: boolean } = { checkedAt: 0, fresh: false };
+  const isFreshDistAvailable = (): boolean => {
+    const now = Date.now();
+    if (now - freshDistCache.checkedAt < 2000) {
+      return freshDistCache.fresh;
+    }
+    let fresh = false;
+    try {
+      if (fs.existsSync(distIndexPath)) {
+        const distMtime = fs.statSync(distIndexPath).mtimeMs;
+        const srcMtime = getLatestSourceMtimeMs();
+        fresh = distMtime >= srcMtime;
+      }
+    } catch {
+      fresh = false;
+    }
+    freshDistCache = { checkedAt: now, fresh };
+    return fresh;
+  };
+
+  const distAssetsMiddleware = express.static(path.join(distPath, 'assets'), {
+    maxAge: '1y',
+    immutable: true,
+  });
+  const distStaticMiddleware = express.static(distPath, {
+    index: false,
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('registerSW.js')) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      }
+    },
+  });
+
+  // Vite middleware for development (with automatic compiled dist/ fast path when dist is fresher than src/)
   if (process.env.NODE_ENV !== 'production') {
     const vite = await createViteServer({
       server: {
@@ -765,39 +824,55 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
       },
       appType: 'spa',
     });
+
+    app.use('/assets', (req, res, next) => {
+      if (isFreshDistAvailable()) {
+        return distAssetsMiddleware(req, res, next);
+      }
+      next();
+    });
+
     app.use((req, res, next) => {
       if (
         req.method === 'GET' &&
-        (req.path === '/' ||
-          req.path.startsWith('/src/') ||
-          req.headers.accept?.includes('text/html'))
+        !req.path.startsWith('/api/') &&
+        !req.path.startsWith('/src/') &&
+        !req.path.startsWith('/@') &&
+        !req.path.startsWith('/node_modules/') &&
+        isFreshDistAvailable()
       ) {
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        if (req.path === '/' || req.path === '/index.html') {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          return res.sendFile(distIndexPath);
+        }
+        return distStaticMiddleware(req, res, () => {
+          if (req.headers.accept?.includes('text/html') && !path.extname(req.path)) {
+            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+            return res.sendFile(distIndexPath);
+          }
+          next();
+        });
+      }
+      next();
+    });
+
+    app.use((req, res, next) => {
+      if (req.method === 'GET') {
+        if (req.path === '/' || req.headers.accept?.includes('text/html')) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        } else if (req.path.startsWith('/src/')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
       }
       next();
     });
     app.use(vite.middlewares);
   } else {
-    const distPath = path.join(process.cwd(), 'dist');
-    app.use(
-      '/assets',
-      express.static(path.join(distPath, 'assets'), {
-        maxAge: '1y',
-        immutable: true,
-      })
-    );
-    app.use(
-      express.static(distPath, {
-        setHeaders(res, filePath) {
-          if (filePath.endsWith('.html') || filePath.endsWith('sw.js') || filePath.endsWith('registerSW.js')) {
-            res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-          }
-        },
-      })
-    );
+    app.use('/assets', distAssetsMiddleware);
+    app.use(distStaticMiddleware);
     app.get('*', (_req, res) => {
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-      res.sendFile(path.join(distPath, 'index.html'));
+      res.sendFile(distIndexPath);
     });
   }
 

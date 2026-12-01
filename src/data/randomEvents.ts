@@ -5260,8 +5260,8 @@ export const generateRandomEvent = (currentState: GameState): GameEvent | null =
         type: 'curva_commercial_deficit',
         title: { en: 'CURVA BUDGET SHORTFALL', de: 'FEHLENDE VIP-EINNAHMEN' },
         desc: {
-          en: 'Because our Fortress Curva strategy prioritizes low-cost terrace tickets over lucrative executive suites, the treasury lacks corporate hospitality cash flow ahead of the fiscal audit.',
-          de: 'Weil unsere Fankurven-Strategie auf günstige Stehplätze statt lukrative VIP-Logen setzt, fehlen dem Verein wichtige Hospitality-Einnahmen vor der Lizenzprüfung.'
+          en: 'Because our Ultras First strategy prioritizes low-cost terrace tickets over lucrative executive suites, the treasury lacks corporate hospitality cash flow ahead of the fiscal audit.',
+          de: 'Weil unsere Ultras-First-Strategie auf günstige Stehplätze statt lukrative VIP-Logen setzt, fehlen dem Verein wichtige Hospitality-Einnahmen vor der Lizenzprüfung.'
         },
         opt1: {
           title: { en: `Emergency Supporter Crowdfund (+${formatMoney(curvaCrowdfundGain)})`, de: `Fan-Soli-Aktion starten (+${formatMoney(curvaCrowdfundGain)})` },

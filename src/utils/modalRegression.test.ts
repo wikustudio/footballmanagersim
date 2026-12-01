@@ -1139,15 +1139,15 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       expect(appSrc).toContain("updated.stadiumPolicy = 'atmosphere';");
     });
 
-    it('aligns Year-1 debt point deduction threshold to €2M (2000 in €K) across App.tsx and standingsEngine.ts', async () => {
+    it('aligns financial-audit debt point deductions via unified evaluateSeasonDebtSanctions across App.tsx and standingsEngine.ts', async () => {
       const fs = await import('fs');
       const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
       const standingsSrc = fs.readFileSync('src/engine/standingsEngine.ts', 'utf-8');
 
       expect(appSrc).not.toContain('Math.abs(state.budget) < 500000');
       expect(standingsSrc).not.toContain('Math.abs(budget) < 500000');
-      expect(appSrc).toContain('Math.abs(state.budget) < 2000 ? 1 : 2');
-      expect(standingsSrc).toContain('Math.abs(budget) < 2000 ? 1 : 2');
+      expect(appSrc).toContain('evaluateSeasonDebtSanctions');
+      expect(standingsSrc).toContain('evaluateSeasonDebtSanctions');
     });
 
     it('configures Vite 6 allowedHosts: true, hmr: false, safeStoragePolyfill, Cloud Run PORT, and React.lazy modal splitting', async () => {

@@ -113,19 +113,19 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
   const effectiveCommLevel = previewCommLevel ?? computedCommLevel;
   const hqSpec = useMemo(() => getHqScaleSpec(effectiveCommLevel), [effectiveCommLevel]);
 
-  const shortCity = useMemo(
-    () =>
-      (club.name || 'CLUB')
-        .replace(/^(FC|1\.\s*FC|SC|SV|VfB|TSG|RB|Borussia|Eintracht|Bavaria|Real|AC|AS|Olympique|Sporting)\s+/i, '')
-        .trim()
-        .toUpperCase()
-        .slice(0, 14),
-    [club.name]
-  );
+  const shortCity = useMemo(() => {
+    const cleaned = (club.name || 'Club')
+      .replace(/^(FC|1\.\s*FC|SC|SV|VfB|TSG|RB|Borussia|Eintracht|Bavaria|Real|AC|AS|Olympique|Sporting)\s+/i, '')
+      .trim();
+    if (cleaned.length <= 16) return cleaned;
+    const firstWord = cleaned.split(/\s+/)[0];
+    return firstWord && firstWord.length >= 3 ? firstWord : cleaned.slice(0, 14).trim();
+  }, [club.name]);
   const plaqueCity = useMemo(() => {
-    if (shortCity.length <= 12) return shortCity;
-    const parts = shortCity.split(/\s+/);
-    return (parts[parts.length - 1] || shortCity).slice(0, 12);
+    const upper = shortCity.toUpperCase();
+    if (upper.length <= 12) return upper;
+    const parts = upper.split(/\s+/);
+    return (parts[0] || upper).slice(0, 12);
   }, [shortCity]);
 
   // Accent band that always contrasts cleanly with primary roof/brand color

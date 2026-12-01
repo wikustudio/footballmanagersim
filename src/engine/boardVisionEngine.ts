@@ -1,15 +1,17 @@
 import { Club, BoardVision, BoardObjective, TrophiesObj } from '../types';
-import { getLeagueScaledVal, formatMoney, getStartingBudget, isReserveClub } from '../data/gameConstants';
+import { getLeagueScaledVal, formatMoney, getStartingBudget, isReserveClub, getCountryCurrency } from '../data/gameConstants';
 
 export const generateBoardVision = (
   club: Club,
   currentYear: number,
   previousVision?: BoardVision
 ): BoardVision => {
+  const clubCountry = club.country || 'GER';
+  const currencyUnit = getCountryCurrency(clubCountry).trim();
   const isSuperClub = club.tier === 1 && (club.baseOvr >= 84 || club.name.includes('Bayern') || club.name.includes('Madrid') || club.name.includes('Manchester City') || club.name.includes('Paris') || club.name.includes('Liverpool') || club.name.includes('Barcelona') || club.name.includes('Arsenal') || club.name.includes('Inter') || club.name.includes('Juventus'));
   const isLowerTier = club.tier >= 2;
   const isMidTier1 = club.tier === 1 && club.baseOvr >= 75 && !isSuperClub;
-  const effectiveBudgetK = club.currentBudget ?? getStartingBudget(club.tier || 1, club.country || 'GER');
+  const effectiveBudgetK = club.currentBudget ?? getStartingBudget(club.tier || 1, clubCountry);
   const isSmallClub = club.tier >= 3 || effectiveBudgetK < 2500 || ((club.fanBase != null && club.fanBase > 0) && club.fanBase < 25000);
   const isGrassroots = club.tier >= 5 || effectiveBudgetK < 800;
   const currentAcademyLvl = club.academyLevel || 1;
@@ -89,7 +91,7 @@ export const generateBoardVision = (
     trustBonus: 25,
     immunityBonus: 1,
     skillPointsBonus: defaultSkillPoints,
-    desc: `${formatMoney(defaultBonus)} Board Bonus + 1 Immunity Shield + ${defaultSkillPoints} Director Points`
+    desc: `${formatMoney(defaultBonus, clubCountry)} Board Bonus + 1 Immunity Shield + ${defaultSkillPoints} Director Points`
   };
   let penalty = { ultimatum: false, trustPenalty: 25, desc: '' };
 
@@ -151,7 +153,7 @@ export const generateBoardVision = (
         trustBonus: tBonus,
         immunityBonus: sBonus,
         skillPointsBonus: skBonus,
-        desc: `${formatMoney(bBonus)} Winner Dividend + ${sBonus} Immunity Shield${sBonus > 1 ? 's' : ''} + ${skBonus} Director Points`
+        desc: `${formatMoney(bBonus, clubCountry)} Winner Dividend + ${sBonus} Immunity Shield${sBonus > 1 ? 's' : ''} + ${skBonus} Director Points`
       };
       penalty = {
         ultimatum: true,
@@ -224,7 +226,7 @@ export const generateBoardVision = (
         trustBonus: tBonus,
         immunityBonus: sBonus,
         skillPointsBonus: skBonus,
-        desc: `${formatMoney(bBonus)} Promotion Warchest + ${sBonus} Immunity Shield${sBonus > 1 ? 's' : ''} + ${skBonus} Director Points`
+        desc: `${formatMoney(bBonus, clubCountry)} Promotion Warchest + ${sBonus} Immunity Shield${sBonus > 1 ? 's' : ''} + ${skBonus} Director Points`
       };
       penalty = {
         ultimatum: true,
@@ -291,7 +293,7 @@ export const generateBoardVision = (
         trustBonus: tBonus,
         immunityBonus: 1,
         skillPointsBonus: skBonus,
-        desc: `${formatMoney(bBonus)} Fiscal Prudence Dividend + 1 Immunity Shield + ${skBonus} Director Points`
+        desc: `${formatMoney(bBonus, clubCountry)} Fiscal Prudence Dividend + 1 Immunity Shield + ${skBonus} Director Points`
       };
       penalty = {
         ultimatum: false,
@@ -331,10 +333,10 @@ export const generateBoardVision = (
         },
         {
           id: 'obj_transfer_profit',
-          desc: `Reach ${formatMoney(targetProfitK)} in cumulative transfer profit over ${durationYears} seasons`,
+          desc: `Reach ${formatMoney(targetProfitK, clubCountry)} in cumulative transfer profit over ${durationYears} seasons`,
           targetValue: targetProfitK,
           currentValue: 0,
-          unit: '€',
+          unit: currencyUnit,
           type: 'transfer_profit'
         }
       ];
@@ -403,7 +405,7 @@ export const generateBoardVision = (
         trustBonus: tBonus,
         immunityBonus: 1,
         skillPointsBonus: skBonus,
-        desc: `${formatMoney(bBonus)} Talent Grant + 1 Immunity Shield + ${skBonus} Director Points`
+        desc: `${formatMoney(bBonus, clubCountry)} Talent Grant + 1 Immunity Shield + ${skBonus} Director Points`
       };
       penalty = {
         ultimatum: false,
@@ -467,7 +469,7 @@ export const generateBoardVision = (
         trustBonus: tBonus,
         immunityBonus: 1,
         skillPointsBonus: skBonus,
-        desc: `${formatMoney(bBonus)} Continental Prize Grant + 1 Immunity Shield + ${skBonus} Director Points`
+        desc: `${formatMoney(bBonus, clubCountry)} Continental Prize Grant + 1 Immunity Shield + ${skBonus} Director Points`
       };
       penalty = {
         ultimatum: false,
@@ -537,7 +539,7 @@ export const generateBoardVision = (
         trustBonus: tBonus,
         immunityBonus: 1,
         skillPointsBonus: skBonus,
-        desc: `${formatMoney(bBonus)} Foundation Bonus + 1 Immunity Shield + ${skBonus} Director Points`
+        desc: `${formatMoney(bBonus, clubCountry)} Foundation Bonus + 1 Immunity Shield + ${skBonus} Director Points`
       };
       penalty = {
         ultimatum: true,
@@ -566,20 +568,21 @@ export const generateBoardVision = (
         },
         {
           id: 'obj_hoard_cash',
-          desc: `Achieve ${formatMoney(targetCashK)} in the club treasury`,
+          desc: `Achieve ${formatMoney(targetCashK, clubCountry)} in the club treasury`,
           targetValue: targetCashK,
           currentValue: currentCashK,
-          unit: 'EUR',
+          unit: currencyUnit,
           type: 'hoard_cash'
         }
       ];
 
+      const rebuildBonus = getLeagueScaledVal(club.tier || 1, 15000, clubCountry);
       reward = {
-        budgetBonus: getLeagueScaledVal(club.tier || 1, 15000, club.country || 'GER'),
+        budgetBonus: rebuildBonus,
         trustBonus: 30,
         immunityBonus: 1,
         skillPointsBonus: 25,
-        desc: `${formatMoney(getLeagueScaledVal(club.tier || 1, 15000, club.country || 'GER'))} Warchest Bonus + 1 Immunity Shield + 25 Director Points + 30 Board Trust`
+        desc: `${formatMoney(rebuildBonus, clubCountry)} Warchest Bonus + 1 Immunity Shield + 25 Director Points + 30 Board Trust`
       };
 
       penalty = {

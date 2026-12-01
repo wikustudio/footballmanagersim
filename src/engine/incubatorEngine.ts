@@ -1,5 +1,5 @@
 import { GameState, YouthProspect } from '../types';
-import { rand, getLeagueScaledVal } from '../data/gameConstants';
+import { rand, getLeagueScaledVal, getCountryMult } from '../data/gameConstants';
 
 export interface GraduationOutcome {
   action: 'promote' | 'loan' | 'compensation';
@@ -23,20 +23,28 @@ export function getIncubatorCapacity(academyLevel = 1): number {
 /**
  * Calculates training compensation / transfer fee when an academy graduate signs elsewhere or is sold.
  * Clubs in export powerhouses (Argentina, Brazil, Colombia, Ecuador, Uruguay) command high-value
- * overseas export fees from European giants for generational and top prospect talents ($15M-$35M+).
+ * overseas export fees from European giants for generational and top prospect talents.
  */
 export function calculateTrainingCompensationK(prospect: YouthProspect, tier = 1, country = 'GER'): number {
   const boost = prospect.boost || 1;
   const isGenerational = prospect.type === 'generational';
   const isTop = prospect.type === 'top_prospect';
 
-  let baseK = tier === 1 ? 1500 : tier === 2 ? 800 : tier === 3 ? 350 : Math.max(1, Math.round(getLeagueScaledVal(tier, 1500, country)));
+  const cMult = getCountryMult(country);
+  let baseK =
+    tier === 1
+      ? Math.max(15, Math.round(1500 * cMult))
+      : tier === 2
+      ? Math.max(8, Math.round(800 * cMult))
+      : tier === 3
+      ? Math.max(4, Math.round(350 * cMult))
+      : Math.max(1, Math.round(getLeagueScaledVal(tier, 1500, country)));
   const isExportPowerhouse = ['ARG', 'BRA', 'COL', 'URU', 'ECU'].includes(country);
 
   if (isGenerational) baseK *= (isExportPowerhouse ? 25.0 : 4.0);
   else if (isTop) baseK *= (isExportPowerhouse ? 8.0 : 2.5);
 
-  return Math.round(baseK * (1 + boost * 0.25));
+  return Math.max(1, Math.round(baseK * (1 + boost * 0.25)));
 }
 
 /**

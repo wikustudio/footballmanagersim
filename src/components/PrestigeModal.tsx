@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { GameState } from '../types';
-import { formatMoney, getLeagueScaledFans } from '../data/gameConstants';
+import { formatMoney, getLeagueScaledFans, getPrestigeCosts } from '../data/gameConstants';
 
 interface PrestigeModalProps {
   state: GameState;
@@ -15,8 +15,9 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
   const hasAnyUpgrade = Boolean(
     upgrades.statueBuilt || upgrades.stadiumRenamed || upgrades.feederClubPurchased || upgrades.managerialImmortality
   );
-  const hasWealth = state.budget >= 100000 || hasAnyUpgrade;
   const country = state.club.country || 'GER';
+  const prestigeCosts = getPrestigeCosts(country);
+  const hasWealth = state.budget >= prestigeCosts.unlockThreshold || hasAnyUpgrade;
   const stadiumFanGain = Math.max(5000, getLeagueScaledFans(state.club.tier, 5000, country, state.club.originalStartLeague || state.club.tier));
   const immortalityFanGain = Math.max(15000, getLeagueScaledFans(state.club.tier, 15000, country, state.club.originalStartLeague || state.club.tier));
   
@@ -36,7 +37,7 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
             <i className="fa-solid fa-lock text-xl"></i>
           </div>
           <h2 className="text-lg font-bold text-[#18191F] mb-2">VIP Access Denied</h2>
-          <p className="text-xs text-[#6B7280] leading-relaxed">Reach Tier 1 and accumulate {formatMoney(100000, country)} to unlock Billionaire Prestige Investments.</p>
+          <p className="text-xs text-[#6B7280] leading-relaxed">Reach Tier 1 and accumulate {formatMoney(prestigeCosts.unlockThreshold, country)} to unlock Billionaire Prestige Investments.</p>
           <button
             type="button"
             onClick={onClose}
@@ -90,12 +91,12 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
             {/* Bronze Statue */}
             <button 
               onClick={() => onPrestigePurchase('statue')}
-              disabled={Boolean(upgrades.statueBuilt) || state.budget < 100000}
+              disabled={Boolean(upgrades.statueBuilt) || state.budget < prestigeCosts.statue}
               className={`p-5 rounded-2xl border text-left transition-all ${upgrades.statueBuilt ? 'bg-emerald-50 border-emerald-200' : 'bg-[#FAF9F6] border-[#E6E3DC] hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'}`}
             >
               <div className="flex justify-between items-start mb-2">
                 <i className="fa-solid fa-monument text-2xl text-amber-600"></i>
-                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(100000, country)}</span>
+                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(prestigeCosts.statue, country)}</span>
               </div>
               <h3 className="font-bold text-[#18191F] text-sm">Bronze Statue</h3>
               <p className="text-[11px] text-[#6B7280] mt-1">+1 Permanent Immunity Shield</p>
@@ -105,12 +106,12 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
             {/* Stadium Naming */}
             <button 
               onClick={() => onPrestigePurchase('stadium')}
-              disabled={Boolean(upgrades.stadiumRenamed) || state.budget < 250000}
+              disabled={Boolean(upgrades.stadiumRenamed) || state.budget < prestigeCosts.stadium}
               className={`p-5 rounded-2xl border text-left transition-all ${upgrades.stadiumRenamed ? 'bg-emerald-50 border-emerald-200' : 'bg-[#FAF9F6] border-[#E6E3DC] hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'}`}
             >
               <div className="flex justify-between items-start mb-2">
                 <i className="fa-solid fa-signature text-2xl text-amber-600"></i>
-                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(250000, country)}</span>
+                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(prestigeCosts.stadium, country)}</span>
               </div>
               <h3 className="font-bold text-[#18191F] text-sm">Stadium Naming</h3>
               <p className="text-[11px] text-[#6B7280] mt-1">Rename after Director (+10 Trust, +{stadiumFanGain.toLocaleString('en-US')} Fans)</p>
@@ -120,12 +121,12 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
             {/* Feeder Club */}
             <button 
               onClick={() => onPrestigePurchase('feeder')}
-              disabled={Boolean(upgrades.feederClubPurchased) || state.budget < 500000 || (state.skillPoints || 0) < 20}
+              disabled={Boolean(upgrades.feederClubPurchased) || state.budget < prestigeCosts.feeder || (state.skillPoints || 0) < 20}
               className={`p-5 rounded-2xl border text-left transition-all ${upgrades.feederClubPurchased ? 'bg-emerald-50 border-emerald-200' : 'bg-[#FAF9F6] border-[#E6E3DC] hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'}`}
             >
               <div className="flex justify-between items-start mb-2">
                 <i className="fa-solid fa-sitemap text-2xl text-amber-600"></i>
-                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(500000, country)} & 20 DP</span>
+                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(prestigeCosts.feeder, country)} & 20 DP</span>
               </div>
               <h3 className="font-bold text-[#18191F] text-sm">Tier 5 Feeder Club</h3>
               <p className="text-[11px] text-[#6B7280] mt-1">+1 OVR to all future Youth Graduates</p>
@@ -135,12 +136,12 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
             {/* Sovereign Immortality */}
             <button 
               onClick={() => onPrestigePurchase('immortality')}
-              disabled={Boolean(upgrades.managerialImmortality) || state.budget < 500000 || (state.skillPoints || 0) < 100}
+              disabled={Boolean(upgrades.managerialImmortality) || state.budget < prestigeCosts.immortality || (state.skillPoints || 0) < 100}
               className={`p-5 rounded-2xl border text-left transition-all ${upgrades.managerialImmortality ? 'bg-emerald-50 border-emerald-200' : 'bg-[#FAF9F6] border-[#E6E3DC] hover:border-amber-400 hover:bg-amber-50/50 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed'}`}
             >
               <div className="flex justify-between items-start mb-2">
                 <i className="fa-solid fa-gem text-2xl text-amber-600 animate-pulse"></i>
-                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(500000, country)} & 100 DP</span>
+                <span className="text-[10px] font-mono tabular-nums font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2 py-1 rounded-lg">{formatMoney(prestigeCosts.immortality, country)} & 100 DP</span>
               </div>
               <h3 className="font-bold text-[#18191F] text-sm">Sovereign Immortality</h3>
               <p className="text-[11px] text-[#6B7280] mt-1">+3 Shields, +25 Trust & +{immortalityFanGain.toLocaleString('en-US')} Fans</p>

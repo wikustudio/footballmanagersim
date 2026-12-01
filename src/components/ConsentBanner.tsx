@@ -77,22 +77,22 @@ export const ConsentBanner: React.FC = () => {
             exit={{ opacity: 0, y: 20 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
             aria-label="Privacy and Cookie Consent"
-            className="fixed bottom-3 inset-x-3 sm:bottom-5 sm:inset-x-auto sm:right-6 sm:max-w-xl z-[45] pointer-events-auto"
+            className="fixed bottom-2 inset-x-2.5 sm:bottom-5 sm:inset-x-auto sm:right-6 sm:max-w-xl z-[45] pointer-events-auto"
           >
-            <div className="bg-white border border-[#DCD8CE] rounded-[20px] sm:rounded-[24px] p-3 sm:p-5 shadow-[0_20px_50px_rgba(24,25,31,0.22)] text-[#18191F]">
-              <div className="flex items-start gap-3 mb-2.5 sm:mb-3.5">
+            <div className="bg-white/98 backdrop-blur-md border border-[#DCD8CE] rounded-[18px] sm:rounded-[24px] p-2.5 sm:p-5 shadow-[0_16px_44px_rgba(24,25,31,0.2)] text-[#18191F]">
+              <div className="flex items-start gap-2.5 sm:gap-3 mb-2 sm:mb-3.5">
                 <div className="hidden sm:flex w-9 h-9 rounded-xl bg-sky-50 border border-sky-200 items-center justify-center shrink-0 text-sky-700">
                   <i className="fa-solid fa-shield-halved text-sm" aria-hidden="true"></i>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 sm:gap-2 mb-0.5 sm:mb-1 flex-wrap">
-                    <h2 className="text-xs sm:text-sm font-bold text-[#18191F] tracking-tight">
+                  <div className="flex items-center gap-1.5 sm:gap-2 mb-0.5 flex-wrap">
+                    <h2 className="text-[11px] sm:text-sm font-bold text-[#18191F] tracking-tight">
                       Privacy &amp; Cookie Consent
                     </h2>
                     <span className="text-[10px] text-[#C7C4BC] font-mono" aria-hidden="true">·</span>
                     <span className="text-[10px] text-[#6B7280] font-mono">GDPR &amp; ePrivacy</span>
                   </div>
-                  <p className="text-[11px] sm:text-xs text-[#4B5563] leading-snug sm:leading-relaxed">
+                  <p className="text-[10.5px] sm:text-xs text-[#4B5563] leading-snug sm:leading-relaxed line-clamp-2 sm:line-clamp-none">
                     We use local storage for career saves and optional analytics to improve gameplay. Non-essential cookies stay inactive unless accepted.
                   </p>
                 </div>
@@ -103,21 +103,21 @@ export const ConsentBanner: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(true)}
-                  className="px-2 sm:px-3.5 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-[#4B5563] hover:text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2 sm:px-3.5 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-[#4B5563] hover:text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
                 >
                   Preferences
                 </button>
                 <button
                   type="button"
                   onClick={handleRejectAll}
-                  className="px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-semibold text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
                 >
                   Reject
                 </button>
                 <button
                   type="button"
                   onClick={handleAcceptAll}
-                  className="px-2 sm:px-4 py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-[#18191F] hover:bg-[#2A2C35] shadow-sm transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
+                  className="min-h-[38px] sm:min-h-0 px-2 sm:px-4 py-1.5 sm:py-2 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-[#18191F] hover:bg-[#2A2C35] shadow-sm transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
                 >
                   Accept All
                 </button>

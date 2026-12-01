@@ -890,6 +890,17 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
     } else if (coachArchetype === 'chessboard_maestro') {
       repReq = Math.max(repReq, 30);
     }
+
+    // Realistic lower-tier wage calibration (Tier 4+): prevent lower-league coaches from costing 2x–5x a club's entire opening budget
+    if (tier >= 4) {
+      const divBudgetBaseline = Math.max(5, getLeagueScaledVal(tier, 30000, country));
+      const maxSalaryShare =
+        randomStrength === 'Limited Tenure' || coachArchetype === 'award_winner'
+          ? 0.55
+          : 0.35;
+      const tierCeiling = Math.max(4, Math.round(divBudgetBaseline * maxSalaryShare));
+      baseCost = Math.min(baseCost, tierCeiling);
+    }
     baseCost = Math.max(2, Math.round(baseCost));
     
     // Generate a realistic win rate based on coach quality

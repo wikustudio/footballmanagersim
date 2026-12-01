@@ -370,6 +370,7 @@ test('Full Financial System Audit: Operating Income, Operating Expenses, Loans, 
       fin.boardSubsidy +
       fin.academyDividend +
       fin.namingRightsIncome +
+      (fin.treasuryYield || 0) +
       fin.sponsorInc;
     assert.equal(
       sumIncomeItems,

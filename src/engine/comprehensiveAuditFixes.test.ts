@@ -133,7 +133,7 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
     assert.ok(appSrc.includes('if ((prev.worldCupCampaigns || []).some((c) => c.year === tournamentYear))'));
     assert.ok(!decisionSrc.includes('-5 MP'), 'DecisionDayModal should use -5 DP');
     assert.ok(!cupSrc.includes('-5 MP'), 'CupRunModal should use -5 DP');
-    assert.ok(prestigeSrc.includes('state.budget >= 100000 || hasAnyUpgrade'), 'PrestigeModal should unlock at €100M or with existing upgrades');
+    assert.ok(prestigeSrc.includes('state.budget >= prestigeCosts.unlockThreshold || hasAnyUpgrade'), 'PrestigeModal should unlock at country-scaled threshold or with existing upgrades');
     assert.ok(!overlaySrc.includes('gameState.pendingSeasonState.gf ='), 'SimulatingOverlay must not mutate gameState prop directly');
   });
 
@@ -217,8 +217,10 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
   });
 
   it('getAcademySolidarityDividendK matches calculateClubFinancials Level 5 dividend across tiers', () => {
-    const expectedGer = getAcademySolidarityDividendK('GER');
-    assert.equal(expectedGer, 1500);
+    const expectedGerT1 = getAcademySolidarityDividendK('GER', 1);
+    assert.equal(expectedGerT1, 1500);
+    const expectedGerT5 = getAcademySolidarityDividendK('GER', 5);
+    assert.ok(expectedGerT5 > 0 && expectedGerT5 < expectedGerT1);
 
     const tier5L4 = calculateClubFinancials({
       club: { name: 'Lower FC', tier: 5, baseOvr: 45, stadium: 3000, fanBase: 1500, country: 'GER', academyLevel: 4, medicalLevel: 1 },
@@ -234,7 +236,7 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
       startYear: 2026,
       seasonCount: 2,
     });
-    assert.equal(tier5L5.estRevenue - tier5L4.estRevenue, expectedGer);
+    assert.equal(tier5L5.estRevenue - tier5L4.estRevenue, expectedGerT5);
   });
 
   it('enforces second-pass audit fixes across App.tsx and modals', () => {

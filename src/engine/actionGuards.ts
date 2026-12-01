@@ -1,5 +1,5 @@
 import { Coach, GameState } from '../types';
-import { isReserveClub } from '../data/gameConstants';
+import { isReserveClub, getPrestigeCosts } from '../data/gameConstants';
 import { NamingRightsOffer } from './liveSimVisualEngine';
 
 export interface ActionGuardResult {
@@ -275,23 +275,24 @@ export function evaluateSponsorPitchGuard(
  * Validates prestige vanity upgrades (one-time purchases, budget + DP requirements).
  */
 export function evaluatePrestigeUpgradeGuard(
-  state: Pick<GameState, 'budget' | 'skillPoints' | 'prestigeUpgrades'>,
+  state: Pick<GameState, 'budget' | 'skillPoints' | 'prestigeUpgrades'> & { club?: { country?: string } },
   type: 'statue' | 'stadium' | 'feeder' | 'immortality'
 ): ActionGuardResult {
   const upgrades = state.prestigeUpgrades || {};
+  const costs = getPrestigeCosts(state.club?.country || 'GER');
   if (type === 'statue') {
     if (upgrades.statueBuilt) return { allowed: false, reason: 'Already constructed' };
-    if (state.budget < 100000) return { allowed: false, reason: 'Insufficient funds' };
+    if (state.budget < costs.statue) return { allowed: false, reason: 'Insufficient funds' };
   } else if (type === 'stadium') {
     if (upgrades.stadiumRenamed) return { allowed: false, reason: 'Already renamed' };
-    if (state.budget < 250000) return { allowed: false, reason: 'Insufficient funds' };
+    if (state.budget < costs.stadium) return { allowed: false, reason: 'Insufficient funds' };
   } else if (type === 'feeder') {
     if (upgrades.feederClubPurchased) return { allowed: false, reason: 'Already acquired' };
-    if (state.budget < 500000) return { allowed: false, reason: 'Insufficient funds' };
+    if (state.budget < costs.feeder) return { allowed: false, reason: 'Insufficient funds' };
     if ((state.skillPoints || 0) < 20) return { allowed: false, reason: 'Requires 20 DP' };
   } else if (type === 'immortality') {
     if (upgrades.managerialImmortality) return { allowed: false, reason: 'Already unlocked' };
-    if (state.budget < 500000) return { allowed: false, reason: 'Insufficient funds' };
+    if (state.budget < costs.immortality) return { allowed: false, reason: 'Insufficient funds' };
     if ((state.skillPoints || 0) < 100) return { allowed: false, reason: 'Requires 100 DP' };
   }
   return { allowed: true };

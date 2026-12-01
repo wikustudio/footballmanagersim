@@ -39,9 +39,13 @@ export const IPOModal: React.FC<IPOModalProps> = ({
   onExecuteIpo,
 }) => {
   const bankName = isModActive ? 'J.P. Morgan & Goldman Sachs' : 'FMS Global Investment Bank';
+  const clubCountry = state.club.country || 'GER';
+  const cMult = getCountryMult(clubCountry);
+  const ipoFanReq = Math.max(50000, Math.round((1000000 * Math.min(1, Math.max(0.05, cMult * 1.5))) / 5000) * 5000);
+  const ipoFanReqLabel = ipoFanReq >= 1000000 ? `${(ipoFanReq / 1000000).toFixed(ipoFanReq % 1000000 === 0 ? 0 : 1)}M` : `${Math.round(ipoFanReq / 1000)}K`;
   const isTier1 = state.club.tier === 1;
   const currentFanbase = state.club.fanBase || 0;
-  const hasFanbaseReq = currentFanbase >= 1000000;
+  const hasFanbaseReq = currentFanbase >= ipoFanReq;
   const canFloatIpo = isTier1 && hasFanbaseReq && !state.isPublic;
 
   const rawCurrency = getCountryCurrency(state.club.country);
@@ -83,13 +87,12 @@ export const IPOModal: React.FC<IPOModalProps> = ({
       ? 'European Securities and Markets Authority (ESMA)'
       : 'International Securities & Markets Commission (ISMC)');
 
-  // Step 1: Base valuation calibrated for v2.1 multi-million global fanbases & local league economy
-  const cMult = getCountryMult(state.club.country || 'GER');
-  const fanMultiple = Math.pow(Math.max(1, currentFanbase / 1000000), 0.55) * 14;
+  // Step 1: Base valuation calibrated for multi-million global fanbases & local league economy
+  const fanMultiple = Math.pow(Math.max(1, currentFanbase / ipoFanReq), 0.55) * 14;
   const repMultiple = Math.max(0.6, (state.reputation || 50) / 50);
-  const econScale = Math.max(0.25, Math.min(1.25, cMult));
+  const econScale = Math.max(0.04, Math.min(1.35, cMult));
   const rawBase = Math.max(
-    5.0,
+    1.0,
     Math.min(65.0, fanMultiple * repMultiple * econScale)
   );
   const basePrice = Number(rawBase.toFixed(2));
@@ -157,7 +160,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
       10, // +10 Board Trust
       0,
       0,
-      `Institutional Discount IPO Success! Issued at ${formatSharePrice(conservativePrice)}/share (+${formatMoney(conservativeCashK)}). Day 1 Pop boosted stock to ${formatSharePrice(conservativePopPrice)} (+10 Board Trust)!`,
+      `Institutional Discount IPO Success! Issued at ${formatSharePrice(conservativePrice)}/share (+${formatMoney(conservativeCashK, clubCountry)}). Day 1 Pop boosted stock to ${formatSharePrice(conservativePopPrice)} (+10 Board Trust)!`,
       'success'
     );
   };
@@ -171,7 +174,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
       0,
       0,
       0,
-      `Fair Market IPO Executed! 2.5M shares floated cleanly at ${formatSharePrice(fairPrice)}/share (+${formatMoney(fairCashK)} equity capital).`,
+      `Fair Market IPO Executed! 2.5M shares floated cleanly at ${formatSharePrice(fairPrice)}/share (+${formatMoney(fairCashK, clubCountry)} equity capital).`,
       'success'
     );
   };
@@ -202,7 +205,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
           5, // trust +5
           5, // rep += 5
           10, // morale += 10
-          `Unicorn IPO Jackpot! Wall Street bought the aggressive hype at ${formatSharePrice(aggressivePrice)}/share (+${formatMoney(aggressiveCashK)}, +5 Rep, +10 Morale)!`,
+          `Unicorn IPO Jackpot! Wall Street bought the aggressive hype at ${formatSharePrice(aggressivePrice)}/share (+${formatMoney(aggressiveCashK, clubCountry)}, +5 Rep, +10 Morale)!`,
           'success'
         );
       } else {
@@ -288,10 +291,10 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                   </div>
                   <div className="space-y-1">
                     <div className="font-bold text-rose-800 text-sm">
-                      Requires Tier 1 & 1M Fans
+                      Requires Tier 1 & {ipoFanReqLabel} Fans
                     </div>
                     <p className="text-[11px] text-[#4B5563] leading-relaxed">
-                      Institutional underwriters require top-flight status and an established global audience of at least 1,000,000 supporters to float equity on the stock market.
+                      Institutional underwriters require top-flight status and an established audience of at least {ipoFanReq.toLocaleString()} supporters to float equity on the stock market.
                     </p>
                     <div className="flex items-center gap-3 pt-1 text-[11px] tabular-nums">
                       <span className={isTier1 ? 'text-emerald-700 font-semibold' : 'text-[#6B7280]'}>
@@ -300,7 +303,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       </span>
                       <span className={hasFanbaseReq ? 'text-emerald-700 font-semibold' : 'text-[#6B7280]'}>
                         <i className={`fa-solid ${hasFanbaseReq ? 'fa-check' : 'fa-xmark'} mr-1`}></i>
-                        {currentFanbase.toLocaleString()} / 1,000,000 Fans
+                        {currentFanbase.toLocaleString()} / {ipoFanReq.toLocaleString()} Fans
                       </span>
                     </div>
                   </div>
@@ -340,7 +343,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                     Pre-Money Valuation
                   </span>
                   <div className="text-base sm:text-lg font-bold tabular-nums text-amber-700 mt-0.5">
-                    {formatMoney(Math.round((totalShares * basePrice) / 1000))}
+                    {formatMoney(Math.round((totalShares * basePrice) / 1000), clubCountry)}
                   </div>
                 </div>
                 <div>
@@ -392,7 +395,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-[#6B7280]">Immediate Cash</span>
                         <span className="text-sm font-bold tabular-nums text-emerald-700">
-                          +{formatMoney(conservativeCashK)}
+                          +{formatMoney(conservativeCashK, clubCountry)}
                         </span>
                       </div>
                     </div>
@@ -448,7 +451,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-[#6B7280]">Immediate Cash</span>
                         <span className="text-sm font-bold tabular-nums text-emerald-700">
-                          +{formatMoney(fairCashK)}
+                          +{formatMoney(fairCashK, clubCountry)}
                         </span>
                       </div>
                     </div>
@@ -504,7 +507,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       <div className="flex justify-between items-baseline">
                         <span className="text-[10px] text-[#6B7280]">Target Cash</span>
                         <span className="text-sm font-bold tabular-nums text-emerald-700">
-                          +{formatMoney(aggressiveCashK)}
+                          +{formatMoney(aggressiveCashK, clubCountry)}
                         </span>
                       </div>
                     </div>
@@ -608,7 +611,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       Public Market Cap
                     </span>
                     <div className="text-2xl font-bold tabular-nums text-sky-700">
-                      {formatMoney(marketCapK)}
+                      {formatMoney(marketCapK, clubCountry)}
                     </div>
                     <span className="text-[10px] text-[#6B7280] block mt-1">
                       10M Shares Outstanding
@@ -623,7 +626,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       {formatSharePrice(ipoReferencePrice)}
                     </div>
                     <span className="text-[10px] text-[#6B7280] block mt-1 tabular-nums">
-                      Float: 25% ({formatMoney(publicFloatValueK)})
+                      Float: 25% ({formatMoney(publicFloatValueK, clubCountry)})
                     </span>
                   </div>
                 </div>

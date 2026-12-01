@@ -11,6 +11,7 @@ import { CoachDossierModal } from './CoachDossierModal';
 import { t as tr } from '../data/translations';
 import { ALL_CLUBS } from '../data/clubsData';
 import { parseAndNormalizeModBudget } from '../engine/moddingEngine';
+import { computeOpeningClubBudget } from '../engine/financialHealthEngine';
 
 interface OnboardingProps {
   lang: Language;
@@ -655,16 +656,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       {/* STEP 1: Game Mode */}
       {step === 1 && (
         <>
-          <div className="max-w-2xl mx-auto text-center fade-in px-4 py-5 sm:py-8 relative">
-          <div className="w-20 h-20 sm:w-22 sm:h-22 border border-[#E5E1D8] rounded-[26px] mx-auto overflow-hidden shadow-[0_14px_36px_rgba(24,25,31,0.14)] ring-4 ring-white/80 mb-6 bg-[#18191F] transition-transform duration-300 hover:scale-[1.03]">
+          <div className="max-w-2xl mx-auto text-center fade-in px-3 sm:px-4 py-2 sm:py-8 relative">
+          <div className="w-14 h-14 sm:w-22 sm:h-22 border border-[#E5E1D8] rounded-[20px] sm:rounded-[26px] mx-auto overflow-hidden shadow-[0_12px_30px_rgba(24,25,31,0.14)] ring-4 ring-white/80 mb-3 sm:mb-6 bg-[#18191F] transition-transform duration-300 hover:scale-[1.03]">
             <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim Logo" className="w-full h-full object-cover" />
           </div>
 
           {/* Editorial Release Kicker & CR27 Mod Switcher */}
-          <div className="flex items-center justify-center gap-2 mb-5 flex-wrap">
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-5 flex-wrap">
             <button 
               onClick={() => onShowAbout && onShowAbout()} 
-              className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
+              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
               title="Explore v3.1 3D World Cup Arenas, Live Campus Grounds, Venue Customization & Patch Notes"
             >
               <span 
@@ -672,8 +673,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               >
                 v 3.1
               </span>
-              <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-xs font-semibold pr-1 tracking-tight flex items-center gap-1.5">
-                3D World Cup Arenas &amp; Live Campus <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
+              <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-[11px] sm:text-xs font-semibold pr-0.5 sm:pr-1 tracking-tight flex items-center gap-1">
+                <span className="sm:hidden">3D Arenas &amp; Campus</span>
+                <span className="hidden sm:inline">3D World Cup Arenas &amp; Live Campus</span>
+                <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
               </span>
             </button>
 
@@ -681,7 +684,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <button
               type="button"
               onClick={() => setShowModModal(true)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-all shadow-[0_2px_10px_rgba(24,25,31,0.04)] active:scale-95 ${
+              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-all shadow-[0_2px_10px_rgba(24,25,31,0.04)] active:scale-95 ${
                 isModActive
                   ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                   : 'border-[#E5E1D8] bg-white text-[#52525B] hover:text-[#18191F] hover:bg-[#FAF9F6] hover:border-[#CBC6BA]'
@@ -694,10 +697,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             </button>
           </div>
 
-          <h1 className="text-3xl sm:text-5xl font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.08] mb-3">
+          <h1 className="text-[28px] sm:text-5xl font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.06] mb-2 sm:mb-3 text-balance">
             {t('Football Manager Sim', 'Fussball Manager Sim')}
           </h1>
-          <p className="text-sm sm:text-base text-[#5E5D57] mb-7 font-normal max-w-lg mx-auto leading-relaxed">
+          <p className="text-[13px] sm:text-base text-[#5E5D57] mb-3.5 sm:mb-7 font-normal max-w-lg mx-auto leading-snug sm:leading-relaxed">
             {t(
               'Lead a club over 35 seasons. Hire coaches, scout talent, and build a lasting football dynasty.',
               'Fuehre einen Verein ueber 35 Saisons. Stelle Trainer ein, scoute Talente und baue eine Dynastie auf.'
@@ -705,107 +708,121 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           </p>
 
           {/* Compact Editorial Scale Strip */}
-          <div className="inline-flex flex-wrap items-center justify-center gap-x-4 gap-y-1.5 px-4 py-2 rounded-2xl bg-white/75 border border-[#E6E3DC] text-[11px] font-semibold text-[#5E5D57] mb-7 shadow-[0_1px_2px_rgba(24,25,31,0.03)]">
-            <span className="inline-flex items-center gap-1.5">
+          <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-white/75 border border-[#E6E3DC] text-[10.5px] sm:text-[11px] font-semibold text-[#5E5D57] mb-4 sm:mb-7 shadow-[0_1px_2px_rgba(24,25,31,0.03)]">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
               <i className="fa-solid fa-earth-americas text-sky-700 text-[10px]" />
               <span className="font-mono font-bold text-[#18191F]">1,200+</span> Clubs
             </span>
             <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
               <i className="fa-solid fa-landmark text-emerald-700 text-[10px]" />
               3D Live Stadium
             </span>
             <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 sm:gap-1.5">
               <i className="fa-solid fa-trophy text-amber-600 text-[10px]" />
               <span className="font-mono font-bold text-[#18191F]">35</span>-Season Dynasty
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl mx-auto fade-in-delay-1 text-center">
-            <div
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 max-w-xl mx-auto fade-in-delay-1 text-center">
+            <button
+              type="button"
               onClick={() => setMode('standard')}
-              className={`p-6 rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[176px] hover:-translate-y-0.5 active:scale-[0.99] ${
+              className={`p-3.5 sm:p-6 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[176px] hover:-translate-y-0.5 active:scale-[0.98] ${
                 mode === 'standard'
-                  ? 'bg-white border-[#18191F] shadow-[0_14px_34px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
+                  ? 'bg-white border-[#18191F] shadow-[0_12px_30px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
                   : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
               }`}
             >
               {mode === 'standard' && (
-                <span className="absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider bg-[#18191F] text-white px-2.5 py-0.5 rounded-full">
-                  {isDe ? 'Aktiv' : 'Selected'}
-                </span>
+                <>
+                  <span className="sm:hidden absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-[#18191F] text-white flex items-center justify-center shadow-xs" aria-label="Selected">
+                    <i className="fas fa-check text-[9px]" />
+                  </span>
+                  <span className="hidden sm:inline-flex absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider bg-[#18191F] text-white px-2.5 py-0.5 rounded-full">
+                    {isDe ? 'Aktiv' : 'Selected'}
+                  </span>
+                </>
               )}
               <div className="flex flex-col items-center w-full">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl mb-3.5 transition-colors ${
+                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-base sm:text-xl mb-2 sm:mb-3.5 transition-colors ${
                   mode === 'standard' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
                 }`}>
                   <i className="fas fa-list"></i>
                 </div>
-                <div className="font-extrabold text-[#18191F] text-base tracking-tight mb-1">
+                <div className="font-extrabold text-[#18191F] text-[13px] sm:text-base tracking-tight mb-0.5 sm:mb-1 leading-tight">
                   {t('Pick Any Club', 'Freie Auswahl')}
                 </div>
-                <div className="text-xs text-[#6B6A64] font-normal leading-relaxed max-w-[220px]">
+                <div className="text-[11px] sm:text-xs text-[#6B6A64] font-normal leading-snug sm:leading-relaxed max-w-[220px]">
                   {t(
                     'Choose any of the 1,200+ clubs worldwide.',
                     'Waehle einen beliebigen von 1.200+ Vereinen weltweit.'
                   )}
                 </div>
               </div>
-              <div className="pt-3 mt-4 border-t border-[#EAE7E0] text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1.5 w-full">
+              <div className="pt-2 sm:pt-3 mt-2.5 sm:mt-4 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
                 <i className="fa-solid fa-earth-americas text-[10px] text-[#6B6A64]"></i>
-                <span>{isDe ? '1.202 Vereine weltweit' : '1,202 clubs worldwide'}</span>
+                <span className="truncate">{isDe ? '1.202 Vereine' : '1,202 clubs'}</span>
               </div>
-            </div>
+            </button>
 
-            <div
+            <button
+              type="button"
               onClick={() => setMode('realistic')}
-              className={`p-6 rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[176px] hover:-translate-y-0.5 active:scale-[0.99] ${
+              className={`p-3.5 sm:p-6 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[176px] hover:-translate-y-0.5 active:scale-[0.98] ${
                 mode === 'realistic'
-                  ? 'bg-white border-[#18191F] shadow-[0_14px_34px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
+                  ? 'bg-white border-[#18191F] shadow-[0_12px_30px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
                   : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
               }`}
             >
               {mode === 'realistic' && (
-                <span className="absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider bg-[#18191F] text-white px-2.5 py-0.5 rounded-full">
-                  {isDe ? 'Aktiv' : 'Selected'}
-                </span>
+                <>
+                  <span className="sm:hidden absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-[#18191F] text-white flex items-center justify-center shadow-xs" aria-label="Selected">
+                    <i className="fas fa-check text-[9px]" />
+                  </span>
+                  <span className="hidden sm:inline-flex absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider bg-[#18191F] text-white px-2.5 py-0.5 rounded-full">
+                    {isDe ? 'Aktiv' : 'Selected'}
+                  </span>
+                </>
               )}
               <div className="flex flex-col items-center w-full">
-                <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-xl mb-3.5 transition-colors ${
+                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-base sm:text-xl mb-2 sm:mb-3.5 transition-colors ${
                   mode === 'realistic' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
                 }`}>
                   <i className="fas fa-bolt"></i>
                 </div>
-                <div className="font-extrabold text-[#18191F] text-base tracking-tight mb-1">
+                <div className="font-extrabold text-[#18191F] text-[13px] sm:text-base tracking-tight mb-0.5 sm:mb-1 leading-tight">
                   {t('Realistic Career', 'Realistische Karriere')}
                 </div>
-                <div className="text-xs text-[#6B6A64] font-normal leading-relaxed max-w-[220px]">
+                <div className="text-[11px] sm:text-xs text-[#6B6A64] font-normal leading-snug sm:leading-relaxed max-w-[220px]">
                   {t(
                     'Authentic job offers & board pressure.',
                     'Authentische Job-Angebote & Vorstandsdruck.'
                   )}
                 </div>
               </div>
-              <div className="pt-3 mt-4 border-t border-[#EAE7E0] text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1.5 w-full">
+              <div className="pt-2 sm:pt-3 mt-2.5 sm:mt-4 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
                 <i className="fa-solid fa-briefcase text-[10px] text-[#6B6A64]"></i>
-                <span>{isDe ? 'Grassroots-Angebote' : 'Grassroots offers'}</span>
+                <span className="truncate">{isDe ? 'Grassroots-Jobs' : 'Grassroots offers'}</span>
               </div>
-            </div>
+            </button>
           </div>
 
-          <div className="mt-8 fade-in-delay-2 pb-6 flex flex-col items-center justify-center gap-4">
+          <div className="mt-4 sm:mt-8 fade-in-delay-2 pb-4 sm:pb-6 flex flex-col items-center justify-center gap-2.5 sm:gap-4">
             <button
+              type="button"
               onClick={() => setStep(2)}
-              className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-bold py-3.5 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_10px_28px_rgba(24,25,31,0.2)] cursor-pointer min-w-[230px] flex items-center justify-center gap-2.5 group"
+              className="w-full sm:w-auto min-h-[48px] bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-bold py-3 sm:py-3.5 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_10px_28px_rgba(24,25,31,0.2)] cursor-pointer sm:min-w-[230px] flex items-center justify-center gap-2.5 group"
             >
               <span>{t('Continue', 'Weiter')}</span>
               <i className="fa-solid fa-arrow-right text-xs group-hover:translate-x-0.5 transition-transform"></i>
             </button>
             
             <button 
+              type="button"
               onClick={onShowLeaderboard} 
-              className="text-xs font-bold text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer flex items-center justify-center gap-2 mx-auto px-3 py-1.5 rounded-full hover:bg-white/80"
+              className="min-h-[38px] text-xs font-bold text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer flex items-center justify-center gap-2 mx-auto px-3 py-1.5 rounded-full hover:bg-white/80"
             >
               <i className="fas fa-trophy text-xs text-amber-600"></i> {t('View Global Leaderboard', 'Globale Rangliste')}
             </button>
@@ -2086,92 +2103,128 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           <h1 className="text-3xl md:text-4xl font-bold text-[#18191F] tracking-tight mb-2">
             {t('Hire Head Coach', 'Cheftrainer einstellen')}
           </h1>
-          <p className="text-[14px] md:text-[15px] font-normal text-[#52525B] max-w-xl mx-auto mb-8 leading-relaxed">
-            {t(
-              `As the new Sporting Director of ${selectedClubForArchetype.name}, appoint your Head Coach. Choose someone who aligns with your ${tactic} philosophy.`,
-              `Als neuer Sportdirektor von ${selectedClubForArchetype.name} musst du einen Cheftrainer einstellen. Wähle jemanden, der zu deiner ${tactic}-Philosophie passt.`
-            )}
+          <p className="text-[14px] md:text-[15px] font-normal text-[#52525B] max-w-xl mx-auto mb-5 leading-relaxed">
+            {`As the new Sporting Director of ${selectedClubForArchetype.name}, appoint your Head Coach. Choose someone who aligns with your ${tactic} philosophy.`}
           </p>
-          
-          <div className="grid gap-3.5 text-left">
-            {coachMarket.map((coach) => {
-              const hasSynergy = isTacticalSynergy(coach.style, tactic);
-              const isSelected = selectedCoach?.id === coach.id;
-              const archConfig = getCoachArchetypeConfig(coach.coachArchetype || coach.archetype);
-              
-              return (
-                <div 
-                  key={coach.id}
-                  onClick={() => setSelectedCoach(coach)}
-                  className={`p-4 sm:p-5 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 ${
-                    isSelected
-                      ? 'bg-[#FAF9F6] border-[#18191F] ring-2 ring-[#18191F]/10 shadow-[0_10px_28px_rgba(24,25,31,0.08)] scale-[1.01]'
-                      : 'bg-white border-[#E6E3DC] hover:border-[#CFCAC0] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
-                  }`}
-                >
-                  <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-base sm:text-lg text-[#18191F] mb-1.5 flex items-center gap-2 flex-wrap">
-                      <span>{coach.name}</span>
-                      
-                      {/* Coach Archetype Pill */}
-                      <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold border flex items-center gap-1 ${archConfig.badgeClass}`}>
-                        <i className={`fa-solid ${archConfig.icon} text-[9px]`}></i>
-                        <span>{isDe ? archConfig.labelDe : archConfig.labelEn}</span>
-                      </span>
 
-                      <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold transition-colors ${
-                        isSelected
-                          ? 'bg-[#18191F] text-white border border-[#18191F]'
-                          : 'bg-[#F6F5F1] border border-[#E6E3DC] text-[#52525B]'
-                      }`}>{coach.strength}</span>
-                    </div>
+          {(() => {
+            const clubCountry = selectedClubForArchetype.country || 'GER';
+            const rawClubBudget = selectedClubForArchetype.currentBudget != null
+              ? parseAndNormalizeModBudget(selectedClubForArchetype.currentBudget, selectedClubForArchetype.tier, clubCountry)
+              : getStartingBudget(selectedClubForArchetype.tier, clubCountry);
+            const previewBudget = computeOpeningClubBudget(rawClubBudget, selectedCoach ? selectedCoach.cost : 0, archetype);
 
-                    <div className="text-xs sm:text-sm flex items-center gap-2 flex-wrap">
-                      <span className="text-[#52525B] font-medium flex items-center gap-1">
-                        <i className={`fas ${TACTICS[coach.style]?.icon || 'fa-chess-board'} text-[#6B6A64] text-xs`}></i> {coach.style}
-                      </span>
-                      {hasSynergy && (
-                         <span className="text-[10px] bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full font-semibold tracking-wide border border-sky-200 flex items-center gap-1">
-                           <i className="fa-solid fa-circle-check text-[9px] text-sky-600"></i>
-                           <span>Synergy</span>
-                         </span>
-                      )}
-                      {coach.trophyPedigree ? (
-                        <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
-                          <i className="fa-solid fa-trophy text-[9px] text-amber-600"></i>
-                          <span>{coach.trophyPedigree} {isDe ? 'Titel' : 'Trophies'}</span>
-                        </span>
-                      ) : null}
-                    </div>
-
-                    <div className="text-xs text-[#6B6A64] mt-2 font-normal italic line-clamp-1">
-                      "{getCoachQuote(coach.ovrBoost, isDe, coach.id)}"
-                    </div>
+            return (
+              <>
+                <div className="mb-5 p-3.5 rounded-2xl bg-[#FAF9F6] border border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 text-[#4B5563]">
+                    <i className="fa-solid fa-vault text-sky-700"></i>
+                    <span>
+                      Opening Treasury:{' '}
+                      <strong className="text-[#18191F] tabular-nums">{formatMoney(previewBudget.initialBudget, clubCountry)}</strong>
+                    </span>
                   </div>
-
-                  <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E6E3DC] gap-2">
-                    <div className="text-left sm:text-right tabular-nums">
-                      <div className="text-sm font-bold text-[#18191F] mb-0.5">{formatMoney(coach.cost, selectedClubForArchetype.country || 'GER')} / {isDe ? 'Jahr' : 'yr'}</div>
-                      <div className="text-xs text-[#6B6A64]">{coach.contractYearsLeft} {isDe ? 'Jahre Vertrag' : 'Year Deal'}</div>
-                    </div>
-
-                    {/* View Dossier Button */}
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setDossierCoach(coach);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] text-[#18191F] border border-[#E6E3DC] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm active:scale-95"
-                    >
-                      <i className="fa-solid fa-fingerprint text-[11px] text-[#52525B]"></i>
-                      <span>{isDe ? 'Dossier ansehen' : 'View Dossier'}</span>
-                    </button>
+                  <div className="flex items-center gap-2 tabular-nums">
+                    <span className="text-[#6B7280]">Post-Hire Balance:</span>
+                    <span className="font-extrabold text-emerald-700">
+                      {formatMoney(previewBudget.openingBudget, clubCountry)}
+                    </span>
+                    {previewBudget.boardSubsidizedCoachK > 0 && (
+                      <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                        Board covers +{formatMoney(previewBudget.boardSubsidizedCoachK, clubCountry)} shortfall (Debt-Free Start)
+                      </span>
+                    )}
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="grid gap-3.5 text-left">
+                  {coachMarket.map((coach) => {
+                    const hasSynergy = isTacticalSynergy(coach.style, tactic);
+                    const isSelected = selectedCoach?.id === coach.id;
+                    const archConfig = getCoachArchetypeConfig(coach.coachArchetype || coach.archetype);
+                    const coachPreview = computeOpeningClubBudget(rawClubBudget, coach.cost, archetype);
+
+                    return (
+                      <div
+                        key={coach.id}
+                        onClick={() => setSelectedCoach(coach)}
+                        className={`p-4 sm:p-5 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 ${
+                          isSelected
+                            ? 'bg-[#FAF9F6] border-[#18191F] ring-2 ring-[#18191F]/10 shadow-[0_10px_28px_rgba(24,25,31,0.08)] scale-[1.01]'
+                            : 'bg-white border-[#E6E3DC] hover:border-[#CFCAC0] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
+                        }`}
+                      >
+                        <div className="flex-1 min-w-0">
+                          <div className="font-semibold text-base sm:text-lg text-[#18191F] mb-1.5 flex items-center gap-2 flex-wrap">
+                            <span>{coach.name}</span>
+
+                            {/* Coach Archetype Pill */}
+                            <span className={`text-[10px] px-2.5 py-0.5 rounded-full font-semibold border flex items-center gap-1 ${archConfig.badgeClass}`}>
+                              <i className={`fa-solid ${archConfig.icon} text-[9px]`}></i>
+                              <span>{isDe ? archConfig.labelDe : archConfig.labelEn}</span>
+                            </span>
+
+                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                              isSelected
+                                ? 'bg-[#18191F] text-white border border-[#18191F]'
+                                : 'bg-[#F6F5F1] border border-[#E6E3DC] text-[#52525B]'
+                            }`}>{coach.strength}</span>
+                          </div>
+
+                          <div className="text-xs sm:text-sm flex items-center gap-2 flex-wrap">
+                            <span className="text-[#52525B] font-medium flex items-center gap-1">
+                              <i className={`fas ${TACTICS[coach.style]?.icon || 'fa-chess-board'} text-[#6B6A64] text-xs`}></i> {coach.style}
+                            </span>
+                            {hasSynergy && (
+                               <span className="text-[10px] bg-sky-50 text-sky-700 px-2.5 py-0.5 rounded-full font-semibold tracking-wide border border-sky-200 flex items-center gap-1">
+                                 <i className="fa-solid fa-circle-check text-[9px] text-sky-600"></i>
+                                 <span>Synergy</span>
+                               </span>
+                            )}
+                            {coach.trophyPedigree ? (
+                              <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
+                                <i className="fa-solid fa-trophy text-[9px] text-amber-600"></i>
+                                <span>{coach.trophyPedigree} {isDe ? 'Titel' : 'Trophies'}</span>
+                              </span>
+                            ) : null}
+                          </div>
+
+                          <div className="text-xs text-[#6B6A64] mt-2 font-normal italic line-clamp-1">
+                            "{getCoachQuote(coach.ovrBoost, isDe, coach.id)}"
+                          </div>
+                        </div>
+
+                        <div className="flex sm:flex-col items-center sm:items-end justify-between w-full sm:w-auto shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E6E3DC] gap-2">
+                          <div className="text-left sm:text-right tabular-nums">
+                            <div className="text-sm font-bold text-[#18191F] mb-0.5">{formatMoney(coach.cost, clubCountry)} / yr</div>
+                            <div className="text-xs text-[#6B6A64]">{coach.contractYearsLeft} Year Deal</div>
+                            <div className="text-[10px] font-semibold text-emerald-700 mt-0.5">
+                              {coachPreview.boardSubsidizedCoachK > 0
+                                ? `Starts at ${formatMoney(0, clubCountry)} (Board-backed)`
+                                : `Leaves ${formatMoney(coachPreview.openingBudget, clubCountry)} cash`}
+                            </div>
+                          </div>
+
+                          {/* View Dossier Button */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setDossierCoach(coach);
+                            }}
+                            className="px-3 py-1.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] text-[#18191F] border border-[#E6E3DC] text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer shadow-sm active:scale-95"
+                          >
+                            <i className="fa-solid fa-fingerprint text-[11px] text-[#52525B]"></i>
+                            <span>View Dossier</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            );
+          })()}
 
           <div className="mt-8 flex gap-3">
             <button 

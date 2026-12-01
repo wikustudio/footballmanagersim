@@ -1,6 +1,7 @@
 import { Club, GameState, MatchdayOutcome, PendingSeasonState, TableRow } from '../types';
 import {
   COUNTRIES,
+  getCreditLimit,
   getLeagueInfo,
   getMaxTier,
   getMinAllowedTierForReserve,
@@ -8,6 +9,7 @@ import {
 } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { REAL_CLUB_ALIASES, simplifyClubName } from './moddingEngine';
+import { evaluateSeasonDebtSanctions } from './financialHealthEngine';
 
 export interface LiveStandingsRow extends TableRow {
   isPromotionZone?: boolean;
@@ -1435,17 +1437,17 @@ export const syncScheduleRunningPositions = (params: {
 export const estimateDebtPointDeduction = (
   budget: number,
   seasonsInDebt: number = 0,
-  projectedNet: number = 0
+  projectedNet: number = 0,
+  tier: number = 1,
+  country: string = 'GER'
 ): number => {
-  if (budget >= -500 || projectedNet >= 0) return 0;
-  const baseDeduction = Math.floor(Math.abs(budget) / 2000);
-  if (seasonsInDebt === 0) {
-    return Math.min(2, Math.max(1, Math.abs(budget) < 2000 ? 1 : 2));
-  }
-  if (seasonsInDebt === 1) {
-    return Math.min(5, Math.max(2, baseDeduction));
-  }
-  return Math.min(15, Math.max(3, baseDeduction * seasonsInDebt));
+  return evaluateSeasonDebtSanctions({
+    budget,
+    creditLimit: getCreditLimit(tier, country),
+    net: projectedNet,
+    seasonsInDebt,
+    tier,
+  }).pointsDeducted;
 };
 
 export type StandingsZoneStatus =

@@ -52,6 +52,20 @@ function disableHmrWebSocket(): Plugin {
   };
 }
 
+// Same-origin module scripts & stylesheets should not force anonymous CORS mode inside cookie-gated preview iframes
+function stripSameOriginCrossorigin(): Plugin {
+  return {
+    name: 'fms-strip-same-origin-crossorigin',
+    apply: 'build',
+    enforce: 'post',
+    transformIndexHtml(html) {
+      return html
+        .replace(/(<script\s+type="module")\s+crossorigin(\s+src="\/assets\/)/g, '$1$2')
+        .replace(/(<link\s+rel="(?:modulepreload|stylesheet)")\s+crossorigin(\s+href="\/assets\/)/g, '$1$2');
+    },
+  };
+}
+
 export default defineConfig({
   esbuild: {
     sourcemap: false,
@@ -61,6 +75,13 @@ export default defineConfig({
     host: '0.0.0.0',
     allowedHosts: true,
     hmr: false,
+    warmup: {
+      clientFiles: [
+        './src/main.tsx',
+        './src/App.tsx',
+        './src/components/WorkspaceTabs.tsx',
+      ],
+    },
   },
   preview: {
     port: 3000,
@@ -107,8 +128,9 @@ export default defineConfig({
             if (id.includes('@supabase')) return 'vendor-supabase';
             return 'vendor';
           }
+          // Only split pure zero-import leaf data files so Rollup never creates circular app chunks
           if (id.includes('/src/mod-data/teams')) return 'mod-teams';
-          if (id.includes('/src/data/clubsData') || id.includes('/src/data/randomEvents')) return 'game-data';
+          if (id.includes('/src/data/clubsData')) return 'clubs-data';
         },
       },
     },
@@ -118,6 +140,7 @@ export default defineConfig({
     tailwindcss(),
     stripDevSourceMaps(),
     disableHmrWebSocket(),
+    stripSameOriginCrossorigin(),
     VitePWA({
       registerType: 'prompt', // never auto-reload mid-session (an unsaved season-end would be lost)
       manifest: false, // Single source of truth: /public/manifest.json linked in index.html

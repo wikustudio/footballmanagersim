@@ -1,5 +1,5 @@
 import { GameState } from '../types';
-import { calculateClubFinancials } from '../data/gameConstants';
+import { calculateClubFinancials, getCountryMult, getLeagueScaledVal } from '../data/gameConstants';
 
 export interface AcademyRoiReport {
   rollingSpend3YrK: number;
@@ -48,9 +48,16 @@ export function calculateAcademySubLedger(state: GameState): AcademyRoiReport {
   // Cost per asset produced
   const effectiveCostPerGraduateK = Math.round(rollingSpend3YrK / Math.max(1, totalGraduates3Yr));
 
-  // Benchmark: Buying equivalent 70-76 OVR talent on open transfer market
+  // Benchmark: Buying equivalent division-standard talent on open transfer market (country & tier scaled)
   const tier = state.club.tier || 1;
-  const marketBenchmarkCostK = tier === 1 ? 2800 : tier === 2 ? 1400 : 700;
+  const country = state.club.country || 'GER';
+  const cMult = getCountryMult(country);
+  const marketBenchmarkCostK =
+    tier === 1
+      ? Math.max(25, Math.round(2800 * cMult))
+      : tier === 2
+      ? Math.max(12, Math.round(1400 * cMult))
+      : Math.max(5, getLeagueScaledVal(tier, 2800, country));
 
   const savingsVsMarketK = Math.max(0, marketBenchmarkCostK - effectiveCostPerGraduateK);
   const roiMultiplier = Number((marketBenchmarkCostK / Math.max(1, effectiveCostPerGraduateK)).toFixed(1));

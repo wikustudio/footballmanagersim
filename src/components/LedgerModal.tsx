@@ -1,8 +1,14 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { GameState } from '../types';
-import { getLeagueInfo, formatMoney, calculateClubFinancials, getCreditLimit, isReserveClub } from '../data/gameConstants';
+import { getLeagueInfo, formatMoney, calculateClubFinancials, getCreditLimit, isReserveClub, getLuxuryTaxThresholds } from '../data/gameConstants';
+import { evaluateClubFinancialHealth } from '../engine/financialHealthEngine';
 import { t as translate } from '../data/translations';
+
+const EUROPEAN_PRIZE_COUNTRIES = new Set([
+  'GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'SCO', 'WAL', 'POL', 'AUT', 'SUI', 'TUR',
+  'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK',
+]);
 
 interface LedgerModalProps {
   state: GameState;
@@ -14,7 +20,9 @@ interface LedgerModalProps {
 export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateScoutingDial, onClose }) => {
   const tr = (en: string, de?: string) => translate(lang, en, de);
   const t = tr;
-  const league = getLeagueInfo(state.club.tier, state.club.country || 'GER');
+  const clubCountry = state.club.country || 'GER';
+  const fmt = (val: number) => formatMoney(val, clubCountry);
+  const league = getLeagueInfo(state.club.tier, clubCountry);
   const fin = calculateClubFinancials({ ...state, isManaged: true });
   const financials = fin;
 
@@ -39,13 +47,36 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
 
   const operatingMargin = fin.net;
   
-  const creditLimit = getCreditLimit(state.club.tier, state.club.country || 'GER');
+  const creditLimit = getCreditLimit(state.club.tier, clubCountry);
+  const luxuryThresholds = getLuxuryTaxThresholds(clubCountry);
   const seasonsInDebt = state.seasonsInDebt || 0;
   const isDefensiveTactic = state.tactic === 'Defensive' || state.tactic === 'Catenaccio' || state.tactic === 'Park the Bus';
   const maxDebtYears = isDefensiveTactic ? 4 : 3;
 
   const currentBudget = typeof state.budget === 'number' ? state.budget : 100000;
   const projectedEndBalance = currentBudget + operatingMargin;
+  const treasuryYield = (fin as any).treasuryYield || 0;
+  const debtInterestRatePct = (fin as any).debtInterestRatePct || 10;
+  const overdraftTierLabel = (fin as any).overdraftTierLabel || 'Standard Overdraft';
+  const squadCostRatioPct = estRevenue > 0 ? Math.round((pureWages / estRevenue) * 100) : 0;
+  const squadCostBand =
+    squadCostRatioPct <= 55
+      ? { label: 'Lean Payroll', tone: 'text-emerald-700' }
+      : squadCostRatioPct <= 70
+      ? { label: 'UEFA Compliant', tone: 'text-sky-700' }
+      : squadCostRatioPct <= 85
+      ? { label: 'Tight Margin', tone: 'text-amber-800' }
+      : { label: 'Overstretched', tone: 'text-rose-700' };
+  const finHealth = evaluateClubFinancialHealth({
+    budget: currentBudget,
+    creditLimit,
+    estRevenue,
+    net: operatingMargin,
+    bankLoanPrincipal: state.bankLoan?.principal || 0,
+    seasonsInDebt,
+    reputation: state.reputation,
+    isPublic: state.isPublic,
+  });
 
 
   
@@ -97,20 +128,59 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
         {/* Scrollable Body */}
         <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-4 custom-scrollbar relative z-10 text-left">
         
-        {currentBudget > 60000 && (
+        {luxuryTax > 0 && (
           <div className="bg-rose-50 border border-rose-200 rounded-2xl p-3 text-left text-xs mb-3 flex items-start gap-2.5">
             <i className="fa-solid fa-sack-dollar text-rose-700 mt-0.5 shrink-0"></i>
             <div className="text-[11px] text-[#4B5563] leading-snug">
               <span className="font-bold text-rose-800 mr-1.5">{tr('FFP Luxury Tax Active:', 'FFP-Reichensteuer aktiv:')}</span>
               {tr(
-                `Luxury Tax active on cash reserves over ${formatMoney(60000)}: 10% >${formatMoney(60000)} · 25% >${formatMoney(150000)} · 40% >${formatMoney(300000)}. Reinvest before year-end to minimize taxation.`,
-                `Reichensteuer auf Barreserven über ${formatMoney(60000)}: 10% >${formatMoney(60000)} · 25% >${formatMoney(150000)} · 40% >${formatMoney(300000)}. Vor Saisonende reinvestieren.`
+                `Luxury Tax active on cash reserves over ${fmt(luxuryThresholds.t1)}: 10% >${fmt(luxuryThresholds.t1)} · 25% >${fmt(luxuryThresholds.t2)} · 40% >${fmt(luxuryThresholds.t3)}. Reinvest before year-end to minimize taxation.`,
+                `Reichensteuer auf Barreserven über ${fmt(luxuryThresholds.t1)}: 10% >${fmt(luxuryThresholds.t1)} · 25% >${fmt(luxuryThresholds.t2)} · 40% >${fmt(luxuryThresholds.t3)}. Vor Saisonende reinvestieren.`
               )}
             </div>
           </div>
         )}
 
         <div className="text-left space-y-3">
+          {/* Credit Rating & Financial Health Strip */}
+          <div
+            data-testid="ledger-credit-health-card"
+            className={`rounded-2xl p-3.5 border flex items-start justify-between gap-3 ${
+              finHealth.badgeTone === 'emerald'
+                ? 'bg-emerald-50/75 border-emerald-200 text-emerald-950'
+                : finHealth.badgeTone === 'sky'
+                ? 'bg-sky-50/75 border-sky-200 text-sky-950'
+                : finHealth.badgeTone === 'amber'
+                ? 'bg-amber-50/80 border-amber-200 text-amber-950'
+                : 'bg-rose-50/85 border-rose-200 text-rose-950'
+            }`}
+          >
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-black px-2 py-0.5 rounded-lg bg-white border border-current/20 tabular-nums">
+                  {finHealth.rating}
+                </span>
+                <span className="text-xs font-extrabold">{finHealth.label}</span>
+              </div>
+              <p className="text-[11px] opacity-85 mt-1 leading-snug">{finHealth.summary}</p>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold tabular-nums" data-testid="ledger-squad-cost-ratio">
+                <span className="opacity-75">Squad Cost Ratio (Wages/Rev):</span>
+                <span className={squadCostBand.tone}>
+                  {squadCostRatioPct}% · {squadCostBand.label}
+                </span>
+              </div>
+            </div>
+            <div className="text-right shrink-0 text-[10px] font-bold tabular-nums">
+              <div>{finHealth.loanSpreadLabel}</div>
+              {treasuryYield > 0 && (
+                <div className="text-emerald-700 mt-0.5">+{fmt(treasuryYield)}/yr Yield</div>
+              )}
+              {finHealth.overdraftAprPct > 0 && (
+                <div className="text-rose-700 mt-0.5">{finHealth.overdraftAprPct}% Overdraft APR</div>
+              )}
+            </div>
+          </div>
+
           {/* Compact 3-Column Treasury Summary */}
           <div className="bg-[#F5F4F0] rounded-2xl p-4 border border-[#E6E3DC]">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-center sm:text-left">
@@ -119,7 +189,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                   {tr('Current treasury', 'Aktuelles Budget')}
                 </span>
                 <span className={`text-lg sm:text-xl font-black tabular-nums ${currentBudget < 0 ? 'text-rose-700' : 'text-[#18191F]'}`}>
-                  {formatMoney(currentBudget)}
+                  {fmt(currentBudget)}
                 </span>
               </div>
               <div className="p-2 sm:p-0 border-b sm:border-b-0 sm:border-r border-[#E6E3DC] sm:px-3">
@@ -127,7 +197,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                   {tr('Projected margin', 'Betriebsbilanz')}
                 </span>
                 <span className={`text-lg sm:text-xl font-black tabular-nums ${operatingMargin >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                  {operatingMargin >= 0 ? '+' : ''}{formatMoney(operatingMargin)}
+                  {operatingMargin >= 0 ? '+' : ''}{fmt(operatingMargin)}
                 </span>
               </div>
               <div className="p-2 sm:p-0 sm:pl-3">
@@ -135,7 +205,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                   {tr('Est. end balance', 'Gesch. Saisonende')}
                 </span>
                 <span className={`text-lg sm:text-xl font-black tabular-nums ${projectedEndBalance < 0 ? 'text-rose-700' : 'text-sky-700'}`}>
-                  {formatMoney(projectedEndBalance)}
+                  {fmt(projectedEndBalance)}
                 </span>
               </div>
             </div>
@@ -155,47 +225,47 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
             {matchdayIncomeK >= 1 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-[#4B5563]">{tr('Matchday Income', 'Spieltageinnahmen')}</span>
-                <span className="text-[#18191F] tabular-nums font-semibold">+{formatMoney(matchdayIncomeK)}</span>
+                <span className="text-[#18191F] tabular-nums font-semibold">+{fmt(matchdayIncomeK)}</span>
               </div>
             )}
             
             {league.tvPrize > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-[#4B5563]">{tr('TV Rights', 'TV-Rechte')}</span>
-                <span className="text-[#18191F] tabular-nums font-semibold">+{formatMoney(league.tvPrize)}</span>
+                <span className="text-[#18191F] tabular-nums font-semibold">+{fmt(league.tvPrize)}</span>
               </div>
             )}
             
             <div className="flex justify-between text-xs mb-1.5">
               <span className="text-[#4B5563]">{tr('League Position (Est.)', 'Liga-Platzierung (Gesch.)')}</span>
-              <span className="text-[#18191F] tabular-nums font-semibold">+{formatMoney(posPrizeK)}</span>
+              <span className="text-[#18191F] tabular-nums font-semibold">+{fmt(posPrizeK)}</span>
             </div>
             
             {euroRev > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
-                <span className="text-[#4B5563]">{['GER','ENG','ESP','ITA','FRA','POR','SCO','WAL','POL','AUT','SUI','TUR'].includes(state.club.country || 'GER') ? 'European Prize' : 'Continental Prize'} ({state.euroStatus})</span>
-                <span className="text-[#18191F] tabular-nums font-semibold">+{formatMoney(euroRev)}</span>
+                <span className="text-[#4B5563]">{EUROPEAN_PRIZE_COUNTRIES.has(clubCountry) ? 'European Prize' : 'Continental Prize'} ({state.euroStatus})</span>
+                <span className="text-[#18191F] tabular-nums font-semibold">+{fmt(euroRev)}</span>
               </div>
             )}
             
             {parentClubGrant > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-[#4B5563]">{isReserveClub(state.club.name) ? tr('Parent Club Grant (II Team)', 'Mutterverein-Zuschuss (II)') : tr('Association Grant', 'Verbandszuschuss')}</span>
-                <span className="text-emerald-700 tabular-nums font-semibold">+{formatMoney(parentClubGrant)}</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(parentClubGrant)}</span>
               </div>
             )}
             
             {fin.boardSubsidy > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-[#4B5563]">{tr('Board Subsidy', 'Vorstandszuschuss')}</span>
-                <span className="text-emerald-700 tabular-nums font-semibold">+{formatMoney(fin.boardSubsidy)}</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(fin.boardSubsidy)}</span>
               </div>
             )}
 
             {(fin as any).academyDividend > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-[#4B5563]">{tr('Youth Solidarity Dividend (Lvl 5)', 'Solidaritätsdividende (Akademie Lvl 5)')}</span>
-                <span className="text-emerald-700 tabular-nums font-semibold">+{formatMoney((fin as any).academyDividend)}</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt((fin as any).academyDividend)}</span>
               </div>
             )}
             
@@ -205,7 +275,14 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                   {tr('Stadium Naming Rights', 'Stadion-Namensrechte')}
                   {state.stadiumNamingRights?.partnerName ? ` (${state.stadiumNamingRights.partnerName})` : ''}
                 </span>
-                <span className="text-emerald-700 tabular-nums font-semibold shrink-0">+{formatMoney(namingRightsIncome)}</span>
+                <span className="text-emerald-700 tabular-nums font-semibold shrink-0">+{fmt(namingRightsIncome)}</span>
+              </div>
+            )}
+
+            {treasuryYield > 0 && (
+              <div className="flex justify-between text-xs mb-1.5">
+                <span className="text-[#4B5563]">Treasury Reserve Yield (4%)</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(treasuryYield)}</span>
               </div>
             )}
             
@@ -219,20 +296,20 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 )}
               </span>
               <span className={`tabular-nums font-semibold ${sponsorInc < 0 ? 'text-rose-700' : 'text-[#18191F]'}`}>
-                {sponsorInc < 0 ? '' : '+'}{formatMoney(sponsorInc)}
+                {sponsorInc < 0 ? '' : '+'}{fmt(sponsorInc)}
               </span>
             </div>
 
             {extraSponsorInc > 0 && (
               <div className="text-[10px] text-emerald-800 bg-emerald-50/70 border border-emerald-200/80 rounded-xl px-2.5 py-1.5 mb-2 flex justify-between items-center gap-2">
                 <span>{tr('Upfront Commercial Deals (Already Credited to Treasury)', 'Sofort-Sponsorendeals (Bereits auf Konto gebucht)')}</span>
-                <span className="font-bold tabular-nums shrink-0">+{formatMoney(extraSponsorInc)}</span>
+                <span className="font-bold tabular-nums shrink-0">+{fmt(extraSponsorInc)}</span>
               </div>
             )}
 
             <div className="flex justify-between text-xs pt-1.5 mb-3 border-t border-dashed border-[#E6E3DC] font-semibold">
               <span className="text-[#4B5563]">{tr('Total Operating Income', 'Gesamte Betriebseinnahmen')}</span>
-              <span className="text-emerald-700 tabular-nums font-bold">+{formatMoney(estRevenue)}</span>
+              <span className="text-emerald-700 tabular-nums font-bold">+{fmt(estRevenue)}</span>
             </div>
             
             <div className="text-[11px] text-rose-700 font-bold mb-2.5 mt-3 border-b border-[#E6E3DC] pb-1.5">
@@ -241,12 +318,12 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
             
             <div className="flex justify-between text-xs mb-1.5 flex-wrap">
               <span className="text-[#4B5563]">{tr('Squad Wage', 'Kader-Gehaelter')}</span>
-              <span className="text-[#18191F] tabular-nums font-semibold">-{formatMoney((fin as any).pureWages)}</span>
+              <span className="text-[#18191F] tabular-nums font-semibold">-{fmt((fin as any).pureWages)}</span>
               {(state.veteranRingerActive || state.veteranRingerSignedThisSeason) && (
                 <div className="w-full text-[10px] text-amber-700 mt-0.5">
                   {tr(
-                    `Includes Veteran Ringer Contract (${state.veteranRingerName || 'Legend'}: -${formatMoney((fin as any).veteranRingerWageSurcharge || state.veteranRingerWageK || 0)})`,
-                    `Enthält Altstar-Vertrag (${state.veteranRingerName || 'Ikone'}: -${formatMoney((fin as any).veteranRingerWageSurcharge || state.veteranRingerWageK || 0)})`
+                    `Includes Veteran Ringer Contract (${state.veteranRingerName || 'Legend'}: -${fmt((fin as any).veteranRingerWageSurcharge || state.veteranRingerWageK || 0)})`,
+                    `Enthält Altstar-Vertrag (${state.veteranRingerName || 'Ikone'}: -${fmt((fin as any).veteranRingerWageSurcharge || state.veteranRingerWageK || 0)})`
                   )}
                 </div>
               )}
@@ -255,29 +332,29 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
             {(fin as any).luxuryTax > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-rose-700 font-medium">{tr('FFP Wealth & Luxury Tax', 'FFP Reichensteuer')}</span>
-                <span className="text-rose-700 tabular-nums font-semibold">-{formatMoney((fin as any).luxuryTax)}</span>
+                <span className="text-rose-700 tabular-nums font-semibold">-{fmt((fin as any).luxuryTax)}</span>
               </div>
             )}
             
             <div className="flex justify-between text-xs mb-1.5 flex-wrap">
               <span className="text-[#4B5563]">{tr('Stadium Upkeep', 'Stadion-Unterhalt')}</span>
-              <span className="text-[#18191F] tabular-nums font-semibold">-{formatMoney(stadiumTotal)}</span>
+              <span className="text-[#18191F] tabular-nums font-semibold">-{fmt(stadiumTotal)}</span>
               {fin.venueRentFee > 0 && <div className="w-full text-[10px] text-amber-700 mt-0.5">{tr('Includes Venue Lease Deficit Fee', 'Enthaelt Stadion-Ausweichmiete')}</div>}
             </div>
             
             <div className="flex justify-between text-xs mb-1.5">
               <span className="text-[#4B5563]">{tr('Medical Staff', 'Medizin-Personal')}</span>
-              <span className="text-[#18191F] tabular-nums font-semibold">-{formatMoney(medicalTotal)}</span>
+              <span className="text-[#18191F] tabular-nums font-semibold">-{fmt(medicalTotal)}</span>
             </div>
             
             <div className="flex justify-between text-xs mb-1.5 flex-wrap">
               <span className="text-[#4B5563]">{tr('Academy & Youth Scouting', 'Jugendakademie & Scouting')}</span>
-              <span className="text-[#18191F] tabular-nums font-semibold">-{formatMoney(youthTotal)}</span>
+              <span className="text-[#18191F] tabular-nums font-semibold">-{fmt(youthTotal)}</span>
               {(fin as any).scoutingDialExtraK > 0 && (
                 <div className="w-full text-[10px] text-emerald-700 mt-0.5">
                   {tr(
-                    `Includes +${(fin as any).scoutingDialPct}% Extra Youth Scouting (-${formatMoney((fin as any).scoutingDialExtraK)}/yr)`,
-                    `Enthält +${(fin as any).scoutingDialPct}% Extra-Jugendscouting (-${formatMoney((fin as any).scoutingDialExtraK)}/Jahr)`
+                    `Includes +${(fin as any).scoutingDialPct}% Extra Youth Scouting (-${fmt((fin as any).scoutingDialExtraK)}/yr)`,
+                    `Enthält +${(fin as any).scoutingDialPct}% Extra-Jugendscouting (-${fmt((fin as any).scoutingDialExtraK)}/Jahr)`
                   )}
                 </div>
               )}
@@ -286,14 +363,16 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
             {severanceOp > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-rose-700 font-medium">{tr('Coach Severance Pay', 'Trainer-Abfindungen')}</span>
-                <span className="text-rose-700 tabular-nums font-semibold">-{formatMoney(severanceOp)}</span>
+                <span className="text-rose-700 tabular-nums font-semibold">-{fmt(severanceOp)}</span>
               </div>
             )}
 
             {(fin as any).debtInterest > 0 && (
               <div className="flex justify-between text-xs mb-1.5 mt-2 pt-2 border-t border-[#E6E3DC]">
-                <span className="text-rose-700 font-medium">{tr('Interest Payment on Debt (10%)', 'Zinszahlungen auf Schulden (10%)')}</span>
-                <span className="text-rose-700 tabular-nums font-semibold">-{formatMoney((fin as any).debtInterest)}</span>
+                <span className="text-rose-700 font-medium">
+                  Overdraft Debt Interest ({debtInterestRatePct}% · {overdraftTierLabel})
+                </span>
+                <span className="text-rose-700 tabular-nums font-semibold">-{fmt((fin as any).debtInterest)}</span>
               </div>
             )}
 
@@ -310,7 +389,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                     )}
                   </span>
                 </span>
-                <span className="text-rose-700 tabular-nums font-semibold">-{formatMoney(bankLoanDebtService)}</span>
+                <span className="text-rose-700 tabular-nums font-semibold">-{fmt(bankLoanDebtService)}</span>
               </div>
             )}
 
@@ -318,20 +397,20 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               <div className="flex items-center justify-between text-xs mb-1.5 mt-2 pt-2 border-t border-[#E6E3DC] text-amber-800 font-medium">
                 <span>{t('Public Shareholder Dividend', 'Aktionärsdividende')}</span>
                 <span className="font-bold tabular-nums">
-                  -{formatMoney(shareholderDividend)}
+                  -{fmt(shareholderDividend)}
                 </span>
               </div>
             )}
 
             <div className="flex justify-between text-xs pt-1.5 mt-2 border-t border-dashed border-[#E6E3DC] font-semibold">
               <span className="text-[#4B5563]">{tr('Total Operating Expenses', 'Gesamte Betriebsausgaben')}</span>
-              <span className="text-rose-700 tabular-nums font-bold">-{formatMoney(wages)}</span>
+              <span className="text-rose-700 tabular-nums font-bold">-{fmt(wages)}</span>
             </div>
 
             <div className="border-t border-[#E6E3DC] mt-3 pt-2.5 flex items-center justify-between font-bold text-sm">
               <span className="text-[#18191F]">{tr('Annual Projected Margin', 'Prognostizierte Betriebsbilanz')}</span>
               <span className={`tabular-nums font-black ${operatingMargin >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {operatingMargin >= 0 ? '+' : ''}{formatMoney(operatingMargin)}
+                {operatingMargin >= 0 ? '+' : ''}{fmt(operatingMargin)}
               </span>
             </div>
             <p className="text-[11px] text-[#6B7280] mt-1 text-left font-medium">
@@ -347,7 +426,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 <span>{tr('Credit & debt rules', 'Kredit & Schuldenregeln')}</span>
               </span>
               <span className="text-[#18191F] tabular-nums text-xs font-bold">
-                {tr('Max limit:', 'Max Limit:')} -{formatMoney(creditLimit)}
+                {tr('Max limit:', 'Max Limit:')} -{fmt(creditLimit)}
               </span>
             </div>
 
@@ -364,14 +443,20 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               </span>
             </div>
 
+            <div className="pt-2 border-t border-[#E6E3DC] text-[11px] text-[#4B5563] leading-relaxed space-y-1">
+              <div>
+                <strong className="text-[#18191F]">Tiered Overdraft APR:</strong> 10% mild (≤35% limit) · 16% heavy (35–70%) · 24% distressed (&gt;70%).
+              </div>
+              <div>
+                <strong className="text-[#18191F]">FFP Discipline:</strong> Debt beyond 65% of credit ceiling triggers automatic point deductions even with operating profit. Staying debt-free & profitable earns 4% reserve yield, +3 Morale & +1 Reputation.
+              </div>
+            </div>
+
             {(currentBudget < 0 || seasonsInDebt > 0) && (
               <div className="pt-2 border-t border-[#E6E3DC] text-[11px] text-rose-800 leading-relaxed flex items-start gap-2">
                 <i className="fa-solid fa-triangle-exclamation text-rose-600 text-xs mt-0.5 shrink-0"></i>
                 <span>
-                  {tr(
-                    `Finishing in debt triggers point deductions & 10% interest. After ${maxDebtYears} red seasons: Emergency Fire Sale (-40% to -50% squad OVR) or administrative demotion!`,
-                    `Saisonabschluss im Minus führt zu Punktabzügen & 10% Zinsen. Nach ${maxDebtYears} Schuldenjahren: Notverkäufe (-40% bis -50% GES) oder Zwangsabstieg!`
-                  )}
+                  {`Finishing in debt triggers tier-scaled FFP point deductions & ${debtInterestRatePct}% overdraft interest. After ${maxDebtYears} red seasons: Emergency Fire Sale (-40% to -50% squad OVR) or administrative demotion!`}
                 </span>
               </div>
             )}
@@ -389,7 +474,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 </div>
                 <div className="flex justify-between items-center text-[#4B5563] text-[11px]">
                   <span>{tr('Principal Repayment / Yr', 'Tilgung p.a.')}</span>
-                  <span className="text-rose-700 font-semibold tabular-nums">-{formatMoney(state.bankLoan.annualPayment)}/yr</span>
+                  <span className="text-rose-700 font-semibold tabular-nums">-{fmt(state.bankLoan.annualPayment)}/yr</span>
                 </div>
                 <div className="flex justify-between items-center text-[#4B5563] text-[11px] mt-0.5">
                   <span>{tr('Estimated Balance Due', 'Restverbindlichkeit')}</span>

@@ -53,16 +53,16 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
           title: { en: 'Reassure them (PR Cost)', de: 'Beruhigen (PR-Kosten)' },
           goodPct: 100,
           goodTxt: { 
-            en: `Sponsor secured (-${formatMoney(prCost)})`, 
-            de: `Sponsor gesichert (-${formatMoney(prCost)})` 
+            en: `Sponsor secured (-${formatMoney(prCost, clubCountry)})`, 
+            de: `Sponsor gesichert (-${formatMoney(prCost, clubCountry)})` 
           },
         },
         opt2: {
           title: { en: 'Ignore them', de: 'Ignorieren' },
           goodPct: 100,
           goodTxt: { 
-            en: `Budget cut (-${formatMoney(budgetPenalty)})`, 
-            de: `Budgetkürzung (-${formatMoney(budgetPenalty)})` 
+            en: `Budget cut (-${formatMoney(budgetPenalty, clubCountry)})`, 
+            de: `Budgetkürzung (-${formatMoney(budgetPenalty, clubCountry)})` 
           },
         },
         cost: prCost,
@@ -93,16 +93,16 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
         title: { en: 'Fund Specialist Surgery', de: 'Spezialisten-OP finanzieren' },
         goodPct: 100,
         goodTxt: { 
-          en: `Player Saved · 0 OVR Loss (-${formatMoney(surgeryCost)})`, 
-          de: `Spieler gerettet · Kein GES-Verlust (-${formatMoney(surgeryCost)})` 
+          en: `Player Saved · 0 OVR Loss (-${formatMoney(surgeryCost, clubCountry)})`, 
+          de: `Spieler gerettet · Kein GES-Verlust (-${formatMoney(surgeryCost, clubCountry)})` 
         },
       },
       opt2: {
         title: { en: 'Trust Squad Backups', de: 'Auf interne Ersatzspieler setzen' },
         goodPct: 100,
         goodTxt: { 
-          en: `Save Budget (${formatMoney(0)}) · Squad OVR -1`, 
-          de: `Budget geschont (${formatMoney(0)}) · Kader GES -1` 
+          en: `Save Budget (${formatMoney(0, clubCountry)}) · Squad OVR -1`, 
+          de: `Budget geschont (${formatMoney(0, clubCountry)}) · Kader GES -1` 
         },
       },
       cost: surgeryCost,
@@ -156,8 +156,8 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
         title: { en: 'Accept Tour (Cash vs Fatigue)', de: 'Einladung annehmen (Geld vs Ermüdung)' },
         goodPct: 100,
         goodTxt: { 
-          en: `Earn Revenue (+${formatMoney(tourPrize)}) · Travel Fatigue (-1 OVR)`, 
-          de: `Einnahmen (+${formatMoney(tourPrize)}) · Reisestress (-1 GES)` 
+          en: `Earn Revenue (+${formatMoney(tourPrize, clubCountry)}) · Travel Fatigue (-1 OVR)`, 
+          de: `Einnahmen (+${formatMoney(tourPrize, clubCountry)}) · Reisestress (-1 GES)` 
         },
       },
       opt2: {

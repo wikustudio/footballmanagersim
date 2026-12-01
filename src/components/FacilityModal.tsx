@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { GameState, Language } from '../types';
 import { t as tr } from '../data/translations';
-import { formatMoney, getAcademyCallUpCap, getAcademyScoutCap, getLeagueScaledVal } from '../data/gameConstants';
+import { formatMoney, getAcademyCallUpCap, getAcademyScoutCap, getLeagueScaledVal, getAcademySolidarityDividendK } from '../data/gameConstants';
 import { YOUTH_ACADEMY_MILESTONES, MEDICAL_CENTER_MILESTONES } from '../engine/seasonSimEngine';
 
 export interface FacilityModalProps {
@@ -154,7 +154,7 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
               <div className="text-xs font-bold tracking-tight text-[#18191F] tabular-nums leading-tight truncate">
                 {isAcademy
                   ? currentLevel >= 5
-                    ? `${formatMoney(getLeagueScaledVal(state.club.tier || 1, 1500, state.club.country || 'GER'), state.club.country)}/${t('yr Dividend', 'J Dividende')}`
+                    ? `${formatMoney(getAcademySolidarityDividendK(state.club.country || 'GER', state.club.tier || 1), state.club.country)}/${t('yr Dividend', 'J Dividende')}`
                     : currentLevel >= 4
                     ? t('15% Wonderkid', '15% Wunderkind')
                     : currentLevel >= 3
@@ -297,7 +297,7 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
               <div className="flex justify-between items-center pt-2 border-t border-[#E6E3DC] text-xs">
                 <span className="text-[#4B5563]">{t('Upgrade Cost', 'Baukosten')}</span>
                 <span className="font-extrabold text-[#18191F] text-sm tracking-tight tabular-nums">
-                  {formatMoney(cost)}
+                  {formatMoney(cost, state.club.country)}
                 </span>
               </div>
             )}
@@ -306,12 +306,12 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
               <span className="text-[#4B5563]">{t('Annual Upkeep', 'Jährliche Betriebskosten')}</span>
               <div className="text-right tracking-tight tabular-nums">
                 {isMax ? (
-                  <span className="font-bold text-[#18191F]">{formatMoney(currentUpkeep)}/yr</span>
+                  <span className="font-bold text-[#18191F]">{formatMoney(currentUpkeep, state.club.country)}/yr</span>
                 ) : (
                   <>
-                    <span className="font-bold text-rose-700">{formatMoney(newUpkeep)}/yr</span>
+                    <span className="font-bold text-rose-700">{formatMoney(newUpkeep, state.club.country)}/yr</span>
                     <span className="text-[10px] text-[#9A9890] line-through ml-1.5 font-normal">
-                      {formatMoney(currentUpkeep)}/yr
+                      {formatMoney(currentUpkeep, state.club.country)}/yr
                     </span>
                   </>
                 )}
@@ -353,7 +353,7 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
                 ? t(`Construction Limit Reached (${totalProjects}/2)`, `Baugrenze erreicht (${totalProjects}/2)`)
                 : !canAfford
                 ? t('Insufficient Funds', 'Nicht genügend Budget')
-                : t(`Authorize Level ${nextLevel} Upgrade (${formatMoney(cost)})`, `Stufe ${nextLevel} Ausbau (${formatMoney(cost)})`)}
+                : t(`Authorize Level ${nextLevel} Upgrade (${formatMoney(cost, state.club.country)})`, `Stufe ${nextLevel} Ausbau (${formatMoney(cost, state.club.country)})`)}
             </button>
 
             <button

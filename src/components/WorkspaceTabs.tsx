@@ -34,6 +34,11 @@ import {
 } from '../data/gameConstants';
 import { calculateSponsorDealOffers } from '../engine/commercialEngine';
 import { getLoanProgress } from '../engine/creditFacilityEngine';
+import {
+  evaluateClubFinancialHealth,
+  getCapitalVentureOffers,
+  CapitalVentureId,
+} from '../engine/financialHealthEngine';
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
 import { calculateYouthCohortOvr, evaluateYouthChampionshipEntry } from '../engine/ovrAndYouthHelpers';
 import { StadiumBowl3D } from './StadiumBowl3D';
@@ -104,11 +109,13 @@ interface WorkspaceTabsProps {
   onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
+  onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
   onSelectStadiumPolicy: (policy: StadiumPolicy) => void;
   onToggleVipHospitality?: () => void;
   onOpenNamingRights: () => void;
   onOpenAttendanceAnalytics: () => void;
   onSponsorSelect: (type: 0 | 1 | 2) => void;
+  onLaunchCapitalVenture?: (ventureId: CapitalVentureId) => void;
   onOpenLedger: () => void;
   onOpenBankLoan: () => void;
   onOpenMarketing: () => void;
@@ -169,11 +176,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onSelectStadiumRoof,
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
+  onSelectStadiumColor,
   onSelectStadiumPolicy,
   onToggleVipHospitality,
   onOpenNamingRights,
   onOpenAttendanceAnalytics,
   onSponsorSelect,
+  onLaunchCapitalVenture,
   onOpenLedger,
   onOpenBankLoan,
   onOpenMarketing,
@@ -405,9 +414,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     },
     {
       id: 'ultras',
-      title: 'Fortress Curva',
+      title: 'Ultras First',
       badge: '+1 Squad OVR',
-      desc: '+1 Squad OVR immediately & vocal terrace home fortress. Note: Lacks corporate executive revenue, triggering significantly more money-issue & budget events.',
+      desc: '+1 Squad OVR immediately & full curva fan culture with pyro, two-stick banners & club-crested flags. Note: Lacks corporate executive revenue, triggering more money-issue & budget events.',
     },
     {
       id: 'commercial',
@@ -423,20 +432,49 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     },
   ];
 
+  const clubCreditLimit = getCreditLimit(state.club.tier || 1, state.club.country || 'GER');
+  const clubFinancialHealth = evaluateClubFinancialHealth({
+    budget: state.budget,
+    creditLimit: clubCreditLimit,
+    estRevenue: financials.estRevenue,
+    net: financials.net,
+    bankLoanPrincipal: state.bankLoan?.principal || 0,
+    seasonsInDebt: state.seasonsInDebt || 0,
+    reputation: state.reputation,
+    isPublic: state.isPublic,
+  });
+
   // Shared Treasury Card Builder
-  const renderTreasuryCard = (compact = false) => (
-    <div className="editorial-card p-4 sm:p-5">
-      <div className="flex items-center justify-between mb-1">
+  const renderTreasuryCard = (compact = false, extraClassName = '') => (
+    <div className={`editorial-card p-4 sm:p-5 ${extraClassName}`.trim()}>
+      <div className="flex items-center justify-between mb-1 gap-1.5">
         <span className="text-xs font-extrabold text-[#18191F]">Treasury</span>
-        <span
-          className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-            state.budget < 0
-              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-              : 'bg-[#F6F5F1] text-[#6B7280] border border-[#E6E3DC]'
-          }`}
-        >
-          {state.isPublic || state.ipoDone ? 'Listed PLC' : state.budget < 0 ? 'In Debt' : 'Solvent'}
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span
+            data-testid="treasury-credit-rating"
+            className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border tabular-nums ${
+              clubFinancialHealth.badgeTone === 'emerald'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : clubFinancialHealth.badgeTone === 'sky'
+                ? 'bg-sky-50 text-sky-700 border-sky-200'
+                : clubFinancialHealth.badgeTone === 'amber'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-rose-50 text-rose-700 border-rose-200'
+            }`}
+            title={clubFinancialHealth.summary}
+          >
+            {clubFinancialHealth.rating}
+          </span>
+          <span
+            className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+              state.budget < 0
+                ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                : 'bg-[#F6F5F1] text-[#6B7280] border border-[#E6E3DC]'
+            }`}
+          >
+            {state.isPublic || state.ipoDone ? 'Listed PLC' : state.budget < 0 ? 'In Debt' : 'Solvent'}
+          </span>
+        </div>
       </div>
       <div className="text-[11px] font-medium text-[#6B7280]">Available balance</div>
       <div
@@ -971,6 +1009,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   roofType={state.stadiumRoofType}
                   floodlightType={state.stadiumFloodlightType}
                   scoreboardType={state.stadiumScoreboardType}
+                  stadiumColor={state.stadiumColor}
+                  stadiumSecondaryColor={state.stadiumSecondaryColor}
                   stadiumPolicy={state.stadiumPolicy || 'balanced'}
                   vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
                   attendance={displayedAttendance}
@@ -1269,16 +1309,16 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     const sponsorOffers = calculateSponsorDealOffers(state);
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="commercial-3col-grid">
-        {/* Left Column */}
-        <div className="lg:col-span-3 flex flex-col gap-4 h-full">
-          {renderTreasuryCard(false)}
+        {/* Left Column (dissolves on <lg so cards follow optimal mobile flow) */}
+        <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
+          {renderTreasuryCard(false, 'order-1 lg:order-none')}
 
           {/* Loans Card (Stretches to align bottom edge flush) */}
-          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-6 lg:order-none">
             <div>
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-extrabold text-[#18191F]">Loans</h3>
-                <span className="text-[10px] font-semibold text-[#6B7280]">10 · 15 · 25 yr</span>
+                <span className="text-[10px] font-semibold text-[#6B7280]">{clubFinancialHealth.rating} · {clubFinancialHealth.loanSpreadLabel}</span>
               </div>
               <div className="text-[11px] text-[#6B7280] mt-2">
                 {state.bankLoan ? 'Remaining Principal' : 'Available credit line'}
@@ -1294,7 +1334,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
                     {state.bankLoan
                       ? `${formatMoney(state.bankLoan.annualPayment)}/yr`
-                      : `${formatMoney(Math.round(maxLoanAmount * 0.085))}/yr`}
+                      : `${formatMoney(Math.max(1, Math.round((maxLoanAmount * (1 + 0.425 * clubFinancialHealth.loanInterestMultiplier)) / 15)))}/yr`}
                   </div>
                 </div>
                 <div className="editorial-well p-2.5">
@@ -1320,25 +1360,27 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* Center Column */}
-        <div className="lg:col-span-6 flex flex-col gap-4 h-full">
-          <ClubCampus3D
-            scene="hq"
-            club={state.club}
-            commercialLevel={commercialLevel}
-            academyLevel={acadLvl}
-            medicalLevel={medLvl}
-            isPublic={Boolean(state.isPublic)}
-            estRevenueK={financials.estRevenue}
-            valuationK={valuationK}
-            isModActive={isModActive}
-            primaryActionLabel="Financial Ledger"
-            secondaryActionLabel="PLC Shares"
-            onPrimaryAction={onOpenLedger}
-            onSecondaryAction={onOpenIpo}
-          />
+        <div className="contents lg:flex lg:col-span-6 lg:flex-col lg:gap-4 lg:h-full">
+          <div className="order-4 lg:order-none">
+            <ClubCampus3D
+              scene="hq"
+              club={state.club}
+              commercialLevel={commercialLevel}
+              academyLevel={acadLvl}
+              medicalLevel={medLvl}
+              isPublic={Boolean(state.isPublic)}
+              estRevenueK={financials.estRevenue}
+              valuationK={valuationK}
+              isModActive={isModActive}
+              primaryActionLabel="Financial Ledger"
+              secondaryActionLabel="PLC Shares"
+              onPrimaryAction={onOpenLedger}
+              onSecondaryAction={onOpenIpo}
+            />
+          </div>
 
           {/* Sponsorship Deals w/ Direct-Linked Cards (Stretches to align bottom edge flush) */}
-          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-2 lg:order-none">
             {(() => {
               const pitchedCount = Math.min(3, state.sponsorsPitchedThisSeason || 0);
               const quotaExhausted = pitchLeft <= 0;
@@ -1498,12 +1540,120 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               );
             })()}
           </div>
+
+          {/* Strategic Capital Desk (Risk-Reward Treasury Allocations) */}
+          {(() => {
+            const ventureOffers = getCapitalVentureOffers({
+              budget: state.budget,
+              creditLimit: clubCreditLimit,
+              tier: state.club.tier || 1,
+              academyLevel: acadLvl,
+              reputation: state.reputation,
+              rating: clubFinancialHealth.rating,
+              usedThisSeason: Boolean(state.capitalVentureUsedThisSeason),
+              hasActiveVenture: Boolean(state.activeCapitalVenture),
+            });
+            const isDistressedFrozen =
+              state.budget < 0 ||
+              clubFinancialHealth.rating === 'B' ||
+              clubFinancialHealth.rating === 'CCC';
+            return (
+              <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none" data-testid="strategic-capital-desk">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#18191F]">Strategic Capital Desk</h3>
+                    <p className="text-[11px] font-medium text-[#6B7280]">
+                      {state.activeCapitalVenture
+                        ? `Active allocation: ${state.activeCapitalVenture.title} (${formatMoney(state.activeCapitalVenture.stakeK)} staked · settles on Decision Day)`
+                        : !clubFinancialHealth.canLaunchCapitalVenture && !isDistressedFrozen
+                        ? 'Sign a sponsor or build cash reserves to deploy surplus capital (1/season)'
+                        : 'Deploy surplus cash for guaranteed yield or calculated high-upside returns (1/season)'}
+                    </p>
+                  </div>
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border tabular-nums ${
+                      state.activeCapitalVenture
+                        ? 'bg-sky-50 text-sky-800 border-sky-200'
+                        : clubFinancialHealth.canLaunchCapitalVenture
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : isDistressedFrozen
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-[#F6F5F1] text-[#6B7280] border-[#E6E3DC]'
+                    }`}
+                  >
+                    {state.activeCapitalVenture
+                      ? '1/1 Active'
+                      : clubFinancialHealth.canLaunchCapitalVenture
+                      ? clubFinancialHealth.rating === 'AAA' || clubFinancialHealth.rating === 'AA'
+                        ? `${clubFinancialHealth.rating} +5% Edge`
+                        : 'Open'
+                      : isDistressedFrozen
+                      ? 'FFP Frozen'
+                      : 'Need Cash Reserve'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  {ventureOffers.map((offer) => {
+                    const isActiveThis = state.activeCapitalVenture?.id === offer.id;
+                    const isLocked = Boolean(offer.lockedReason);
+                    return (
+                      <button
+                        key={offer.id}
+                        type="button"
+                        data-testid={`capital-venture-${offer.id}`}
+                        disabled={isLocked || !onLaunchCapitalVenture}
+                        onClick={() => onLaunchCapitalVenture && onLaunchCapitalVenture(offer.id)}
+                        className={`p-3 rounded-2xl border text-left transition flex flex-col justify-between ${
+                          isActiveThis
+                            ? 'bg-sky-50 border-sky-300 cursor-default'
+                            : isLocked
+                            ? 'bg-[#F6F5F1] border-[#E6E3DC] opacity-60 cursor-not-allowed'
+                            : 'bg-[#F6F5F1] border-[#E6E3DC] hover:border-[#18191F] cursor-pointer'
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-1 mb-1">
+                            <span className="text-[11px] font-extrabold text-[#18191F] leading-tight">
+                              {offer.title}
+                            </span>
+                            <span
+                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                                offer.riskLabel === 'Low Risk'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : offer.riskLabel === 'Calculated Risk'
+                                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                                  : 'bg-rose-50 text-rose-700 border border-rose-200'
+                              }`}
+                            >
+                              {offer.successChancePct}%
+                            </span>
+                          </div>
+                          <div className="text-[10px] text-[#6B7280] leading-snug mb-2">
+                            {offer.subtitle}
+                          </div>
+                        </div>
+                        <div className="pt-2 border-t border-[#E6E3DC] flex items-center justify-between text-[10px] tabular-nums">
+                          <span className="font-bold text-[#18191F]">
+                            Stake -{formatMoney(offer.stakeK)}
+                          </span>
+                          <span className="font-extrabold text-emerald-700">
+                            +{formatMoney(offer.potentialProfitK)} max
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })()}
         </div>
 
         {/* Right Column */}
-        <div className="lg:col-span-3 flex flex-col gap-4 h-full">
+        <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
           {/* Marketing & PR */}
-          <div className="editorial-card p-4 sm:p-5">
+          <div className="editorial-card p-4 sm:p-5 order-5 lg:order-none">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#18191F]">Marketing & PR</h3>
               <span className="text-[11px] font-semibold text-[#6B7280]">
@@ -1548,7 +1698,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           </div>
 
           {/* Go Public / IPO (Stretches to align bottom edge flush) */}
-          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-7 lg:order-none">
             <div>
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-extrabold text-[#18191F]">Go Public / IPO</h3>
@@ -1602,8 +1752,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="squad-3col-grid">
         {/* Left Column */}
-        <div className="lg:col-span-3 flex flex-col gap-4 h-full">
-          <div className="editorial-card p-4 sm:p-5">
+        <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
+          <div className="editorial-card p-4 sm:p-5 order-1 lg:order-none">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <ClubLogo club={state.club} size={28} isModActive={isModActive} className="w-7 h-7 shrink-0" />
@@ -1673,7 +1823,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             const isPlayed = entryCheck.reasonCode === 'already_played';
             const isMidSeasonLocked = entryCheck.reasonCode === 'not_preseason';
             return (
-              <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+              <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-6 lg:order-none">
                 <div>
                   <div className="flex items-center justify-between">
                     <h3 className="text-xs font-extrabold text-[#18191F]">Youth Tournament</h3>
@@ -1719,27 +1869,29 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* Center Column */}
-        <div className="lg:col-span-6 flex flex-col gap-4 h-full">
-          <ClubCampus3D
-            scene="training"
-            club={state.club}
-            academyLevel={state.club.academyLevel || 1}
-            medicalLevel={state.club.medicalLevel || 1}
-            squadSize={state.club.squadSize ?? 24}
-            maxSquadSize={50}
-            morale={state.club.morale ?? 80}
-            youthCount={(state.youthPipeline || []).length}
-            activeTactic={state.tactic || 'Total Football'}
-            pitchDesignId={state.pitchDesign}
-            activeSponsorName={recentSponsorName}
-            isModActive={isModActive}
-            primaryActionLabel="Transfers"
-            secondaryActionLabel="Tactics"
-            onPrimaryAction={onOpenTransfers}
-            onSecondaryAction={onOpenPhilosophy}
-          />
+        <div className="contents lg:flex lg:col-span-6 lg:flex-col lg:gap-4 lg:h-full">
+          <div className="order-4 lg:order-none">
+            <ClubCampus3D
+              scene="training"
+              club={state.club}
+              academyLevel={state.club.academyLevel || 1}
+              medicalLevel={state.club.medicalLevel || 1}
+              squadSize={state.club.squadSize ?? 24}
+              maxSquadSize={50}
+              morale={state.club.morale ?? 80}
+              youthCount={(state.youthPipeline || []).length}
+              activeTactic={state.tactic || 'Total Football'}
+              pitchDesignId={state.pitchDesign}
+              activeSponsorName={recentSponsorName}
+              isModActive={isModActive}
+              primaryActionLabel="Transfers"
+              secondaryActionLabel="Tactics"
+              onPrimaryAction={onOpenTransfers}
+              onSecondaryAction={onOpenPhilosophy}
+            />
+          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 order-2 lg:order-none">
             {/* Transfer Market Card */}
             <div className="editorial-card p-4 sm:p-5 flex flex-col justify-between">
               <div>
@@ -1905,9 +2057,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* Right Column */}
-        <div className="lg:col-span-3 flex flex-col gap-4 h-full">
+        <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
           {/* Youth Academy */}
-          <div className="editorial-card p-4 sm:p-5">
+          <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#18191F]">Youth Academy</h3>
               <span className="text-[11px] font-bold text-[#6B7280] tabular-nums">
@@ -1942,7 +2094,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           </div>
 
           {/* Team Retreat / Bonding (Stretches to align bottom edge flush) */}
-          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-5 lg:order-none">
             <div>
               <div className="flex items-center justify-between">
                 <h3 className="text-xs font-extrabold text-[#18191F]">Team Retreat</h3>
@@ -2004,11 +2156,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     const vipSuitesShown = Boolean(state.vipHospitality || selectedPolicy === 'commercial');
 
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="infrastructure-grid">
-        {/* Left Column (5 cols, stretches to align top & bottom flush) */}
-        <div className="lg:col-span-5 flex flex-col gap-4 h-full">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start" data-testid="infrastructure-grid">
+        {/* Left Column (5 cols on desktop; dissolves on <lg so 3D Stadium Studio leads on mobile) */}
+        <div className="contents lg:flex lg:col-span-5 lg:flex-col lg:gap-4">
           {/* Stadium & Matchday Venue + Pitch Design Picker */}
-          <div className="editorial-card p-4 sm:p-5">
+          <div className="editorial-card p-4 sm:p-5 order-2 lg:order-none">
             <div className="flex items-start justify-between gap-2 mb-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <ClubLogo club={state.club} size={32} isModActive={isModActive} className="w-8 h-8 shrink-0" />
@@ -2092,7 +2244,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           </div>
 
           {/* Fan Strategy (Exact 4 Options + Visualized in 3D Live Stadium) */}
-          <div className="editorial-card p-4 sm:p-5" data-testid="fan-strategy-card">
+          <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none" data-testid="fan-strategy-card">
             <div className="flex items-center justify-between gap-2 mb-1">
               <h3 className="text-xs font-extrabold text-[#18191F]">Fan Strategy</h3>
               <div className="flex items-center gap-1 flex-wrap justify-end">
@@ -2150,9 +2302,12 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
           </div>
 
-          {/* Club Facilities (Stretches to align bottom edge flush) */}
-          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
-            <div className="flex items-center justify-between mb-2">
+          {/* Club Facilities (Compact natural height — no blank vertical gap) */}
+          <div
+            className="editorial-card p-4 sm:p-5 space-y-3 order-5 lg:order-none"
+            data-testid="club-facilities-card"
+          >
+            <div className="flex items-center justify-between">
               <div>
                 <h3 className="text-xs font-extrabold text-[#18191F]">Club Facilities</h3>
                 <p className="text-[10px] text-[#6B7280]">
@@ -2208,9 +2363,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           </div>
         </div>
 
-        {/* Right / Main Empty 3D Stadium + VIP Hospitality & Capacity Expansion (7 cols, stretches flush) */}
-        <div className="lg:col-span-7 flex flex-col gap-4 h-full">
-          <div className="editorial-card p-3.5 sm:p-4 space-y-3">
+        {/* Right / Main Empty 3D Stadium + VIP Hospitality & Capacity Expansion (7 cols, leads first on mobile) */}
+        <div className="contents lg:flex lg:col-span-7 lg:flex-col lg:gap-4">
+          <div className="editorial-card p-3.5 sm:p-4 space-y-3 order-1 lg:order-none">
             {/* Clean 1-line Studio Header: Title + Unboxed Capacity + Primary Venue Actions */}
             <div
               className="flex flex-wrap items-center justify-between gap-2 px-0.5"
@@ -2278,6 +2433,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               roofType={state.stadiumRoofType}
               floodlightType={state.stadiumFloodlightType}
               scoreboardType={state.stadiumScoreboardType}
+              stadiumColor={state.stadiumColor}
+              stadiumSecondaryColor={state.stadiumSecondaryColor}
               stadiumPolicy={selectedPolicy}
               vipHospitalityActive={vipSuitesShown}
               attendance={0}
@@ -2300,18 +2457,21 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               roofType={state.stadiumRoofType}
               floodlightType={state.stadiumFloodlightType}
               scoreboardType={state.stadiumScoreboardType}
+              stadiumColor={state.stadiumColor}
+              stadiumSecondaryColor={state.stadiumSecondaryColor}
               infraPreviewCap={infraPreviewCap}
               pendingRemodelStyle={pendingRemodelStyle}
               onSelectStadiumStyle={onSelectStadiumStyle}
               onSelectStadiumRoof={onSelectStadiumRoof}
               onSelectStadiumFloodlight={onSelectStadiumFloodlight}
               onSelectStadiumScoreboard={onSelectStadiumScoreboard}
+              onSelectStadiumColor={onSelectStadiumColor}
               onChangePreviewCap={setInfraPreviewCap}
               onChangePendingRemodel={setPendingRemodelStyle}
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch order-4 lg:order-none">
             {/* Increase Stadium Size & VIP Hospitality Suites */}
             <div className="editorial-card p-5 flex flex-col justify-between h-full">
               <div>
@@ -2397,8 +2557,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="board-3col-grid">
       {/* Left Column */}
-      <div className="lg:col-span-3 flex flex-col gap-4 h-full">
-        <div className="editorial-card p-4 sm:p-5">
+      <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
+        <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 min-w-0">
               <ClubLogo club={state.club} size={28} isModActive={isModActive} className="w-7 h-7 shrink-0" />
@@ -2478,7 +2638,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* Club Impact (Stretches to align bottom edge flush) */}
-        <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+        <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-2 lg:order-none">
           <div>
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#18191F]">Club Impact</h3>
@@ -2536,26 +2696,28 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* Center Column */}
-      <div className="lg:col-span-6 flex flex-col gap-4 h-full">
-        <ClubCampus3D
-          scene="boardroom"
-          club={state.club}
-          managerName={state.managerName || 'Director'}
-          archetypeLabel={state.mode || 'Standard'}
-          clubImpactScore={state.clubImpactScore ?? 50}
-          shieldsCount={shields}
-          roadmapGoalsDone={roadmapDone}
-          roadmapGoalsTotal={roadmapTotal}
-          skillPoints={state.skillPoints || 0}
-          trophyCount={totalTrophiesCount}
-          isModActive={isModActive}
-          primaryActionLabel="Board Mandate"
-          secondaryActionLabel="Dossier"
-          onPrimaryAction={onOpenBoardMandate}
-          onSecondaryAction={onOpenManagerProfile}
-        />
+      <div className="contents lg:flex lg:col-span-6 lg:flex-col lg:gap-4 lg:h-full">
+        <div className="order-4 lg:order-none">
+          <ClubCampus3D
+            scene="boardroom"
+            club={state.club}
+            managerName={state.managerName || 'Director'}
+            archetypeLabel={state.mode || 'Standard'}
+            clubImpactScore={state.clubImpactScore ?? 50}
+            shieldsCount={shields}
+            roadmapGoalsDone={roadmapDone}
+            roadmapGoalsTotal={roadmapTotal}
+            skillPoints={state.skillPoints || 0}
+            trophyCount={totalTrophiesCount}
+            isModActive={isModActive}
+            primaryActionLabel="Board Mandate"
+            secondaryActionLabel="Dossier"
+            onPrimaryAction={onOpenBoardMandate}
+            onSecondaryAction={onOpenManagerProfile}
+          />
+        </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 flex-1 items-stretch order-1 lg:order-none">
           <div className="editorial-card p-4 sm:p-5 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between">
@@ -2634,8 +2796,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* Right Column */}
-      <div className="lg:col-span-3 flex flex-col gap-4 h-full">
-        <div className="editorial-card p-4 sm:p-5">
+      <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
+        <div className="editorial-card p-4 sm:p-5 order-5 lg:order-none">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-extrabold text-[#18191F]">Media Impact</h3>
             <span
@@ -2682,7 +2844,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* Job Market (Stretches to align bottom edge flush) */}
-        <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between">
+        <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-6 lg:order-none">
           <div>
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-extrabold text-[#18191F]">Job Market</h3>

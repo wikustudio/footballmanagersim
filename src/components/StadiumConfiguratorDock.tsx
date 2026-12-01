@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Club,
   StadiumArchitectureStyle,
@@ -7,10 +7,13 @@ import {
   StadiumScoreboardType,
 } from '../types';
 import {
+  STADIUM_COLOR_PRESETS,
   STADIUM_FLOODLIGHT_OPTIONS,
   STADIUM_ROOF_OPTIONS,
   STADIUM_SCOREBOARD_OPTIONS,
   STADIUM_STYLE_OPTIONS,
+  getClubCampusColors,
+  getStadiumColorMeta,
   getStadiumFloodlightMeta,
   getStadiumRoofMeta,
   getStadiumScoreboardMeta,
@@ -27,7 +30,7 @@ import {
   getCreditLimit,
 } from '../data/gameConstants';
 
-export type StudioSectionId = 'architecture' | 'roof' | 'lights' | 'scoreboard' | 'scale';
+export type StudioSectionId = 'architecture' | 'color' | 'roof' | 'lights' | 'scoreboard' | 'scale';
 
 interface StadiumConfiguratorDockProps {
   club: Club;
@@ -38,12 +41,15 @@ interface StadiumConfiguratorDockProps {
   roofType?: StadiumRoofType;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
+  stadiumColor?: string;
+  stadiumSecondaryColor?: string;
   infraPreviewCap: number | null;
   pendingRemodelStyle: StadiumArchitectureStyle | null;
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
   onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
+  onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
   onChangePreviewCap: (cap: number | null) => void;
   onChangePendingRemodel: (style: StadiumArchitectureStyle | null) => void;
 }
@@ -65,12 +71,15 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   roofType = 'auto' as StadiumRoofType,
   floodlightType = 'auto' as StadiumFloodlightType,
   scoreboardType = 'auto' as StadiumScoreboardType,
+  stadiumColor,
+  stadiumSecondaryColor,
   infraPreviewCap,
   pendingRemodelStyle,
   onSelectStadiumStyle,
   onSelectStadiumRoof,
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
+  onSelectStadiumColor,
   onChangePreviewCap,
   onChangePendingRemodel,
 }) => {
@@ -81,6 +90,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   const activeStyleMeta = STADIUM_STYLE_OPTIONS.find(
     (s) => s.id === (explicitStyle || resolvedAuto)
   );
+  const activeColorMeta = getStadiumColorMeta(stadiumColor);
   const activeRoofMeta = getStadiumRoofMeta(roofType);
   const activeLightsMeta = getStadiumFloodlightMeta(floodlightType);
   const activeBoardMeta = getStadiumScoreboardMeta(scoreboardType);
@@ -97,12 +107,14 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     : null;
 
   const hasCustomHardwareOrScale =
+    Boolean(stadiumColor) ||
     roofType !== 'auto' ||
     floodlightType !== 'auto' ||
     scoreboardType !== 'auto' ||
     infraPreviewCap !== null;
 
   const handleResetAll = () => {
+    if (stadiumColor) onSelectStadiumColor?.(null, null);
     if (roofType !== 'auto') onSelectStadiumRoof?.('auto');
     if (floodlightType !== 'auto') onSelectStadiumFloodlight?.('auto');
     if (scoreboardType !== 'auto') onSelectStadiumScoreboard?.('auto');
@@ -115,6 +127,11 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
       id: 'architecture',
       label: 'Bowl',
       value: activeStyleMeta?.shortName || 'Auto',
+    },
+    {
+      id: 'color',
+      label: 'Color',
+      value: activeColorMeta.shortName,
     },
     {
       id: 'roof',
@@ -138,6 +155,50 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     },
   ];
 
+  const clubCampusColors = getClubCampusColors(club);
+  const normalizedActiveHex =
+    stadiumColor && /^#[0-9A-Fa-f]{6}$/.test(stadiumColor.trim())
+      ? stadiumColor.trim().toUpperCase()
+      : null;
+  const pickerDisplayHex = normalizedActiveHex || clubCampusColors.primary || '#2563EB';
+  const [draftCustomHex, setDraftCustomHex] = useState<string>(pickerDisplayHex);
+  const customColorTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setDraftCustomHex(pickerDisplayHex);
+  }, [pickerDisplayHex]);
+
+  useEffect(() => {
+    return () => {
+      if (customColorTimerRef.current !== null) {
+        window.clearTimeout(customColorTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleCustomPickerInput = (hex: string) => {
+    const upper = hex.toUpperCase();
+    setDraftCustomHex(upper);
+    if (customColorTimerRef.current !== null) {
+      window.clearTimeout(customColorTimerRef.current);
+    }
+    customColorTimerRef.current = window.setTimeout(() => {
+      customColorTimerRef.current = null;
+      onSelectStadiumColor?.(upper, null);
+    }, 140);
+  };
+
+  const handleCustomPickerCommit = (hex: string) => {
+    const upper = hex.toUpperCase();
+    if (customColorTimerRef.current !== null) {
+      window.clearTimeout(customColorTimerRef.current);
+      customColorTimerRef.current = null;
+    }
+    if (upper !== normalizedActiveHex) {
+      onSelectStadiumColor?.(upper, null);
+    }
+  };
+
   return (
     <div
       className="pt-3 border-t border-[#EAE7E0] space-y-3"
@@ -146,7 +207,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
       {/* Category Switcher Rail + Quiet Reset Action */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div
-          className="grid grid-cols-5 sm:inline-flex items-stretch gap-1 p-1 rounded-xl bg-[#F3F1EC] border border-[#E6E3DC] w-full sm:w-auto"
+          className="grid grid-cols-3 sm:inline-flex items-stretch gap-1 p-1 rounded-xl bg-[#F3F1EC] border border-[#E6E3DC] w-full sm:w-auto"
           role="tablist"
           aria-label="Stadium customization categories"
         >
@@ -335,6 +396,112 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {activeSection === 'color' && (
+        <div className="space-y-2" data-testid="infra-color-panel">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
+            {/* Club Default Palette */}
+            <button
+              type="button"
+              data-testid="infra-color-btn-default"
+              data-active={!normalizedActiveHex ? 'true' : 'false'}
+              onClick={() => onSelectStadiumColor?.(null, null)}
+              className={`text-left px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-2 min-h-[44px] ${
+                !normalizedActiveHex
+                  ? 'bg-[#18191F] border-[#18191F] text-white'
+                  : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+              }`}
+            >
+              <span className="w-5 h-5 rounded-md shrink-0 overflow-hidden border border-black/15 flex">
+                <span className="w-1/2 h-full" style={{ backgroundColor: clubCampusColors.primary }} />
+                <span className="w-1/2 h-full" style={{ backgroundColor: clubCampusColors.secondary }} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[11px] font-extrabold leading-tight truncate">
+                    Club Default
+                  </span>
+                  {!normalizedActiveHex && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                </div>
+                <span
+                  className={`block text-[9px] leading-tight mt-0.5 truncate ${
+                    !normalizedActiveHex ? 'text-white/75' : 'text-[#6B7280]'
+                  }`}
+                >
+                  Original club palette
+                </span>
+              </div>
+            </button>
+
+            {STADIUM_COLOR_PRESETS.map((preset) => {
+              const isActive =
+                normalizedActiveHex === preset.primary.toUpperCase() &&
+                (!stadiumSecondaryColor ||
+                  stadiumSecondaryColor.toUpperCase() === preset.secondary.toUpperCase());
+              return (
+                <button
+                  key={preset.id}
+                  type="button"
+                  data-testid={`infra-color-btn-${preset.id}`}
+                  data-active={isActive ? 'true' : 'false'}
+                  onClick={() => onSelectStadiumColor?.(preset.primary, preset.secondary)}
+                  className={`text-left px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-2 min-h-[44px] ${
+                    isActive
+                      ? 'bg-[#18191F] border-[#18191F] text-white'
+                      : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                  }`}
+                >
+                  <span className="w-5 h-5 rounded-md shrink-0 overflow-hidden border border-black/15 flex">
+                    <span className="w-1/2 h-full" style={{ backgroundColor: preset.primary }} />
+                    <span className="w-1/2 h-full" style={{ backgroundColor: preset.secondary }} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-extrabold leading-tight truncate">
+                        {preset.name}
+                      </span>
+                      {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                    </div>
+                    <span
+                      className={`block text-[9px] leading-tight mt-0.5 tabular-nums truncate ${
+                        isActive ? 'text-white/75' : 'text-[#6B7280]'
+                      }`}
+                    >
+                      {preset.primary}
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Custom Color Picker Row */}
+          <div className="px-3 py-2 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-[11px] font-extrabold text-[#18191F]">
+                Custom Stadium Paint
+              </div>
+              <div className="text-[10px] text-[#6B7280]">
+                Repaints bowl exterior, seats, roof fascia &amp; night glow while preserving club kits.
+              </div>
+            </div>
+            <label className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] hover:border-[#18191F]/40 transition cursor-pointer shrink-0">
+              <input
+                type="color"
+                aria-label="Custom stadium primary color"
+                data-testid="infra-color-custom-input"
+                value={draftCustomHex}
+                onChange={(e) => handleCustomPickerInput(e.target.value)}
+                onBlur={(e) => handleCustomPickerCommit(e.target.value)}
+                className="w-5 h-5 rounded cursor-pointer border-0 bg-transparent p-0"
+              />
+              <span className="text-[11px] font-extrabold text-[#18191F] tabular-nums">
+                {draftCustomHex.toUpperCase()}
+              </span>
+            </label>
+          </div>
         </div>
       )}
 

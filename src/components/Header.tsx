@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { GameState, Language, ViewMode, WorkspaceTab } from '../types';
 import { t } from '../data/translations';
+import { formatMoney } from '../data/gameConstants';
 import { ClubLogo } from './ClubLogo';
 import { DashboardNotification } from '../engine/liveSimVisualEngine';
 import { PWAInstallButton } from './PWAInstallButton';
@@ -33,14 +34,16 @@ interface HeaderProps {
   onNotificationSelect?: (notification: DashboardNotification) => void;
   quickActions?: QuickActionItem[];
   onOpenManagerProfile?: () => void;
+  isSimulating?: boolean;
+  onQuickSimulate?: () => void;
 }
 
 const WORKSPACE_TABS: Array<{ id: WorkspaceTab; label: string; shortLabel: string; icon: string }> = [
   { id: 'overview', label: 'Overview', shortLabel: 'Overview', icon: 'fa-table-columns' },
   { id: 'squad', label: 'Squad', shortLabel: 'Squad', icon: 'fa-users' },
-  { id: 'commercial', label: 'Commercial', shortLabel: 'Finance', icon: 'fa-briefcase' },
-  { id: 'infrastructure', label: 'Infrastructure', shortLabel: 'Venue', icon: 'fa-landmark' },
-  { id: 'board', label: 'Board & Manager', shortLabel: 'Board', icon: 'fa-user-tie' },
+  { id: 'commercial', label: 'Finance', shortLabel: 'Finance', icon: 'fa-briefcase' },
+  { id: 'infrastructure', label: 'Venue', shortLabel: 'Venue', icon: 'fa-landmark' },
+  { id: 'board', label: 'Board', shortLabel: 'Board', icon: 'fa-user-tie' },
 ];
 
 export const Header: React.FC<HeaderProps> = React.memo(({
@@ -61,6 +64,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   onNotificationSelect,
   quickActions = [],
   onOpenManagerProfile,
+  isSimulating = false,
+  onQuickSimulate,
 }) => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
@@ -120,9 +125,15 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       ? 'Casual'
       : 'Standard';
 
+  const mobileBudgetStr =
+    hasActiveGame && gameState
+      ? formatMoney(gameState.budget, gameState.club?.country)
+      : '';
+
   return (
-    <header className="fixed top-0 inset-x-0 z-40 bg-[#F5F3EE]/96 border-b border-[#E5E1D8] shadow-[0_1px_12px_rgba(24,25,31,0.035)] transition-colors">
-      <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-6 py-2">
+    <>
+    <header className="fixed top-0 inset-x-0 z-40 bg-[#F5F3EE]/98 backdrop-blur-md border-b border-[#E5E1D8] shadow-[0_1px_12px_rgba(24,25,31,0.04)] transition-colors">
+      <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-6 py-1.5 sm:py-2">
         {/* Main Single Row */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
           {/* Left: Club Identity */}
@@ -137,7 +148,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 onResetGame();
               }
             }}
-            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition text-left flex-1 lg:flex-none min-w-0"
+            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition text-left flex-1 lg:flex-none min-w-0 min-h-[40px]"
           >
             {hasActiveGame && gameState?.club ? (
               <ClubLogo
@@ -151,9 +162,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim" className="w-full h-full object-cover" />
               </div>
             )}
-            <span className="text-sm sm:text-[15px] font-extrabold tracking-tight text-[#18191F] truncate max-w-full lg:max-w-[135px] xl:max-w-[200px]">
-              {hasActiveGame && gameState?.club ? gameState.club.name : 'Football Manager Sim'}
-            </span>
+            <div className="min-w-0 leading-tight">
+              <span className="block text-[13px] sm:text-[15px] font-extrabold tracking-tight text-[#18191F] truncate max-w-full lg:max-w-[135px] xl:max-w-[200px]">
+                {hasActiveGame && gameState?.club ? gameState.club.name : 'Football Manager Sim'}
+              </span>
+              {hasActiveGame && gameState && (
+                <span className="lg:hidden block text-[10px] font-mono font-bold text-[#5E5D57] tabular-nums truncate">
+                  {mobileBudgetStr} · {gameState.year}
+                </span>
+              )}
+            </div>
           </button>
 
           {/* Center: 5 Workspace Tabs (Desktop) */}
@@ -259,6 +277,26 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               >
                 <i className="fa-solid fa-arrow-left text-[10px]" />
                 <span>{hasActiveGame ? 'Workspace' : 'Play'}</span>
+              </button>
+            )}
+
+            {/* 1-Tap Mobile Quick-Sim / Skip Action (always reachable from any tab on phones/tablets) */}
+            {hasActiveGame && viewMode === 'game' && onQuickSimulate && !gameState?.isCareerOver && (
+              <button
+                type="button"
+                onClick={onQuickSimulate}
+                data-testid="mobile-quick-sim-btn"
+                aria-label={isSimulating ? 'Skip live simulation' : gameState?.seasonPhase === 'mid' ? 'Simulate 2nd Half' : 'Simulate 1st Half'}
+                className={`lg:hidden min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1.5 active:scale-95 transition cursor-pointer shrink-0 shadow-xs ${
+                  isSimulating
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                    : 'bg-[#18191F] hover:bg-[#2A2C35] text-white'
+                }`}
+              >
+                <i className={`fa-solid ${isSimulating ? 'fa-forward' : 'fa-play'} text-[9px]`} />
+                <span className="whitespace-nowrap">
+                  {isSimulating ? 'Skip' : gameState?.seasonPhase === 'mid' ? '2nd Half' : 'Sim'}
+                </span>
               </button>
             )}
 
@@ -375,7 +413,8 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               <button
                 type="button"
                 onClick={() => setMoreMenuOpen((prev) => !prev)}
-                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full border transition active:scale-95 text-xs font-bold cursor-pointer ${
+                aria-label="More options"
+                className={`flex items-center justify-center gap-1.5 min-w-[38px] min-h-[38px] sm:min-w-0 sm:min-h-0 px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-full border transition active:scale-95 text-xs font-bold cursor-pointer ${
                   moreMenuOpen
                     ? 'bg-[#18191F] text-white border-[#18191F] shadow-sm'
                     : 'bg-white text-[#18191F] border-[#E6E3DC] hover:bg-[#F6F5F1] hover:border-[#CBC6BA]'
@@ -383,7 +422,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 title="More options & community"
               >
                 <i className="fa-solid fa-bars text-xs" />
-                <span>More</span>
+                <span className={hasActiveGame ? 'hidden sm:inline' : 'inline'}>More</span>
                 {unreadCrashCount > 0 && (
                   <span className="w-2 h-2 rounded-full bg-rose-500 ring-2 ring-rose-500/20" />
                 )}
@@ -591,34 +630,45 @@ export const Header: React.FC<HeaderProps> = React.memo(({
           </div>
         </div>
 
-        {/* Mobile / Tablet Compact 5-Tab Workspace Strip */}
-        {hasActiveGame && viewMode === 'game' && onSelectTab && (
-          <nav
-            aria-label="Mobile workspace navigation"
-            className="grid grid-cols-5 lg:hidden gap-1 sm:gap-1.5 pt-2 pb-0.5"
-          >
-            {WORKSPACE_TABS.map((tab) => {
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => onSelectTab(tab.id)}
-                  className={`px-1 sm:px-2.5 py-1.5 rounded-xl sm:rounded-full text-[10px] sm:text-xs font-bold transition active:scale-95 cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 min-w-0 min-h-[40px] sm:min-h-0 border leading-tight ${
-                    isActive
-                      ? 'bg-[#18191F] text-white border-[#18191F] shadow-[0_3px_10px_rgba(24,25,31,0.18)]'
-                      : 'bg-white text-[#4B5563] border-[#E6E3DC] hover:text-[#18191F] hover:border-[#CBC6BA]'
-                  }`}
-                >
-                  <i className={`fa-solid ${tab.icon} text-[11px] sm:text-[10px] shrink-0`} />
-                  <span className="truncate max-w-full">{tab.shortLabel}</span>
-                </button>
-              );
-            })}
-          </nav>
-        )}
       </div>
     </header>
+
+    {/* Native Thumb-Zone Fixed Bottom Navigation Bar (Mobile & Tablet < lg) */}
+    {hasActiveGame && viewMode === 'game' && onSelectTab && !gameState?.isCareerOver && (
+      <nav
+        aria-label="Mobile workspace navigation"
+        data-testid="mobile-bottom-nav"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#F5F3EE]/98 backdrop-blur-md border-t border-[#DCD8CE] shadow-[0_-4px_20px_rgba(24,25,31,0.08)] pb-[env(safe-area-inset-bottom)]"
+      >
+        <div className="max-w-xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
+          {WORKSPACE_TABS.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  onSelectTab(tab.id);
+                  if (typeof window !== 'undefined') {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                className={`min-h-[48px] px-1 py-1.5 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer flex flex-col items-center justify-center gap-1 min-w-0 leading-none ${
+                  isActive
+                    ? 'bg-[#18191F] text-white shadow-[0_3px_10px_rgba(24,25,31,0.2)]'
+                    : 'text-[#52525B] hover:text-[#18191F] hover:bg-white/70'
+                }`}
+              >
+                <i className={`fa-solid ${tab.icon} text-[13px] shrink-0`} />
+                <span className="truncate max-w-full tracking-tight">{tab.shortLabel}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+    )}
+    </>
   );
 }, (prev, next) =>
   prev.lang === next.lang &&
@@ -628,5 +678,6 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   prev.unreadCrashCount === next.unreadCrashCount &&
   prev.gameState === next.gameState &&
   prev.activeTab === next.activeTab &&
-  prev.notifications === next.notifications
+  prev.notifications === next.notifications &&
+  prev.isSimulating === next.isSimulating
 );

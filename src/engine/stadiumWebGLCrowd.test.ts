@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildStadiumSeatLayout,
+  computePyroBurstEnvelope,
   computeStadiumDimensions3D,
   CrowdSection,
   evaluateInstancedFanWave,
@@ -11,7 +12,13 @@ import {
   PLAYER_TUNNEL_CLEARANCE,
   resolveArenaMediaLevel,
 } from './stadiumWebGLCrowd';
-import { computeSeatOccupancyProfile, computeStadiumArchitecture } from './liveSimVisualEngine';
+import {
+  computeSeatOccupancyProfile,
+  computeStadiumArchitecture,
+  getStadiumColorMeta,
+  STADIUM_COLOR_PRESETS,
+} from './liveSimVisualEngine';
+import { resolveIconicClubStadium } from './iconicClubStadiums';
 
 test('stadium 3D seat layout scales cleanly from amateur pitch to colossus arena', () => {
   const amateurArch = computeStadiumArchitecture(2800, 'continental_bowl');
@@ -354,6 +361,114 @@ test('Away Supporters section is a compact right-side sideline block (not behind
     );
   }
 });
+
+test('STADIUM_COLOR_PRESETS and getStadiumColorMeta resolve presets, custom hex, and Club Default cleanly', () => {
+  assert.ok(STADIUM_COLOR_PRESETS.length >= 10, 'Expected at least 10 architectural stadium color presets');
+  for (const preset of STADIUM_COLOR_PRESETS) {
+    assert.match(preset.primary, /^#[0-9A-Fa-f]{6}$/);
+    assert.match(preset.secondary, /^#[0-9A-Fa-f]{6}$/);
+    const meta = getStadiumColorMeta(preset.primary.toLowerCase());
+    assert.equal(meta.isCustom, true);
+    assert.equal(meta.name, preset.name);
+    assert.equal(meta.shortName, preset.shortName);
+  }
+
+  const defNull = getStadiumColorMeta(null);
+  assert.equal(defNull.isCustom, false);
+  assert.equal(defNull.name, 'Club Default');
+
+  const defInvalid = getStadiumColorMeta('not-a-hex');
+  assert.equal(defInvalid.isCustom, false);
+
+  const customHex = getStadiumColorMeta('#12ab34');
+  assert.equal(customHex.isCustom, true);
+  assert.equal(customHex.shortName, '#12AB34');
+});
+
+test('Heritage Clock Tower uses grounded piers, extruded gable roof, double-sided 512px brass clocks, and zero ConeGeometry pediment', async () => {
+  const fs = await import('node:fs');
+  const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
+  const startIdx = builderSrc.indexOf("else if (customBoard === 'retro_clock')");
+  const endIdx = builderSrc.indexOf("else if (customBoard === 'ribbon_wall')", startIdx);
+  assert.ok(startIdx > 0 && endIdx > startIdx, 'retro_clock builder block must exist');
+  const clockBlock = builderSrc.slice(startIdx, endIdx);
+
+  assert.ok(!clockBlock.includes('ConeGeometry'), 'Broken ConeGeometry pediment must not be used in retro_clock');
+  assert.ok(clockBlock.includes('ExtrudeGeometry(gableShape'), 'Heritage Clock Tower must use symmetric ExtrudeGeometry gable roof');
+  assert.ok(clockBlock.includes('clockCanvas.width = 512'), 'Clock dial must render at crisp 512x512 resolution');
+  assert.ok(clockBlock.includes('clockTex.anisotropy = maxAnisotropy'), 'Clock dial must enable anisotropic filtering');
+  assert.ok(clockBlock.includes('for (const sz of [1, -1]'), 'Clock bezel and dial must be double-sided front and back');
+  assert.ok(clockBlock.includes('const pierGeo'), 'Heritage Clock Tower must have grounded support piers');
+  assert.ok(
+    clockBlock.includes('effectiveHasRoof') &&
+      clockBlock.includes('roofY') &&
+      clockBlock.includes('dims.standHeight') &&
+      clockBlock.includes('northWallOuterZ'),
+    'Heritage Clock Tower must anchor properly on the North outer crown for both roofed and open-air stands'
+  );
+});
+
+test('custom stadium color is wired end-to-end across state, UI dock, and 3D WebGL scene builder', async () => {
+  const fs = await import('node:fs');
+  const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
+  const webglSrc = fs.readFileSync('src/components/StadiumWebGL3D.tsx', 'utf-8');
+  const dockSrc = fs.readFileSync('src/components/StadiumConfiguratorDock.tsx', 'utf-8');
+  const tabsSrc = fs.readFileSync('src/components/WorkspaceTabs.tsx', 'utf-8');
+  const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+
+  assert.ok(builderSrc.includes('updateStadiumColors'), 'stadiumWebGLBuilder must expose zero-teardown updateStadiumColors');
+  assert.ok(webglSrc.includes('rig.updateStadiumColors('), 'StadiumWebGL3D must update stadium colors in-place without scene teardown');
+  assert.ok(!webglSrc.includes("props.stadiumColor || 'club',\n"), 'StadiumWebGL3D structuralKey must not tear down WebGL on stadiumColor changes');
+  assert.ok(dockSrc.includes('infra-color-custom-input'), 'StadiumConfiguratorDock must provide custom color picker');
+  assert.ok(tabsSrc.includes('onSelectStadiumColor={onSelectStadiumColor}'), 'WorkspaceTabs must pass onSelectStadiumColor to configurator dock');
+  assert.ok(appSrc.includes('handleSelectStadiumColor'), 'App must implement handleSelectStadiumColor');
+});
+
+test('Ultras First fan culture uses shared club-logo flag textures, GPU-instanced two-stick banners, and 10-point curva pyro', async () => {
+  const fs = await import('node:fs');
+  const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
+  const tabsSrc = fs.readFileSync('src/components/WorkspaceTabs.tsx', 'utf-8');
+  const modalSrc = fs.readFileSync('src/components/StadiumModal.tsx', 'utf-8');
+
+  assert.ok(tabsSrc.includes("title: 'Ultras First'"), 'WorkspaceTabs Fan Strategy must label ultras strategy Ultras First');
+  assert.ok(modalSrc.includes("labelEn: 'Ultras First'"), 'StadiumModal must label ultras strategy Ultras First');
+  assert.ok(builderSrc.includes('createClubFlagTexture'), 'stadiumWebGLBuilder must create shared club-crested flag textures');
+  assert.ok(builderSrc.includes('tryOverlayClubLogoOnCanvas'), 'stadiumWebGLBuilder must support async real club logo overlay on flags/banners');
+  assert.ok(builderSrc.includes('createTwoStickBannerTexture'), 'stadiumWebGLBuilder must create shared two-stick banner (Doppelhalter) textures');
+  assert.ok(builderSrc.includes('ultrasTwoStickPoleMesh'), 'Ultras First must render two-stick banner poles via InstancedMesh');
+  assert.ok(builderSrc.includes('ultrasTwoStickClothA'), 'Ultras First must render two-stick banner cloths via InstancedMesh');
+  assert.ok(builderSrc.includes('isUltrasOnly'), 'Ultras First must ignite expanded 10-point curva pyro emitters');
+});
+
+test('Ultras First pyro pulses on and off naturally in waves and erupts continuously on goals', () => {
+  const burst = computePyroBurstEnvelope(3.0, false, true);
+  assert.equal(burst.flareIntensity, 1, 'Pyro flares must burn brightly during active burst window');
+  assert.equal(burst.smokeIntensity, 1, 'Pyro smoke must rise fully during active burst window');
+
+  const calm = computePyroBurstEnvelope(12.0, false, true);
+  assert.equal(calm.flareIntensity, 0, 'Pyro flares must turn off during calm terrace window');
+  assert.equal(calm.smokeIntensity, 0, 'Pyro smoke must clear during calm terrace window');
+
+  const goalDuringCalm = computePyroBurstEnvelope(12.0, true, true);
+  assert.equal(goalDuringCalm.flareIntensity, 1, 'Goals must ignite pyro continuously even in calm cycle phase');
+  assert.equal(goalDuringCalm.smokeIntensity, 1, 'Goals must emit full smoke continuously');
+});
+
+test('Iconic 3D club stadium landmarks resolve for Boca Juniors, Lazio, LDU Quito, and Barcelona SC', () => {
+  const boca = resolveIconicClubStadium({ id: 1902, name: 'La Boca', country: 'ARG', stadium: 54000 });
+  const lazio = resolveIconicClubStadium({ id: 907, name: 'Roma Biancoceleste', country: 'ITA', stadium: 70634 });
+  const ldu = resolveIconicClubStadium({ id: 851, name: 'Quito Blanca', country: 'ECU', stadium: 41575 });
+  const bsc = resolveIconicClubStadium({ id: 852, name: 'Guayaquil Amarilla', country: 'ECU', stadium: 59283 });
+
+  assert.equal(boca?.displayLandmarkName, 'La Bombonera');
+  assert.equal(boca?.asymmetricForegroundPalcos, true);
+  assert.equal(lazio?.displayLandmarkName, 'Stadio Olimpico');
+  assert.equal(lazio?.baseStyle, 'olympic_track');
+  assert.equal(ldu?.displayLandmarkName, 'Estadio Rodrigo Paz Delgado');
+  assert.equal(bsc?.displayLandmarkName, 'Estadio Monumental Banco Pichincha');
+  assert.equal(bsc?.openAirCauldron, true);
+});
+
 
 
 

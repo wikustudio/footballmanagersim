@@ -2,6 +2,7 @@ import { LeagueInfo, PhilosophyInfo, Club } from '../types';
 import { formatMoneyWithCountry, getCountryCurrency, setGlobalCurrencyCountry, getGlobalCurrencyCountry, registerCustomModCurrencies } from '../utils/currencyHelpers';
 import { REAL_INTL_CUP_URLS, REAL_DOMESTIC_CUP_URLS, REAL_SUPERCUP_URLS } from '../utils/competitionLogos';
 import { getCatchmentAttendanceModifier } from '../engine/catchmentEngine';
+import { calculateOverdraftInterest, calculateTreasuryYieldK } from '../engine/financialHealthEngine';
 
 export { getCountryCurrency, setGlobalCurrencyCountry, getGlobalCurrencyCountry, registerCustomModCurrencies };
 
@@ -52,15 +53,15 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Serie B", tag: "SERIE B", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 6000, attBase: 11000, stadBase: 22000 },
     3: { name: "Serie C", tag: "SERIE C", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 750, wages: 2100, attBase: 4200, stadBase: 10000 },
     4: { name: "Serie D", tag: "SERIE D", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 54, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 5000 },
-    5: { name: "Eccellenza", tag: "ECC", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 45, ticket: 8, tvPrize: 28, wages: 230, attBase: 750, stadBase: 2500 },
+    5: { name: "Eccellenza", tag: "ECC", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 45, ticket: 8, tvPrize: 28, wages: 170, attBase: 750, stadBase: 2500 },
     6: { name: "Promozione", tag: "PROM", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 37, ticket: 5, tvPrize: 10, wages: 100, attBase: 350, stadBase: 1500 }
   },
   FRA: {
     1: { name: "Ligue 1", tag: "LIGUE 1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 80, ticket: 42, tvPrize: 13000, wages: 28000, attBase: 26000, stadBase: 50000 },
     2: { name: "Ligue 2", tag: "LIGUE 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 68, ticket: 20, tvPrize: 3000, wages: 5500, attBase: 9500, stadBase: 18000 },
     3: { name: "National 1", tag: "NAT", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 14, tvPrize: 700, wages: 1800, attBase: 3500, stadBase: 8000 },
-    4: { name: "National 2", tag: "NAT 2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 53, ticket: 10, tvPrize: 100, wages: 750, attBase: 1200, stadBase: 4000 },
-    5: { name: "National 3", tag: "NAT 3", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 7, tvPrize: 25, wages: 220, attBase: 500, stadBase: 2000 }
+    4: { name: "National 2", tag: "NAT 2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 53, ticket: 10, tvPrize: 100, wages: 520, attBase: 1200, stadBase: 4000 },
+    5: { name: "National 3", tag: "NAT 3", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 7, tvPrize: 25, wages: 155, attBase: 500, stadBase: 2000 }
   },
   ECU: {
     1: { name: "Liga Pro Serie A", tag: "ECU 1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 74, ticket: 12, tvPrize: 2500, wages: 3800, attBase: 9500, stadBase: 35000 },
@@ -68,9 +69,9 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   USA: {
     1: { name: "Major League Soccer", tag: "MLS", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 77, ticket: 45, tvPrize: 18000, wages: 28000, attBase: 22000, stadBase: 45000 },
-    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 66, ticket: 22, tvPrize: 3000, wages: 5500, attBase: 5600, stadBase: 15000 },
-    3: { name: "USL League One", tag: "USL1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 58, ticket: 15, tvPrize: 700, wages: 2400, attBase: 2800, stadBase: 8000 },
-    4: { name: "USL League Two", tag: "USL2", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 48, ticket: 10, tvPrize: 0, wages: 120, attBase: 1200, stadBase: 5000 },
+    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 72, ticket: 22, tvPrize: 3000, wages: 5500, attBase: 5600, stadBase: 15000 },
+    3: { name: "USL League One", tag: "USL1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 700, wages: 1750, attBase: 2800, stadBase: 8000 },
+    4: { name: "USL League Two", tag: "USL2", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 54, ticket: 10, tvPrize: 0, wages: 120, attBase: 1200, stadBase: 5000 },
     5: { name: "NPSL", tag: "NPSL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 40, ticket: 5, tvPrize: 0, wages: 30, attBase: 500, stadBase: 2500 }
   },
   SCO: {
@@ -89,7 +90,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "I Liga", tag: "POL2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 62, ticket: 10, tvPrize: 800, wages: 1500, attBase: 4500, stadBase: 12000 },
     3: { name: "II Liga", tag: "POL3", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 56, ticket: 7, tvPrize: 250, wages: 600, attBase: 2000, stadBase: 6000 },
     4: { name: "III Liga", tag: "POL4", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 50, ticket: 5, tvPrize: 60, wages: 200, attBase: 900, stadBase: 3000 },
-    5: { name: "IV Liga", tag: "POL5", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 4, tvPrize: 15, wages: 75, attBase: 400, stadBase: 1500 }
+    5: { name: "IV Liga", tag: "POL5", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 4, tvPrize: 15, wages: 55, attBase: 400, stadBase: 1500 }
   },
   AUT: {
     1: { name: "Austrian Bundesliga", tag: "BUND", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 20, tvPrize: 4000, wages: 8000, attBase: 12000, stadBase: 25000 }
@@ -365,17 +366,24 @@ export const getLeagueInfo = (tier: number, country: string = 'GER', customName?
   const baseLeagueInfo = COUNTRY_LEAGUES['GER']?.[tier] || COUNTRY_LEAGUES['GER']?.[4] || COUNTRY_LEAGUES['GER'][1];
   const divisor = Math.max(1, Math.pow(1.5, tier - 1));
   const usedExactGerTier = Boolean(COUNTRY_LEAGUES['GER']?.[tier]);
+  // Align custom/community mod country economics with getCountryMult(code) (e.g. 0.50x mid-market baseline)
+  const fallbackMult = getCountryMult(code);
+  const ticketScale = Math.max(0.25, Math.min(1.5, Math.sqrt(fallbackMult)));
   
   return {
     ...baseLeagueInfo,
     name: safeCustomName || `${adjective} League ${tier}`,
     tag: `L${tier}`,
     avgOvr: Math.max(50, Math.floor(baseLeagueInfo.avgOvr - (usedExactGerTier ? 0 : (tier - 1) * 5))),
-    ticket: Math.max(8, Math.floor(baseLeagueInfo.ticket / (usedExactGerTier ? 1 : divisor))),
-    tvPrize: Math.max(10, Math.floor(baseLeagueInfo.tvPrize / (usedExactGerTier ? 1 : divisor))),
-    wages: Math.max(50, Math.floor(baseLeagueInfo.wages / (usedExactGerTier ? 1 : divisor))),
-    attBase: usedExactGerTier ? baseLeagueInfo.attBase : Math.max(minFallbackAtt, Math.floor(baseLeagueInfo.attBase * attCurveMult)),
-    stadBase: usedExactGerTier ? baseLeagueInfo.stadBase : Math.max(minFallbackStad, Math.floor(baseLeagueInfo.stadBase * Math.max(attCurveMult * 1.4, 0.02)))
+    ticket: Math.max(5, Math.floor((baseLeagueInfo.ticket / (usedExactGerTier ? 1 : divisor)) * ticketScale)),
+    tvPrize: Math.max(5, Math.floor((baseLeagueInfo.tvPrize / (usedExactGerTier ? 1 : divisor)) * fallbackMult)),
+    wages: Math.max(10, Math.floor((baseLeagueInfo.wages / (usedExactGerTier ? 1 : divisor)) * fallbackMult)),
+    attBase: usedExactGerTier
+      ? Math.max(minFallbackAtt, Math.floor(baseLeagueInfo.attBase * Math.max(0.35, Math.min(1.2, Math.sqrt(fallbackMult)))))
+      : Math.max(minFallbackAtt, Math.floor(baseLeagueInfo.attBase * attCurveMult)),
+    stadBase: usedExactGerTier
+      ? Math.max(minFallbackStad, Math.floor(baseLeagueInfo.stadBase * Math.max(0.4, Math.min(1.2, Math.sqrt(fallbackMult)))))
+      : Math.max(minFallbackStad, Math.floor(baseLeagueInfo.stadBase * Math.max(attCurveMult * 1.4, 0.02)))
   };
 };
 
@@ -1502,41 +1510,65 @@ export interface LoanTermOption {
   descDe: string;
 }
 
-export const getLoanOptions = (principal: number): LoanTermOption[] => {
+export const getLoanOptions = (
+  principal: number,
+  creditRateMultiplier: number = 1.0
+): LoanTermOption[] => {
+  const safeMult = Number.isFinite(creditRateMultiplier)
+    ? Math.max(0.75, Math.min(1.6, creditRateMultiplier))
+    : 1.0;
+
+  const buildTerm = (
+    years: 10 | 15 | 25,
+    baseInterestFraction: number,
+    taglineEn: string,
+    taglineDe: string,
+    descEn: string,
+    descDe: string
+  ): LoanTermOption => {
+    const adjustedInterestFraction = baseInterestFraction * safeMult;
+    const totalRepayment = Math.round(principal * (1 + adjustedInterestFraction));
+    const annualPayment = Math.max(1, Math.round(totalRepayment / years));
+    const totalInterestPct = Math.round(adjustedInterestFraction * 1000) / 10;
+    const annualRatePct = Math.round(((1 + adjustedInterestFraction) / years) * 1000) / 10;
+    return {
+      years,
+      annualRatePct,
+      totalInterestPct,
+      annualPayment,
+      totalRepayment,
+      taglineEn,
+      taglineDe,
+      descEn,
+      descDe,
+    };
+  };
+
   return [
-    {
-      years: 10,
-      annualRatePct: 12.5,
-      totalInterestPct: 25,
-      annualPayment: Math.max(1, Math.round((principal * 1.25) / 10)),
-      totalRepayment: Math.round(principal * 1.25),
-      taglineEn: 'Fast Amortization',
-      taglineDe: 'Schnelle Tilgung',
-      descEn: 'Heavier annual operating burden, but clears the debt liability in a decade.',
-      descDe: 'Höhere jährliche Belastung, befreit den Verein aber nach 10 Jahren komplett von Schulden.',
-    },
-    {
-      years: 15,
-      annualRatePct: 9.5,
-      totalInterestPct: 42.5,
-      annualPayment: Math.max(1, Math.round((principal * 1.425) / 15)),
-      totalRepayment: Math.round(principal * 1.425),
-      taglineEn: 'Balanced Standard',
-      taglineDe: 'Ausgewogener Standard',
-      descEn: 'Industry standard commercial facility. Sustainable annual impact for established clubs.',
-      descDe: 'Klassischer Standardkredit. Ausgewogene Jahresrate für gesunden Spielbetrieb.',
-    },
-    {
-      years: 25,
-      annualRatePct: 7.0,
-      totalInterestPct: 75,
-      annualPayment: Math.max(1, Math.round((principal * 1.75) / 25)),
-      totalRepayment: Math.round(principal * 1.75),
-      taglineEn: 'Long-Term Bond',
-      taglineDe: 'Langläufer-Anleihe',
-      descEn: 'Lowest annual cash flow drain, but commits the balance sheet to a quarter-century obligation.',
-      descDe: 'Geringste jährliche Belastung, bindet die Bilanz jedoch über 25 Spielzeiten.',
-    },
+    buildTerm(
+      10,
+      0.25,
+      'Fast Amortization',
+      'Schnelle Tilgung',
+      'Heavier annual operating burden, but clears the debt liability in a decade.',
+      'Höhere jährliche Belastung, befreit den Verein aber nach 10 Jahren komplett von Schulden.'
+    ),
+    buildTerm(
+      15,
+      0.425,
+      'Balanced Standard',
+      'Ausgewogener Standard',
+      'Industry standard commercial facility. Sustainable annual impact for established clubs.',
+      'Klassischer Standardkredit. Ausgewogene Jahresrate für gesunden Spielbetrieb.'
+    ),
+    buildTerm(
+      25,
+      0.75,
+      'Long-Term Bond',
+      'Langläufer-Anleihe',
+      'Lowest annual cash flow drain, but commits the balance sheet to a quarter-century obligation.',
+      'Geringste jährliche Belastung, bindet die Bilanz jedoch über 25 Spielzeiten.'
+    ),
   ];
 };
 export const YOUTH_GRAD_ODDS: Record<number, number> = { 1: 0.40, 2: 0.60, 3: 0.75, 4: 0.88, 5: 0.95, 6: 0.98, 7: 1.0, 8: 1.0, 9: 1.0, 10: 1.0, 11: 1.0 };
@@ -2501,7 +2533,7 @@ export const getLeagueStadiumRequirement = (tier: number, country: string = 'GER
     return 1000;
   }
   if (country === 'WAL') {
-    if (tier === 1) return 3000;
+    if (tier === 1) return 1500;
     return 500;
   }
   if (country === 'AUT' || country === 'SUI') {
@@ -2528,10 +2560,37 @@ export const getLeagueStadiumRequirement = (tier: number, country: string = 'GER
     if (tier === 2) return 6000;
     return 2000;
   }
-  // Default Association fallback
-  if (tier === 1) return 15000;
-  if (tier === 2) return 6000;
-  if (tier === 3) return 3000;
+  // Mod countries calibrated to authentic domestic venue capacities
+  if (country === 'CRO' || country === 'SVK') {
+    if (tier === 1) return 4000;
+    if (tier === 2) return 2000;
+    return 1000;
+  }
+  if (country === 'NOR' || country === 'PAR') {
+    if (tier === 1) return 6000;
+    if (tier === 2) return 2500;
+    return 1000;
+  }
+  if (country === 'DEN' || country === 'SWE' || country === 'GRE' || country === 'BOL') {
+    if (tier === 1) return 8000;
+    if (tier === 2) return 3000;
+    return 1000;
+  }
+  if (country === 'CHI' || country === 'PER' || country === 'IDN' || country === 'IND') {
+    if (tier === 1) return 10000;
+    if (tier === 2) return 4000;
+    return 1500;
+  }
+  if (country === 'KOR') {
+    if (tier === 1) return 12000;
+    if (tier === 2) return 5000;
+    return 1500;
+  }
+  // Default Association fallback scaled to custom/community mod country economy
+  const fallbackScale = Math.max(0.35, Math.min(1.0, getCountryMult(country) * 1.4));
+  if (tier === 1) return Math.round((15000 * fallbackScale) / 500) * 500;
+  if (tier === 2) return Math.round((6000 * fallbackScale) / 500) * 500;
+  if (tier === 3) return Math.round((3000 * fallbackScale) / 500) * 500;
   return 1000;
 };
 
@@ -2626,9 +2685,43 @@ export const getLeagueScaledVal = (tier: number, baseLeague1K: number | number[]
   return Math.max(1, Math.floor(result));
 };
 
-export const getAcademySolidarityDividendK = (country: string = 'GER'): number => {
+export const getAcademySolidarityDividendK = (country: string = 'GER', tier: number = 1): number => {
+  const safeTier = Math.max(1, Math.floor(tier || 1));
+  if (safeTier > 1) {
+    return getLeagueScaledVal(safeTier, 1500, country);
+  }
   const cMult = getCountryMult(country);
-  return Math.max(150, Math.round(1500 * cMult));
+  return Math.max(15, Math.round(1500 * cMult));
+};
+
+export const getPrestigeCosts = (country: string = 'GER') => {
+  const scale = Math.max(0.05, getCountryMult(country));
+  const roundClean = (base: number) => {
+    const raw = base * scale;
+    if (raw >= 50000) return Math.round(raw / 5000) * 5000;
+    if (raw >= 10000) return Math.round(raw / 1000) * 1000;
+    return Math.max(1000, Math.round(raw / 500) * 500);
+  };
+  return {
+    unlockThreshold: roundClean(100000),
+    statue: roundClean(100000),
+    stadium: roundClean(250000),
+    feeder: roundClean(500000),
+    immortality: roundClean(500000),
+  };
+};
+
+/**
+ * Country-scaled progressive FFP Luxury Tax thresholds (in thousands).
+ * GER/ESP benchmark: €60M / €150M / €300M; ENG: £96M / £240M / £480M; smaller nations scale down to 5% floor.
+ */
+export const getLuxuryTaxThresholds = (country: string = 'GER'): { t1: number; t2: number; t3: number } => {
+  const taxScale = Math.max(0.05, getCountryMult(country));
+  return {
+    t1: Math.round(60000 * taxScale),
+    t2: Math.round(150000 * taxScale),
+    t3: Math.round(300000 * taxScale),
+  };
 };
 
 export const calculateClubFinancials = (state: {
@@ -2656,6 +2749,7 @@ export const calculateClubFinancials = (state: {
   stockPrice?: number;
   ipoPrice?: number;
   clubIdentity?: string;
+  currentCoach?: { appliedOvrBoost?: number; ovrBoost?: number } | null;
 }) => {
   const tier = state.club.tier || 5;
   const country = state.club.country || 'GER';
@@ -2663,9 +2757,15 @@ export const calculateClubFinancials = (state: {
   const league = getLeagueInfo(tier, country);
   const isReserve = isReserveClub(state.club.name);
 
+  // Separate underlying player squad OVR from the head coach's tactical OVR boost:
+  // Coach salaries are already paid separately via coach.cost/severance, so appointing
+  // an elite head coach should NOT trigger phantom exponential player-wage spikes.
+  const coachTacticalBoost = Math.max(0, Number(state.currentCoach?.appliedOvrBoost) || 0);
+  const squadOvrForWages = Math.max(1, state.club.baseOvr - coachTacticalBoost);
+
 // 1. OVR Wage Scaling anchored to league average OVR
   const leagueAvgOvr = league.avgOvr || (tier === 1 ? 80 : tier === 2 ? 69 : tier === 3 ? 62 : tier === 4 ? 54 : 45);
-  const ovrRatio = state.club.baseOvr / leagueAvgOvr;
+  const ovrRatio = squadOvrForWages / leagueAvgOvr;
   
   // Base wage multiplier anchored around 1.0 at league average OVR
   let exponent = 2.2;
@@ -2680,12 +2780,19 @@ export const calculateClubFinancials = (state: {
   
   let wageMultiplier = Math.pow(ovrRatio, exponent);
 
-  // Lower-tier Star Player Wage Surcharge (Leagues 3, 4, 5):
-  // When a team in lower tiers carries star player quality above division average, wages scale linearly and predictably
-  if (tier >= 3 && state.club.baseOvr > leagueAvgOvr) {
-    const starExtra = state.club.baseOvr - leagueAvgOvr;
-    const tierFactor = tier === 3 ? 0.03 : tier === 4 ? 0.04 : 0.05;
-    wageMultiplier += starExtra * tierFactor;
+  // Relegation & Lower-tier Star Player Wage Surcharge (Leagues 2-5):
+  // Relegated Tier 1 squads carrying high OVR into Tier 2 retain legacy contract burdens (~35-45% relegation cut, not 70%),
+  // and lower-tier clubs carrying star talent above division average face predictable wage inflation.
+  let overDivisionWageExtra = 0;
+  if (tier === 2 && squadOvrForWages > leagueAvgOvr + 2) {
+    const legacyExtra = squadOvrForWages - (leagueAvgOvr + 2);
+    overDivisionWageExtra = legacyExtra * 0.14;
+    wageMultiplier += overDivisionWageExtra;
+  } else if (tier >= 3 && squadOvrForWages > leagueAvgOvr) {
+    const starExtra = squadOvrForWages - leagueAvgOvr;
+    const tierFactor = tier === 3 ? 0.04 : tier === 4 ? 0.05 : 0.06;
+    overDivisionWageExtra = starExtra * tierFactor;
+    wageMultiplier += overDivisionWageExtra;
   }
 
   // Direct Star Player Signing Wage Demand Surcharge (for active key transfers)
@@ -2698,14 +2805,14 @@ export const calculateClubFinancials = (state: {
   // Veteran Ringer High-Risk Promotion Gamble (Tiers 3-11): Exorbitant 1-Season Wage Burden handled via veteranRingerWageK surcharge below
 
   // Top-flight Superstar Wage Scaling: OVR above 82 in League 1 triggers progressive wage increases
-  if (tier === 1 && state.club.baseOvr > 82) {
-    const starExtra = state.club.baseOvr - 82;
+  if (tier === 1 && squadOvrForWages > 82) {
+    const starExtra = squadOvrForWages - 82;
     wageMultiplier += Math.pow(starExtra, 1.25) * 0.015;
   }
 
   // Smaller Tier 1 League Superstar Wage Premium: Outstripping division standard triggers retention wage inflation
-  if (tier === 1 && state.club.baseOvr > leagueAvgOvr + 5) {
-    const leagueOutstrip = state.club.baseOvr - (leagueAvgOvr + 5);
+  if (tier === 1 && squadOvrForWages > leagueAvgOvr + 5) {
+    const leagueOutstrip = squadOvrForWages - (leagueAvgOvr + 5);
     wageMultiplier += leagueOutstrip * 0.04;
   }
 
@@ -2729,7 +2836,7 @@ export const calculateClubFinancials = (state: {
     venueRentFee = Math.floor(baseRentCost * localRentMult * deficitRatio);
   }
 
-  // Luxury / UEFA FFP Tax: 8% on funds exceeding €60M
+  // Luxury / UEFA FFP Tax: progressive brackets scaled to national football economy (GER/ESP = €60M / €150M / €300M)
   // Exempt clubs with an active billionaire / sovereign wealth / sugar daddy takeover windfall
   let luxuryTax = 0;
   const isTakeoverExempt = Boolean(
@@ -2738,12 +2845,15 @@ export const calculateClubFinancials = (state: {
     (state as any).sugarDaddyBoost
   );
   if (!isTakeoverExempt) {
-    if (state.budget > 300000) {
-      luxuryTax = Math.floor((state.budget - 300000) * 0.40) + Math.floor(150000 * 0.25) + Math.floor(90000 * 0.10);
-    } else if (state.budget > 150000) {
-      luxuryTax = Math.floor((state.budget - 150000) * 0.25) + Math.floor(90000 * 0.10);
-    } else if (state.budget > 60000) {
-      luxuryTax = Math.floor((state.budget - 60000) * 0.10);
+    const { t1: tier1Thresh, t2: tier2Thresh, t3: tier3Thresh } = getLuxuryTaxThresholds(country);
+    const bracket1Span = tier2Thresh - tier1Thresh;
+    const bracket2Span = tier3Thresh - tier2Thresh;
+    if (state.budget > tier3Thresh) {
+      luxuryTax = Math.floor((state.budget - tier3Thresh) * 0.40) + Math.floor(bracket2Span * 0.25) + Math.floor(bracket1Span * 0.10);
+    } else if (state.budget > tier2Thresh) {
+      luxuryTax = Math.floor((state.budget - tier2Thresh) * 0.25) + Math.floor(bracket1Span * 0.10);
+    } else if (state.budget > tier1Thresh) {
+      luxuryTax = Math.floor((state.budget - tier1Thresh) * 0.10);
     }
   }
 
@@ -2773,8 +2883,8 @@ export const calculateClubFinancials = (state: {
   // Exponential Super-Team Wage Surcharge at 95+ OVR:
   // Fielding 11 global superstars commands exponential wage gravity to prevent effortless cash hoarding
   let superstarSurcharge = 0;
-  if (state.club.baseOvr >= 95) {
-    const eliteExtra = state.club.baseOvr - 94;
+  if (squadOvrForWages >= 95) {
+    const eliteExtra = squadOvrForWages - 94;
     const superstarWageMultiplier = Math.pow(1.25, eliteExtra);
     const unscaledPureWages = pureWages;
     pureWages = Math.floor(pureWages * superstarWageMultiplier);
@@ -2846,12 +2956,24 @@ export const calculateClubFinancials = (state: {
     ? Math.floor(6000 * cMult)
     : 0;
 
-  // Guaranteed Baseline Primary Sponsor Income + Negotiated Secondary/Pitch Sponsor Income
-  // Lower tiers (Leagues 3, 4, 5) get minimal auto sponsor revenue, requiring active management via sponsors & player sales
+  // Guaranteed Baseline Primary Sponsor Income + Global Megabrand Commercial Partnerships
+  // Lower tiers (Leagues 3, 4, 5) get minimal auto sponsor revenue, requiring active management via sponsors & player sales.
+  // Global Tier 1 superclubs (93+ OVR & 2M+ global fanbase) unlock Deloitte-scale commercial partners,
+  // with ~38% tied to Champions League participation (so missing CL triggers a real Sporting Director FFP squeeze).
   const autoSponsorRate = tier === 1 ? 0.25 : tier === 2 ? 0.25 : tier === 3 ? 0.22 : tier === 4 ? 0.16 : tier === 5 ? 0.12 : 0.08;
-  const baseAutoSponsor = isReserve
+  let baseAutoSponsor = isReserve
     ? 0
-    : Math.floor(league.wages * autoSponsorRate * Math.pow(state.club.baseOvr / leagueAvgOvr, 1.1));
+    : Math.floor(league.wages * autoSponsorRate * Math.pow(squadOvrForWages / leagueAvgOvr, 1.1));
+
+  const clubFans = state.club.fanBase || 0;
+  if (!isReserve && tier === 1 && squadOvrForWages >= 93 && clubFans >= 2000000) {
+    const eliteTierSteps = Math.min(6, squadOvrForWages - 92); // Caps at 98 OVR so 99-102 dynasties still hit wage gravity
+    const fanGlobalFactor = Math.min(1.30, Math.max(0.75, Math.log10(clubFans / 500000)));
+    const marketScale = Math.max(0.70, Math.min(1.45, cMult));
+    const baseGlobalPartnerK = Math.floor(7500 * Math.pow(eliteTierSteps, 1.18) * fanGlobalFactor * marketScale);
+    const clCommercialClauseK = state.euroStatus === 'CL' ? Math.floor(baseGlobalPartnerK * 0.55) : 0;
+    baseAutoSponsor += baseGlobalPartnerK + clCommercialClauseK;
+  }
 
   const extraSponsorInc = state.sponsorIncome || 0;
   const sponsorPenaltyMult = state.failedSponsorTargetNextSeason ? 0.60 : 1.0;
@@ -2866,8 +2988,8 @@ export const calculateClubFinancials = (state: {
   );
   const sponsorInc = autoSponsorFinal; // FIX: Only report auto sponsor in operations projection
 
- // Regional Association & Operational Support Stipend
-  const regionalGrant = isReserve
+  // Regional Association & Operational Support Stipend (scaled proportionally to national economy)
+  const rawRegionalGrant = isReserve
     ? tier === 3
       ? 600
       : tier === 4
@@ -2882,17 +3004,27 @@ export const calculateClubFinancials = (state: {
     : tier === 6
     ? (country === 'POR' ? 100 : 0)
     : 0;
+  const regionalGrant =
+    country === 'POR' && (tier === 5 || tier === 6)
+      ? rawRegionalGrant
+      : rawRegionalGrant > 0
+      ? Math.max(1, Math.round(rawRegionalGrant * cMult))
+      : 0;
 
-  // Level 5 Youth Academy Solidarity Dividend (+€1.5M / yr scaled to country economy)
-  const academyDividend = !isReserve && (state.club.academyLevel || 1) >= 5 ? getAcademySolidarityDividendK(country) : 0;
+  // Level 5 Youth Academy Solidarity Dividend (scaled to both country economy and division tier)
+  const academyDividend = !isReserve && (state.club.academyLevel || 1) >= 5 ? getAcademySolidarityDividendK(country, tier) : 0;
 
   const namingRightsIncome = !isReserve && (state as any).stadiumNamingRights && ((state as any).stadiumNamingRights.yearsLeft || 0) > 0
     ? Math.max(0, Math.round(Number((state as any).stadiumNamingRights.annualPayoutK) || 0))
     : 0;
 
+  // Prudent Treasury Reserve Yield (4% p.a. on positive reserves up to tier cap & €60M FFP cap)
+  const creditLimitForFin = getCreditLimit(tier, country);
+  const treasuryYield = calculateTreasuryYieldK(state.budget, creditLimitForFin);
+
   // FIX: Do NOT include extraSponsorInc in estRevenue to prevent double-counting upfront cash
   let boardSubsidy = 0;
-  let estRevenue = Math.floor(matchdayIncomeK + league.tvPrize + posPrizeK + euroRev + autoSponsorFinal + regionalGrant + academyDividend + namingRightsIncome);
+  let estRevenue = Math.floor(matchdayIncomeK + league.tvPrize + posPrizeK + euroRev + autoSponsorFinal + regionalGrant + academyDividend + namingRightsIncome + treasuryYield);
   
   // Ensure starting ops margin is net zero or slightly positive strictly at the inaugural season
   const startYr = state.startYear || 2026;
@@ -2911,14 +3043,29 @@ export const calculateClubFinancials = (state: {
   let totalExpenses = totalWages;
 
   // 1. Isolate Baseline vs. Player-Driven Expenses
-  // Standard default squad is 24 players. Only roster sizes exceeding 24 represent active expansion.
-  // Super-team surcharge at 95+ OVR for player-managed dynasties is player-driven and exempt from baseline solvency cushioning.
+  // Standard default squad is 24 players at league-normal OVR and Level 1 facilities.
+  // Player-driven ambition (squad size > 24, active key transfers, over-division OVR premium above +6,
+  // Level 2-5 facility upgrade deltas, and 95+ OVR superstar surcharges) remains uncapped so
+  // overextending without Europe/promotion creates genuine Sporting Director operating pressure.
   const isManagedClub = Boolean(state.isManaged || (state.managerSkills && state.managerSkills.length > 0) || state.archetype);
   const baselineSquadModifier = Math.min(1.0, squadSizeModifier);
   const regularWages = isManagedClub ? Math.max(0, pureWages - superstarSurcharge) : pureWages;
-  let baselinePureWages = Math.min(regularWages, Math.floor(regularWages * baselineSquadModifier));
+
+  // Compute player-driven star/over-division wage premium above normal club range (baseOvr > leagueAvgOvr + 6 or active key transfers)
+  let ambitionWageShare = 0;
+  if (isManagedClub && wageMultiplier > 0) {
+    const keyTransSurchargeMult = keyTrans > 0 ? keyTrans * (tier === 1 ? 0.06 : tier === 2 ? 0.08 : 0.10) : 0;
+    const overStretchOvr = Math.max(0, squadOvrForWages - (leagueAvgOvr + 6));
+    const overStretchMult = overStretchOvr > 0 ? Math.min(wageMultiplier * 0.45, overStretchOvr * (tier === 1 ? 0.09 : 0.11)) : 0;
+    ambitionWageShare = Math.min(0.48, (keyTransSurchargeMult + overStretchMult) / wageMultiplier);
+  }
+
+  const baseScaleRegularWages = Math.floor(regularWages * (1 - ambitionWageShare));
+  const ambitionRegularWages = Math.max(0, regularWages - baseScaleRegularWages);
+
+  let baselinePureWages = Math.min(baseScaleRegularWages, Math.floor(baseScaleRegularWages * baselineSquadModifier));
   let extraPureWages = (isManagedClub
-    ? (regularWages - baselinePureWages) + superstarSurcharge
+    ? (baseScaleRegularWages - baselinePureWages) + ambitionRegularWages + superstarSurcharge
     : (pureWages - baselinePureWages)) + veteranRingerWageSurcharge;
 
   let baselineExpenses = baselinePureWages + stadiumMaintenance + venueRentFee;
@@ -2934,17 +3081,26 @@ export const calculateClubFinancials = (state: {
     baselineExpenses = baselinePureWages + stadiumMaintenance + venueRentFee;
   }
 
-  // Baseline facility upkeep & youth coaching must not push a standard club into structural deficit
-  const nonExtraExpenses = baselineExpenses + academyUpkeep + medicalUpkeep + youthMaintenance;
+  // Isolate Level 1 baseline facility upkeep vs player-upgraded Level 2-5 facility upkeep deltas.
+  // Only Level 1 baseline upkeep is cushioned by the 94% structural solvency floor; upgrading to L4/L5 in lower tiers carries real upkeep!
+  const l1FacilityBase = Math.floor(baseFacilityCost * tierUpkeepMultiplier * cMult);
+  let baseAcademyUpkeep = isManagedClub ? Math.min(academyUpkeep, l1FacilityBase) : academyUpkeep;
+  let baseMedicalUpkeep = isManagedClub ? Math.min(medicalUpkeep, l1FacilityBase) : medicalUpkeep;
+  const extraAcademyUpkeep = Math.max(0, academyUpkeep - baseAcademyUpkeep);
+  const extraMedicalUpkeep = Math.max(0, medicalUpkeep - baseMedicalUpkeep);
+
+  const nonExtraExpenses = baselineExpenses + baseAcademyUpkeep + baseMedicalUpkeep + youthMaintenance;
   const totalBaselineCap = Math.floor(estRevenue * 0.94);
   if (nonExtraExpenses > totalBaselineCap && nonExtraExpenses > 0) {
     const diff = nonExtraExpenses - totalBaselineCap;
-    const totalFacilityUpkeep = Math.max(1, academyUpkeep + medicalUpkeep + youthMaintenance);
+    const totalFacilityUpkeep = Math.max(1, baseAcademyUpkeep + baseMedicalUpkeep + youthMaintenance);
     const facilityRatio = Math.max(0.15, (totalFacilityUpkeep - diff) / totalFacilityUpkeep);
-    academyUpkeep = Math.floor(academyUpkeep * facilityRatio);
-    medicalUpkeep = Math.floor(medicalUpkeep * facilityRatio);
+    baseAcademyUpkeep = Math.floor(baseAcademyUpkeep * facilityRatio);
+    baseMedicalUpkeep = Math.floor(baseMedicalUpkeep * facilityRatio);
     youthMaintenance = Math.floor(youthMaintenance * facilityRatio);
   }
+  academyUpkeep = baseAcademyUpkeep + extraAcademyUpkeep;
+  medicalUpkeep = baseMedicalUpkeep + extraMedicalUpkeep;
 
   let baseAcademyOp = youthMaintenance + academyUpkeep;
   const scoutingDialPct = isReserve ? 0 : Math.max(0, Math.min(50, (state as any).academyScoutingDial ?? 0));
@@ -2970,11 +3126,10 @@ export const calculateClubFinancials = (state: {
       : 0;
   }
 
-  let debtInterest = 0;
-  if (state.budget < 0) {
-    // 10% interest on outstanding debt
-    debtInterest = Math.floor(Math.abs(state.budget) * 0.10);
-  }
+  const overdraftCalc = calculateOverdraftInterest(state.budget, creditLimitForFin);
+  const debtInterest = overdraftCalc.interestK;
+  const debtInterestRatePct = overdraftCalc.ratePct;
+  const overdraftTierLabel = overdraftCalc.tierLabel;
   let bankLoanDebtService = 0;
   if (state.bankLoan && (state.bankLoan.yearsLeft === undefined || state.bankLoan.yearsLeft > 0)) {
     bankLoanDebtService = state.bankLoan.annualPayment;
@@ -3033,6 +3188,9 @@ export const calculateClubFinancials = (state: {
     venueRentFee,
     requiredCap,
     debtInterest,
+    debtInterestRatePct,
+    overdraftTierLabel,
+    treasuryYield,
     bankLoanDebtService,
     shareholderDividend,
     boardSubsidy,

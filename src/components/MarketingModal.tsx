@@ -1,7 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import { GameState } from '../types';
-import { formatMoney } from '../data/gameConstants';
+import { formatMoney, getLeagueScaledVal } from '../data/gameConstants';
 import { analyzeCatchment } from '../engine/catchmentEngine';
 
 export interface TourMatch {
@@ -82,11 +82,29 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
   const dp = state.skillPoints || 0;
   const fanBase = state.club.fanBase || 0;
   const tier = state.club.tier || 1;
+  const country = state.club.country || 'GER';
   const isTier1 = tier === 1;
   const catchment = analyzeCatchment(state.club);
 
-  // In-engine budget: €1.5M is stored as 1500 (since formatMoney uses K units)
-  const hasGlobalTourBudget = budget >= 1500 || budget >= 1500000;
+  const regionalCost = getLeagueScaledVal(tier, 250, country);
+  const continentalCost = getLeagueScaledVal(tier, 1000, country);
+  const globalTourCost = getLeagueScaledVal(1, 1500, country);
+
+  const regionalFanScale = Math.max(0.08, Math.min(1.0, regionalCost / 250));
+  const regionalFanHit = Math.max(1000, Math.round((15000 * regionalFanScale) / 100) * 100);
+  const regionalFanMid = Math.max(400, Math.round((5000 * regionalFanScale) / 100) * 100);
+  const regionalFanFlop = -Math.max(150, Math.round((2000 * regionalFanScale) / 50) * 50);
+
+  const continentalFanScale = Math.max(0.08, Math.min(1.0, continentalCost / 1000));
+  const continentalFanHit = Math.max(5000, Math.round((80000 * continentalFanScale) / 500) * 500);
+  const continentalFanMid = Math.max(2500, Math.round((40000 * continentalFanScale) / 500) * 500);
+  const continentalFanFlop = -Math.max(500, Math.round((10000 * continentalFanScale) / 250) * 250);
+
+  const globalFanScale = Math.max(0.15, Math.min(1.2, globalTourCost / 1500));
+  const globalFanSuccess = Math.max(2000, Math.round((15000 * globalFanScale) / 500) * 500);
+  const globalFanFail = Math.max(500, Math.round((2500 * globalFanScale) / 100) * 100);
+
+  const hasGlobalTourBudget = budget >= globalTourCost;
   const isTourCompletedThisSeason = (state.globalToursThisSeason || 0) >= 1;
   const canAccessGlobalTour = isTier1 && hasGlobalTourBudget && !isTourCompletedThisSeason;
 
@@ -166,7 +184,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
           matches: outcome.matches,
           fansGained: outcome.fanDelta,
           ovrChange: outcome.ovrDelta,
-          cost: 1500,
+          cost: globalTourCost,
           clubName: state.club.name,
           moraleChange: tourMoraleDelta
         });
@@ -179,88 +197,88 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
     }, 2000);
   };
 
-  // Card 1: Regional Fan Promo (€250k)
+  // Card 1: Regional Fan Promo
   const runRegionalPromo = () => {
-    if (budget < 250 || rollingId !== null) return;
-    handleLaunchCampaign('regional', 250, 0, () => {
+    if (budget < regionalCost || rollingId !== null) return;
+    handleLaunchCampaign('regional', regionalCost, 0, () => {
       const roll = Math.random();
       if (roll < 0.60) {
         return {
           title: 'Regional Hit!',
-          fanDelta: 15000,
+          fanDelta: regionalFanHit,
           ovrDelta: 0,
           type: 'success',
-          message: 'Regional Promo Hit! Grassroots hype sparks local community excitement (+15,000 Fans).'
+          message: `Regional Promo Hit! Grassroots hype sparks local community excitement (+${regionalFanHit.toLocaleString()} Fans).`
         };
       } else if (roll < 0.90) {
         return {
           title: 'Break Even',
-          fanDelta: 5000,
+          fanDelta: regionalFanMid,
           ovrDelta: 0,
           type: 'info',
-          message: 'Regional Promo: Modest district turnout (+5,000 Fans).'
+          message: `Regional Promo: Modest district turnout (+${regionalFanMid.toLocaleString()} Fans).`
         };
       } else {
         return {
           title: 'Promo Flop',
-          fanDelta: -2000,
+          fanDelta: regionalFanFlop,
           ovrDelta: 0,
           type: 'error',
-          message: 'Regional Promo Flop: Tone-deaf flyers discarded by local fans (-2,000 Fans).'
+          message: `Regional Promo Flop: Tone-deaf flyers discarded by local fans (${regionalFanFlop.toLocaleString()} Fans).`
         };
       }
     });
   };
 
-  // Card 2: Continental Summer Tour (€1.0M + 1 DP)
+  // Card 2: Continental Summer Tour (+ 1 DP)
   const runContinentalTour = () => {
-    if (budget < 1000 || dp < 1 || rollingId !== null) return;
-    handleLaunchCampaign('continental', 1000, 1, () => {
+    if (budget < continentalCost || dp < 1 || rollingId !== null) return;
+    handleLaunchCampaign('continental', continentalCost, 1, () => {
       const roll = Math.random();
       if (roll < 0.20) {
         return {
           title: 'Tour Smash Hit!',
-          fanDelta: 80000,
+          fanDelta: continentalFanHit,
           ovrDelta: 0,
           type: 'success',
-          message: 'Continental Tour Smash Hit! Sold-out stadiums abroad build international fanbase (+80,000 Fans).'
+          message: `Continental Tour Smash Hit! Sold-out stadiums abroad build international fanbase (+${continentalFanHit.toLocaleString()} Fans).`
         };
       } else if (roll < 0.70) {
         return {
           title: 'Tour Success',
-          fanDelta: 40000,
+          fanDelta: continentalFanMid,
           ovrDelta: 0,
           type: 'success',
-          message: 'Continental Tour Success: Overseas supporter chapters established (+40,000 Fans).'
+          message: `Continental Tour Success: Overseas supporter chapters established (+${continentalFanMid.toLocaleString()} Fans).`
         };
       } else {
         return {
           title: 'Logistical Nightmare',
-          fanDelta: -10000,
+          fanDelta: continentalFanFlop,
           ovrDelta: 0,
           type: 'error',
-          message: 'Logistical Nightmare! Travel delays and exhausted squad spark friction (-10,000 Fans).'
+          message: `Logistical Nightmare! Travel delays and exhausted squad spark friction (${continentalFanFlop.toLocaleString()} Fans).`
         };
       }
     });
   };
 
-  const getTourOpponents = (country: string) => {
+  const getTourOpponents = (clubCountry: string) => {
     const usaPool = ['Real Madrid', 'Bayern Munich', 'Arsenal', 'Barcelona', 'Man City', 'PSG', 'Juventus', 'AC Milan', 'Liverpool', 'Dortmund'];
     const ecuPool = ['Boca Juniors', 'Flamengo', 'River Plate', 'Palmeiras', 'Santos', 'Colo-Colo', 'Sao Paulo', 'Penarol', 'Independiente'];
     const defaultPool = ['LA Galaxy', 'Tokyo FC', 'Sydney FC', 'NY City FC', 'Al Hilal', 'Yokohama FM', 'Seattle Sounders', 'Melbourne Victory', 'Urawa Reds', 'Al Nassr', 'Inter Miami'];
     
-    const pool = country === 'USA' ? usaPool : country === 'ECU' ? ecuPool : defaultPool;
+    const pool = clubCountry === 'USA' ? usaPool : clubCountry === 'ECU' ? ecuPool : defaultPool;
     return [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
   };
 
-  // Card 3: Global Tour (€1.5M, Tier 1 Exclusive)
+  // Card 3: Global Tour (Tier 1 Exclusive)
   const runGlobalTour = () => {
     if (!canAccessGlobalTour || rollingId !== null) return;
-    handleLaunchCampaign('global_tour', 1500, 0, () => {
+    handleLaunchCampaign('global_tour', globalTourCost, 0, () => {
       const roll = Math.random();
       const isSuccess = roll < 0.75;
-      const opponents = getTourOpponents(state.club.country || 'GER');
+      const opponents = getTourOpponents(country);
       const matches: TourMatch[] = opponents.map((opp) => {
         let ourScore = 0;
         let theirScore = 0;
@@ -275,23 +293,21 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
       });
 
       if (isSuccess) {
-        // 75% Chance: +15,000 Fans, +1 OVR
         return {
           title: `${tourTitle} Triumph!`,
-          fanDelta: 15000,
+          fanDelta: globalFanSuccess,
           ovrDelta: 1,
           type: 'success',
-          message: `${tourTitle} Triumph! Electrifying showcase matches surge squad chemistry (+15,000 Fans, +1 OVR).`,
+          message: `${tourTitle} Triumph! Electrifying showcase matches surge squad chemistry (+${globalFanSuccess.toLocaleString()} Fans, +1 OVR).`,
           matches
         };
       } else {
-        // 25% Chance: +2,500 Fans, -2 OVR
         return {
           title: `${tourTitle} Disaster!`,
-          fanDelta: 2500,
+          fanDelta: globalFanFail,
           ovrDelta: -2,
           type: 'error',
-          message: `${tourTitle} Disaster! Punishing jet lag, fatigue, and knocks derail preparation (+2,500 Fans, -2 OVR).`,
+          message: `${tourTitle} Disaster! Punishing jet lag, fatigue, and knocks derail preparation (+${globalFanFail.toLocaleString()} Fans, -2 OVR).`,
           matches
         };
       }
@@ -350,7 +366,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                 Treasury
               </div>
               <div className="text-base sm:text-lg font-bold tabular-nums text-[#18191F]">
-                {formatMoney(budget)}
+                {formatMoney(budget, country)}
               </div>
             </div>
             <div>
@@ -517,7 +533,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <i className="fa-solid fa-signs-post"></i>
                   </div>
                   <span className="text-xs font-bold tabular-nums text-sky-700 bg-sky-50 border border-sky-200 px-2 py-0.5 rounded-lg">
-                    {formatMoney(250, state.club.country)}
+                    {formatMoney(regionalCost, country)}
                   </span>
                 </div>
 
@@ -552,11 +568,11 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <div className="space-y-1 text-[11px]">
                       <div className="flex justify-between items-center">
                         <span className="text-[#6B7280]">Peak Gain:</span>
-                        <span className="font-bold tabular-nums text-emerald-700">+15,000 Fans</span>
+                        <span className="font-bold tabular-nums text-emerald-700">+{regionalFanHit.toLocaleString()} Fans</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-[#6B7280]">Worst Case:</span>
-                        <span className="font-bold tabular-nums text-rose-700">-2,000 Fans</span>
+                        <span className="font-bold tabular-nums text-rose-700">{regionalFanFlop.toLocaleString()} Fans</span>
                       </div>
                     </div>
                   )}
@@ -565,7 +581,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
 
               <button
                 onClick={runRegionalPromo}
-                disabled={budget < 250 || rollingId !== null}
+                disabled={budget < regionalCost || rollingId !== null}
                 className="w-full bg-[#18191F] hover:bg-[#2A2C35] disabled:bg-[#EFECE4] disabled:text-[#9A9890] border border-[#18191F] disabled:border-[#E6E3DC] text-white font-bold text-xs py-3 px-3 rounded-xl transition shadow-sm cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 {rollingId === 'regional' ? (
@@ -573,12 +589,12 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <i className="fas fa-circle-notch fa-spin"></i>
                     <span>Spinning Wheel...</span>
                   </>
-                ) : budget < 250 ? (
+                ) : budget < regionalCost ? (
                   <span>Insufficient Funds</span>
                 ) : (
                   <>
                     <i className="fa-solid fa-paper-plane text-sky-300"></i>
-                    <span>Launch Promo ({formatMoney(250, state.club.country)})</span>
+                    <span>Launch Promo ({formatMoney(regionalCost, country)})</span>
                   </>
                 )}
               </button>
@@ -606,7 +622,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold tabular-nums text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded-lg">
-                      {formatMoney(1000, state.club.country)}
+                      {formatMoney(continentalCost, country)}
                     </span>
                     <span className="text-xs font-bold tabular-nums text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded-lg flex items-center gap-1">
                       <i className="fa-solid fa-graduation-cap text-[9px]"></i> 1 DP
@@ -645,11 +661,11 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <div className="space-y-1 text-[11px]">
                       <div className="flex justify-between items-center">
                         <span className="text-[#6B7280]">Peak Gain:</span>
-                        <span className="font-bold tabular-nums text-emerald-700">+80,000 Fans</span>
+                        <span className="font-bold tabular-nums text-emerald-700">+{continentalFanHit.toLocaleString()} Fans</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-[#6B7280]">Worst Case:</span>
-                        <span className="font-bold tabular-nums text-rose-700">-10,000 Fans</span>
+                        <span className="font-bold tabular-nums text-rose-700">{continentalFanFlop.toLocaleString()} Fans</span>
                       </div>
                     </div>
                   )}
@@ -658,7 +674,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
 
               <button
                 onClick={runContinentalTour}
-                disabled={budget < 1000 || dp < 1 || rollingId !== null}
+                disabled={budget < continentalCost || dp < 1 || rollingId !== null}
                 className="w-full bg-[#18191F] hover:bg-[#2A2C35] disabled:bg-[#EFECE4] disabled:text-[#9A9890] border border-[#18191F] disabled:border-[#E6E3DC] text-white font-bold text-xs py-3 px-3 rounded-xl transition shadow-sm cursor-pointer disabled:cursor-not-allowed flex items-center justify-center gap-2 whitespace-nowrap"
               >
                 {rollingId === 'continental' ? (
@@ -666,14 +682,14 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <i className="fas fa-circle-notch fa-spin"></i>
                     <span>Spinning Wheel...</span>
                   </>
-                ) : budget < 1000 ? (
-                  <span>Need {formatMoney(1000, state.club.country)} Budget</span>
+                ) : budget < continentalCost ? (
+                  <span>Need {formatMoney(continentalCost, country)} Budget</span>
                 ) : dp < 1 ? (
                   <span>Need 1 Director Point</span>
                 ) : (
                   <>
                     <i className="fa-solid fa-route text-purple-300"></i>
-                    <span>Book Tour ({formatMoney(1000, state.club.country)} + 1 DP)</span>
+                    <span>Book Tour ({formatMoney(continentalCost, country)} + 1 DP)</span>
                   </>
                 )}
               </button>
@@ -703,7 +719,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                   </div>
                   <div className="flex items-center gap-1.5">
                     <span className="text-xs font-bold tabular-nums text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
-                      {formatMoney(1500, state.club.country)}
+                      {formatMoney(globalTourCost, country)}
                     </span>
                     {isTourCompletedThisSeason ? (
                       <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded-lg flex items-center gap-1">
@@ -787,11 +803,11 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                     <div className="space-y-1 text-[11px]">
                       <div className="flex justify-between items-center">
                         <span className="text-[#6B7280]">75% Success:</span>
-                        <span className="font-bold tabular-nums text-emerald-700">+15,000 Fans, +1 OVR</span>
+                        <span className="font-bold tabular-nums text-emerald-700">+{globalFanSuccess.toLocaleString()} Fans, +1 OVR</span>
                       </div>
                       <div className="flex justify-between items-center">
                         <span className="text-[#6B7280]">25% Disaster:</span>
-                        <span className="font-bold tabular-nums text-rose-700">+2,500 Fans, -2 OVR</span>
+                        <span className="font-bold tabular-nums text-rose-700">+{globalFanFail.toLocaleString()} Fans, -2 OVR</span>
                       </div>
                     </div>
                   )}
@@ -816,11 +832,11 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
                 ) : !isTier1 ? (
                   <span>Requires Tier 1 Division</span>
                 ) : !hasGlobalTourBudget ? (
-                  <span>Need {formatMoney(1500, state.club.country)} Budget</span>
+                  <span>Need {formatMoney(globalTourCost, country)} Budget</span>
                 ) : (
                   <>
                     <i className="fa-solid fa-plane-departure text-emerald-300"></i>
-                    <span>Launch Tour ({formatMoney(1500, state.club.country)})</span>
+                    <span>Launch Tour ({formatMoney(globalTourCost, country)})</span>
                   </>
                 )}
               </button>

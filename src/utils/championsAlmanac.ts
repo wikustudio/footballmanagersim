@@ -821,18 +821,25 @@ for (const byYear of Object.values(HISTORICAL_TIER1_COACHES_BY_COUNTRY)) {
   }
 }
 
-// Map both licensed (TEAMS) and unlicensed (ALL_CLUBS) club names to a single canonical seed key
-// so deterministic era coach selection is 100% identical between mod-active and fallback modes.
-const CANONICAL_CLUB_KEY_BY_NAME = new Map<string, string>();
-for (const c of ALL_CLUBS) {
-  if (c?.name) {
-    CANONICAL_CLUB_KEY_BY_NAME.set(c.name.toLowerCase().trim(), `club-id-${c.id}`);
+// Lazily map both licensed (TEAMS) and unlicensed (ALL_CLUBS) club names to a single canonical seed key
+// so deterministic era coach selection is 100% identical between mod-active and fallback modes
+// without triggering module-evaluation TDZ cycles across bundled chunks.
+let canonicalClubKeyCache: Map<string, string> | null = null;
+function getCanonicalClubKeyMap(): Map<string, string> {
+  if (canonicalClubKeyCache) return canonicalClubKeyCache;
+  const map = new Map<string, string>();
+  for (const c of ALL_CLUBS) {
+    if (c?.name) {
+      map.set(c.name.toLowerCase().trim(), `club-id-${c.id}`);
+    }
   }
-}
-for (const t of TEAMS) {
-  if (t?.name) {
-    CANONICAL_CLUB_KEY_BY_NAME.set(t.name.toLowerCase().trim(), `club-id-${t.id}`);
+  for (const t of TEAMS) {
+    if (t?.name) {
+      map.set(t.name.toLowerCase().trim(), `club-id-${t.id}`);
+    }
   }
+  canonicalClubKeyCache = map;
+  return map;
 }
 
 // Future-era tactician name components (2030s, 2040s, 2050s, 2060s+)
@@ -861,7 +868,7 @@ export function getDeterministicCoachName(
   const decade = Math.floor(safeYear / 10) * 10;
   const spellBucket = Math.floor((safeYear - decade) / 3); // ~2-3 season coaching spell within the same decade
   const canonicalSeedKey =
-    CANONICAL_CLUB_KEY_BY_NAME.get((clubName || '').toLowerCase().trim()) || clubName;
+    getCanonicalClubKeyMap().get((clubName || '').toLowerCase().trim()) || clubName;
 
   let realCoach: string;
   if (decade <= 2020) {

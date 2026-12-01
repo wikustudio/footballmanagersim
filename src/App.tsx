@@ -96,6 +96,7 @@ import {
   getCountryMult,
   getLeagueScaledFans,
   getLeagueStadiumRequirement,
+  getPrestigeCosts,
   isReserveClub,
   getMinAllowedTierForReserve,
   rand,
@@ -126,6 +127,7 @@ import {
   getStadiumRoofMeta,
   getStadiumFloodlightMeta,
   getStadiumScoreboardMeta,
+  getStadiumColorMeta,
   resolveClubStadiumStyle,
 } from './engine/liveSimVisualEngine';
 import {
@@ -169,6 +171,14 @@ import { clearLogoCache, prewarmClubsLogos, prewarmClubsLogosAsync } from './uti
 import { TEAMS } from './mod-data/teams';
 import { ScreenTransitionCurtain } from './components/ScreenTransitionCurtain';
 import { shouldRejectDynamicEventForCreditLimit } from './engine/eventDeadlockGuard';
+import {
+  computeOpeningClubBudget,
+  evaluateClubFinancialHealth,
+  evaluateSeasonDebtSanctions,
+  getCapitalVentureOffers,
+  resolveCapitalVenture,
+  CapitalVentureId,
+} from './engine/financialHealthEngine';
 import { OvrModal } from './components/OvrModal';
 import { GlobalTourModal } from './components/GlobalTourModal';
 import { PrestigeModal } from './components/PrestigeModal';
@@ -968,6 +978,15 @@ export const sanitizeGameState = (state: any): GameState | null => {
     stadiumRoofType: state.stadiumRoofType || 'auto',
     stadiumFloodlightType: state.stadiumFloodlightType || 'auto',
     stadiumScoreboardType: state.stadiumScoreboardType || 'auto',
+    stadiumColor:
+      typeof state.stadiumColor === 'string' && /^#[0-9A-Fa-f]{6}$/.test(state.stadiumColor.trim())
+        ? state.stadiumColor.trim()
+        : undefined,
+    stadiumSecondaryColor:
+      typeof state.stadiumSecondaryColor === 'string' &&
+      /^#[0-9A-Fa-f]{6}$/.test(state.stadiumSecondaryColor.trim())
+        ? state.stadiumSecondaryColor.trim()
+        : undefined,
     stadiumNamingRights: state.stadiumNamingRights && typeof state.stadiumNamingRights === 'object' && (state.stadiumNamingRights.yearsLeft ?? 0) > 0
       ? state.stadiumNamingRights
       : null,
@@ -2218,6 +2237,44 @@ export default function App() {
     showToast(`Scoreboard updated: ${meta.name}`, 'info');
   };
 
+  const handleSelectStadiumColor = (primary: string | null, secondary?: string | null) => {
+    const cleanPrimary =
+      primary && /^#[0-9A-Fa-f]{6}$/.test(primary.trim()) ? primary.trim().toUpperCase() : undefined;
+    const cleanSecondary =
+      cleanPrimary && secondary && /^#[0-9A-Fa-f]{6}$/.test(secondary.trim())
+        ? secondary.trim().toUpperCase()
+        : undefined;
+    const current = latestGameStateRef.current || gameState;
+    if (
+      current &&
+      (current.stadiumColor?.toUpperCase() || undefined) === cleanPrimary &&
+      (current.stadiumSecondaryColor?.toUpperCase() || undefined) === cleanSecondary
+    ) {
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      if (
+        (prev.stadiumColor?.toUpperCase() || undefined) === cleanPrimary &&
+        (prev.stadiumSecondaryColor?.toUpperCase() || undefined) === cleanSecondary
+      ) {
+        return prev;
+      }
+      const updated: GameState = {
+        ...prev,
+        stadiumColor: cleanPrimary,
+        stadiumSecondaryColor: cleanSecondary,
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const meta = getStadiumColorMeta(cleanPrimary);
+    showToast(
+      cleanPrimary ? `Stadium color updated: ${meta.name}` : 'Stadium color reset to Club Default',
+      'info'
+    );
+  };
+
   const handleSignNamingRights = (offer: NamingRightsOffer) => {
     const latest = latestGameStateRef.current || gameState;
     if (!latest) return;
@@ -2974,13 +3031,21 @@ export default function App() {
       fallbackLogo: isModActive ? (baseClub.fallbackLogo || modTeam?.fallbackLogo) : undefined,
     };
 
+    // Synchronize active currency immediately before generating Board Vision / opening messages
+    setGlobalCurrencyCountry(selectedClub.country || 'GER');
+
     const currentYear = new Date().getFullYear();
     const startYear = Math.max(1950, Math.min(currentYear, params.startYear || currentYear));
     const startingRep = params.archetype === 'legend' ? 35 : params.archetype === 'scout' ? 25 : 15;
     const rawBudget = selectedClub.currentBudget != null
       ? parseAndNormalizeModBudget(selectedClub.currentBudget, selectedClub.tier, selectedClub.country || 'GER')
       : getStartingBudget(selectedClub.tier, selectedClub.country || 'GER');
-    const initialBudget = Math.round(rawBudget * (params.archetype === 'finance' ? 1.25 : 1.0));
+    const openingFinances = computeOpeningClubBudget(
+      rawBudget,
+      params.coach ? params.coach.cost : 0,
+      params.archetype
+    );
+    const initialBudget = openingFinances.initialBudget;
 
     const initLeagueInfoObj = getLeagueInfo(selectedClub.tier, selectedClub.country || 'GER');
     const initAvgOvr = initLeagueInfoObj.avgOvr || 65;
@@ -3032,7 +3097,9 @@ export default function App() {
         academyLevel: Math.min(5, Math.max(selectedClub.academyLevel || 1, params.archetype === 'scout' ? Math.max(2, (selectedClub.academyLevel || 1) + 1) : 1)),
         medicalLevel: Math.max(1, selectedClub.medicalLevel || 1),
       },
-      budget: initialBudget - (params.coach ? params.coach.cost : 0),
+      budget: openingFinances.openingBudget,
+      activeCapitalVenture: undefined,
+      capitalVentureUsedThisSeason: false,
       euroStatus: null,
       reputation: startingRep,
       archetype: params.archetype || 'balanced',
@@ -4274,7 +4341,6 @@ export default function App() {
 
     const tier = gameState.club.tier;
     const country = gameState.club.country || 'GER';
-    const engMult = country === 'ENG' ? 1.3 : 1.0;
     const leagueAvg = getLeagueInfo(tier, country)?.avgOvr || 60;
     
     const minOvr = Math.max(15, leagueAvg - 40);
@@ -4294,8 +4360,8 @@ export default function App() {
     if (gameState.club.baseOvr <= 20) ovrHealthMod = 0.2;
     else if (gameState.club.baseOvr <= 30) ovrHealthMod = 0.5;
 
-    const baseRegFee = getLeagueScaledVal(tier, 12000, gameState.club.country || 'GER') * engMult;
-    const baseStarFee = getLeagueScaledVal(tier, 35000, gameState.club.country || 'GER') * engMult;
+    const baseRegFee = getLeagueScaledVal(tier, 12000, country);
+    const baseStarFee = getLeagueScaledVal(tier, 35000, country);
     
     let regFee = Math.round(baseRegFee * marketSaturation * ovrHealthMod);
     let starFee = Math.round(baseStarFee * marketSaturation * ovrHealthMod);
@@ -4346,7 +4412,18 @@ export default function App() {
       showToast(preGuard.reason || 'Club already has an active bank facility!', 'error');
       return;
     }
-    const options = getLoanOptions(principal);
+    const latestFin = calculateClubFinancials({ ...latest, isManaged: true });
+    const latestHealth = evaluateClubFinancialHealth({
+      budget: latest.budget,
+      creditLimit: getCreditLimitConst(latest.club.tier, latest.club.country || 'GER'),
+      estRevenue: latestFin.estRevenue,
+      net: latestFin.net,
+      bankLoanPrincipal: latest.bankLoan?.principal || 0,
+      seasonsInDebt: latest.seasonsInDebt || 0,
+      reputation: latest.reputation,
+      isPublic: latest.isPublic,
+    });
+    const options = getLoanOptions(principal, latestHealth.loanInterestMultiplier);
     const selectedOpt = options.find((o) => o.years === years) || options[1];
 
     let approved = false;
@@ -4375,9 +4452,7 @@ export default function App() {
     });
     if (!approved) return;
     showToast(
-      lang === 'de'
-        ? `Bankkredit über ${formatMoney(principal)} genehmigt! Tilgung: ${formatMoney(selectedOpt.annualPayment)}/Jahr (${years} Jahre).`
-        : `Bank loan of ${formatMoney(principal)} approved! Repayment: ${formatMoney(selectedOpt.annualPayment)}/yr over ${years} years.`,
+      `Bank loan of ${formatMoney(principal)} approved (${latestHealth.rating} rate · ${latestHealth.loanSpreadLabel})! Repayment: ${formatMoney(selectedOpt.annualPayment)}/yr over ${years} years.`,
       'success'
     );
   };
@@ -4390,12 +4465,7 @@ export default function App() {
       ? progress.earlyPayoffCost
       : Math.round(latest.bankLoan.principal * 0.92);
     if (latest.budget < earlyPayoffCost) {
-      showToast(
-        lang === 'de'
-          ? 'Nicht genug Budget für vorzeitige Ablösung!'
-          : 'Insufficient treasury funds for early debt buyout!',
-        'error'
-      );
+      showToast('Insufficient treasury funds for early debt buyout!', 'error');
       return;
     }
     let settled = false;
@@ -4409,15 +4479,85 @@ export default function App() {
         ...prev,
         budget: prev.budget - prevCost,
         bankLoan: undefined,
+        reputation: Math.min(100, (prev.reputation || 50) + 2),
+        club: {
+          ...prev.club,
+          morale: Math.min(100, (prev.club.morale ?? 80) + 5),
+        },
       };
       latestGameStateRef.current = next;
       return next;
     });
     if (!settled) return;
     showToast(
-      lang === 'de'
-        ? `Bankkredit vorzeitig abgelöst! Verein schuldenfrei (-${formatMoney(earlyPayoffCost)}).`
-        : `Bank loan fully settled ahead of schedule! Club debt discharged (-${formatMoney(earlyPayoffCost)}).`,
+      `Bank loan settled early (-${formatMoney(earlyPayoffCost)})! Debt-free reward: +2 Reputation & +5 Morale.`,
+      'success'
+    );
+  };
+
+  const handleLaunchCapitalVenture = (ventureId: CapitalVentureId) => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const latestFin = calculateClubFinancials({ ...latest, isManaged: true });
+    const creditLimit = getCreditLimitConst(latest.club.tier, latest.club.country || 'GER');
+    const health = evaluateClubFinancialHealth({
+      budget: latest.budget,
+      creditLimit,
+      estRevenue: latestFin.estRevenue,
+      net: latestFin.net,
+      bankLoanPrincipal: latest.bankLoan?.principal || 0,
+      seasonsInDebt: latest.seasonsInDebt || 0,
+      reputation: latest.reputation,
+      isPublic: latest.isPublic,
+    });
+    const offers = getCapitalVentureOffers({
+      budget: latest.budget,
+      creditLimit,
+      tier: latest.club.tier,
+      academyLevel: latest.club.academyLevel,
+      reputation: latest.reputation,
+      rating: health.rating,
+      usedThisSeason: Boolean(latest.capitalVentureUsedThisSeason),
+      hasActiveVenture: Boolean(latest.activeCapitalVenture),
+    });
+    const offer = offers.find((o) => o.id === ventureId);
+    if (!offer) return;
+    if (offer.lockedReason) {
+      showToast(offer.lockedReason, 'warning');
+      return;
+    }
+    if (latest.budget < offer.stakeK) {
+      showToast('Insufficient treasury reserves to fund this capital allocation.', 'error');
+      return;
+    }
+
+    let launched = false;
+    setGameState((prev) => {
+      if (!prev || prev.activeCapitalVenture || prev.capitalVentureUsedThisSeason) return prev;
+      if (prev.budget < offer.stakeK) return prev;
+      launched = true;
+      const next: GameState = {
+        ...prev,
+        budget: adjustBudget(prev.budget, -offer.stakeK),
+        capitalVentureUsedThisSeason: true,
+        activeCapitalVenture: {
+          id: offer.id,
+          title: offer.title,
+          stakeK: offer.stakeK,
+          successChancePct: offer.successChancePct,
+          successMultiplier: offer.successMultiplier,
+          failRecoveryRatio: offer.failRecoveryRatio,
+          repBonusOnSuccess: offer.repBonusOnSuccess,
+          fanGrowthPctOnSuccess: offer.fanGrowthPctOnSuccess,
+          moralePenaltyOnFail: offer.moralePenaltyOnFail,
+        },
+      };
+      latestGameStateRef.current = next;
+      return next;
+    });
+    if (!launched) return;
+    showToast(
+      `Committed ${formatMoney(offer.stakeK)} to ${offer.title} (${offer.successChancePct}% odds · up to +${formatMoney(offer.potentialProfitK)} profit on Decision Day).`,
       'success'
     );
   };
@@ -4433,8 +4573,10 @@ export default function App() {
       return;
     }
 
+    const prestigeCosts = getPrestigeCosts(latest.club.country || 'GER');
+
     if (type === 'statue') {
-      const cost = 100000;
+      const cost = prestigeCosts.statue;
       let bought = false;
       setGameState((prev) => {
         if (!prev || !evaluatePrestigeUpgradeGuard(prev, 'statue').allowed) return prev;
@@ -4459,7 +4601,7 @@ export default function App() {
         'success'
       );
     } else if (type === 'stadium') {
-      const cost = 250000;
+      const cost = prestigeCosts.stadium;
       const stadiumFanGain = Math.max(5000, getLeagueScaledFans(latest.club.tier, 5000, latest.club.country || 'GER', latest.club.originalStartLeague || latest.club.tier));
       let bought = false;
       setGameState((prev) => {
@@ -4492,7 +4634,7 @@ export default function App() {
         'success'
       );
     } else if (type === 'feeder') {
-      const cost = 500000;
+      const cost = prestigeCosts.feeder;
       const dpCost = 20;
       let bought = false;
       setGameState((prev) => {
@@ -4518,7 +4660,7 @@ export default function App() {
         'success'
       );
     } else if (type === 'immortality') {
-      const cost = 500000;
+      const cost = prestigeCosts.immortality;
       const dpCost = 100;
       const immortalityFanGain = Math.max(15000, getLeagueScaledFans(latest.club.tier, 15000, latest.club.country || 'GER', latest.club.originalStartLeague || latest.club.tier));
       let bought = false;
@@ -6398,8 +6540,8 @@ export default function App() {
           prev.year,
           newBaseOvr - prev.club.baseOvr,
           newBaseOvr > prev.club.baseOvr
-            ? 'Stadium Strategy: Fortress Curva'
-            : 'Left Fortress Curva Strategy'
+            ? 'Stadium Strategy: Ultras First'
+            : 'Left Ultras First Strategy'
         ),
         club: {
           ...prev.club,
@@ -6418,8 +6560,8 @@ export default function App() {
         de: 'Stadion-Strategie: Ausgewogene Tradition. Harmonische Ränge & normale Events.',
       },
       ultras: {
-        en: 'Stadium Strategy: Fortress Curva! +1 Squad OVR & vocal noise cauldron (faces more money-issue events).',
-        de: 'Stadion-Strategie: Festung Fankurve! +1 Kader-GES & Hexenkessel (mehr Budget-Events).',
+        en: 'Stadium Strategy: Ultras First! +1 Squad OVR, pyro, two-stick banners & full curva vibrancy (faces more money-issue events).',
+        de: 'Stadion-Strategie: Ultras First! +1 Kader-GES & Hexenkessel (mehr Budget-Events).',
       },
       commercial: {
         en: 'Stadium Strategy: Executive Hospitality! +18% Matchday & VIP Revenue (deals with more Ultras events).',
@@ -6457,7 +6599,7 @@ export default function App() {
     showToast(
       nextVip
         ? cur.stadiumPolicy === 'ultras'
-          ? 'VIP Hospitality Suites activated alongside Fortress Curva (+18% Matchday Cash)!'
+          ? 'VIP Hospitality Suites activated alongside Ultras First (+18% Matchday Cash)!'
           : 'VIP Hospitality Suites activated (+18% Matchday Cash)!'
         : 'VIP Hospitality Suites deactivated.',
       nextVip ? 'success' : 'info'
@@ -6956,11 +7098,16 @@ export default function App() {
       medicalLevel: preservedMedical,
       fanBase: isReserveClub(newClub.name) ? initialFans : Math.max(newClub.fanBase || 0, existingInDb?.fanBase || 0, savedFacilities?.fanBase || 0, initialFans),
     };
-    const startingBudget = typeof newClub.offerBudget === 'number' && Number.isFinite(newClub.offerBudget) && newClub.offerBudget > 0
-      ? Math.round(newClub.offerBudget)
-      : newClub.currentBudget != null
-      ? parseAndNormalizeModBudget(newClub.currentBudget, targetTier, newClub.country || 'GER')
-      : getStartingBudget(targetTier, newClub.country || 'GER');
+    // Synchronize active currency immediately before generating new club's Board Vision / notifications
+    setGlobalCurrencyCountry(resolvedNewClub.country || 'GER');
+    const startingBudget = Math.max(
+      0,
+      typeof newClub.offerBudget === 'number' && Number.isFinite(newClub.offerBudget) && newClub.offerBudget > 0
+        ? Math.round(newClub.offerBudget)
+        : newClub.currentBudget != null
+        ? parseAndNormalizeModBudget(newClub.currentBudget, targetTier, newClub.country || 'GER')
+        : getStartingBudget(targetTier, newClub.country || 'GER')
+    );
 
     const newLeagueInfoObj = getLeagueInfo(targetTier, resolvedNewClub.country || 'GER');
     const newAvgOvr = newLeagueInfoObj.avgOvr || 65;
@@ -7179,6 +7326,8 @@ export default function App() {
       updated.stadiumRoofType = 'auto';
       updated.stadiumFloodlightType = 'auto';
       updated.stadiumScoreboardType = 'auto';
+      updated.stadiumColor = undefined;
+      updated.stadiumSecondaryColor = undefined;
       updated.vipHospitality = false;
       updated.stadiumPolicy = 'atmosphere';
       updated.isPublic = false;
@@ -7201,6 +7350,8 @@ export default function App() {
       // Reset season prep actions upon switching clubs
       updated.youthPipeline = [];
       updated.sponsorsPitchedThisSeason = 0;
+      updated.activeCapitalVenture = undefined;
+      updated.capitalVentureUsedThisSeason = false;
       updated.globalToursThisSeason = 0;
       updated.stadiumExpandedThisSeason = 0;
       updated.lastOvr = boostedNewClubOvr;
@@ -8080,7 +8231,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
           if (poachOdds > 0 && Math.random() < poachOdds) {
             const baseComp = item.boost >= 3 ? 2500 : 1200;
-            const comp = getLeagueScaledVal(state.club.tier, baseComp);
+            const comp = getLeagueScaledVal(state.club.tier, baseComp, state.club.country || 'GER');
             state.budget = adjustBudget(state.budget, comp);
             showToast(
               isDe
@@ -8140,34 +8291,16 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
     // (Financials applied earlier)
 
-    // Financial Audit: Point Deductions
-    // Points are deducted based on debt level AND whether the club is operating at a loss.
-    let pointsDeducted = 0;
-    if (state.budget < -500) {
-      if (financials.net >= 0) {
-         // FORGIVENESS RULE: If the club made an operating profit this season, they receive NO point deduction
-         // and their debt strike is paused, even if the total treasury is still negative!
-         // (They are on the right track).
-      } else {
-         if (!state.seasonsInDebt) state.seasonsInDebt = 0;
-         
-         const baseDeduction = Math.floor(Math.abs(state.budget) / 2000);
-         
-         if (state.seasonsInDebt === 0) {
-             // First Warning (Year 1 in debt): Soft penalty (1 pt under €2M debt, 2 pts at €2M+ debt; budget is in €K)
-             pointsDeducted = Math.min(2, Math.max(1, Math.abs(state.budget) < 2000 ? 1 : 2));
-         } else if (state.seasonsInDebt === 1) {
-             // Second consecutive season in debt (Year 2 Warning): Moderate penalty (2 to 5 pts)
-             pointsDeducted = Math.min(5, Math.max(2, baseDeduction));
-         } else {
-             // Repeat offenders (3+ seasons) get slammed (up to 15 pts)
-             pointsDeducted = Math.min(15, Math.max(3, baseDeduction * state.seasonsInDebt));
-         }
-      }
-    } else {
-      // The old logic aggressively zeroed seasonsInDebt here mid-season before final calculation!
-      // Removed zeroing here.
-    }
+    // Financial Audit: Tier-Scaled Point Deductions & FFP Leverage Discipline
+    const preRolloverCreditLimit = getCreditLimitConst(seasonLeague, clubCountry);
+    const tableDebtAudit = evaluateSeasonDebtSanctions({
+      budget: state.budget,
+      creditLimit: preRolloverCreditLimit,
+      net: financials.net,
+      seasonsInDebt: state.seasonsInDebt || 0,
+      tier: seasonLeague,
+    });
+    const pointsDeducted = tableDebtAudit.pointsDeducted;
 
     // Philosophy Match Engine Impact & Tactical Genius Manager Perk
     let philosophyOvrBonus = 0;
@@ -9103,7 +9236,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             state.boardGracePeriod = 1; // Grace period for newly promoted team to League 1
           }
 
-          // Promotion & Champion Cash Bonus & Media Windfall
+          // Promotion & Champion Cash Bonus & Media Windfall (base tables are already tier-scaled; apply country economy multiplier once)
           let baseChampPrize = 0;
           if (seasonTier === 2) baseChampPrize = 4000;
           else if (seasonTier === 3) baseChampPrize = 1200;
@@ -9113,8 +9246,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           else if (seasonTier === 7) baseChampPrize = 25;
           else if (seasonTier >= 8) baseChampPrize = 10;
 
-          const champPrize = (approxPos === 1) 
-            ? getLeagueScaledVal(seasonTier, baseChampPrize, clubCountry) 
+          const cMultWindfall = getCountryMult(clubCountry);
+          const champPrize = (approxPos === 1)
+            ? Math.max(1, Math.round(baseChampPrize * cMultWindfall))
             : 0;
 
           let basePromoBonus = 0;
@@ -9127,7 +9261,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           else if (nextTier === 7) basePromoBonus = 5;
           else if (nextTier >= 8) basePromoBonus = 2;
 
-          const promoBonus = getLeagueScaledVal(nextTier, basePromoBonus, clubCountry);
+          const promoBonus = basePromoBonus > 0
+            ? Math.max(1, Math.round(basePromoBonus * cMultWindfall))
+            : 0;
 
           const totalWindfall = champPrize + promoBonus;
           state.budget = adjustBudget(state.budget, totalWindfall);
@@ -10755,7 +10891,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       else if (target.type === 'win_any_trophy') met = !!(approxPos === 1 || trophiesThisYear.cl || trophiesThisYear.el || trophiesThisYear.ecl || trophiesThisYear.cwc || trophiesThisYear.bl || trophiesThisYear.lower || trophiesThisYear.dfb || trophiesThisYear.reg || trophiesThisYear.efl);
 
       if (met) {
-        const bonus = target.bonus || getLeagueScaledVal(seasonLeague, 2000);
+        const bonus = target.bonus || getLeagueScaledVal(seasonLeague, 2000, clubCountry);
         state.budget = adjustBudget(state.budget, bonus);
         showToast(
           ` SPONSOR TARGET ACHIEVED! +${formatMoney(bonus)} wired directly into club treasury!`,
@@ -10805,7 +10941,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
       state.activePerformanceSponsorTarget = undefined;
     } else if (state.activePerformanceSponsor) {
-      const perfVal = getLeagueScaledVal(seasonLeague, 3000);
+      const perfVal = getLeagueScaledVal(seasonLeague, 3000, clubCountry);
       if (approxPos <= 6) {
         state.budget = adjustBudget(state.budget, perfVal);
         enqueueEvent({
@@ -10824,7 +10960,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           },
         });
       } else if (approxPos >= 10) {
-        const penalty = getLeagueScaledVal(seasonLeague, 2000);
+        const penalty = getLeagueScaledVal(seasonLeague, 2000, clubCountry);
         state.budget = adjustBudget(state.budget, -(penalty));
         enqueueEvent({
           id: 'legacy_sponsor_failed_' + Date.now(),
@@ -10845,19 +10981,75 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       state.activePerformanceSponsor = false;
     }
 
-    // Final Debt Evaluation (End of season rollover)
-    // Structural Debt Loophole Fix: If budget exceeds bank credit limit, increment seasonsInDebt regardless of operating profit!
-    const creditLimit = getCreditLimitConst(seasonLeague, clubCountry);
-    if (state.budget < -creditLimit) {
-      state.seasonsInDebt = (state.seasonsInDebt || 0) + 1;
-    } else if (state.budget < -500) {
-      if (financials.net >= 0) {
-        // Paused! Within manageable credit bounds and operating at a profit, restructuring safely.
-      } else {
-        state.seasonsInDebt = (state.seasonsInDebt || 0) + 1;
+    // Strategic Capital Venture Settlement (Decision Day Risk-Reward Payoff)
+    if (state.activeCapitalVenture) {
+      const vRes = resolveCapitalVenture(state.activeCapitalVenture);
+      state.budget = adjustBudget(state.budget, vRes.payoutK);
+      if (vRes.repDelta !== 0) {
+        state.reputation = Math.max(10, Math.min(100, (state.reputation || 50) + vRes.repDelta));
       }
-    } else {
-      state.seasonsInDebt = 0;
+      if (vRes.fanGrowthPct > 0 && state.club.fanBase) {
+        state.club.fanBase = Math.round(state.club.fanBase * (1 + vRes.fanGrowthPct / 100));
+      }
+      if (vRes.moraleDelta !== 0) {
+        state.club.morale = Math.max(15, Math.min(100, (state.club.morale ?? 80) + vRes.moraleDelta));
+      }
+      enqueueEvent({
+        id: 'capital_venture_result_' + Date.now(),
+        type: vRes.succeeded ? 'sponsor_target_success' : 'sponsor_target_failed',
+        title: {
+          en: vRes.succeeded ? `${vRes.title.toUpperCase()} PAID OFF!` : `${vRes.title.toUpperCase()} UNDERPERFORMED`,
+          de: vRes.succeeded ? `${vRes.title.toUpperCase()} PAID OFF!` : `${vRes.title.toUpperCase()} UNDERPERFORMED`,
+        },
+        desc: {
+          en: vRes.succeeded
+            ? `Your ${formatMoney(vRes.stakeK)} capital allocation returned ${formatMoney(vRes.payoutK)} (+${formatMoney(vRes.netProfitK)} net profit)!${vRes.repDelta > 0 ? ` +${vRes.repDelta} Reputation.` : ''}${vRes.fanGrowthPct > 0 ? ` +${vRes.fanGrowthPct}% Fanbase surge.` : ''}`
+            : `Your ${formatMoney(vRes.stakeK)} gamble fell short, recovering ${formatMoney(vRes.payoutK)} (${formatMoney(vRes.netProfitK)} net loss).${vRes.moraleDelta < 0 ? ` ${vRes.moraleDelta} Morale.` : ''}`,
+          de: vRes.succeeded
+            ? `Your ${formatMoney(vRes.stakeK)} capital allocation returned ${formatMoney(vRes.payoutK)} (+${formatMoney(vRes.netProfitK)} net profit)!`
+            : `Your ${formatMoney(vRes.stakeK)} gamble fell short, recovering ${formatMoney(vRes.payoutK)} (${formatMoney(vRes.netProfitK)} net loss).`,
+        },
+        opt1: {
+          title: { en: vRes.succeeded ? 'Collect Returns' : 'Absorb Loss', de: vRes.succeeded ? 'Collect Returns' : 'Absorb Loss' },
+        },
+      });
+      state.activeCapitalVenture = undefined;
+    }
+
+    // Leveraged Growth Payoff: Bold bank borrowing that delivers Promotion or European Qualification earns a Market Confidence Rebate
+    if (state.bankLoan && state.bankLoan.yearsLeft > 0 && (nextTier < seasonLeague || Boolean(euroNextSeason))) {
+      const confidenceRebate = Math.max(5, Math.round(state.bankLoan.annualPayment * 0.15));
+      state.budget = adjustBudget(state.budget, confidenceRebate);
+      state.reputation = Math.min(100, (state.reputation || 50) + 1);
+      showToast(
+        `Leveraged Growth Payoff! Lenders rewarded your on-pitch breakthrough with a +${formatMoney(confidenceRebate)} interest rebate & +1 Reputation.`,
+        'success'
+      );
+    }
+
+    // Final Debt Evaluation & Fiscal Discipline Rollover
+    const creditLimit = getCreditLimitConst(seasonLeague, clubCountry);
+    const seasonDebtAudit = evaluateSeasonDebtSanctions({
+      budget: state.budget,
+      creditLimit,
+      net: financials.net,
+      seasonsInDebt: state.seasonsInDebt || 0,
+      tier: seasonLeague,
+    });
+    state.seasonsInDebt = seasonDebtAudit.nextSeasonsInDebt;
+    if (seasonDebtAudit.moraleDelta !== 0) {
+      state.club.morale = Math.max(10, Math.min(100, (state.club.morale ?? 80) + seasonDebtAudit.moraleDelta));
+    }
+    if (seasonDebtAudit.reputationDelta !== 0) {
+      state.reputation = Math.max(10, Math.min(100, (state.reputation || 50) + seasonDebtAudit.reputationDelta));
+    }
+    if (seasonDebtAudit.sanctionReason) {
+      showToast(seasonDebtAudit.sanctionReason, 'error');
+    } else if (seasonDebtAudit.fiscalDisciplineReward) {
+      showToast(
+        `Fiscal Discipline Dividend: Debt-free operating profit earned +${seasonDebtAudit.moraleDelta} Morale & +${seasonDebtAudit.reputationDelta} Reputation.`,
+        'success'
+      );
     }
 
     // 3-Year (or 4-Year with Defensive Philosophy) Insolvency Rule Crisis Event
@@ -10946,6 +11138,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     // Reset season action limits
     state.investmentsThisSeason = 0;
     state.performanceSponsorSignedThisSeason = false;
+    state.capitalVentureUsedThisSeason = false;
     state.facilitiesUpgradedThisSeason = 0;
     state.sponsorsPitchedThisSeason = 0;
     state.globalToursThisSeason = 0;
@@ -12632,7 +12825,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         return;
       }
     } else if (pendingEvent.type === 'fan_social_media_viral') {
-      const val = getLeagueScaledVal(tier, 500);
+      const val = getLeagueScaledVal(tier, 500, updated.club.country || 'GER');
       const fanBoost1 = getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       const fanBoost2 = getLeagueScaledFans(tier, 4000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       if (choiceIndex === 0) {
@@ -12651,7 +12844,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fan_community_outreach') {
-      const val = getLeagueScaledVal(tier, 800);
+      const val = getLeagueScaledVal(tier, 800, updated.club.country || 'GER');
       const fanBoost = getLeagueScaledFans(tier, 2500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
@@ -12670,7 +12863,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fan_ticket_protest') {
-      const val = getLeagueScaledVal(tier, 1000);
+      const val = getLeagueScaledVal(tier, 1000, updated.club.country || 'GER');
       const fanLoss = getLeagueScaledFans(tier, 2000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
@@ -12704,7 +12897,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'transfer_bid') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if ((updated.club.squadSize || 24) <= 18) {
           showToast(
@@ -12745,7 +12938,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
     } else if (pendingEvent.type === 'negative_acl_injury') {
       if (choiceIndex === 0) {
-        const cost = getLeagueScaledVal(tier, 20000);
+        const cost = getLeagueScaledVal(tier, 20000, updated.club.country || 'GER');
         if (canAffordWithCreditLimit(cost)) {
            updated.budget = adjustBudget(updated.budget, -(cost));
            updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -1);
@@ -12760,12 +12953,12 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
     } else if (pendingEvent.type === 'negative_leaked_party') {
       if (choiceIndex === 0) {
-        const fine = getLeagueScaledVal(tier, 5000);
+        const fine = getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
         updated.budget = adjustBudget(updated.budget, fine);
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -2);
         showToast(lang === 'de' ? `Geldstrafen verhngt (+${formatMoney(fine)}), Klima ruiniert (-2 GES).` : `Fines issued (+${formatMoney(fine)}), morale ruined (-2 OVR).`, 'info');
       } else {
-        const cost = getLeagueScaledVal(tier, 15000);
+        const cost = getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
         if (canAffordWithCreditLimit(cost)) {
            updated.budget = adjustBudget(updated.budget, -(cost));
            updated.reputation = Math.max(0, updated.reputation - 1);
@@ -12786,7 +12979,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
 
     } else if (pendingEvent.type === 'facility') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 5000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -12804,7 +12997,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Ausbau abgelehnt.' : 'Upgrade declined.', 'info');
       }
     } else if (pendingEvent.type === 'star_unhappy') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 3000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -12863,7 +13056,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       setShowTransferModal(true); // Force it to stay open
     } else if (pendingEvent.type === 'sponsor_deal') {
       const isGalactico = updated.clubIdentity === 'galactico';
-      const rawVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 12000);
+      const rawVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 12000, updated.club.country || 'GER');
       const val = isGalactico ? Math.round(rawVal * 1.5) : rawVal;
       if (choiceIndex === 0) {
         updated.sponsorIncome = (updated.sponsorIncome || 0) + val;
@@ -12965,7 +13158,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'sponsor_pullout') {
-      const lossVal = pendingEvent.cost || getLeagueScaledVal(tier, 2500);
+      const lossVal = pendingEvent.cost || getLeagueScaledVal(tier, 2500, updated.club.country || 'GER');
 
       if (choiceIndex === 0) {
         updated.sponsorIncome = Math.max(0, (updated.sponsorIncome || 0) - lossVal);
@@ -12997,7 +13190,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
       }
     } else if (pendingEvent.type === 'fan_pyro') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 2000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13013,7 +13206,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'wonderkid') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 4000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13028,7 +13221,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Talent nicht verpflichtet.' : 'Wonderkid passed up.', 'info');
       }
     } else if (pendingEvent.type === 'naming_rights') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 18000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 18000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.sponsorIncome = (updated.sponsorIncome || 0) + val;
@@ -13045,7 +13238,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'viral_tiktok_fan') {
-      const vipCost = getLeagueScaledVal(tier, 500);
+      const vipCost = getLeagueScaledVal(tier, 500, updated.club.country || 'GER');
       const massiveFans = getLeagueScaledFans(tier, 3000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       const smallFans = getLeagueScaledFans(tier, 500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       
@@ -13059,8 +13252,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Retweet bringt ein wenig Aufmerksamkeit! +${smallFans.toLocaleString('de-DE')} Fans.` : `Retweet brings some steady attention. +${smallFans.toLocaleString('en-US')} Fans.`, 'info');
       }
     } else if (pendingEvent.type === 'usa_college_superdraft') {
-      const draftCost = getLeagueScaledVal(tier, 2000);
-      const tradeValue = getLeagueScaledVal(tier, 7000);
+      const draftCost = getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
+      const tradeValue = getLeagueScaledVal(tier, 7000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(draftCost)) return;
         updated.budget = adjustBudget(updated.budget, -(draftCost));
@@ -13119,8 +13312,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Diszipliniertes Spiel (+1 GES, +3 Rep)' : 'Disciplined Game (+1 OVR, +3 Rep)', 'success');
       }
     } else if (pendingEvent.type === 'ecuador_valle_chota_youth') {
-      const signCost = getLeagueScaledVal(tier, 5000);
-      const brazilSale = getLeagueScaledVal(tier, 15000);
+      const signCost = getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
+      const brazilSale = getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(signCost)) return;
         updated.budget = adjustBudget(updated.budget, -(signCost));
@@ -13133,7 +13326,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Rechte teuer verkauft (+${formatMoney(brazilSale)})` : `Rights sold for a premium (+${formatMoney(brazilSale)})`, 'success');
       }
     } else if (pendingEvent.type === 'ecuador_noche_fiesta') {
-      const pyroCost = getLeagueScaledVal(tier, 8000);
+      const pyroCost = getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
       const massiveFans = getLeagueScaledFans(tier, 6000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(pyroCost)) return;
@@ -13163,7 +13356,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Jugend eingesetzt (+1 GES, -${lostFans.toLocaleString('de-DE')} Fans)` : `Youth stepped up (+1 OVR, -${lostFans.toLocaleString('en-US')} Fans)`, 'success');
       }
     } else if (pendingEvent.type === 'factory_ticket_giveaway') {
-      const factoryCash = getLeagueScaledVal(tier, 5000);
+      const factoryCash = getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
       const factoryFans = getLeagueScaledFans(tier, 2000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       
       if (choiceIndex === 0) {
@@ -13178,7 +13371,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Ultras feuern das Team zum Sieg! GES +1.' : 'Ultras roar the team to victory! OVR +1.', 'success');
       }
     } else if (pendingEvent.type === 'ticket_boycott_crisis') {
-      const subCost = getLeagueScaledVal(tier, 2500);
+      const subCost = getLeagueScaledVal(tier, 2500, updated.club.country || 'GER');
       const lostFans = getLeagueScaledFans(tier, 4000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       
       if (choiceIndex === 0) {
@@ -13191,7 +13384,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Leere Rnge. Fans wenden sich ab (-${lostFans.toLocaleString('de-DE')} Fans).` : `Empty terraces. Fans turn away (-${lostFans.toLocaleString('en-US')} Fans).`, 'error');
       }
     } else if (pendingEvent.type === 'transport_strike_matchday') {
-      const shuttleCost = getLeagueScaledVal(tier, 150);
+      const shuttleCost = getLeagueScaledVal(tier, 150, updated.club.country || 'GER');
       const shuttleFans = getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       const strikeLostFans = getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
       
@@ -13205,7 +13398,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Zuschauerschwund wegen Verkehrschaos (-${strikeLostFans.toLocaleString('de-DE')} Fans).` : `Crowd diminished due to transport chaos (-${strikeLostFans.toLocaleString('en-US')} Fans).`, 'error');
       }
     } else if (pendingEvent.type === 'ticket_protest') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13218,7 +13411,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Ticketpreise unverndert.' : 'Ticket prices unchanged.', 'info');
       }
     } else if (pendingEvent.type === 'board_grant') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.reputation = Math.min(100, (updated.reputation || 0) + 5);
@@ -13234,7 +13427,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'youth_poaching_attempt') {
-      const poachingCost = pendingEvent.cost || getLeagueScaledVal(tier, 25000);
+      const poachingCost = pendingEvent.cost || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       // Get the first unprotected youth
       const unprotectedYouth = updated.youthPipeline.find(y => !y.isProtected && y.boost >= 3);
       
@@ -13258,7 +13451,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Talent an Rivale verloren.` : `Lost prospect to rival.`, 'warning');
       }
     } else if (pendingEvent.type === 'toxic_dressing_room') {
-      const talkCost = pendingEvent.cost || getLeagueScaledVal(tier, 5000);
+      const talkCost = pendingEvent.cost || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (canAffordWithCreditLimit(talkCost)) {
            updated.budget = adjustBudget(updated.budget, -(talkCost));
@@ -13289,7 +13482,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Mehr Fokus gefordert! Ansehen +3.' : 'Demanded more focus! Reputation +3.', 'info');
       }
     } else if (pendingEvent.type === 'ultras_seat_destruction') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13309,7 +13502,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'mascot_brawl') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 3000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
@@ -13325,8 +13518,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'crypto_scam') {
-      const profit = pendingEvent.saleVal || getLeagueScaledVal(tier, 10000);
-      const loss = pendingEvent.cost || getLeagueScaledVal(tier, 4000);
+      const profit = pendingEvent.saleVal || getLeagueScaledVal(tier, 10000, updated.club.country || 'GER');
+      const loss = pendingEvent.cost || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(loss)) return;
         if (Math.random() < 0.35) {
@@ -13350,8 +13543,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'mole_infestation') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 2000);
-      const postponedLoss = pendingEvent.saleVal || getLeagueScaledVal(tier, 1000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
+      const postponedLoss = pendingEvent.saleVal || getLeagueScaledVal(tier, 1000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         updated.budget = adjustBudget(updated.budget, -(cost));
@@ -13377,7 +13570,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
       }
     } else if (pendingEvent.type === 'influencer_drama') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 2000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -1);
@@ -13392,7 +13585,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'sausage_scandal') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13416,8 +13609,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
       }
     } else if (pendingEvent.type === 'eccentric_benefactor') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000);
-      const pitchCost = pendingEvent.cost || getLeagueScaledVal(tier, 2000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
+      const pitchCost = pendingEvent.cost || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         showToast(
@@ -13436,8 +13629,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'var_hacked') {
-      const teenCost = pendingEvent.cost || getLeagueScaledVal(tier, 500);
-      const sponsorBoost = pendingEvent.saleVal || getLeagueScaledVal(tier, 2000);
+      const teenCost = pendingEvent.cost || getLeagueScaledVal(tier, 500, updated.club.country || 'GER');
+      const sponsorBoost = pendingEvent.saleVal || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, (sponsorBoost - teenCost));
         showToast(
@@ -13452,9 +13645,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'tax_audit') {
-      const payCost = pendingEvent.cost || getLeagueScaledVal(tier, 4000);
-      const courtLossCost = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000);
-      const courtWinFee = getLeagueScaledVal(tier, 1000);
+      const payCost = pendingEvent.cost || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
+      const courtLossCost = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
+      const courtWinFee = getLeagueScaledVal(tier, 1000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(payCost)) return;
         updated.budget = adjustBudget(updated.budget, -(payCost));
@@ -13480,7 +13673,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
       }
     } else if (pendingEvent.type === 'injury_crisis') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 3000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13497,8 +13690,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ffp_warning') {
-      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 5000);
-      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 4000);
+      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
+      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fineCost)) return;
         updated.budget = adjustBudget(updated.budget, -(fineCost));
@@ -13515,7 +13708,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'stadium_safety_mandate') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 3500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 3500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -13543,7 +13736,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         updated.consecutiveTitlesWithSameTactic = 0;
         trackEvent('tactic_chosen', { tactic: 'Total Football', context: 'board_demand' });
         if (dpCost > 0) updated.skillPoints = availDp - dpCost;
-        const val = getLeagueScaledVal(tier, 15000);
+        const val = getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
         updated.sponsorIncome = (updated.sponsorIncome || 0) + val;
         showToast(
           `Philosophy switched to Total Football${dpCost > 0 ? ` (-${dpCost} DP)` : ''}! Sponsor deal brings +${formatMoney(val)} to annual revenue!`,
@@ -13577,7 +13770,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         updated.consecutiveTitlesWithSameTactic = 0;
         trackEvent('tactic_chosen', { tactic: 'Defensive', context: 'board_demand' });
         if (dpCost > 0) updated.skillPoints = availDp - dpCost;
-        const val = getLeagueScaledVal(tier, 10000);
+        const val = getLeagueScaledVal(tier, 10000, updated.club.country || 'GER');
         updated.budget = adjustBudget(updated.budget, val);
         showToast(
           `Philosophy switched to Defensive Fortress${dpCost > 0 ? ` (-${dpCost} DP)` : ''}! Emergency grant +${formatMoney(val)} received.`,
@@ -13610,7 +13803,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         updated.consecutiveTitlesWithSameTactic = 0;
         trackEvent('tactic_chosen', { tactic: 'Tiki-Taka', context: 'board_demand' });
         if (dpCost > 0) updated.skillPoints = availDp - dpCost;
-        const val = getLeagueScaledVal(tier, 25000);
+        const val = getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
         updated.sponsorIncome = (updated.sponsorIncome || 0) + val;
         showToast(
           `Philosophy switched to Tiki-Taka${dpCost > 0 ? ` (-${dpCost} DP)` : ''}! Sponsor partnership brings +${formatMoney(val)} to annual revenue!`,
@@ -13625,8 +13818,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'agent_holdout') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 3500);
-      const sale = pendingEvent.saleVal || getLeagueScaledVal(tier, 7500);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 3500, updated.club.country || 'GER');
+      const sale = pendingEvent.saleVal || getLeagueScaledVal(tier, 7500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         updated.budget = adjustBudget(updated.budget, -(cost));
@@ -13657,7 +13850,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
       }
     } else if (pendingEvent.type === 'doping_scandal') {
-      const legalCost = pendingEvent.cost || getLeagueScaledVal(tier, 3000);
+      const legalCost = pendingEvent.cost || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(legalCost)) return;
         updated.budget = adjustBudget(updated.budget, -(legalCost));
@@ -13673,8 +13866,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'betting_scandal') {
-      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 5000);
-      const courtLossCost = pendingEvent.saleVal || getLeagueScaledVal(tier, 9000);
+      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
+      const courtLossCost = pendingEvent.saleVal || getLeagueScaledVal(tier, 9000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fineCost)) return;
         updated.budget = adjustBudget(updated.budget, -(fineCost));
@@ -13698,8 +13891,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
       }
     } else if (pendingEvent.type === 'energy_crisis') {
-      const solarCost = pendingEvent.cost || getLeagueScaledVal(tier, 4000);
-      const solarIncome = pendingEvent.saleVal || getLeagueScaledVal(tier, 1500);
+      const solarCost = pendingEvent.cost || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
+      const solarIncome = pendingEvent.saleVal || getLeagueScaledVal(tier, 1500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(solarCost)) return;
         updated.budget = adjustBudget(updated.budget, -(solarCost));
@@ -13716,8 +13909,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'staff_poaching') {
-      const matchCost = pendingEvent.cost || getLeagueScaledVal(tier, 2500);
-      const compVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 4500);
+      const matchCost = pendingEvent.cost || getLeagueScaledVal(tier, 2500, updated.club.country || 'GER');
+      const compVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 4500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(matchCost)) return;
         updated.budget = adjustBudget(updated.budget, -(matchCost));
@@ -13734,10 +13927,10 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'youth_poached') {
-      const fifaFee = pendingEvent.cost || getLeagueScaledVal(tier, 1500);
-      const fifaWin = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000);
-      const promoteCost = pendingEvent.invAmt || getLeagueScaledVal(tier, 2000);
-      const feeComp = pendingEvent.offerVal || getLeagueScaledVal(tier, 3500);
+      const fifaFee = pendingEvent.cost || getLeagueScaledVal(tier, 1500, updated.club.country || 'GER');
+      const fifaWin = pendingEvent.saleVal || getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
+      const promoteCost = pendingEvent.invAmt || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
+      const feeComp = pendingEvent.offerVal || getLeagueScaledVal(tier, 3500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fifaFee)) return;
         if (Math.random() < 0.5) {
@@ -13771,7 +13964,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'transfer_embargo') {
-      const payVal = pendingEvent.cost || getLeagueScaledVal(tier, 4000);
+      const payVal = pendingEvent.cost || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(payVal)) return;
         updated.budget = adjustBudget(updated.budget, -(payVal));
@@ -13788,7 +13981,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'squad_faction_war') {
-      const retreatCost = pendingEvent.cost || getLeagueScaledVal(tier, 2500);
+      const retreatCost = pendingEvent.cost || getLeagueScaledVal(tier, 2500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(retreatCost)) return;
         updated.budget = adjustBudget(updated.budget, -(retreatCost));
@@ -13808,8 +14001,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'sponsor_bankruptcy') {
-      const merchSale = pendingEvent.saleVal || getLeagueScaledVal(tier, 5000);
-      const cryptoCash = pendingEvent.cost || getLeagueScaledVal(tier, 7000);
+      const merchSale = pendingEvent.saleVal || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
+      const cryptoCash = pendingEvent.cost || getLeagueScaledVal(tier, 7000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, merchSale);
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 2000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
@@ -13926,12 +14119,12 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       
         } else {
-        const val = getLeagueScaledVal(tier, 20000);
+        const val = getLeagueScaledVal(tier, 20000, updated.club.country || 'GER');
         updated.budget = adjustBudget(updated.budget, val);
         showToast(lang === 'de' ? `Sponsorenvertrag eingehalten (+${formatMoney(val)}).` : `Sponsor obligations enforced (+${formatMoney(val)}).`, 'info');
       }
     } else if (pendingEvent.type === 'afc_richmond_higgins') {
-      const c = getLeagueScaledVal(tier, 15000);
+      const c = getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(c)) return;
         updated.budget = adjustBudget(updated.budget, -(c));
@@ -14342,7 +14535,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       
         } else {
-        const gain = getLeagueScaledVal(tier, 15000);
+        const gain = getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
         updated.budget = adjustBudget(updated.budget, gain);
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 3000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
         showToast(
@@ -14365,7 +14558,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Leistungskriterium konsequent durchgesetzt (+1 GES).' : 'Performance priority kept (+1 OVR).', 'info');
       }
     } else if (pendingEvent.type === 'event_moneyball_scout') {
-      const c = getLeagueScaledVal(tier, 25000);
+      const c = getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(c)) return;
         updated.budget = adjustBudget(updated.budget, -(c));
@@ -14389,7 +14582,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Sicheres Scouting (+1 GES).' : 'Safe scouting (+1 OVR).', 'info');
       }
     } else if (pendingEvent.type === 'event_pitch_waterlogged') {
-      const c = getLeagueScaledVal(tier, 30000);
+      const c = getLeagueScaledVal(tier, 30000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(c)) return;
         updated.budget = adjustBudget(updated.budget, -(c));
@@ -14434,7 +14627,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
 
     } else if (pendingEvent.type === 'scout_visit') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -14449,7 +14642,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Bericht zu den Akten gelegt.' : 'Report archived.', 'info');
       }
     } else if (pendingEvent.type === 'rival_bankruptcy') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500, updated.club.country || 'GER');
       const costCharity = Math.round(val * 0.4);
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
@@ -14478,8 +14671,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'sponsor_scandal') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 500);
-      const gain = pendingEvent.saleVal || getLeagueScaledVal(tier, 2500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 500, updated.club.country || 'GER');
+      const gain = pendingEvent.saleVal || getLeagueScaledVal(tier, 2500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -14499,7 +14692,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'international_callup') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 800);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 800, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.reputation = Math.min(100, updated.reputation + 3);
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -1);
@@ -14516,7 +14709,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'squad_injury_wave') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1200);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1200, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -14532,7 +14725,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'player_burnout') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -14551,7 +14744,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'jersey_leak') {
-      const gain = pendingEvent.saleVal || getLeagueScaledVal(tier, 3000);
+      const gain = pendingEvent.saleVal || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, gain);
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 3000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
@@ -14568,7 +14761,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'transfer_rumor_leak') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 2000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 2000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -14604,7 +14797,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'player_viral_star') {
-      const gain = pendingEvent.saleVal || getLeagueScaledVal(tier, 3000);
+      const gain = pendingEvent.saleVal || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, gain);
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 5000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
@@ -14624,7 +14817,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     } else if (pendingEvent.type === 'sponsor_target_success') {
       // Intentionally do nothing, just close the event
     } else if (pendingEvent.type === 'football_legend_praise') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 1500, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -14642,7 +14835,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ita_ultras_curva_choreography') {
-      const choreoCost = pendingEvent.cost || getLeagueScaledVal(tier, 50000);
+      const choreoCost = pendingEvent.cost || getLeagueScaledVal(tier, 50000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(choreoCost)) return;
         updated.budget = adjustBudget(updated.budget, -(choreoCost));
@@ -14688,7 +14881,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ita_ultras_training_blockade') {
-      const escortCost = pendingEvent.cost || getLeagueScaledVal(tier, 30000);
+      const escortCost = pendingEvent.cost || getLeagueScaledVal(tier, 30000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 3000, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
         const newOvr = Math.min(100, updated.club.baseOvr + 1);
@@ -14733,7 +14926,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ita_ultras_daspo_sanction') {
-      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 80000);
+      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 80000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fineCost)) return;
         updated.budget = adjustBudget(updated.budget, -(fineCost));
@@ -14757,7 +14950,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fra_event_dncg_audit') {
-      const capitalCost = pendingEvent.cost || getLeagueScaledVal(tier, 120000);
+      const capitalCost = pendingEvent.cost || getLeagueScaledVal(tier, 120000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(capitalCost)) return;
         updated.budget = adjustBudget(updated.budget, -(capitalCost));
@@ -14778,7 +14971,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fra_event_ultras_pyro_show') {
-      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 60000);
+      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 60000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fineCost)) return;
         updated.budget = adjustBudget(updated.budget, -(fineCost));
@@ -14804,7 +14997,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fra_event_cannes_glamour_gala') {
-      const dealVal = getLeagueScaledVal(tier, 25000);
+      const dealVal = getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.sponsorIncome = (updated.sponsorIncome || 0) + dealVal;
         updated.reputation = Math.min(100, updated.reputation + 2);
@@ -14826,7 +15019,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fra_event_coupe_de_france_giant_killing') {
-      const gearCost = pendingEvent.cost || getLeagueScaledVal(tier, 15000);
+      const gearCost = pendingEvent.cost || getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(gearCost)) return;
         updated.budget = adjustBudget(updated.budget, -(gearCost));
@@ -14847,8 +15040,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'fra_event_academy_centre_de_formation') {
-      const promoCost = pendingEvent.cost || getLeagueScaledVal(tier, 20000);
-      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 60000);
+      const promoCost = pendingEvent.cost || getLeagueScaledVal(tier, 20000, updated.club.country || 'GER');
+      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 60000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(promoCost)) return;
         updated.budget = adjustBudget(updated.budget, -(promoCost));
@@ -14872,7 +15065,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ger_event_50_plus_1_investor') {
-      const dealVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 50000);
+      const dealVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 50000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(Math.max(0, updated.budget), dealVal);
         updated.club.currentBudget = updated.budget;
@@ -14895,7 +15088,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ger_event_oktoberfest_bierzelt') {
-      const fineVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 15000);
+      const fineVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, fineVal);
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -1);
@@ -14918,7 +15111,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ger_event_tennisball_protest') {
-      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 20000);
+      const fineCost = pendingEvent.cost || getLeagueScaledVal(tier, 20000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fineCost)) return;
         updated.budget = adjustBudget(updated.budget, -(fineCost));
@@ -14940,7 +15133,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'ger_event_autobahn_bus_breakdown') {
-      const busCost = pendingEvent.cost || getLeagueScaledVal(tier, 25);
+      const busCost = pendingEvent.cost || getLeagueScaledVal(tier, 25, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(busCost)) return;
         updated.budget = adjustBudget(updated.budget, -(busCost));
@@ -14964,7 +15157,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'esp_event_la_liga_fair_play') {
-      const leverVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 40000);
+      const leverVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 40000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, leverVal);
         showToast(
@@ -15005,7 +15198,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'esp_event_torneo_verano_trophy') {
-      const trophyVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000);
+      const trophyVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, trophyVal);
         updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
@@ -15027,8 +15220,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'esp_event_cantera_gem') {
-      const promoCost = pendingEvent.cost || getLeagueScaledVal(tier, 18000);
-      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 55000);
+      const promoCost = pendingEvent.cost || getLeagueScaledVal(tier, 18000, updated.club.country || 'GER');
+      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 55000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(promoCost)) return;
         updated.budget = adjustBudget(updated.budget, -(promoCost));
@@ -15052,7 +15245,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'usa_event_dp_marquee_signing') {
-      const dpCost = pendingEvent.cost || getLeagueScaledVal(tier, 35000);
+      const dpCost = pendingEvent.cost || getLeagueScaledVal(tier, 35000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(dpCost)) return;
         updated.budget = adjustBudget(updated.budget, -(dpCost));
@@ -15077,8 +15270,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'usa_event_leagues_cup_fever') {
-      const eventCost = pendingEvent.cost || getLeagueScaledVal(tier, 8000);
-      const gateIncome = pendingEvent.saleVal || getLeagueScaledVal(tier, 28000);
+      const eventCost = pendingEvent.cost || getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
+      const gateIncome = pendingEvent.saleVal || getLeagueScaledVal(tier, 28000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(eventCost)) return;
         updated.budget = adjustBudget(updated.budget, gateIncome - eventCost);
@@ -15101,7 +15294,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'usa_event_college_draft_pick') {
-      const draftCost = pendingEvent.cost || getLeagueScaledVal(tier, 12000);
+      const draftCost = pendingEvent.cost || getLeagueScaledVal(tier, 12000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(draftCost)) return;
         updated.budget = adjustBudget(updated.budget, -(draftCost));
@@ -15139,7 +15332,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Taktik geht auf! (+1 GES)' : 'Tactics paid off! (+1 OVR)', 'success');
       }
     } else if (pendingEvent.type === 'wal_event_hollywood_owner') {
-      const docVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000);
+      const docVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, docVal);
         if (Math.random() < 0.6) {
@@ -15156,8 +15349,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Fokus behalten! (+1 GES)' : 'Focus kept! (+1 OVR)', 'success');
       }
     } else if (pendingEvent.type === 'bra_event_wonderkid_hype') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 5000);
-      const saleVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 40000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
+      const saleVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 40000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         updated.budget = adjustBudget(updated.budget, -(cost));
@@ -15174,7 +15367,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Agent hat gezahlt! (+${formatMoney(saleVal)})` : `Agent paid! (+${formatMoney(saleVal)})`, 'success');
       }
     } else if (pendingEvent.type === 'arg_event_barra_bravas') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 8000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 8000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (Math.random() < 0.6) {
           updated.reputation = Math.min(100, updated.reputation + 2);
@@ -15190,7 +15383,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Nachgegeben. (-${formatMoney(cost)})` : `Given in. (-${formatMoney(cost)})`, 'info');
       }
     } else if (pendingEvent.type === 'pol_event_pyro_show') {
-      const fine = pendingEvent.cost || getLeagueScaledVal(tier, 15000);
+      const fine = pendingEvent.cost || getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(fine)) return;
         if (Math.random() < 0.4) {
@@ -15208,7 +15401,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Sicher, aber langweilig (-1 Ansehen)' : 'Safe but boring (-1 Rep)', 'info');
       }
     } else if (pendingEvent.type === 'jpn_event_corporate_synergy') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 30000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 30000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.reputation = Math.max(10, updated.reputation - 2);
@@ -15219,7 +15412,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Tradition gesiegt! (+2 Ansehen, +Fans)' : 'Tradition prevailed! (+2 Rep, +Fans)', 'success');
       }
     } else if (pendingEvent.type === 'mex_event_altitude_training') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 12000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 12000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         updated.budget = adjustBudget(updated.budget, -(cost));
@@ -15236,7 +15429,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Normal trainiert.' : 'Trained normally.', 'info');
       }
     } else if (pendingEvent.type === 'can_event_winter_blizzard') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 10000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 10000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         updated.budget = adjustBudget(updated.budget, -(cost));
@@ -15255,7 +15448,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Terminstress! (-1 GES)' : 'Fixture congestion! (-1 OVR)', 'error');
       }
     } else if (pendingEvent.type === 'aus_event_salary_cap') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 25000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         if (Math.random() < 0.5) {
@@ -15272,7 +15465,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Fair Play (+1 Ansehen)' : 'Fair Play (+1 Rep)', 'success');
       }
     } else if (pendingEvent.type === 'sui_event_bank_sponsor') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 35000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 35000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (Math.random() < 0.6) {
           updated.budget = adjustBudget(updated.budget, val);
@@ -15286,7 +15479,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Freiheit bewahrt (+1 Ansehen)' : 'Kept freedom (+1 Rep)', 'info');
       }
     } else if (pendingEvent.type === 'aut_event_alpine_ski') {
-      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 5000);
+      const cost = pendingEvent.cost || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(cost)) return;
         updated.budget = adjustBudget(updated.budget, -(cost));
@@ -15318,7 +15511,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? 'Kein Fitnessboost.' : 'No fitness boost.', 'info');
       }
     } else if (pendingEvent.type === 'toilet_bowl_naming_rights') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.reputation = Math.max(10, updated.reputation - 5);
@@ -15329,7 +15522,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Wuerde bewahrt (+2 Rep).` : `Dignity kept (+2 Rep).`, 'success');
       }
     } else if (pendingEvent.type === 'twitch_streamer_crisis') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 15000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 15000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
         updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
@@ -15341,7 +15534,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Stream-Hype! (+${formatMoney(val)}, -2 GES)` : `Stream hype! (+${formatMoney(val)}, -2 OVR)`, 'warning');
       }
     } else if (pendingEvent.type === 'sleeper_agent_groundsman') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 10000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 10000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (Math.random() < 0.5) {
           updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 2);
@@ -15357,7 +15550,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Fair Play wird belohnt (+3 Rep).` : `Fair play respected (+3 Rep).`, 'success');
       }
     } else if (pendingEvent.type === 'wonderkid_father_extortion') {
-      const val = pendingEvent.cost || getLeagueScaledVal(tier, 20000);
+      const val = pendingEvent.cost || getLeagueScaledVal(tier, 20000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(val)) return;
         updated.budget = adjustBudget(updated.budget, -(val));
@@ -15369,7 +15562,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Erpressung abgelehnt. Er ist weg (+3 Rep).` : `Extortion refused. He walked away (+3 Rep).`, 'info');
       }
     } else if (pendingEvent.type === 'local_bake_sale') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 4000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 4000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + 10);
@@ -15379,7 +15572,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         showToast(lang === 'de' ? `Spende abgelehnt. Stolz bewahrt (+2 Rep).` : `Donation refused. Pride kept (+2 Rep).`, 'info');
       }
     } else if (pendingEvent.type === 'reality_tv_docuseries') {
-      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 35000);
+      const val = pendingEvent.saleVal || getLeagueScaledVal(tier, 35000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, val);
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -1);
@@ -15468,7 +15661,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'usa_event_artificial_turf_complaint') {
-      const turfCost = pendingEvent.cost || getLeagueScaledVal(tier, 6000);
+      const turfCost = pendingEvent.cost || getLeagueScaledVal(tier, 6000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(turfCost)) return;
         updated.budget = adjustBudget(updated.budget, -(turfCost));
@@ -15635,19 +15828,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         { id: 'coaches', label: 'Coach Market & Staff', category: 'Squad', icon: 'fa-user-tie', onSelect: () => { setCoachMarketTab('market'); setShowCoachMarketModal(true); } },
         { id: 'academy', label: 'Youth Academy', category: 'Squad', icon: 'fa-seedling', onSelect: () => setShowYouthModal(true) },
         { id: 'u19_cup', label: 'U19 Youth Championship', category: 'Squad', icon: 'fa-medal', onSelect: () => handleOpenYouthChampionship() },
-        { id: 'commercial_deals', label: 'Seasonal Sponsorship Deals', category: 'Commercial', icon: 'fa-handshake', onSelect: () => setActiveTab('commercial') },
-        { id: 'sponsors', label: 'Stadium Naming Rights', category: 'Commercial', icon: 'fa-signature', onSelect: () => setShowNamingRightsModal(true) },
-        { id: 'bank_loan', label: 'Bank Credit Facility', category: 'Commercial', icon: 'fa-building-columns', onSelect: () => setShowBankLoanModal(true) },
-        { id: 'ipo', label: 'Stock Exchange / IPO', category: 'Commercial', icon: 'fa-chart-line', onSelect: () => setShowIpoModal(true) },
+        { id: 'commercial_deals', label: 'Seasonal Sponsorship Deals', category: 'Finance', icon: 'fa-handshake', onSelect: () => setActiveTab('commercial') },
+        { id: 'sponsors', label: 'Stadium Naming Rights', category: 'Finance', icon: 'fa-signature', onSelect: () => setShowNamingRightsModal(true) },
+        { id: 'bank_loan', label: 'Bank Credit Facility', category: 'Finance', icon: 'fa-building-columns', onSelect: () => setShowBankLoanModal(true) },
+        { id: 'ipo', label: 'Stock Exchange / IPO', category: 'Finance', icon: 'fa-chart-line', onSelect: () => setShowIpoModal(true) },
         { id: 'stadium', label: 'Expand Stadium', category: 'Venue', icon: 'fa-building', onSelect: () => setShowStadiumModal(true) },
         { id: 'attendance', label: '5-Year Attendance Analytics', category: 'Venue', icon: 'fa-chart-column', onSelect: () => setShowAttendanceModal(true) },
         { id: 'table', label: 'Full League Standings', category: 'Overview', icon: 'fa-list-ol', onSelect: () => setShowLeagueModal(true) },
-        { id: 'ledger', label: 'Financial Ledger', category: 'Commercial', icon: 'fa-book-open', onSelect: () => setShowLedgerModal(true) },
+        { id: 'ledger', label: 'Financial Ledger', category: 'Finance', icon: 'fa-book-open', onSelect: () => setShowLedgerModal(true) },
         { id: 'impact', label: 'Club Impact & Mandate', category: 'Board', icon: 'fa-shield-halved', onSelect: () => setShowImpactModal(true) },
         { id: 'skills', label: 'Manager Skills & Perks', category: 'Board', icon: 'fa-bolt', onSelect: () => setShowSkillsModal(true) },
         { id: 'prestige', label: 'Legacy & Prestige', category: 'Board', icon: 'fa-crown', onSelect: () => setShowPrestigeModal(true) },
         { id: 'roster', label: 'Squad Roster Rules', category: 'Squad', icon: 'fa-clipboard-list', onSelect: () => setShowSquadRegistrationModal(true) },
-        { id: 'fan_event', label: 'Fan Bonding Event', category: 'Commercial', icon: 'fa-bullhorn', onSelect: () => setShowFanBondingModal(true) },
+        { id: 'fan_event', label: 'Fan Bonding Event', category: 'Finance', icon: 'fa-bullhorn', onSelect: () => setShowFanBondingModal(true) },
         { id: 'press', label: 'Press Room & Media Heat', category: 'Board', icon: 'fa-newspaper', onSelect: () => { setPressureIsCrisisTrigger(false); setShowPressureModal(true); } },
       ]
     : [];
@@ -15770,15 +15963,27 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }}
         quickActions={quickActions}
         onOpenManagerProfile={() => setShowProfileModal(true)}
+        isSimulating={inlineSim.active}
+        onQuickSimulate={() => {
+          if (inlineSim.active) {
+            handleSkipInlineSim();
+            return;
+          }
+          setActiveTab('overview');
+          if (typeof window !== 'undefined') {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          handleSimulateSeason();
+        }}
       />
 
       {/* Main Content Area */}
-      <main className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-12 flex flex-col ${
+      <main className={`flex-1 max-w-[1440px] w-full mx-auto px-3 sm:px-6 flex flex-col ${
         viewMode === 'leaderboard'
-          ? 'pt-20 sm:pt-20'
+          ? 'pt-16 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-12'
           : viewMode === 'game' && gameState && !gameState.isCareerOver
-          ? 'pt-[118px] sm:pt-28 lg:pt-20'
-          : 'pt-16 sm:pt-20'
+          ? 'pt-[60px] sm:pt-16 lg:pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12'
+          : 'pt-14 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-12'
       }`}>
         <h1 className="sr-only">Football Manager Sim</h1>
         {viewMode === 'about' ? (
@@ -15868,7 +16073,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             {/* Insolvency / Debt Risk Warning Banner */}
             {(gameState.budget < 0 || (gameState.seasonsInDebt || 0) > 0) && (
               (() => {
-                const isStructured = financials.net > 0 && gameState.budget < -500;
+                const bannerCreditLimit = getCreditLimitConst(gameState.club.tier, gameState.club.country || 'GER');
+                const finHealth = evaluateClubFinancialHealth({
+                  budget: gameState.budget,
+                  creditLimit: bannerCreditLimit,
+                  estRevenue: financials.estRevenue,
+                  net: financials.net,
+                  bankLoanPrincipal: gameState.bankLoan?.principal || 0,
+                  seasonsInDebt: gameState.seasonsInDebt || 0,
+                  reputation: gameState.reputation,
+                  isPublic: gameState.isPublic,
+                });
+                const isStructured = finHealth.isStructuredEligible;
+                const isExtreme = finHealth.isExtremeLeverage;
                 const isDefTactic = gameState.tactic === 'Defensive' || gameState.tactic === 'Catenaccio' || gameState.tactic === 'Park the Bus';
                 const maxDebtYears = isDefTactic ? 4 : 3;
                 return (
@@ -15880,7 +16097,10 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                           <span className={`${isStructured ? 'text-amber-900' : 'text-rose-800'} font-extrabold text-xs uppercase tracking-wide`}>
-                            {isStructured ? 'Structured Debt' : 'Bankruptcy Risk'}
+                            {isExtreme ? 'FFP Leverage Crisis' : isStructured ? 'Structured Debt' : 'Bankruptcy Risk'}
+                          </span>
+                          <span className={`${isStructured ? 'bg-amber-100 text-amber-900 border-amber-200' : 'bg-rose-100 text-rose-800 border-rose-200'} border font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none`}>
+                            Credit {finHealth.rating} · {finHealth.overdraftAprPct}% APR
                           </span>
                           {!isStructured && (
                             <span className="bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none">
@@ -15889,9 +16109,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                           )}
                         </div>
                         <p className={`text-[11px] sm:text-xs ${isStructured ? 'text-amber-800' : 'text-rose-800'} mt-0.5 leading-snug`}>
-                          {isStructured
-                            ? `-${formatMoney(Math.abs(gameState.budget))} deficit. Operating profit pauses insolvency timer.`
-                            : `-${formatMoney(Math.abs(gameState.budget))} deficit. ${maxDebtYears} years = Insolvency & possible sack.`}
+                          {isExtreme
+                            ? `-${formatMoney(Math.abs(gameState.budget))} deficit (>65% credit ceiling). FFP point deductions & ${finHealth.overdraftAprPct}% distressed APR active even with operating profit.`
+                            : isStructured
+                            ? `-${formatMoney(Math.abs(gameState.budget))} deficit (${finHealth.overdraftAprPct}% APR). Operating profit pauses insolvency timer while under 65% leverage.`
+                            : `-${formatMoney(Math.abs(gameState.budget))} deficit (${finHealth.overdraftAprPct}% APR). ${maxDebtYears} red seasons trigger insolvency & point deductions.`}
                         </p>
                       </div>
                     </div>
@@ -15946,11 +16168,13 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onSelectStadiumRoof={handleSelectStadiumRoof}
               onSelectStadiumFloodlight={handleSelectStadiumFloodlight}
               onSelectStadiumScoreboard={handleSelectStadiumScoreboard}
+              onSelectStadiumColor={handleSelectStadiumColor}
               onSelectStadiumPolicy={handleSelectStadiumPolicy}
               onToggleVipHospitality={handleToggleVipHospitality}
               onOpenNamingRights={() => setShowNamingRightsModal(true)}
               onOpenAttendanceAnalytics={() => setShowAttendanceModal(true)}
               onSponsorSelect={handleSponsorSelect}
+              onLaunchCapitalVenture={handleLaunchCapitalVenture}
               onOpenLedger={() => setShowLedgerModal(true)}
               onOpenBankLoan={() => setShowBankLoanModal(true)}
               onOpenMarketing={() => setShowMarketingModal(true)}
@@ -17200,21 +17424,44 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       </AnimatePresence>
 
       <AnimatePresence>
-      {showBankLoanModal && gameState && (
-        <BankLoanModal
-          isOpen={showBankLoanModal}
-          onClose={() => setShowBankLoanModal(false)}
-          maxLoanAmount={getClubMaxBankLoan(gameState.club, gameState.budget, gameState.reputation)}
-          hasActiveLoan={Boolean(gameState.bankLoan && gameState.bankLoan.yearsLeft > 0)}
-          onConfirmLoan={(principal, years) => {
-            handleTakeBankLoan(principal, years);
-            setShowBankLoanModal(false);
-          }}
-          currentBudget={gameState.budget}
-          clubName={gameState.club.name}
-          lang={lang}
-        />
-      )}
+      {showBankLoanModal && gameState && (() => {
+        const modalCreditLimit = getCreditLimitConst(gameState.club.tier, gameState.club.country || 'GER');
+        const modalHealth = evaluateClubFinancialHealth({
+          budget: gameState.budget,
+          creditLimit: modalCreditLimit,
+          estRevenue: financials.estRevenue,
+          net: financials.net,
+          bankLoanPrincipal: gameState.bankLoan?.principal || 0,
+          seasonsInDebt: gameState.seasonsInDebt || 0,
+          reputation: gameState.reputation,
+          isPublic: gameState.isPublic,
+        });
+        return (
+          <BankLoanModal
+            isOpen={showBankLoanModal}
+            onClose={() => setShowBankLoanModal(false)}
+            maxLoanAmount={getClubMaxBankLoan(gameState.club, gameState.budget, gameState.reputation)}
+            hasActiveLoan={Boolean(gameState.bankLoan && gameState.bankLoan.yearsLeft > 0)}
+            activeLoan={gameState.bankLoan}
+            onPayoffLoan={() => {
+              handlePayoffBankLoan();
+              setShowBankLoanModal(false);
+            }}
+            creditRating={modalHealth.rating}
+            creditLabel={modalHealth.label}
+            loanInterestMultiplier={modalHealth.loanInterestMultiplier}
+            loanSpreadLabel={modalHealth.loanSpreadLabel}
+            onConfirmLoan={(principal, years) => {
+              handleTakeBankLoan(principal, years);
+              setShowBankLoanModal(false);
+            }}
+            currentBudget={gameState.budget}
+            clubName={gameState.club.name}
+            country={gameState.club.country}
+            lang={lang}
+          />
+        );
+      })()}
       </AnimatePresence>
 
       {showFeedbackModal && (

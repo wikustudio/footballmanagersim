@@ -223,11 +223,13 @@
           <div style="font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #6B6A64;">
             Football Manager Sim
           </div>
-          <div id="fms-boot-recovery" style="display: none; flex-direction: column; align-items: center; gap: 8px; margin-top: 12px;">
+          <div id="fms-boot-status" style="font-size: 11px; color: #8C8A82; min-height: 16px;"></div>
+          <div id="fms-boot-recovery" style="display: none; flex-direction: column; align-items: center; gap: 8px; margin-top: 8px;">
             <p style="font-size: 12px; color: #6B6A64; margin: 0;">Loading taking longer than expected?</p>
-            <button onclick="try { localStorage.removeItem('fms_real_mod_active'); } catch(e) {} try { if ('serviceWorker' in navigator) { navigator.serviceWorker.getRegistrations().then(function(r) { for (var i=0; i<r.length; i++) r[i].unregister(); window.location.reload(); }).catch(function() { window.location.reload(); }); } else { window.location.reload(); } } catch(e) { window.location.reload(); }" style="padding: 6px 14px; background: #18191F; border: 1px solid #18191F; border-radius: 8px; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer;">
-              Tap to Reload & Refresh Cache
+            <button id="fms-boot-reload-btn" onclick="window.__fmsManualReload && window.__fmsManualReload(this)" style="padding: 6px 14px; background: #18191F; border: 1px solid #18191F; border-radius: 8px; color: #fff; font-size: 11px; font-weight: 600; cursor: pointer;">
+              Tap to Reload &amp; Refresh Cache
             </button>
+            <p id="fms-boot-error" style="display: none; max-width: 340px; text-align: center; font-size: 10px; color: #9CA3AF; margin: 4px 0 0; word-break: break-word;"></p>
           </div>
         </div>
       </div>
@@ -258,37 +260,77 @@
                 );
               }
             } catch (e) {}
-            return Promise.all(tasks);
+            return Promise.race([
+              Promise.all(tasks),
+              new Promise(function(resolve) { setTimeout(resolve, 1500); })
+            ]);
           }
 
           if (isPreviewHost) {
             clearPreviewCaches();
           }
 
-          function showRecovery() {
-            var rec = document.getElementById('fms-boot-recovery');
-            if (rec && document.getElementById('fms-preboot-shell')) {
-              rec.style.display = 'flex';
+          window.__fmsManualReload = function(btn) {
+            if (btn) {
+              btn.disabled = true;
+              btn.textContent = 'Refreshing…';
+              btn.style.opacity = '0.7';
+            }
+            try { localStorage.removeItem('fms_real_mod_active'); } catch (e) {}
+            clearPreviewCaches().finally(function() {
+              window.location.reload();
+            });
+          };
+
+          function setBootStatus(msg) {
+            var el = document.getElementById('fms-boot-status');
+            if (el && document.getElementById('fms-preboot-shell')) {
+              el.textContent = msg;
             }
           }
 
-          function tryPrebootAutoRecover() {
-            if (!document.getElementById('fms-preboot-shell')) return;
+          function showRecovery(detail) {
+            var rec = document.getElementById('fms-boot-recovery');
+            if (rec && document.getElementById('fms-preboot-shell')) {
+              rec.style.display = 'flex';
+              if (detail) {
+                var errEl = document.getElementById('fms-boot-error');
+                if (errEl) {
+                  errEl.textContent = String(detail).slice(0, 180);
+                  errEl.style.display = 'block';
+                }
+              }
+            }
+          }
+
+          var autoRecoverScheduled = false;
+          function tryPrebootAutoRecover(detail) {
+            if (autoRecoverScheduled || !document.getElementById('fms-preboot-shell')) return;
             try {
               var key = 'fms_preboot_reload_at';
               var last = Number(sessionStorage.getItem(key) || '0');
-              if (!last || Date.now() - last > 15000) {
+              if (!last || Date.now() - last > 60000) {
+                autoRecoverScheduled = true;
                 sessionStorage.setItem(key, String(Date.now()));
-                clearPreviewCaches().finally(function() {
-                  window.location.reload();
-                });
+                setBootStatus('Reconnecting to preview server…');
+                // Back off 3s before retrying so we never burst preview rate limits
+                setTimeout(function() {
+                  if (!document.getElementById('fms-preboot-shell')) return;
+                  clearPreviewCaches().finally(function() {
+                    window.location.reload();
+                  });
+                }, 3000);
                 return;
               }
             } catch (e) {}
-            showRecovery();
+            showRecovery(detail);
           }
 
-          setTimeout(showRecovery, 6000);
+          setTimeout(function() {
+            setBootStatus('Loading simulation engine…');
+          }, 4500);
+
+          setTimeout(function() { showRecovery(); }, isPreviewHost ? 18000 : 9000);
 
           window.addEventListener('error', function(evt) {
             if (!document.getElementById('fms-preboot-shell')) return;
@@ -297,18 +339,12 @@
             if (target && target.tagName === 'SCRIPT') {
               var src = target.getAttribute('src') || '';
               if (src.indexOf('googletagmanager') !== -1) return;
-              tryPrebootAutoRecover();
+              tryPrebootAutoRecover('Script failed to load: ' + src);
               return;
             }
             if (target && (target.tagName === 'IMG' || target.tagName === 'LINK')) return;
-            showRecovery();
+            showRecovery((evt && evt.message) || 'Boot runtime error');
           }, true);
-
-          window.addEventListener('unhandledrejection', function() {
-            if (document.getElementById('fms-preboot-shell')) {
-              tryPrebootAutoRecover();
-            }
-          });
         })();
       </script>
       <!-- Semantic crawlable fallback for search engines prior to client-side hydration -->

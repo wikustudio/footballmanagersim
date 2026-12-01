@@ -437,7 +437,7 @@ export const OvrModal: React.FC<OvrModalProps> = ({ state, lang, onClose }) => {
                   </div>
                   <div className="text-sm font-semibold text-[#18191F] flex items-center gap-2">
                     <i className="fa-solid fa-fire text-amber-600 text-xs"></i>
-                    <span>{t('Fortress Curva (Ultras)', 'Festung Fankurve (Ultras)')}</span>
+                    <span>Ultras First</span>
                   </div>
                   <div className="text-[10px] text-[#6B7280]">Included in Base OVR · Terrace roar & home advantage</div>
                 </div>

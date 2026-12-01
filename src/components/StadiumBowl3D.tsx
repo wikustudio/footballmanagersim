@@ -101,6 +101,8 @@ interface StadiumBowl3DProps {
   roofType?: StadiumRoofType;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
+  stadiumColor?: string;
+  stadiumSecondaryColor?: string;
   stadiumPolicy?: StadiumPolicy;
   vipHospitalityActive?: boolean;
   attendance: number;
@@ -167,6 +169,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   roofType,
   floodlightType,
   scoreboardType,
+  stadiumColor,
+  stadiumSecondaryColor,
   stadiumPolicy = 'balanced',
   vipHospitalityActive = false,
   attendance,
@@ -3545,6 +3549,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             roofType={roofType}
             floodlightType={floodlightType}
             scoreboardType={scoreboardType}
+            stadiumColor={stadiumColor}
+            stadiumSecondaryColor={stadiumSecondaryColor}
             vipHospitalityActive={Boolean(vipHospitalityActive || stadiumPolicy === 'commercial')}
             activeSponsorName={activeSponsorName}
             seatProfile={liveSeatProfile}
@@ -7182,14 +7188,14 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     <button
                       type="button"
                       onClick={onToggleSimSpeed}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 border border-[#E6E3DC] text-[#18191F] text-[10px] sm:text-[11px] font-mono font-bold tabular-nums transition cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] sm:min-h-0 px-2.5 py-1.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 border border-[#E6E3DC] text-[#18191F] text-[10px] sm:text-[11px] font-mono font-bold tabular-nums transition cursor-pointer whitespace-nowrap"
                     >
                       {isFastMode ? '2X Speed' : '1X Speed'}
                     </button>
                     <button
                       type="button"
                       onClick={onSkipInlineSim}
-                      className="px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] sm:min-h-0 px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
                     >
                       Skip →
                     </button>
@@ -7200,7 +7206,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       type="button"
                       onClick={onOpenSupercup}
                       data-testid="play-supercup-btn"
-                      className="px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] active:scale-95 text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs min-w-0 max-w-full"
+                      className="min-h-[36px] sm:min-h-0 px-2.5 sm:px-3 py-1.5 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] active:scale-95 text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs min-w-0 max-w-full"
                     >
                       <i className="fa-solid fa-trophy text-[10px] shrink-0" />
                       <span className="truncate max-w-[105px] sm:max-w-none">
@@ -7211,7 +7217,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                       type="button"
                       onClick={onSimulateSeason}
                       data-testid="simulate-season-btn"
-                      className="px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
+                      className="min-h-[36px] sm:min-h-0 px-2.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
                     >
                       Sim →
                     </button>
@@ -7221,7 +7227,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     type="button"
                     onClick={onSimulateSeason}
                     data-testid="simulate-season-btn"
-                    className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+                    className="min-h-[36px] sm:min-h-0 px-3 sm:px-3.5 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[11px] sm:text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs whitespace-nowrap"
                   >
                     <i className="fa-solid fa-play text-[10px] shrink-0" />
                     <span>

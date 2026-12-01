@@ -1,7 +1,7 @@
 import { Club } from '../types';
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
-import { getStartingBudget, normalizeCountryCode, getCountryMult, isReserveClub } from '../data/gameConstants';
+import { getStartingBudget, normalizeCountryCode, getCountryMult, getLeagueInfo, isReserveClub } from '../data/gameConstants';
 import { registerCustomModCurrencies } from '../utils/currencyHelpers';
 
 export interface CustomDbValidationResult {
@@ -227,20 +227,27 @@ export const parseAndNormalizeModBudget = (
       normalized = normalized / 1000;
     }
     // 5. For Tier 1-3, detect shorthand millions (e.g. 30 meaning €30M for Tier 1, 8 meaning €8M for Tier 2)
-    else if (safeTier === 1 && normalized > 0 && normalized <= 300) {
-      normalized = normalized * 1000;
-    } else if (safeTier === 2 && normalized > 0 && normalized <= 60) {
-      normalized = normalized * 1000;
-    } else if (safeTier === 3 && normalized > 0 && normalized <= 15) {
-      normalized = normalized * 1000;
-    } else if (safeTier === 4 && normalized > 0 && normalized <= 4) {
-      normalized = normalized * 1000;
+    // Scale the upper bound with cMult so small-market mod budgets (e.g. 250 = 250K in Wales/India) are not multiplied by 1,000!
+    else {
+      const cMultHint = getCountryMult(country);
+      const t1ShortMax = Math.max(15, Math.round(300 * Math.min(1, cMultHint)));
+      const t2ShortMax = Math.max(8, Math.round(60 * Math.min(1, cMultHint)));
+      const t3ShortMax = Math.max(4, Math.round(15 * Math.min(1, cMultHint)));
+      if (safeTier === 1 && normalized > 0 && normalized <= t1ShortMax) {
+        normalized = normalized * 1000;
+      } else if (safeTier === 2 && normalized > 0 && normalized <= t2ShortMax) {
+        normalized = normalized * 1000;
+      } else if (safeTier === 3 && normalized > 0 && normalized <= t3ShortMax) {
+        normalized = normalized * 1000;
+      } else if (safeTier === 4 && normalized > 0 && normalized <= 4) {
+        normalized = normalized * 1000;
+      }
     }
   }
 
   // Country-aware starting budget bounds:
-  // Argentine clubs in real life operate with $3M-$6M in cash (Vélez, Racing, Independiente)
-  // and up to $7.5M-$8M for Boca/River, preventing astronomical starting balance sheets.
+  // Calibrate min/max starting cash proportionally to national football economy (cMult)
+  // so small markets (WAL/CAN/IND/IDN/BOL/SVK) and mid-markets (ARG/BRA/POR/DEN/SWE) stay grounded.
   const cMult = getCountryMult(country);
   let minAllowed = tierConfig.min;
   let maxAllowed = tierConfig.max;
@@ -253,12 +260,12 @@ export const parseAndNormalizeModBudget = (
       maxAllowed = 4000;  // $4M max starting cash in Primera Nacional
       minAllowed = 400;
     } else {
-      maxAllowed = Math.round(tierConfig.max * 0.25);
+      maxAllowed = Math.max(10, Math.round(tierConfig.max * 0.25));
       minAllowed = Math.max(1, Math.round(tierConfig.min * 0.25));
     }
-  } else if (cMult < 0.20) {
-    maxAllowed = Math.max(tierConfig.min * 2, Math.round(tierConfig.max * Math.max(0.10, cMult)));
-    minAllowed = Math.max(1, Math.round(tierConfig.min * Math.max(0.20, cMult)));
+  } else if (cMult < 1.0) {
+    maxAllowed = Math.max(25, Math.round(tierConfig.max * Math.max(0.02, cMult)));
+    minAllowed = Math.max(1, Math.round(tierConfig.min * Math.max(0.02, cMult)));
   }
 
   // Final economic safeguard: clamp strictly between tier minimum and tier maximum
@@ -1215,6 +1222,8 @@ export const normalizeAndValidateCustomDb = (data: any): CustomDbValidationResul
         else resolvedTier = 5;
       }
 
+      const resolvedCountry = sc.country || 'GER';
+      const defaultLeagueAtt = getLeagueInfo(resolvedTier, resolvedCountry).attBase || 2000;
       const newClub: Club = {
         id: safeId,
         name: sc.name,
@@ -1222,10 +1231,10 @@ export const normalizeAndValidateCustomDb = (data: any): CustomDbValidationResul
         baseOvr: sc.baseOvr || 72,
         color: sc.color || '1d4ed8',
         stadium: sc.stadium || 25000,
-        country: sc.country || 'GER',
+        country: resolvedCountry,
         rep: sc.rep || sc.baseOvr || 72,
-        fanBase: sc.fanBase || 2000000,
-        currentBudget: sc.currentBudget ?? getStartingBudget(resolvedTier, sc.country || 'GER'),
+        fanBase: sc.fanBase || Math.max(500, Math.round(defaultLeagueAtt * 3)),
+        currentBudget: sc.currentBudget ?? getStartingBudget(resolvedTier, resolvedCountry),
         logo: sc.logo,
         fallbackLogo: sc.fallbackLogo,
         isReserve: Boolean(sc.isReserve),

@@ -788,3 +788,47 @@ export function evaluateInstancedFanWave(
 
   return { jumpY, scarfLift, scarfTilt };
 }
+
+/**
+ * Computes natural on-and-off choreographed pyro burst intensity (0..1) for flares and smoke.
+ * - Goal celebrations erupt continuously at full intensity (1.0).
+ * - Ultras First fires in ~16s curva waves (~6s active flare burst + ~1.5s smoke linger -> ~7s calm terrace).
+ * - Standard high-attendance matches fire shorter occasional bursts (~4.5s every 22s).
+ */
+export function computePyroBurstEnvelope(
+  tSec: number,
+  isGoal: boolean,
+  isUltras: boolean,
+  phaseOffsetSec = 0
+): { flareIntensity: number; smokeIntensity: number } {
+  if (isGoal) return { flareIntensity: 1, smokeIntensity: 1 };
+
+  const cycleLen = isUltras ? 16.0 : 22.0;
+  const activeEnd = isUltras ? 6.0 : 4.2;
+  const fadeOutEnd = activeEnd + 1.4;
+  const smokeTailEnd = fadeOutEnd + 1.6;
+
+  const raw = (tSec + phaseOffsetSec) % cycleLen;
+  const local = raw < 0 ? raw + cycleLen : raw;
+
+  let flareIntensity = 0;
+  if (local < 0.9) {
+    flareIntensity = local / 0.9;
+  } else if (local <= activeEnd) {
+    flareIntensity = 1;
+  } else if (local < fadeOutEnd) {
+    flareIntensity = 1 - (local - activeEnd) / (fadeOutEnd - activeEnd);
+  }
+
+  let smokeIntensity = 0;
+  if (local < 1.2) {
+    smokeIntensity = local / 1.2;
+  } else if (local <= fadeOutEnd) {
+    smokeIntensity = 1;
+  } else if (local < smokeTailEnd) {
+    smokeIntensity = 1 - (local - fadeOutEnd) / (smokeTailEnd - fadeOutEnd);
+  }
+
+  return { flareIntensity, smokeIntensity };
+}
+

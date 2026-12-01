@@ -1,0 +1,587 @@
+/**
+ * Financial Health, Credit Rating, Escalating Debt Discipline & Strategic Capital Engine
+ *
+ * Pure, dependency-free financial domain logic:
+ * 1. Opening-balance solvency guarantee (no club ever starts a career in debt).
+ * 2. Tiered overdraft interest (10% mild -> 16% heavy -> 24% distressed spiral) & FFP leverage sanctions.
+ * 3. Prudent Treasury reserve yield (4% p.a. up to the FFP wealth cap) & AAA credit borrowing discounts.
+ * 4. Calculated high-risk / high-reward Capital Ventures (Treasury Bonds, Scouting Syndicate, Global Media).
+ */
+
+export type CreditRating = 'AAA' | 'AA' | 'A' | 'BBB' | 'BB' | 'B' | 'CCC';
+
+export type CapitalVentureId = 'treasury_bonds' | 'scouting_syndicate' | 'global_media_gamble';
+
+export interface OpeningBudgetResolution {
+  initialBudget: number;
+  coachContributionK: number;
+  boardSubsidizedCoachK: number;
+  openingBudget: number;
+}
+
+export interface OverdraftInterestResult {
+  debtAbsK: number;
+  overdraftRatio: number;
+  ratePct: number;
+  tierLabel: 'None' | 'Standard Overdraft' | 'Heavy Leverage' | 'Distressed Spiral';
+  interestK: number;
+}
+
+export interface FinancialHealthInput {
+  budget: number;
+  creditLimit: number;
+  estRevenue: number;
+  net: number;
+  bankLoanPrincipal?: number;
+  seasonsInDebt?: number;
+  reputation?: number;
+  isPublic?: boolean;
+}
+
+export interface ClubFinancialHealth {
+  rating: CreditRating;
+  label: string;
+  summary: string;
+  badgeTone: 'emerald' | 'sky' | 'amber' | 'rose';
+  debtAbsK: number;
+  bankLoanPrincipalK: number;
+  totalDebtK: number;
+  overdraftRatio: number;
+  totalLeverageRatio: number;
+  debtWarningThresholdK: number;
+  overdraftAprPct: number;
+  overdraftTierLabel: OverdraftInterestResult['tierLabel'];
+  treasuryYieldK: number;
+  loanInterestMultiplier: number;
+  loanSpreadLabel: string;
+  canLaunchCapitalVenture: boolean;
+  isExtremeLeverage: boolean;
+  isStructuredEligible: boolean;
+}
+
+export interface SeasonDebtSanctionInput {
+  budget: number;
+  creditLimit: number;
+  net: number;
+  seasonsInDebt: number;
+  tier: number;
+}
+
+export interface SeasonDebtSanctionResult {
+  pointsDeducted: number;
+  nextSeasonsInDebt: number;
+  moraleDelta: number;
+  reputationDelta: number;
+  isStructuredPause: boolean;
+  isExtremeLeverageSanction: boolean;
+  fiscalDisciplineReward: boolean;
+  sanctionReason: string | null;
+}
+
+export interface CapitalVentureOffer {
+  id: CapitalVentureId;
+  title: string;
+  subtitle: string;
+  riskLabel: 'Low Risk' | 'Calculated Risk' | 'High Risk';
+  stakeK: number;
+  successChancePct: number;
+  successMultiplier: number;
+  failRecoveryRatio: number;
+  potentialPayoutK: number;
+  potentialProfitK: number;
+  failReturnK: number;
+  repBonusOnSuccess: number;
+  fanGrowthPctOnSuccess: number;
+  moralePenaltyOnFail: number;
+  lockedReason?: string;
+}
+
+export interface CapitalVentureResolution {
+  id: CapitalVentureId;
+  title: string;
+  succeeded: boolean;
+  stakeK: number;
+  payoutK: number;
+  netProfitK: number;
+  repDelta: number;
+  fanGrowthPct: number;
+  moraleDelta: number;
+}
+
+export const FFP_LUXURY_TAX_THRESHOLD_K = 60000;
+export const EXTREME_LEVERAGE_RATIO = 0.65;
+
+/**
+ * Guarantees every club starts a new career from a healthy non-negative balance (>= 0).
+ * Smart coach selection preserves more working capital; if an inaugural coach's salary
+ * exceeds the club's raw opening funds, the club board covers the inaugural signing gap
+ * so the director starts cleanly from 0 instead of immediate debt.
+ */
+export const computeOpeningClubBudget = (
+  rawClubBudgetK: number,
+  coachCostK: number = 0,
+  archetype?: string
+): OpeningBudgetResolution => {
+  const safeRaw = Number.isFinite(rawClubBudgetK) ? Math.max(0, rawClubBudgetK) : 0;
+  const initialBudget = Math.max(
+    0,
+    Math.round(safeRaw * (archetype === 'finance' ? 1.25 : 1.0))
+  );
+  const safeCoachCost = Number.isFinite(coachCostK) ? Math.max(0, Math.round(coachCostK)) : 0;
+  const coachContributionK = Math.min(initialBudget, safeCoachCost);
+  const boardSubsidizedCoachK = Math.max(0, safeCoachCost - coachContributionK);
+  const openingBudget = Math.max(0, initialBudget - coachContributionK);
+
+  return {
+    initialBudget,
+    coachContributionK,
+    boardSubsidizedCoachK,
+    openingBudget,
+  };
+};
+
+/**
+ * Tier-scaled threshold above which negative balances trigger formal Debt Watch / FFP scrutiny.
+ * Preserves the classic 500K threshold for top tiers while scaling realistically for lower tiers.
+ */
+export const getDebtWarningThresholdK = (creditLimit: number): number => {
+  const safeLimit = Math.max(50, Number.isFinite(creditLimit) ? creditLimit : 500);
+  return Math.min(500, Math.max(20, Math.round(safeLimit * 0.06)));
+};
+
+/**
+ * Escalating overdraft interest schedule:
+ * - Mild overdraft (<= 35% of credit limit): 10% p.a.
+ * - Heavy leverage (35% - 70% of credit limit): 16% p.a.
+ * - Distressed spiral (> 70% of credit limit): 24% p.a.
+ */
+export const calculateOverdraftInterest = (
+  budget: number,
+  creditLimit: number
+): OverdraftInterestResult => {
+  if (!Number.isFinite(budget) || budget >= 0) {
+    return {
+      debtAbsK: 0,
+      overdraftRatio: 0,
+      ratePct: 0,
+      tierLabel: 'None',
+      interestK: 0,
+    };
+  }
+  const debtAbsK = Math.abs(budget);
+  const safeLimit = Math.max(100, Number.isFinite(creditLimit) ? creditLimit : 1000);
+  const overdraftRatio = debtAbsK / safeLimit;
+
+  let ratePct = 10;
+  let tierLabel: OverdraftInterestResult['tierLabel'] = 'Standard Overdraft';
+  if (overdraftRatio > 0.70) {
+    ratePct = 24;
+    tierLabel = 'Distressed Spiral';
+  } else if (overdraftRatio > 0.35) {
+    ratePct = 16;
+    tierLabel = 'Heavy Leverage';
+  }
+
+  return {
+    debtAbsK,
+    overdraftRatio,
+    ratePct,
+    tierLabel,
+    interestK: Math.floor(debtAbsK * (ratePct / 100)),
+  };
+};
+
+/**
+ * Prudent Treasury Reserve Yield (4% p.a. on positive reserves up to tier cap & €60M FFP ceiling).
+ * Rewards clubs that stay solvent and build healthy cash reserves, without feeding runaway hoarding
+ * above the €60M FFP Luxury Tax threshold.
+ */
+export const calculateTreasuryYieldK = (
+  budget: number,
+  creditLimit: number
+): number => {
+  if (!Number.isFinite(budget) || budget <= 0) return 0;
+  const safeLimit = Math.max(100, Number.isFinite(creditLimit) ? creditLimit : 1000);
+  const tierYieldCap = Math.min(FFP_LUXURY_TAX_THRESHOLD_K, Math.max(100, Math.round(safeLimit * 0.12)));
+  const eligibleReserveK = Math.min(budget, tierYieldCap, FFP_LUXURY_TAX_THRESHOLD_K);
+  return Math.floor(eligibleReserveK * 0.04);
+};
+
+/**
+ * Comprehensive Credit Rating & Financial Health assessment.
+ */
+export const evaluateClubFinancialHealth = (
+  input: FinancialHealthInput
+): ClubFinancialHealth => {
+  const safeBudget = Number.isFinite(input.budget) ? input.budget : 0;
+  const safeLimit = Math.max(100, Number.isFinite(input.creditLimit) ? input.creditLimit : 1000);
+  const safeNet = Number.isFinite(input.net) ? input.net : 0;
+  const bankLoanPrincipalK = Math.max(0, Number.isFinite(input.bankLoanPrincipal) ? (input.bankLoanPrincipal || 0) : 0);
+  const seasonsInDebt = Math.max(0, input.seasonsInDebt || 0);
+  const reputation = Math.max(0, Math.min(100, input.reputation ?? 50));
+
+  const overdraft = calculateOverdraftInterest(safeBudget, safeLimit);
+  const debtAbsK = overdraft.debtAbsK;
+  const totalDebtK = debtAbsK + bankLoanPrincipalK;
+  const overdraftRatio = overdraft.overdraftRatio;
+  const totalLeverageRatio = totalDebtK / safeLimit;
+  const debtWarningThresholdK = getDebtWarningThresholdK(safeLimit);
+  const treasuryYieldK = calculateTreasuryYieldK(safeBudget, safeLimit);
+
+  const isExtremeLeverage = safeBudget < -(safeLimit * EXTREME_LEVERAGE_RATIO);
+  const isStructuredEligible =
+    safeBudget < -debtWarningThresholdK &&
+    !isExtremeLeverage &&
+    safeNet >= 0;
+
+  let rating: CreditRating = 'A';
+  let label = 'Healthy';
+  let summary = 'Balanced treasury with solid operating discipline and access to favorable capital.';
+  let badgeTone: ClubFinancialHealth['badgeTone'] = 'sky';
+  let loanInterestMultiplier = 0.95;
+  let loanSpreadLabel = '-5% Healthy Discount';
+
+  if (overdraftRatio >= 0.70 || seasonsInDebt >= 2 || safeBudget < -safeLimit) {
+    rating = 'CCC';
+    label = 'Insolvency Watch';
+    summary = 'Severe over-leveraging triggers 24% distressed overdraft APR, FFP point deductions, and junk-bond loan spreads.';
+    badgeTone = 'rose';
+    loanInterestMultiplier = 1.45;
+    loanSpreadLabel = '+45% Distressed Penalty';
+  } else if (overdraftRatio >= 0.35 || seasonsInDebt >= 1 || (safeBudget < -debtWarningThresholdK && safeNet < 0)) {
+    rating = 'B';
+    label = 'Distressed';
+    summary = 'Heavy debt stress elevates interest rates, restricts speculative capital plays, and risks FFP point deductions.';
+    badgeTone = 'rose';
+    loanInterestMultiplier = 1.28;
+    loanSpreadLabel = '+28% Risk Spread';
+  } else if (safeBudget < 0 || totalLeverageRatio >= 0.35) {
+    rating = 'BB';
+    label = 'Leveraged';
+    summary = 'Manageable debt load. Keep operating margin positive to restructure safely without insolvency strikes.';
+    badgeTone = 'amber';
+    loanInterestMultiplier = 1.12;
+    loanSpreadLabel = '+12% Leverage Spread';
+  } else if (totalLeverageRatio >= 0.12 || safeNet < 0) {
+    rating = 'BBB';
+    label = 'Cautious';
+    summary = 'Solvent balance sheet, though active debt service or tight operating margins warrant careful cash management.';
+    badgeTone = 'amber';
+    loanInterestMultiplier = 1.00;
+    loanSpreadLabel = 'Standard Market Rate';
+  } else if (
+    safeBudget >= Math.max(150, Math.round(safeLimit * 0.06)) &&
+    totalDebtK === 0 &&
+    safeNet > 0 &&
+    reputation >= 45
+  ) {
+    rating = 'AAA';
+    label = 'Prime Solvent';
+    summary = 'Elite fiscal stewardship: earning 4% treasury yield, -20% prime loan rates, and +5% venture execution edge.';
+    badgeTone = 'emerald';
+    loanInterestMultiplier = 0.80;
+    loanSpreadLabel = '-20% Prime Discount';
+  } else if (
+    safeBudget >= Math.max(40, Math.round(safeLimit * 0.015)) &&
+    totalDebtK === 0 &&
+    safeNet > 0
+  ) {
+    rating = 'AA';
+    label = 'Strong Reserves';
+    summary = 'Debt-free with positive operating profit. Unlocks -12% borrowing discount, treasury yield, and +5% venture edge.';
+    badgeTone = 'emerald';
+    loanInterestMultiplier = 0.88;
+    loanSpreadLabel = '-12% Strong Discount';
+  }
+
+  const canLaunchCapitalVenture = safeBudget > 0 && rating !== 'B' && rating !== 'CCC';
+
+  return {
+    rating,
+    label,
+    summary,
+    badgeTone,
+    debtAbsK,
+    bankLoanPrincipalK,
+    totalDebtK,
+    overdraftRatio,
+    totalLeverageRatio,
+    debtWarningThresholdK,
+    overdraftAprPct: overdraft.ratePct,
+    overdraftTierLabel: overdraft.tierLabel,
+    treasuryYieldK,
+    loanInterestMultiplier,
+    loanSpreadLabel,
+    canLaunchCapitalVenture,
+    isExtremeLeverage,
+    isStructuredEligible,
+  };
+};
+
+/**
+ * End-of-season FFP & Fiscal Discipline Evaluation:
+ * - Rewards debt-free profitable seasons with Morale (+3) & Reputation (+1).
+ * - Preserves fair Structured Debt pause for moderate debt with operating profit.
+ * - Closes the "infinite structured debt" loophole at extreme leverage (>65% of credit limit).
+ * - Scales point deductions proportionally to tier credit limits so lower-tier reckless debt hurts too.
+ */
+export const evaluateSeasonDebtSanctions = (
+  input: SeasonDebtSanctionInput
+): SeasonDebtSanctionResult => {
+  const safeBudget = Number.isFinite(input.budget) ? input.budget : 0;
+  const safeLimit = Math.max(100, Number.isFinite(input.creditLimit) ? input.creditLimit : 1000);
+  const safeNet = Number.isFinite(input.net) ? input.net : 0;
+  const currentDebtSeasons = Math.max(0, input.seasonsInDebt || 0);
+  const warningThreshold = getDebtWarningThresholdK(safeLimit);
+
+  // Case 1: Clean solvent finish
+  if (safeBudget >= -warningThreshold) {
+    const fiscalDisciplineReward = safeBudget >= 0 && safeNet > 0 && currentDebtSeasons === 0;
+    return {
+      pointsDeducted: 0,
+      nextSeasonsInDebt: 0,
+      moraleDelta: fiscalDisciplineReward ? 3 : 0,
+      reputationDelta: fiscalDisciplineReward ? 1 : 0,
+      isStructuredPause: false,
+      isExtremeLeverageSanction: false,
+      fiscalDisciplineReward,
+      sanctionReason: null,
+    };
+  }
+
+  const debtAbs = Math.abs(safeBudget);
+  const leverageRatio = debtAbs / safeLimit;
+  const exceedsCreditLimit = safeBudget < -safeLimit;
+  const isExtremeLeverage = leverageRatio > EXTREME_LEVERAGE_RATIO;
+
+  // Case 2: Extreme reckless leverage (>65% of credit limit) — FFP sanctions apply even if net >= 0
+  if (isExtremeLeverage) {
+    const excessRatio = Math.max(0.05, leverageRatio - EXTREME_LEVERAGE_RATIO);
+    const extremePts = Math.min(
+      exceedsCreditLimit ? 12 : 6,
+      Math.max(2, Math.round(2 + excessRatio * 10) + (safeNet < 0 ? currentDebtSeasons * 2 : 0))
+    );
+    const nextSeasons = (exceedsCreditLimit || safeNet < 0)
+      ? currentDebtSeasons + 1
+      : currentDebtSeasons;
+    return {
+      pointsDeducted: extremePts,
+      nextSeasonsInDebt: nextSeasons,
+      moraleDelta: -8,
+      reputationDelta: -2,
+      isStructuredPause: false,
+      isExtremeLeverageSanction: true,
+      fiscalDisciplineReward: false,
+      sanctionReason: exceedsCreditLimit
+        ? `FFP Credit Limit Breach (-${extremePts} pts): Debt exceeded maximum institutional credit ceiling.`
+        : `FFP Excessive Leverage Sanction (-${extremePts} pts): Deficit exceeded 65% of division credit ceiling.`,
+    };
+  }
+
+  // Case 3: Moderate Structured Debt with positive operating margin -> Insolvency timer paused, no points deducted
+  if (safeNet >= 0) {
+    return {
+      pointsDeducted: 0,
+      nextSeasonsInDebt: currentDebtSeasons,
+      moraleDelta: 0,
+      reputationDelta: 0,
+      isStructuredPause: true,
+      isExtremeLeverageSanction: false,
+      fiscalDisciplineReward: false,
+      sanctionReason: null,
+    };
+  }
+
+  // Case 4: Operating loss while in debt -> Tier-scaled FFP point deductions + insolvency strike
+  const unitScale = Math.min(2000, Math.max(150, Math.round(safeLimit * 0.04)));
+  const baseDeduction = Math.floor(debtAbs / unitScale);
+  let pointsDeducted = 1;
+  let moraleDelta = -5;
+  let reputationDelta = -1;
+
+  if (currentDebtSeasons === 0) {
+    pointsDeducted = Math.min(2, Math.max(1, debtAbs < unitScale ? 1 : 2));
+    moraleDelta = -5;
+    reputationDelta = -1;
+  } else if (currentDebtSeasons === 1) {
+    pointsDeducted = Math.min(5, Math.max(2, baseDeduction));
+    moraleDelta = -8;
+    reputationDelta = -2;
+  } else {
+    pointsDeducted = Math.min(15, Math.max(3, baseDeduction * currentDebtSeasons));
+    moraleDelta = -12;
+    reputationDelta = -3;
+  }
+
+  return {
+    pointsDeducted,
+    nextSeasonsInDebt: currentDebtSeasons + 1,
+    moraleDelta,
+    reputationDelta,
+    isStructuredPause: false,
+    isExtremeLeverageSanction: false,
+    fiscalDisciplineReward: false,
+    sanctionReason: `FFP Operating Deficit Deduction (-${pointsDeducted} pts): Finished season in debt while running an operating loss.`,
+  };
+};
+
+/**
+ * Generates 3 tier-scaled Strategic Capital Ventures for the Commercial Desk:
+ * 1. Club Treasury Bonds (Low Risk, Guaranteed +14%)
+ * 2. Talent Scouting Syndicate (Calculated Risk, 2.05x upside, boosted by Academy)
+ * 3. Global Broadcast & Merch Venture (High Risk, 2.60x upside + fans/rep, boosted by Stature)
+ */
+export const getCapitalVentureOffers = (params: {
+  budget: number;
+  creditLimit: number;
+  tier: number;
+  academyLevel?: number;
+  reputation?: number;
+  rating: CreditRating;
+  usedThisSeason?: boolean;
+  hasActiveVenture?: boolean;
+}): CapitalVentureOffer[] => {
+  const safeBudget = Math.max(0, Number.isFinite(params.budget) ? params.budget : 0);
+  const safeLimit = Math.max(100, Number.isFinite(params.creditLimit) ? params.creditLimit : 1000);
+  const academyLevel = Math.max(1, Math.min(5, params.academyLevel || 1));
+  const reputation = Math.max(10, Math.min(100, params.reputation ?? 50));
+  const primeEdge = params.rating === 'AAA' || params.rating === 'AA' ? 5 : 0;
+
+  const isDistressed = params.rating === 'B' || params.rating === 'CCC' || safeBudget <= 0;
+  const globalLock = params.hasActiveVenture
+    ? 'Active venture pending settlement at season end'
+    : params.usedThisSeason
+    ? 'Capital allocation limit reached this season (1/1)'
+    : isDistressed
+    ? 'Board FFP freeze: restore positive cash & credit rating first'
+    : undefined;
+
+  // Tier-aware floor and ceiling so stakes feel meaningful from Tier 7 FC United (£10K-£20K) up to Tier 1 (€5M-€25M)
+  const minStakeBase = Math.max(5, Math.round(safeLimit * 0.005));
+  const maxStakeCap = Math.min(30000, Math.max(50, Math.round(safeLimit * 0.09)));
+
+  const buildStake = (pctOfBudget: number, minMult: number, capMult: number): number => {
+    const raw = Math.round(safeBudget * pctOfBudget);
+    const floor = Math.round(minStakeBase * minMult);
+    const cap = Math.round(maxStakeCap * capMult);
+    if (safeBudget < floor) {
+      return Math.max(5, Math.min(safeBudget, floor));
+    }
+    return Math.max(floor, Math.min(cap, raw));
+  };
+
+  const bondStake = buildStake(0.20, 1.0, 0.75);
+  const bondMult = 1.14;
+  const bondPayout = Math.max(bondStake + 1, Math.round(bondStake * bondMult));
+
+  const scoutStake = buildStake(0.28, 1.2, 0.90);
+  const scoutOdds = Math.min(78, 56 + (academyLevel - 1) * 4 + primeEdge);
+  const scoutMult = 2.05;
+  const scoutPayout = Math.round(scoutStake * scoutMult);
+  const scoutFailReturn = Math.round(scoutStake * 0.40);
+
+  const mediaStake = buildStake(0.38, 1.5, 1.15);
+  const mediaOdds = Math.min(62, 40 + Math.floor((reputation - 20) / 8) * 2 + primeEdge);
+  const mediaMult = 2.60;
+  const mediaPayout = Math.round(mediaStake * mediaMult);
+  const mediaFailReturn = Math.round(mediaStake * 0.15);
+
+  const lockForStake = (stake: number): string | undefined => {
+    if (globalLock) return globalLock;
+    if (safeBudget < stake || stake < 5) {
+      return 'Insufficient liquid reserves to fund stake';
+    }
+    return undefined;
+  };
+
+  return [
+    {
+      id: 'treasury_bonds',
+      title: 'Club Treasury Bonds',
+      subtitle: 'Fixed-income reserve deposit maturing on Decision Day.',
+      riskLabel: 'Low Risk',
+      stakeK: bondStake,
+      successChancePct: 100,
+      successMultiplier: bondMult,
+      failRecoveryRatio: 1.0,
+      potentialPayoutK: bondPayout,
+      potentialProfitK: bondPayout - bondStake,
+      failReturnK: bondStake,
+      repBonusOnSuccess: 0,
+      fanGrowthPctOnSuccess: 0,
+      moralePenaltyOnFail: 0,
+      lockedReason: lockForStake(bondStake),
+    },
+    {
+      id: 'scouting_syndicate',
+      title: 'Talent Scouting Syndicate',
+      subtitle: 'Co-fund regional scouting rights for sell-on windfalls. Boosted by Academy Level.',
+      riskLabel: 'Calculated Risk',
+      stakeK: scoutStake,
+      successChancePct: scoutOdds,
+      successMultiplier: scoutMult,
+      failRecoveryRatio: 0.40,
+      potentialPayoutK: scoutPayout,
+      potentialProfitK: scoutPayout - scoutStake,
+      failReturnK: scoutFailReturn,
+      repBonusOnSuccess: 2,
+      fanGrowthPctOnSuccess: 0,
+      moralePenaltyOnFail: 0,
+      lockedReason: lockForStake(scoutStake),
+    },
+    {
+      id: 'global_media_gamble',
+      title: 'Media & Brand Expansion',
+      subtitle: 'Aggressive international rights & merch bet. Huge ROI + fanbase surge if it hits.',
+      riskLabel: 'High Risk',
+      stakeK: mediaStake,
+      successChancePct: mediaOdds,
+      successMultiplier: mediaMult,
+      failRecoveryRatio: 0.15,
+      potentialPayoutK: mediaPayout,
+      potentialProfitK: mediaPayout - mediaStake,
+      failReturnK: mediaFailReturn,
+      repBonusOnSuccess: 3,
+      fanGrowthPctOnSuccess: 7,
+      moralePenaltyOnFail: 5,
+      lockedReason: lockForStake(mediaStake),
+    },
+  ];
+};
+
+/**
+ * Resolves an active Capital Venture on Decision Day.
+ * Pass optional `roll01` in [0, 1) for deterministic testing.
+ */
+export const resolveCapitalVenture = (
+  venture: {
+    id: CapitalVentureId;
+    title: string;
+    stakeK: number;
+    successChancePct: number;
+    successMultiplier: number;
+    failRecoveryRatio: number;
+    repBonusOnSuccess: number;
+    fanGrowthPctOnSuccess: number;
+    moralePenaltyOnFail: number;
+  },
+  roll01?: number
+): CapitalVentureResolution => {
+  const r = typeof roll01 === 'number' ? roll01 : Math.random();
+  const succeeded = venture.successChancePct >= 100 || r * 100 < venture.successChancePct;
+  const payoutK = succeeded
+    ? Math.max(venture.stakeK + 1, Math.round(venture.stakeK * venture.successMultiplier))
+    : Math.round(venture.stakeK * venture.failRecoveryRatio);
+
+  return {
+    id: venture.id,
+    title: venture.title,
+    succeeded,
+    stakeK: venture.stakeK,
+    payoutK,
+    netProfitK: payoutK - venture.stakeK,
+    repDelta: succeeded ? venture.repBonusOnSuccess : 0,
+    fanGrowthPct: succeeded ? venture.fanGrowthPctOnSuccess : 0,
+    moraleDelta: succeeded ? 2 : -venture.moralePenaltyOnFail,
+  };
+};

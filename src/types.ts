@@ -381,6 +381,18 @@ export interface GameState {
     descEn: string;
     descDe: string;
   };
+  activeCapitalVenture?: {
+    id: 'treasury_bonds' | 'scouting_syndicate' | 'global_media_gamble';
+    title: string;
+    stakeK: number;
+    successChancePct: number;
+    successMultiplier: number;
+    failRecoveryRatio: number;
+    repBonusOnSuccess: number;
+    fanGrowthPctOnSuccess: number;
+    moralePenaltyOnFail: number;
+  };
+  capitalVentureUsedThisSeason?: boolean;
   immunityShields?: number;
   boardTargetFinish?: number;
   facilitiesUpgradedThisSeason?: number;
@@ -491,6 +503,8 @@ export interface GameState {
   stadiumRoofType?: StadiumRoofType;
   stadiumFloodlightType?: StadiumFloodlightType;
   stadiumScoreboardType?: StadiumScoreboardType;
+  stadiumColor?: string;
+  stadiumSecondaryColor?: string;
   stadiumNamingRights?: StadiumNamingRightsDeal | null;
   namingRightsSignedYear?: number;
   supercupPlayedYear?: number;

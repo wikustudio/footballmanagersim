@@ -60,6 +60,8 @@ export interface StadiumWebGL3DProps {
   roofType?: StadiumRoofType;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
+  stadiumColor?: string;
+  stadiumSecondaryColor?: string;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
   // Dynamic live-match & atmosphere props (zero-teardown updates via refs)
@@ -310,7 +312,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         console.warn('[StadiumWebGL3D] WebGLRenderer initialization failed:', err);
         return;
       }
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      const isMobileTouch =
+        typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
+      renderer.setPixelRatio(
+        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.5 : 2)
+      );
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.NoToneMapping;
       renderer.shadowMap.enabled = false;
@@ -321,7 +328,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
       renderer.domElement.style.display = 'block';
-      renderer.domElement.style.touchAction = 'none';
+      renderer.domElement.style.touchAction = isMobileTouch ? 'pan-y' : 'none';
       renderer.domElement.setAttribute('data-testid', 'stadium-webgl-canvas');
       renderer.domElement.setAttribute('data-software-gl', isSoftwareGl ? 'true' : 'false');
 
@@ -349,6 +356,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             roofType: initial.roofType,
             floodlightType: initial.floodlightType,
             scoreboardType: initial.scoreboardType,
+            stadiumColor: initial.stadiumColor,
+            stadiumSecondaryColor: initial.stadiumSecondaryColor,
             vipHospitalityActive: initial.vipHospitalityActive,
             activeSponsorName: initial.activeSponsorName,
             worldCupMode: initial.worldCupMode,
@@ -382,6 +391,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       container.setAttribute('data-roof-type', initial.roofType || 'auto');
       container.setAttribute('data-floodlight-type', initial.floodlightType || 'auto');
       container.setAttribute('data-scoreboard-type', initial.scoreboardType || 'auto');
+      container.setAttribute('data-stadium-color', initial.stadiumColor || 'club');
       container.setAttribute('data-world-cup-mode', initial.worldCupMode?.active ? 'true' : 'false');
       container.setAttribute('data-player-tunnel', 'true');
       container.setAttribute('data-media-tier', rig.mediaLevel);
@@ -943,6 +953,16 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       }
       forceRenderRef.current?.();
     }, [props.isDaytime]);
+
+    // 2b. Custom Stadium Paint Colors (Zero-teardown in-place material & seat color update)
+    useEffect(() => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      rig.updateStadiumColors(props.stadiumColor, props.stadiumSecondaryColor);
+      if (mountRef.current) {
+        mountRef.current.setAttribute('data-stadium-color', props.stadiumColor || 'club');
+      }
+    }, [props.stadiumColor, props.stadiumSecondaryColor]);
 
     // 3. Dynamic 3D Jumbotron Live Scoreboard (only repaints & uploads texture when scoreboard/goal actually changes)
     const isGoalForJumbo =

@@ -165,7 +165,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
               </span>
               <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
               <span className={academyLvl >= 5 ? 'text-sky-700 font-semibold' : 'text-[#9A9890]'}>
-                L5 {formatMoney(getAcademySolidarityDividendK(state.club.country || 'GER'), state.club.country)} {t('Dividend/yr', 'Dividende/J')}
+                L5 {formatMoney(getAcademySolidarityDividendK(state.club.country || 'GER', state.club.tier || 1), state.club.country)} {t('Dividend/yr', 'Dividende/J')}
               </span>
             </div>
           </div>
@@ -179,7 +179,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                   <span>{t('Youth Scouting Intensity', 'Jugend-Scouting-Intensität')}</span>
                 </div>
                 <span className="text-[11px] font-mono font-bold text-[#4B5563] tabular-nums">
-                  {t('Ledger Upkeep:', 'Bilanz-Kosten:')} <span className="text-rose-700">-{formatMoney(totalAcademyOpK)}/yr</span>
+                  {t('Ledger Upkeep:', 'Bilanz-Kosten:')} <span className="text-rose-700">-{formatMoney(totalAcademyOpK, state.club.country)}/yr</span>
                 </span>
               </div>
               <p className="text-[11px] text-[#6B7280] leading-snug">
@@ -207,7 +207,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                         {pct === 0 ? t('Normal', 'Basis') : `+${pct}%`}
                       </span>
                       <span className={`text-[9px] font-mono tabular-nums mt-0.5 ${isSelected ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
-                        {pct === 0 ? '+0/yr' : `-${formatMoney(optExtraK)}/yr`}
+                        {pct === 0 ? '+0/yr' : `-${formatMoney(optExtraK, state.club.country)}/yr`}
                       </span>
                     </button>
                   );
@@ -486,7 +486,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                               {t('Release Fee', 'Entschädigung')}
                             </span>
                             <span className={`text-[9px] font-mono mt-1 tabular-nums ${isLoaned ? 'text-[#9A9890]' : 'text-amber-700'}`}>
-                              {isLoaned ? t('Locked (On Loan)', 'Gesperrt (Leihe)') : `+${formatMoney(compFee)} Cash`}
+                              {isLoaned ? t('Locked (On Loan)', 'Gesperrt (Leihe)') : `+${formatMoney(compFee, state.club.country)} Cash`}
                             </span>
                           </button>
                         </div>
@@ -533,7 +533,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                                     disabled={state.budget - protectionCost < -creditLimit}
                                     className="flex-1 bg-[#18191F] hover:bg-[#2A2C35] text-white py-2 rounded-xl text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-sm"
                                   >
-                                    {t('Confirm', 'Bestätigen')} (-{formatMoney(protectionCost)})
+                                    {t('Confirm', 'Bestätigen')} (-{formatMoney(protectionCost, state.club.country)})
                                   </button>
                                 </div>
                               </div>

@@ -247,9 +247,16 @@ const KNOWN_CLUB_STADIUMS: Array<{ match: string; stadium: string }> = [
   { match: 'celtic', stadium: 'Celtic Park' },
   { match: 'rangers', stadium: 'Ibrox Stadium' },
   { match: 'boca juniors', stadium: 'La Bombonera' },
+  { match: 'la boca', stadium: 'La Bombonera' },
   { match: 'river plate', stadium: 'El Monumental' },
   { match: 'flamengo', stadium: 'Maracanã' },
   { match: 'fluminense', stadium: 'Maracanã' },
+  { match: 'ldu quito', stadium: 'Estadio Rodrigo Paz Delgado' },
+  { match: 'quito blanca', stadium: 'Estadio Rodrigo Paz Delgado' },
+  { match: 'barcelona sc', stadium: 'Estadio Monumental Banco Pichincha' },
+  { match: 'guayaquil amarilla', stadium: 'Estadio Monumental Banco Pichincha' },
+  { match: 'roma biancoceleste', stadium: 'Stadio Olimpico' },
+  { match: 'roma giallorosso', stadium: 'Stadio Olimpico' },
 ];
 
 export const getEffectiveStadiumName = (
@@ -466,6 +473,42 @@ export const getStadiumFloodlightMeta = (id?: StadiumFloodlightType) =>
 
 export const getStadiumScoreboardMeta = (id?: StadiumScoreboardType) =>
   STADIUM_SCOREBOARD_OPTIONS.find((o) => o.id === id) || STADIUM_SCOREBOARD_OPTIONS[0];
+
+export interface StadiumColorPreset {
+  id: string;
+  name: string;
+  shortName: string;
+  primary: string;
+  secondary: string;
+}
+
+export const STADIUM_COLOR_PRESETS: StadiumColorPreset[] = [
+  { id: 'crimson_arena', name: 'Crimson Arena', shortName: 'Crimson', primary: '#DC2626', secondary: '#991B1B' },
+  { id: 'royal_cobalt', name: 'Royal Cobalt', shortName: 'Cobalt', primary: '#2563EB', secondary: '#1E3A8A' },
+  { id: 'emerald_park', name: 'Emerald Park', shortName: 'Emerald', primary: '#059669', secondary: '#065F46' },
+  { id: 'obsidian_gold', name: 'Obsidian & Gold', shortName: 'Obsidian', primary: '#1E293B', secondary: '#D97706' },
+  { id: 'amber_terraces', name: 'Amber Terraces', shortName: 'Amber', primary: '#D97706', secondary: '#92400E' },
+  { id: 'arctic_silver', name: 'Arctic Silver', shortName: 'Silver', primary: '#64748B', secondary: '#334155' },
+  { id: 'burgundy_heritage', name: 'Burgundy Heritage', shortName: 'Burgundy', primary: '#881337', secondary: '#4C0519' },
+  { id: 'violet_night', name: 'Violet Night', shortName: 'Violet', primary: '#7C3AED', secondary: '#4C1D95' },
+  { id: 'teal_modern', name: 'Teal Modern', shortName: 'Teal', primary: '#0D9488', secondary: '#115E59' },
+  { id: 'classic_sandstone', name: 'Classic Sandstone', shortName: 'Sandstone', primary: '#A16207', secondary: '#713F12' },
+  { id: 'terracotta_bowl', name: 'Terracotta Bowl', shortName: 'Terracotta', primary: '#C2410C', secondary: '#7C2D12' },
+];
+
+export const getStadiumColorMeta = (
+  primary?: string | null
+): { name: string; shortName: string; isCustom: boolean } => {
+  if (!primary || !/^#[0-9A-Fa-f]{6}$/.test(primary.trim())) {
+    return { name: 'Club Default', shortName: 'Club', isCustom: false };
+  }
+  const normalized = primary.trim().toUpperCase();
+  const preset = STADIUM_COLOR_PRESETS.find((p) => p.primary.toUpperCase() === normalized);
+  if (preset) {
+    return { name: preset.name, shortName: preset.shortName, isCustom: true };
+  }
+  return { name: `Custom ${normalized}`, shortName: normalized, isCustom: true };
+};
 
 /**
  * Deterministically assigns authentic architectural variety across clubs/countries/tiers
@@ -958,19 +1001,19 @@ export const computeSeatOccupancyProfile = (
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const isWorldCup = Boolean(options?.isWorldCup);
   const homeEndFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.90 + totalRatio * 0.10 : 0.18 + Math.pow(totalRatio, 0.72) * 0.88)
+    ? clamp01(isWorldCup ? 0.90 + totalRatio * 0.10 : 0.14 + Math.pow(totalRatio, 0.88) * 0.86)
     : 0;
   const mainMidfieldFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.10 + Math.pow(totalRatio, 0.78) * 0.92)
+    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.05 + Math.pow(totalRatio, 0.96) * 0.95)
     : 0;
   const oppositeMidfieldFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.08 + Math.pow(totalRatio, 0.80) * 0.92)
+    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.04 + Math.pow(totalRatio, 1.00) * 0.96)
     : 0;
   const mainWingFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.44, (totalRatio - 0.16) / 0.84))
+    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.44, Math.pow(Math.max(0, (totalRatio - 0.16) / 0.84), 1.32)))
     : 0;
   const oppositeWingFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.42, (totalRatio - 0.18) / 0.82))
+    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.42, Math.pow(Math.max(0, (totalRatio - 0.18) / 0.82), 1.35)))
     : 0;
 
   let awayEndFill = 0;
@@ -982,13 +1025,13 @@ export const computeSeatOccupancyProfile = (
       // Allows sparse ~14–32% away sections AND packed ~90–100% away allocations regardless of small home fluctuations
       awayEndFill = clamp01(f * (0.58 + totalRatio * 0.46) + (totalRatio > 0.95 ? (totalRatio - 0.95) * 1.4 : 0));
     } else {
-      awayEndFill = clamp01(Math.pow(totalRatio, 1.05) * 0.96 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0));
+      awayEndFill = clamp01(0.05 + Math.pow(totalRatio, 1.08) * 0.91 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0));
     }
   }
 
   const cornerFill =
     isMatchday && totalRatio > 0
-      ? clamp01(isWorldCup ? 0.84 + totalRatio * 0.16 : Math.max(totalRatio * 0.34, Math.pow(Math.max(0, (totalRatio - 0.18) / 0.82), 1.20)))
+      ? clamp01(isWorldCup ? 0.84 + totalRatio * 0.16 : Math.max(totalRatio * 0.34, Math.pow(Math.max(0, (totalRatio - 0.20) / 0.80), 1.40)))
       : 0;
   const upperTierFill =
     isMatchday && totalRatio > 0
