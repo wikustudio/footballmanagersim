@@ -234,7 +234,7 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
       expect(appSrc).toContain("const DYNAMIC_UNIVERSE_STORAGE_KEY = 'fms_dynamic_universe_clubs';");
       expect(appSrc).toContain('localStorage.getItem(DYNAMIC_UNIVERSE_STORAGE_KEY)');
       expect(appSrc).toContain('safeSaveClubsDb(DYNAMIC_UNIVERSE_STORAGE_KEY, clubsDb);');
-      expect(appSrc).toContain('localStorage.removeItem(DYNAMIC_UNIVERSE_STORAGE_KEY);');
+      expect(appSrc).toContain("safeStorageRemove('local', DYNAMIC_UNIVERSE_STORAGE_KEY);");
     });
 
     it('verifies fallen giants offer restoration vacancies to successful lower-tier managers', async () => {

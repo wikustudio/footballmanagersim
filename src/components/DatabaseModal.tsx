@@ -5,6 +5,7 @@ import { ClubLogo } from './ClubLogo';
 import { ALL_CLUBS } from '../data/clubsData';
 import { normalizeAndValidateCustomDb } from '../engine/moddingEngine';
 import { safeSaveClubsDb } from '../utils/storageManager';
+import { safeStorageSet } from '../utils/safeStoragePolyfill';
 
 interface DatabaseModalProps {
   clubs: Club[];
@@ -81,8 +82,8 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
     try {
       safeSaveClubsDb('custom_db', updatedClubs);
       safeSaveClubsDb('fms_custom_mod_json', updatedClubs);
-      localStorage.setItem('fms_real_mod_active', 'true');
-      localStorage.setItem('fms_custom_mod_json', 'true');
+      safeStorageSet('local', 'fms_real_mod_active', 'true');
+      safeStorageSet('local', 'fms_custom_mod_json', 'true');
       if (onUpdateClubsDb) {
         onUpdateClubsDb(updatedClubs, true);
       }
@@ -145,8 +146,8 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
           setClubsList(res.clubs);
           safeSaveClubsDb('custom_db', res.clubs);
           safeSaveClubsDb('fms_custom_mod_json', res.clubs);
-          localStorage.setItem('fms_real_mod_active', 'true');
-          localStorage.setItem('fms_custom_mod_json', 'true');
+          safeStorageSet('local', 'fms_real_mod_active', 'true');
+          safeStorageSet('local', 'fms_custom_mod_json', 'true');
           if (onUpdateClubsDb) onUpdateClubsDb(res.clubs, true);
           setSaveSuccessMsg(isDe ? `${res.clubs.length} Vereine geladen!` : `${res.clubs.length} clubs imported!`);
           setTimeout(() => setSaveSuccessMsg(null), 3500);

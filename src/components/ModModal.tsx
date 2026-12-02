@@ -8,6 +8,7 @@ import {
 } from '../engine/moddingEngine';
 import { clearLogoCache } from '../utils/logoCache';
 import { safeSaveClubsDb, saveToIndexedDB } from '../utils/storageManager';
+import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../utils/safeStoragePolyfill';
 
 interface ModModalProps {
   lang: Language;
@@ -28,7 +29,7 @@ export const ModModal: React.FC<ModModalProps> = ({
 }) => {
   const isDe = lang === 'de';
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
-  const isCustomJson = isModActive && typeof window !== 'undefined' && localStorage.getItem('fms_custom_mod_json') != null;
+  const isCustomJson = isModActive && safeStorageGet('local', 'fms_custom_mod_json') != null;
 
   // Listen for Escape key
   useEffect(() => {
@@ -49,9 +50,9 @@ export const ModModal: React.FC<ModModalProps> = ({
         // Toggle OFF -> Revert to Standard Default Database
         clearLogoCache();
         const safeClubs = getSafeDefaultClubs();
-        localStorage.removeItem('fms_real_mod_active');
-        localStorage.removeItem('fms_custom_mod_json');
-        localStorage.removeItem('custom_db');
+        safeStorageRemove('local', 'fms_real_mod_active');
+        safeStorageRemove('local', 'fms_custom_mod_json');
+        safeStorageRemove('local', 'custom_db');
         onUpdateClubsDb(safeClubs, false);
         if (showToast) {
           showToast(
@@ -62,8 +63,8 @@ export const ModModal: React.FC<ModModalProps> = ({
       } else {
         // Toggle ON -> Activate CR27_Footy Real Name Pack
         const communityClubs = getBaseModClubs();
-        localStorage.setItem('fms_real_mod_active', 'true');
-        localStorage.removeItem('fms_custom_mod_json');
+        safeStorageSet('local', 'fms_real_mod_active', 'true');
+        safeStorageRemove('local', 'fms_custom_mod_json');
         onUpdateClubsDb(communityClubs, true);
         if (showToast) {
           showToast(
@@ -89,8 +90,8 @@ export const ModModal: React.FC<ModModalProps> = ({
     setIsProcessing(true);
     try {
       const communityClubs = getBaseModClubs();
-      localStorage.setItem('fms_real_mod_active', 'true');
-      localStorage.removeItem('fms_custom_mod_json');
+      safeStorageSet('local', 'fms_real_mod_active', 'true');
+      safeStorageRemove('local', 'fms_custom_mod_json');
       onUpdateClubsDb(communityClubs, true);
       if (showToast) {
         showToast(
@@ -119,10 +120,10 @@ export const ModModal: React.FC<ModModalProps> = ({
         const res = normalizeAndValidateCustomDb(data);
         
         if (res.valid && res.clubs && res.clubs.length > 0) {
-          localStorage.setItem('fms_real_mod_active', 'true');
+          safeStorageSet('local', 'fms_real_mod_active', 'true');
           
           // Save the massive JSON payload to IndexedDB and keep lightweight marker flag in localStorage
-          localStorage.setItem('fms_custom_mod_json', 'true'); 
+          safeStorageSet('local', 'fms_custom_mod_json', 'true');
           await saveToIndexedDB('fms_custom_mod_json', data);
           await saveToIndexedDB('custom_db', res.clubs);
           

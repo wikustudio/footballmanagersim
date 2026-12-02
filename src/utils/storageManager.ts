@@ -500,7 +500,11 @@ export function safeSaveClubsDb(storageKey: string, clubs: Club[]): boolean {
       localStorage.setItem(storageKey, JSON.stringify(minimal));
       return true;
     } catch {
-      localStorage.removeItem(storageKey);
+      try {
+        localStorage.removeItem(storageKey);
+      } catch {
+        // Ignore storage errors
+      }
       return false;
     }
   }

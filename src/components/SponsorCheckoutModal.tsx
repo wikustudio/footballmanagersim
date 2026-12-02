@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { safeStorageGet, safeStorageSet } from '../utils/safeStoragePolyfill';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { SPONSOR_PACKAGES, PressSponsor, registerActiveSponsor } from '../lib/supabaseClient';
@@ -88,7 +89,7 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
   isSoldOut = false
 }) => {
   const [hasClaimedFree, setHasClaimedFree] = useState<boolean>(() => {
-    return typeof window !== 'undefined' && localStorage.getItem('fms_free_sponsor_claimed_v1') === 'true';
+    return safeStorageGet('local', 'fms_free_sponsor_claimed_v1') === 'true';
   });
   const [selectedPackage, setSelectedPackage] = useState<PackageKey>(() => normalizePackageKey(initialPackage));
   const [brandName, setBrandName] = useState('');
@@ -103,7 +104,7 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
   // Sync initial package and clear error state when modal opens
   useEffect(() => {
     if (isOpen) {
-      const isClaimed = typeof window !== 'undefined' && localStorage.getItem('fms_free_sponsor_claimed_v1') === 'true';
+      const isClaimed = safeStorageGet('local', 'fms_free_sponsor_claimed_v1') === 'true';
       setHasClaimedFree(isClaimed);
       const pkg = normalizePackageKey(initialPackage);
       if (pkg === 'free_48h' && isClaimed) {
@@ -181,9 +182,7 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
           tagline: tagline.trim() || brandName.trim()
         });
 
-        if (typeof window !== 'undefined') {
-          localStorage.setItem('fms_free_sponsor_claimed_v1', 'true');
-        }
+        safeStorageSet('local', 'fms_free_sponsor_claimed_v1', 'true');
         setHasClaimedFree(true);
         setIsSubmitting(false);
 

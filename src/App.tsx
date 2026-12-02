@@ -231,14 +231,9 @@ import { CareerSummary } from './components/CareerSummary';
 import { AboutPage } from './components/AboutPage';
 import { LeaderboardPage } from './components/LeaderboardPage';
 import { SeasonFinishModal } from './components/SeasonFinishModal';
+import { safeStorageGet, safeStorageSet, safeStorageRemove } from './utils/safeStoragePolyfill';
 
-const safeReadLocalStorage = (key: string): string | null => {
-  try {
-    return typeof window !== 'undefined' ? window.localStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-};
+const safeReadLocalStorage = (key: string): string | null => safeStorageGet('local', key);
 
 const LOCAL_STORAGE_KEY = 'footy_manager_sim_state_v3';
 const CLUBS_DB_STORAGE_KEY = 'custom_db';
@@ -671,10 +666,10 @@ export const sanitizeGameState = (state: any): GameState | null => {
         stadium: cleanClub?.stadium || 20000,
         fanBase: healedFans,
         sponsorContract: cleanClub?.sponsorContract || { sponsorName: 'Standard', isSigned: false, yearsRemaining: 0, yearlyPayout: 0 },
-        logo: (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true')
+        logo: safeReadLocalStorage('fms_real_mod_active') === 'true'
           ? cleanClub?.logo
           : (cleanClub?.logo?.startsWith('data:image/') || cleanClub?.logo?.startsWith('blob:')) ? cleanClub?.logo : undefined,
-        fallbackLogo: (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true') ? cleanClub?.fallbackLogo : undefined,
+        fallbackLogo: safeReadLocalStorage('fms_real_mod_active') === 'true' ? cleanClub?.fallbackLogo : undefined,
       };
     })(),
     facilitiesUpgradedThisSeason: Math.max(
@@ -2823,10 +2818,10 @@ export default function App() {
   useEffect(() => {
     if (clubsDb && clubsDb.length > 0 && isAppReady) {
       if (isModActive) {
-        localStorage.setItem('fms_real_mod_active', 'true');
+        safeStorageSet('local', 'fms_real_mod_active', 'true');
         saveToIndexedDB(CLUBS_DB_STORAGE_KEY, clubsDb);
       } else {
-        localStorage.removeItem('fms_real_mod_active');
+        safeStorageRemove('local', 'fms_real_mod_active');
         removeFromIndexedDB(CLUBS_DB_STORAGE_KEY);
         removeFromIndexedDB('fms_custom_mod_json');
         if (hasActiveGame) {
@@ -2959,7 +2954,7 @@ export default function App() {
       (gameState.keyTransfersThisSeason || 0) === 0 &&
       !clubIntroData &&
       typeof window !== 'undefined' &&
-      !sessionStorage.getItem(`fms_dismissed_boardroom_${gameState.club.id}`)
+      !safeStorageGet('session', `fms_dismissed_boardroom_${gameState.club.id}`)
     ) {
       setClubIntroData({
         club: gameState.club,
@@ -3207,7 +3202,7 @@ export default function App() {
       setSeasonFinishData(null);
       if (isAutostart) {
         if (typeof window !== 'undefined' && selectedClub.id) {
-          sessionStorage.setItem(`fms_dismissed_boardroom_${selectedClub.id}`, 'true');
+          safeStorageSet('session', `fms_dismissed_boardroom_${selectedClub.id}`, 'true');
         }
         setClubIntroData(null);
       } else {
@@ -3260,7 +3255,7 @@ export default function App() {
     if (!chosenClub) return;
     const startYear = new Date().getFullYear();
     const initialCoach = generateExistingCoachForClub(chosenClub.tier, chosenClub.country || 'GER');
-    sessionStorage.setItem(`fms_dismissed_boardroom_${chosenClub.id}`, 'true');
+    safeStorageSet('session', `fms_dismissed_boardroom_${chosenClub.id}`, 'true');
     handleStartGame({
       managerName: 'Alfred',
       nationality: 'GER',
@@ -3285,8 +3280,8 @@ export default function App() {
   const confirmResetGame = () => {
     triggerScreenTransition(() => {
       if (gameState && !gameState.isCareerOver) saveHighscore(gameState);
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
-      localStorage.removeItem(DYNAMIC_UNIVERSE_STORAGE_KEY);
+      safeStorageRemove('local', LOCAL_STORAGE_KEY);
+      safeStorageRemove('local', DYNAMIC_UNIVERSE_STORAGE_KEY);
       removeFromIndexedDB(LOCAL_STORAGE_KEY);
       removeFromIndexedDB(DYNAMIC_UNIVERSE_STORAGE_KEY);
       if (!isModActive) {
@@ -12559,7 +12554,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       if (choiceIndex === 999 || choiceIndex === -1) {
         updated.isCareerOver = true;
         saveHighscore(updated);
-        localStorage.removeItem(LOCAL_STORAGE_KEY);
+        safeStorageRemove('local', LOCAL_STORAGE_KEY);
         removeFromIndexedDB(LOCAL_STORAGE_KEY);
         setGameState(updated);
         popEvent();
@@ -12687,7 +12682,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
              type: 'error'
            });
            
-           localStorage.removeItem('footy_manager_sim_state_v3');
+           safeStorageRemove('local', 'footy_manager_sim_state_v3');
            removeFromIndexedDB('footy_manager_sim_state_v3');
            return;
         }
@@ -12820,7 +12815,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           type: 'error'
         });
         
-        localStorage.removeItem('footy_manager_sim_state_v3');
+        safeStorageRemove('local', 'footy_manager_sim_state_v3');
         removeFromIndexedDB('footy_manager_sim_state_v3');
         return;
       }
@@ -15998,12 +15993,12 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 setClubsDb(safeguarded);
                 setIsModActive(active);
                 if (active) {
-                  localStorage.setItem('fms_real_mod_active', 'true');
+                  safeStorageSet('local', 'fms_real_mod_active', 'true');
                   safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
                 } else {
-                  localStorage.removeItem('fms_real_mod_active');
-                  localStorage.removeItem('fms_custom_mod_json');
-                  localStorage.removeItem(CLUBS_DB_STORAGE_KEY);
+                  safeStorageRemove('local', 'fms_real_mod_active');
+                  safeStorageRemove('local', 'fms_custom_mod_json');
+                  safeStorageRemove('local', CLUBS_DB_STORAGE_KEY);
                 }
               }}
             />
@@ -16032,15 +16027,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 setClubsDb(safeguarded);
                 setIsModActive(active);
                 if (active) {
-                  localStorage.setItem('fms_real_mod_active', 'true');
+                  safeStorageSet('local', 'fms_real_mod_active', 'true');
                   if (customClubs) {
                     safeSaveClubsDb('fms_custom_mod_json', customClubs);
                   }
                   safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
                 } else {
-                  localStorage.removeItem('fms_real_mod_active');
-                  localStorage.removeItem('fms_custom_mod_json');
-                  localStorage.removeItem(CLUBS_DB_STORAGE_KEY);
+                  safeStorageRemove('local', 'fms_real_mod_active');
+                  safeStorageRemove('local', 'fms_custom_mod_json');
+                  safeStorageRemove('local', CLUBS_DB_STORAGE_KEY);
                 }
               }}
               setClubsDb={setClubsDb}
@@ -16274,7 +16269,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           isModActive={isModActive}
           onConfirm={() => {
             if (typeof window !== 'undefined' && clubIntroData?.club?.id) {
-              sessionStorage.setItem(`fms_dismissed_boardroom_${clubIntroData.club.id}`, 'true');
+              safeStorageSet('session', `fms_dismissed_boardroom_${clubIntroData.club.id}`, 'true');
             }
             setClubIntroData(null);
           }}
@@ -17077,12 +17072,12 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             setClubsDb(safeguarded);
             setIsModActive(active);
             if (active) {
-              localStorage.setItem('fms_real_mod_active', 'true');
+              safeStorageSet('local', 'fms_real_mod_active', 'true');
               safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
             } else {
-              localStorage.removeItem('fms_real_mod_active');
-              localStorage.removeItem('fms_custom_mod_json');
-              localStorage.removeItem(CLUBS_DB_STORAGE_KEY);
+              safeStorageRemove('local', 'fms_real_mod_active');
+              safeStorageRemove('local', 'fms_custom_mod_json');
+              safeStorageRemove('local', CLUBS_DB_STORAGE_KEY);
             }
             if (gameState) {
               const matching = safeguarded.find(c => 
