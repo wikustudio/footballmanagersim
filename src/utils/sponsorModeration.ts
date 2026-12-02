@@ -106,6 +106,34 @@ export interface ModerationResult {
  * 4. Drugs, narcotics & illegal substances
  * 5. Profanity, vulgarity & hate speech
  */
+const DANGEROUS_URL_SCHEME_RE = /^\s*(javascript|data|vbscript|file|blob)\s*:/i;
+
+/**
+ * Sanitizes an external sponsor or partner URL so only valid http:// or https:// URLs
+ * can ever be persisted or bound to an anchor href. Returns fallback (or undefined) if unsafe.
+ */
+export function sanitizeExternalHttpUrl(
+  rawUrl?: string | null,
+  fallback?: string
+): string | undefined {
+  if (typeof rawUrl !== 'string') return fallback;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return fallback;
+  if (DANGEROUS_URL_SCHEME_RE.test(trimmed)) return fallback;
+
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return fallback;
+    }
+    if (!parsed.hostname) return fallback;
+    return parsed.href;
+  } catch {
+    return fallback;
+  }
+}
+
 export function validateSponsorContent(params: {
   brandName?: string;
   tagline?: string;
@@ -136,7 +164,17 @@ export function validateSponsorContent(params: {
 
   // URL safety checks
   if (params.linkUrl) {
-    const lowerUrl = params.linkUrl.toLowerCase();
+    const trimmedUrl = params.linkUrl.trim();
+    if (DANGEROUS_URL_SCHEME_RE.test(trimmedUrl) || !sanitizeExternalHttpUrl(trimmedUrl)) {
+      return {
+        isValid: false,
+        category: 'unsafe URL scheme',
+        matchedTerm: 'unsafe URL',
+        reason: 'Auto-Filter: Destination link must be a valid http:// or https:// website URL.'
+      };
+    }
+
+    const lowerUrl = trimmedUrl.toLowerCase();
     const suspiciousDomains = [
       '.xxx', '.porn', '.adult', 'pornhub', 'xvideos', 'onlyfans.com',
       'chaturbate', 'redtube', 'fetlife', 'guns.com', 'ammunitiondepot',

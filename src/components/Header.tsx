@@ -193,7 +193,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         : 'text-[#4B5563] hover:text-[#18191F] hover:bg-[#F5F4F0]'
                     }`}
                   >
-                    <i className={`fa-solid ${tab.icon} text-[11px]`} />
+                    <i className={`fa-solid ${tab.icon} text-[11px]`} aria-hidden="true" />
                     <span>{tab.label}</span>
                   </button>
                 );

@@ -3,7 +3,7 @@ import { safeStorageGet, safeStorageSet } from '../utils/safeStoragePolyfill';
 import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
 import { SPONSOR_PACKAGES, PressSponsor, registerActiveSponsor } from '../lib/supabaseClient';
-import { validateSponsorContent } from '../utils/sponsorModeration';
+import { validateSponsorContent, sanitizeExternalHttpUrl } from '../utils/sponsorModeration';
 import { PRESET_LOGOS, resolveLogoUrl } from '../utils/sponsorPresets';
 import { createCheckoutSession } from '../lib/stripeClientService';
 
@@ -474,14 +474,14 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
 
             <div className="flex items-center gap-2 shrink-0">
               <a
-                href={linkUrl.trim() ? (linkUrl.trim().startsWith('http') ? linkUrl.trim() : `https://${linkUrl.trim()}`) : undefined}
+                href={sanitizeExternalHttpUrl(linkUrl)}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(e) => {
-                  if (!linkUrl.trim()) e.preventDefault();
+                  if (!sanitizeExternalHttpUrl(linkUrl)) e.preventDefault();
                 }}
                 className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border transition flex items-center gap-1.5 ${
-                  linkUrl.trim()
+                  sanitizeExternalHttpUrl(linkUrl)
                     ? 'bg-white hover:bg-[#EFECE4] border-[#E6E3DC] text-[#18191F] cursor-pointer active:scale-95'
                     : 'bg-[#F5F4F0] border-[#E6E3DC] text-[#9A9890] cursor-not-allowed pointer-events-none'
                 }`}

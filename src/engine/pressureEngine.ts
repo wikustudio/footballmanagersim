@@ -1,3 +1,4 @@
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import {
   Club,
   GameState,
@@ -143,7 +144,7 @@ export function resolveClubNameForPress(
   if (explicitName && explicitName.trim()) return explicitName.trim();
   const modActive = isModActive !== undefined
     ? isModActive
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
   const resolved = resolveHistoryClubDisplay(
     {
       id: state.club.id,

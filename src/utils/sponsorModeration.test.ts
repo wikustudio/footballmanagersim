@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { validateSponsorContent } from './sponsorModeration';
+import { validateSponsorContent, sanitizeExternalHttpUrl } from './sponsorModeration';
 
 describe('Sponsor Content Moderation Guard', () => {
   it('allows safe, legitimate football and creator brands', () => {
@@ -142,5 +142,25 @@ describe('Sponsor Content Moderation Guard', () => {
       linkUrl: 'https://example.com'
     });
     expect(bypass3.isValid).toBe(false);
+  });
+
+  it('blocks dangerous URL schemes and sanitizes valid external links', () => {
+    expect(sanitizeExternalHttpUrl('javascript:alert(1)')).toBeUndefined();
+    expect(sanitizeExternalHttpUrl('  JAVASCRIPT:void(0)  ')).toBeUndefined();
+    expect(sanitizeExternalHttpUrl('data:text/html,<script>alert(1)</script>')).toBeUndefined();
+    expect(sanitizeExternalHttpUrl('vbscript:msgbox(1)')).toBeUndefined();
+    expect(sanitizeExternalHttpUrl('file:///etc/passwd', 'https://footballmanagersim.com')).toBe(
+      'https://footballmanagersim.com'
+    );
+    expect(sanitizeExternalHttpUrl('wiku.studio')).toBe('https://wiku.studio/');
+    expect(sanitizeExternalHttpUrl('https://youtube.com/@tacticallab')).toBe(
+      'https://youtube.com/@tacticallab'
+    );
+
+    const xssCheck = validateSponsorContent({
+      brandName: 'Clean Football Podcast',
+      linkUrl: 'javascript:alert(document.cookie)'
+    });
+    expect(xssCheck.isValid).toBe(false);
   });
 });

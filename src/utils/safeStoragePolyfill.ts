@@ -191,6 +191,12 @@ export function safeStorageRemove(
   }
 }
 
+export function isRealModActiveFlag(
+  target: any = typeof window !== 'undefined' ? window : undefined
+): boolean {
+  return safeStorageGet('local', 'fms_real_mod_active', target) === 'true';
+}
+
 export function resetSafeStorageShadow(): void {
   memoryShadow.local.clear();
   memoryShadow.session.clear();

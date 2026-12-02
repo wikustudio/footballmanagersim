@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Club, GameState, Language } from '../types';
 import { formatNum } from '../data/gameConstants';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { LeaderboardEntry } from '../lib/supabaseClient';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
 
@@ -29,7 +30,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
 }) => {
   const effectiveModActive = isModActiveProp !== undefined
     ? isModActiveProp
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
   const [activeTab, setActiveTab] = useState<TabType>('top_managers');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);

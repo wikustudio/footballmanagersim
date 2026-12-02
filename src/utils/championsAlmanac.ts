@@ -1,6 +1,7 @@
 import { Club, GameState, SeasonHistory } from '../types';
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
+import { isRealModActiveFlag } from './safeStoragePolyfill';
 import {
   getDomesticCupInfo,
   getLeagueInfo,
@@ -1549,9 +1550,7 @@ export function buildChampionsAlmanac(
   const effectiveModActive =
     isModActive !== undefined
       ? isModActive
-      : typeof window !== 'undefined'
-      ? localStorage.getItem('fms_real_mod_active') === 'true'
-      : false;
+      : isRealModActiveFlag();
 
   const rawSourceClubs = Array.isArray(clubsDb) && clubsDb.length > 0 ? clubsDb : ALL_CLUBS;
   const dbIndex = buildDbIndex(rawSourceClubs, effectiveModActive);
@@ -2847,9 +2846,7 @@ export function buildWorldCupAlmanacHistory(
   const effectiveModActive =
     isModActive !== undefined
       ? isModActive
-      : typeof window !== 'undefined'
-      ? localStorage.getItem('fms_real_mod_active') === 'true'
-      : false;
+      : isRealModActiveFlag();
   const records = buildChampionsAlmanac(state, 'GER', ALL_CLUBS, effectiveModActive);
   const wcWinners: AlmanacCompetitionWinner[] = [];
 

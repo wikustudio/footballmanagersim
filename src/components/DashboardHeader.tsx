@@ -1,6 +1,7 @@
 import React from 'react';
 import { Club, GameState } from '../types';
 import { getLeagueInfo, COUNTRIES, TACTICS, isReserveClub, getClubHistoricContext, getManagerStandingTier, getDomesticCupInfo, getClubFlag } from '../data/gameConstants';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getContinentalCupNames } from '../utils/regionHelpers';
 import { t as tr } from '../data/translations';
 import { ALL_CLUBS } from '../data/clubsData';
@@ -70,7 +71,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
   // Dynamically resolve modded club name, logo, and colors if a mod database is active
   const isModActive = isModActiveProp !== undefined 
     ? isModActiveProp 
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
 
   const resolvedDisplay = resolveHistoryClubDisplay(
     {

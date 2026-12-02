@@ -1,6 +1,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import { getInitials, getMonogramHex, isReserveClub } from '../data/gameConstants';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { TEAMS } from '../mod-data/teams';
 import { REAL_CLUB_ALIASES, simplifyClubName } from '../engine/moddingEngine';
 import {
@@ -343,7 +344,7 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
   // Determine if the community mod is active (via prop or fallback to localStorage)
   const isModActive = isModActiveProp !== undefined
     ? isModActiveProp
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
 
   const isReserve = isReserveClub(name);
   const showReserve = showReserveBadge && isReserve;

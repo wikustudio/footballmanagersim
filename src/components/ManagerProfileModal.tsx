@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { GameState } from '../types';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { calculateClubReputation, getManagerStandingTier, getManagerStandingShortTitle } from '../data/gameConstants';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
 import { evaluateTrophyHunterMilestones } from '../engine/dynastyMilestonesEngine';
@@ -21,7 +22,7 @@ export const ManagerProfileModal: React.FC<ManagerProfileModalProps> = ({
   const [selectedPointIndex, setSelectedPointIndex] = useState<number | null>(null);
   const effectiveModActive = isModActiveProp !== undefined
     ? isModActiveProp
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
 
   const rep = state.reputation ?? 50;
   const isDe = lang === 'de';

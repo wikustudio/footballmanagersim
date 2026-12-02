@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect } from 'react';
 import * as htmlToImage from 'html-to-image';
 import confetti from 'canvas-confetti';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { Line } from 'react-chartjs-2';
 import {
   Chart as ChartJS,
@@ -79,7 +80,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
   const t = (en: string, de?: string, _ignoredEs?: string) => tr(lang, en, de);
   const effectiveModActive = isModActive !== undefined
     ? isModActive
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
   const activeClubsDb = clubsDb && clubsDb.length > 0 ? clubsDb : ALL_CLUBS;
   const resolveCareerClub = (h: { clubId?: number; clubName?: string; country?: string; color?: string; logo?: string; fallbackLogo?: string }) =>
     resolveHistoryClubDisplay(

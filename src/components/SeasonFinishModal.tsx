@@ -1,6 +1,7 @@
 import React, { useRef, useState, useEffect, useMemo } from 'react';
 import { getContinentalCupNames } from '../utils/regionHelpers';
 import { getTrophyImage } from '../utils/trophyHelpers';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getCompetitionLogo } from '../utils/competitionLogos';
 import { motion, animate } from 'motion/react';
 import confetti from 'canvas-confetti';
@@ -165,7 +166,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
   const league = getLeagueInfo(seasonData.tier, country);
   const effectiveModActive = isModActive !== undefined
     ? isModActive
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
   const resolvedHeroClub = useMemo(() => resolveHistoryClubDisplay(
     {
       id: state.club.id,

@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Club, Coach, Language, BoardVision } from '../types';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { ClubLogo } from './ClubLogo';
 import { formatMoney, getLeagueInfo, getClubHistoricContext, TACTICS } from '../data/gameConstants';
 import { generateBoardVision } from '../engine/boardVisionEngine';
@@ -36,7 +37,7 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
   const leagueInfo = getLeagueInfo(club.tier, country);
   const isModActive = isModActiveProp !== undefined 
     ? isModActiveProp 
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
     
   let narrative = isModActive ? (club.historicContext || club.narrative || getClubHistoricContext(club.name, club.tier, isDe, country)) : undefined;
   if (narrative && !isDe) {

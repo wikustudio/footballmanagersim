@@ -12,8 +12,36 @@ dotenv.config();
 
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
-import { validateSponsorContent } from './src/utils/sponsorModeration.ts';
+import { validateSponsorContent, sanitizeExternalHttpUrl } from './src/utils/sponsorModeration.ts';
 import { encodeSafeLogoForMetadata, resolveLogoUrl } from './src/utils/sponsorPresets.ts';
+
+function resolveSafeClientOrigin(req: express.Request, requestedOrigin?: unknown): string {
+  const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
+  const reqProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim().toLowerCase();
+  const fallbackOrigin = reqHost ? `${reqProto === 'https' ? 'https' : 'http'}://${reqHost}` : 'http://localhost:3000';
+
+  const candidates = [typeof requestedOrigin === 'string' ? requestedOrigin : '', typeof req.headers.origin === 'string' ? req.headers.origin : ''];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      const host = parsed.host.toLowerCase();
+      const hostname = parsed.hostname.toLowerCase();
+      const isAllowed =
+        (reqHost && host === reqHost) ||
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname === 'footballmanagersim.com' ||
+        hostname.endsWith('.footballmanagersim.com') ||
+        hostname.endsWith('.run.app');
+      if (isAllowed) return parsed.origin;
+    } catch {
+      // Ignore invalid origin strings
+    }
+  }
+  return fallbackOrigin;
+}
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
@@ -136,9 +164,8 @@ async function startServer() {
         const now = new Date();
         const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
         const resolvedLogo = resolveLogoUrl(logoUrl);
-        const normalizedWebhookLink = linkUrl
-          ? (linkUrl.startsWith('http://') || linkUrl.startsWith('https://') ? linkUrl : `https://${linkUrl}`)
-          : 'https://footballmanagersim.com';
+        const normalizedWebhookLink =
+          sanitizeExternalHttpUrl(linkUrl, 'https://footballmanagersim.com') || 'https://footballmanagersim.com';
 
         try {
           const { data: existing } = await supabaseServer
@@ -249,7 +276,7 @@ async function startServer() {
         }
       }
 
-      const clientOrigin = origin || req.headers.origin || 'http://localhost:3000';
+      const clientOrigin = resolveSafeClientOrigin(req, origin);
       const packages: Record<string, { name: string; amount: number; days: number }> = {
         '30_days': { name: '30-Day Official Partner Slot', amount: 99, days: 30 },
         '90_days': { name: '90-Day Seasonal Headline Partner Slot', amount: 249, days: 90 },
@@ -376,9 +403,8 @@ async function startServer() {
       const now = new Date();
       const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
       const finalResolvedLogo = resolveLogoUrl(verifiedLogo);
-      const normalizedVerifiedLink = verifiedLink
-        ? (verifiedLink.startsWith('http://') || verifiedLink.startsWith('https://') ? verifiedLink : `https://${verifiedLink}`)
-        : 'https://footballmanagersim.com';
+      const normalizedVerifiedLink =
+        sanitizeExternalHttpUrl(verifiedLink, 'https://footballmanagersim.com') || 'https://footballmanagersim.com';
 
       const sponsorData = {
         brand_name: verifiedBrand,

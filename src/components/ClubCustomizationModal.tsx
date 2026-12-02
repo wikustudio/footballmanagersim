@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { GameState, Language } from '../types';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { ClubLogo } from './ClubLogo';
 import { t as tr } from '../data/translations';
 import { TEAMS } from '../mod-data/teams';
@@ -22,7 +23,7 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
 }) => {
   const isModActive = isModActiveProp !== undefined
     ? isModActiveProp
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
   const [name, setName] = useState(state.club.name);
   const [color, setColor] = useState(state.club.color);
   const [logo, setLogo] = useState(() => {

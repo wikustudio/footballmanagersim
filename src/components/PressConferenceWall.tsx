@@ -6,6 +6,7 @@ import {
   HEADLINE_SLOTS_COUNT
 } from '../lib/supabaseClient';
 import { resolveLogoUrl, PRESET_LOGOS } from '../utils/sponsorPresets';
+import { sanitizeExternalHttpUrl } from '../utils/sponsorModeration';
 
 const SVG_FALLBACK =
   'data:image/svg+xml;utf8,' +
@@ -221,7 +222,7 @@ export const PressConferenceWall: React.FC<PressConferenceWallProps> = ({
               return (
                 <a
                   key={sponsor.id}
-                  href={sponsor.link_url}
+                  href={sanitizeExternalHttpUrl(sponsor.link_url, 'https://footballmanagersim.com')}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group relative p-3.5 rounded-2xl bg-white border border-amber-200/90 hover:border-[#18191F] shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all cursor-pointer flex items-center gap-3 overflow-hidden"
@@ -445,7 +446,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
 
     return (
       <a
-        href={sponsor.link_url}
+        href={sanitizeExternalHttpUrl(sponsor.link_url, 'https://footballmanagersim.com')}
         target="_blank"
         rel="noopener noreferrer"
         onMouseEnter={() => setHoveredId(sponsor.id)}
@@ -517,7 +518,7 @@ const TileRendererComponent: React.FC<TileRendererProps> = ({
 
     return (
       <a
-        href={house.link_url}
+        href={sanitizeExternalHttpUrl(house.link_url, 'https://footballmanagersim.com')}
         target="_blank"
         rel="noopener noreferrer"
         className="shrink-0 w-56 sm:w-60 h-16 rounded-2xl bg-white border border-[#E6E3DC] hover:border-[#18191F] shadow-2xs flex items-center px-3 py-1.5 gap-2.5 transition-all duration-150 cursor-pointer overflow-hidden"

@@ -1,6 +1,7 @@
 import { Club, GameState, UniverseMovement } from '../types';
 import { getLeagueInfo, COUNTRIES, getMaxTier } from '../data/gameConstants';
 import { REAL_CLUB_ALIASES } from '../engine/moddingEngine';
+import { isRealModActiveFlag } from './safeStoragePolyfill';
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
 import { UEFA_COUNTRIES, CONMEBOL_COUNTRIES, CONCACAF_COUNTRIES, AFC_COUNTRIES } from './regionHelpers';
@@ -1192,7 +1193,7 @@ export function getAllUniverseMovements(
   // Determine active mod state (strictly defaults to false if window localStorage says false, or true if in test)
   const effectiveModActive = isModActive !== undefined
     ? isModActive
-    : (typeof window !== 'undefined' ? localStorage.getItem('fms_real_mod_active') === 'true' : true);
+    : (typeof window !== 'undefined' ? isRealModActiveFlag() : true);
 
   // Index clubsDb by ID and lowercased name for fast lookup
   const clubById = new Map<number, Club>();

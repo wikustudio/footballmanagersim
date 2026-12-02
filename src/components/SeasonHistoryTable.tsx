@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Club, GameState, Language, TrophiesObj } from '../types';
 import { getContinentalCupNames, getRegion } from '../utils/regionHelpers';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import {
   getLeagueInfo,
   getDomesticCupInfo,
@@ -48,7 +49,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
   const isModActive =
     isModActiveProp !== undefined
       ? isModActiveProp
-      : typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true';
+      : isRealModActiveFlag();
 
   useEffect(() => {
     if (state.isNewSeasonRender && containerRef.current) {

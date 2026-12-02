@@ -1,6 +1,7 @@
 import { LeagueInfo, PhilosophyInfo, Club } from '../types';
 import { formatMoneyWithCountry, getCountryCurrency, setGlobalCurrencyCountry, getGlobalCurrencyCountry, registerCustomModCurrencies } from '../utils/currencyHelpers';
 import { REAL_INTL_CUP_URLS, REAL_DOMESTIC_CUP_URLS, REAL_SUPERCUP_URLS } from '../utils/competitionLogos';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getCatchmentAttendanceModifier } from '../engine/catchmentEngine';
 import { calculateOverdraftInterest, calculateTreasuryYieldK } from '../engine/financialHealthEngine';
 
@@ -305,7 +306,7 @@ export const getMaxTier = (country: string = 'GER', customOrClubs?: number | Clu
     if (maxFound > 0) return maxFound;
   }
   if (code === 'POL') {
-    return (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true') ? 5 : 1;
+    return isRealModActiveFlag() ? 5 : 1;
   }
   return BASE_MAX_TIERS[code] || 1;
 };

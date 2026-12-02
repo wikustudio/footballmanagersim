@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Club, GameState, Language } from '../types';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { calculateClubReputation, COUNTRIES, getLeagueInfo, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { ClubLogo } from './ClubLogo';
@@ -63,7 +64,7 @@ export const ClubProfileModal: React.FC<ClubProfileModalProps> = ({ state, lang,
   // Dynamically resolve live club data, respecting active mod database
   const isModActive = isModActiveProp !== undefined 
     ? isModActiveProp 
-    : (typeof window !== 'undefined' && localStorage.getItem('fms_real_mod_active') === 'true');
+    : isRealModActiveFlag();
 
   const resolvedDisplay = resolveHistoryClubDisplay(
     {
