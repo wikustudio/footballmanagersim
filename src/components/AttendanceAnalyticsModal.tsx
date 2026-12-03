@@ -58,14 +58,14 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#18191F]/45 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="5-Year Attendance Analytics"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.18)] overflow-hidden flex flex-col max-h-[92dvh]"
+        className="w-full max-w-2xl bg-white rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.18)] overflow-hidden flex flex-col max-h-[92dvh] my-auto shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-5 py-4 border-b border-[#E6E3DC] bg-[#F6F5F1] flex items-center justify-between gap-3 shrink-0">
@@ -108,7 +108,7 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
             <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3">
               <div className="text-[10px] font-semibold text-[#6B7280]">Est. Matchday Gate</div>
               <div className="text-base font-black text-[#18191F] tabular-nums mt-0.5">
-                {formatMoney(annualMatchdayIncomeK)}
+                {formatMoney(annualMatchdayIncomeK, club.country)}
               </div>
             </div>
             <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3">

@@ -6,6 +6,7 @@ import {
   getAcademySolidarityDividendK,
   getCountryCurrency,
   getCountryMult,
+  getCreditLimit,
   getLeagueInfo,
   getLeagueScaledVal,
   getLeagueStadiumRequirement,
@@ -18,6 +19,8 @@ import {
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
 import { generateBoardVision } from '../engine/boardVisionEngine';
+import { generateCoachMarket } from '../engine/coachEngine';
+import { calculateTreasuryYieldK } from '../engine/financialHealthEngine';
 import { generateMidSeasonEvent } from '../engine/midSeasonEngine';
 import { evaluatePrestigeUpgradeGuard } from '../engine/actionGuards';
 import { calculateTrainingCompensationK } from '../engine/incubatorEngine';
@@ -431,6 +434,100 @@ describe('Global Country & Mod-Country Financial Systems Audit', () => {
     });
     expect(manBlueWithCoach.pureWages).toBe(manBlueBase.pureWages);
     expect(manBlueWithCoach.net).toBeGreaterThan(0);
+  });
+
+  it('prevents small-market and grassroots budget inversions across all base and mod clubs', () => {
+    // Specific regression values that previously inverted (poorer club clamped to 5M/7.5M/15M/375K/100K)
+    expect(parseAndNormalizeModBudget(220000, 1, 'WAL')).toBe(220);
+    expect(parseAndNormalizeModBudget(85000, 1, 'WAL')).toBe(85);
+    expect(parseAndNormalizeModBudget(650000, 1, 'WAL')).toBe(650);
+    expect(parseAndNormalizeModBudget(200000, 1, 'CAN')).toBe(200);
+    expect(parseAndNormalizeModBudget(150000, 1, 'AUS')).toBe(180);
+    expect(parseAndNormalizeModBudget(20000, 5, 'POR')).toBe(20);
+    expect(parseAndNormalizeModBudget(420, 10, 'GER')).toBe(1);
+    expect(parseAndNormalizeModBudget(300, 11, 'GER')).toBe(1);
+
+    // Monotonicity check: within every (country, tier) across ALL_CLUBS and TEAMS,
+    // a club with a higher raw currentBudget must never parse to a lower in-engine budget
+    for (const dataset of [ALL_CLUBS, TEAMS]) {
+      const grouped = new Map<string, typeof ALL_CLUBS>();
+      for (const c of dataset) {
+        const key = `${c.country || 'GER'}_T${c.tier}`;
+        if (!grouped.has(key)) grouped.set(key, []);
+        grouped.get(key)!.push(c);
+      }
+      for (const [key, clubs] of grouped) {
+        const parsed = clubs
+          .map((c) => ({
+            raw: c.currentBudget ?? 0,
+            val: parseAndNormalizeModBudget(c.currentBudget, c.tier, c.country || 'GER'),
+          }))
+          .sort((a, b) => a.raw - b.raw);
+        for (let i = 1; i < parsed.length; i++) {
+          expect(parsed[i].val, `${key} budget monotonicity`).toBeGreaterThanOrEqual(parsed[i - 1].val);
+        }
+      }
+    }
+  });
+
+  it('preserves rich-vs-poor starting budget differentiation and Year-2 solvency in all 21 base Tier 1 leagues', () => {
+    const baseCountries = Array.from(new Set(ALL_CLUBS.map((c) => c.country || 'GER')));
+    expect(baseCountries.length).toBe(21);
+
+    for (const country of baseCountries) {
+      const t1Clubs = ALL_CLUBS.filter((c) => c.country === country && c.tier === 1);
+      expect(t1Clubs.length, `${country} T1 club count`).toBe(18);
+      const parsed = t1Clubs.map((c) => parseAndNormalizeModBudget(c.currentBudget, 1, country));
+      const uniqueBudgets = new Set(parsed).size;
+      expect(uniqueBudgets, `${country} T1 must have genuine rich-vs-poor budget spread`).toBeGreaterThanOrEqual(7);
+
+      // No non-Top-5 base Tier 1 club should be forced into a Year-2 operating deficit purely by Day-1 Luxury Tax
+      if (!['ENG', 'ESP', 'FRA', 'GER', 'ITA'].includes(country)) {
+        for (let i = 0; i < t1Clubs.length; i++) {
+          const fin = calculateClubFinancials({
+            club: { ...t1Clubs[i], academyLevel: 1, medicalLevel: 1, squadSize: 24 },
+            budget: parsed[i],
+            seasonCount: 2,
+            year: 2027,
+            startYear: 2026,
+            isManaged: true,
+          });
+          expect(fin.net, `${country} T1 ${t1Clubs[i].name} Year-2 net`).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+  });
+
+  it('enforces realistic Tier 1-3 coach salary ceilings, country-aware treasury yield caps, and explicit modal currencies', () => {
+    // Coach market salaries across all 34 countries must never exceed 85% of division squad payroll
+    for (const country of ALL_34_COUNTRIES) {
+      const lg = getLeagueInfo(1, country);
+      for (let i = 0; i < 8; i++) {
+        const coaches = generateCoachMarket(1, country, 95, 0);
+        for (const coach of coaches) {
+          expect(coach.cost, `${country} T1 coach ${coach.name} salary ceiling`).toBeLessThanOrEqual(
+            Math.round(lg.wages * 0.85)
+          );
+        }
+      }
+    }
+
+    // England's £96M luxury tax cap is honored for treasury yield when passed from calculateClubFinancials
+    const engLimit = getCreditLimit(1, 'ENG');
+    const engTaxT1 = getLuxuryTaxThresholds('ENG').t1;
+    expect(engTaxT1).toBe(96000);
+    expect(calculateTreasuryYieldK(96000, engLimit, engTaxT1)).toBe(3840);
+    expect(calculateTreasuryYieldK(150000, engLimit, engTaxT1)).toBe(3840);
+    // Default 2-arg call keeps €60M backward-compatible cap
+    expect(calculateTreasuryYieldK(150000, getCreditLimit(1, 'GER'))).toBe(2400);
+
+    // Cross-country modals explicitly pass the club's country currency to formatMoney
+    const ledgerSrc = fs.readFileSync('src/components/LedgerModal.tsx', 'utf-8');
+    expect(ledgerSrc).not.toContain('{formatMoney(state.bankLoan.principal)}');
+    const jobSrc = fs.readFileSync('src/components/JobMarketModal.tsx', 'utf-8');
+    expect(jobSrc).toContain("formatMoney(startingBudget, club.country || 'GER')");
+    const eventSrc = fs.readFileSync('src/components/EventUI.tsx', 'utf-8');
+    expect(eventSrc).toContain('formatMoney(displayBudget, countryCode)');
   });
 });
 

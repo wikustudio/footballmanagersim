@@ -777,5 +777,40 @@ textarea,
   animation: fmsMowerSweep 9.2s ease-in-out infinite;
 }
 
+@keyframes derbyBannerPop {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.93);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes derbyPauseDrain {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+.animate-derby-pop {
+  animation: derbyBannerPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-derby-drain {
+  transform-origin: left center;
+  animation: derbyPauseDrain var(--derby-pause-ms, 1500ms) linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-derby-pop {
+    animation: none;
+  }
+}
+
 
 

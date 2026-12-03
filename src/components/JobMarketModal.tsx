@@ -318,7 +318,7 @@ const OfferCard: React.FC<OfferCardProps> = ({ club, lang, isDomestic, onAccept,
               {t('Transfer Budget', 'Transferbudget')}
             </div>
             <div className={`text-base font-bold tabular-nums mt-0.5 ${startingBudget < 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-              {formatMoney(startingBudget)}
+              {formatMoney(startingBudget, club.country || 'GER')}
             </div>
           </div>
         </div>

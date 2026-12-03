@@ -2,6 +2,11 @@ import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Club, GameState, MatchdayOutcome, PendingSeasonState } from '../types';
 import { getLeagueInfo } from '../data/gameConstants';
 import { calculateProbabilisticSeason } from '../engine/seasonSimEngine';
+import {
+  getLiveSimStepDurationMs,
+  isFixtureAgainstRival,
+  resolveDerbyName,
+} from '../engine/rivalryEngine';
 import { ClubLogo } from './ClubLogo';
 
 export const getClubOvr = (c: any, fallback = 70): number => {
@@ -215,7 +220,15 @@ export const SimulatingOverlay: React.FC<SimulatingOverlayProps> = ({
       return () => clearTimeout(fallbackTimer);
     }
 
+    const tickMatch = schedule[currentIdx];
+    const isTickDerby = Boolean(
+      tickMatch && isFixtureAgainstRival(tickMatch, gameState.currentRival)
+    );
+
     if (currentIdx >= targetEndIdx) {
+      const doneMs = isTickDerby
+        ? getLiveSimStepDurationMs({ isDerby: true, isFastMode })
+        : (isFastMode ? 220 : 520);
       const finishTimer = setTimeout(() => {
         if (!completedRef.current) {
           completedRef.current = true;
@@ -225,16 +238,17 @@ export const SimulatingOverlay: React.FC<SimulatingOverlayProps> = ({
             onCompleteRef.current();
           }
         }
-      }, isFastMode ? 220 : 520);
+      }, doneMs);
       return () => clearTimeout(finishTimer);
     }
 
+    const stepMs = getLiveSimStepDurationMs({ isDerby: isTickDerby, isFastMode });
     const tickTimer = setTimeout(() => {
       setCurrentIdx((prev) => Math.min(targetEndIdx, prev + 1));
-    }, isFastMode ? 38 : 95);
+    }, stepMs);
 
     return () => clearTimeout(tickTimer);
-  }, [isOpen, currentIdx, targetEndIdx, schedule.length, isSecondHalf, isFastMode]);
+  }, [isOpen, currentIdx, targetEndIdx, schedule, isSecondHalf, isFastMode, gameState.currentRival, gameState.club?.name, country]);
 
   if (!isOpen) return null;
 
@@ -357,29 +371,40 @@ export const SimulatingOverlay: React.FC<SimulatingOverlayProps> = ({
 
   return (
     <div className="fixed inset-0 z-[9995] bg-[#18191F]/45 backdrop-blur-sm flex items-center justify-center p-2.5 sm:p-4 select-none overflow-y-auto overscroll-contain animate-[fadeIn_0.18s_ease-out]">
-      <div className="w-full max-w-[380px] sm:max-w-[420px] bg-white text-[#18191F] border border-[#E6E3DC] rounded-[24px] sm:rounded-[32px] p-5 sm:p-6 shadow-[0_24px_64px_rgba(24,25,31,0.18)] relative overflow-hidden my-auto max-h-[92dvh] sm:max-h-[88vh] flex flex-col">
+      <div className="w-full max-w-[380px] sm:max-w-[420px] bg-white text-[#18191F] border border-[#E6E3DC] rounded-[24px] sm:rounded-[32px] shadow-[0_24px_64px_rgba(24,25,31,0.18)] relative overflow-hidden my-auto max-h-[92dvh] sm:max-h-[88vh] flex flex-col shrink-0">
         {/* Dynamic Ambient Glow */}
         <div
           className={`absolute -top-24 left-1/2 -translate-x-1/2 w-72 h-40 rounded-full blur-3xl pointer-events-none transition-colors duration-300 opacity-60 ${ambientGlowClass}`}
         />
 
+        <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain flex flex-col">
         {/* Top Header Row */}
-        <div className="relative z-10 flex items-center justify-between gap-2 mb-4 pb-3 border-b border-[#E6E3DC]">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className={`w-2 h-2 rounded-full animate-pulse shrink-0 ${statusDotClass}`} />
-            <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4B5563] truncate">
-              {isSecondHalf
-                ? '2ND HALF FINALE'
-                : '1ST HALF CAMPAIGN'}
-            </span>
+        <div className="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-[#E6E3DC]">
+          <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className={`w-2 h-2 rounded-full animate-pulse shrink-0 ${statusDotClass}`} />
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4B5563] truncate">
+                {isSecondHalf
+                  ? '2ND HALF FINALE'
+                  : '1ST HALF CAMPAIGN'}
+              </span>
+            </div>
+            <div className="flex sm:hidden items-center gap-1.5 shrink-0">
+              <span className="px-2 py-0.5 rounded-lg bg-[#FAF9F6] border border-[#E6E3DC] text-[10px] font-mono font-bold text-[#18191F] tabular-nums">
+                MD {matchday}/{targetEnd}
+              </span>
+              <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-mono font-bold text-emerald-800 tabular-nums">
+                {cumulativeStats.pts} PTS
+              </span>
+            </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center justify-end gap-1.5 shrink-0">
             <button
               type="button"
               onClick={toggleFastMode}
               title={isFastMode ? 'Switch to 1x Speed' : 'Switch to 2x Fast-Forward'}
-              className={`px-2 py-0.5 rounded-lg border text-[10px] font-mono font-bold transition-colors cursor-pointer ${
+              className={`min-h-[30px] sm:min-h-0 px-2.5 sm:px-2 py-1 sm:py-0.5 rounded-lg border text-[11px] sm:text-[10px] font-mono font-bold transition-colors cursor-pointer ${
                 isFastMode
                   ? 'bg-amber-50 border-amber-300 text-amber-800'
                   : 'bg-[#FAF9F6] border-[#E6E3DC] text-[#4B5563] hover:bg-[#EFECE4]'
@@ -391,18 +416,53 @@ export const SimulatingOverlay: React.FC<SimulatingOverlayProps> = ({
               type="button"
               onClick={handleSkipSim}
               title="Skip to End of Half"
-              className="px-2 py-0.5 rounded-lg bg-[#18191F] hover:bg-[#2A2C35] text-[10px] font-mono font-bold text-white transition-colors cursor-pointer"
+              className="min-h-[30px] sm:min-h-0 px-3 sm:px-2 py-1 sm:py-0.5 rounded-lg bg-[#18191F] hover:bg-[#2A2C35] text-[11px] sm:text-[10px] font-mono font-bold text-white transition-colors cursor-pointer"
             >
               SKIP
             </button>
-            <span className="px-2 py-0.5 rounded-lg bg-[#FAF9F6] border border-[#E6E3DC] text-[10px] font-mono font-bold text-[#18191F] tabular-nums">
+            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-lg bg-[#FAF9F6] border border-[#E6E3DC] text-[10px] font-mono font-bold text-[#18191F] tabular-nums">
               MD {matchday}/{targetEnd}
             </span>
-            <span className="px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-mono font-bold text-emerald-800 tabular-nums">
+            <span className="hidden sm:inline-flex px-2 py-0.5 rounded-lg bg-emerald-50 border border-emerald-200 text-[10px] font-mono font-bold text-emerald-800 tabular-nums">
               {cumulativeStats.pts} PTS
             </span>
           </div>
         </div>
+
+        {/* Live Derby Spotlight Strip */}
+        {(() => {
+          const isMatchDerby = Boolean(
+            currentMatch && isFixtureAgainstRival(currentMatch, gameState.currentRival)
+          );
+          if (!isMatchDerby || !currentMatch) return null;
+          const derbyLabel =
+            currentMatch.derbyName ||
+            resolveDerbyName(gameState.club?.name, currentMatch.opponentName, country, gameState.currentRival?.derbyName);
+          const pauseMs = getLiveSimStepDurationMs({ isDerby: true, isFastMode });
+          return (
+            <div
+              key={`overlay-derby-${matchday}`}
+              className="animate-derby-pop relative z-10 overflow-hidden mb-3 rounded-2xl bg-slate-950 text-white border border-amber-400/60 px-3 py-2 text-center shadow-sm"
+            >
+              <div className="text-xs font-black tracking-tight flex items-center justify-center gap-1.5">
+                <span aria-hidden="true">🔥</span>
+                <span className="truncate">{derbyLabel}</span>
+                <span aria-hidden="true">🔥</span>
+              </div>
+              {typeof currentMatch.derbyAttendanceBoostPct === 'number' && currentMatch.derbyAttendanceBoostPct > 0 && (
+                <div className="text-[10px] font-semibold text-emerald-300 mt-0.5 tabular-nums">
+                  +{currentMatch.derbyAttendanceBoostPct}% Derby Crowd
+                </div>
+              )}
+              <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
+                <div
+                  className="h-full w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 animate-derby-drain"
+                  style={{ '--derby-pause-ms': `${pauseMs}ms` } as React.CSSProperties}
+                />
+              </div>
+            </div>
+          );
+        })()}
 
         {/* 5-Column Matchup Box (Cols 1-2 ALWAYS User Club, Col 3 Score, Cols 4-5 Opponent) */}
         <div className="relative z-10 grid grid-cols-5 items-center gap-2 bg-[#FAF9F6] rounded-2xl p-4 border border-[#E6E3DC] mb-4">
@@ -548,6 +608,7 @@ export const SimulatingOverlay: React.FC<SimulatingOverlayProps> = ({
               ? `${cumulativeStats.pts} Pts (${cumulativeStats.wins}W ${cumulativeStats.draws}D ${cumulativeStats.losses}L)`
               : `${cumulativeStats.wins}W ${cumulativeStats.draws}D ${cumulativeStats.losses}L · ${progressPct}%`}
           </div>
+        </div>
         </div>
       </div>
     </div>

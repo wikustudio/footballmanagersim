@@ -84,6 +84,17 @@ import {
   IconicRenderContext,
   IconicRoofLandmarkLayer,
 } from './IconicStadiumLayers';
+import { shouldShow3DPyro } from '../engine/fanCultureEngine';
+
+export interface LiveDerbyBannerInfo {
+  derbyName: string;
+  rivalryTitle: string;
+  streakText: string;
+  attendanceBoostPct?: number;
+  isPyroCulture: boolean;
+  pauseDurationMs?: number;
+  isArchRival?: boolean;
+}
 
 export interface StadiumOpponentPreview {
   id?: number | string;
@@ -144,6 +155,7 @@ interface StadiumBowl3DProps {
   customHomeBoardText?: string;
   customAwayBoardText?: string;
   worldCupMode?: WorldCupAtmosphereConfig;
+  derbyBanner?: LiveDerbyBannerInfo | null;
   containerClassName?: string;
 }
 
@@ -210,6 +222,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   customHomeBoardText,
   customAwayBoardText,
   worldCupMode,
+  derbyBanner = null,
   containerClassName,
 }) => {
   const [internalCam, setInternalCam] = useState<CameraAngle>('isometric');
@@ -903,15 +916,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     return h + 1;
   }, [currentMatchday, effectiveOppName, liveSimSeed]);
 
-  const liveAwayTurnoutFactor = useMemo(
-    () =>
-      computeMatchdayAwayTurnoutFactor(
-        Math.max(1, currentMatchday + liveSimSeed * 37),
-        effectiveOppName,
-        isWorldCupActive
-      ),
-    [currentMatchday, liveSimSeed, effectiveOppName, isWorldCupActive]
-  );
+  const isDerbyFixture = Boolean(derbyBanner || currentOutcome?.isDerby);
+  const liveAwayTurnoutFactor = useMemo(() => {
+    const base = computeMatchdayAwayTurnoutFactor(
+      Math.max(1, currentMatchday + liveSimSeed * 37),
+      effectiveOppName,
+      isWorldCupActive
+    );
+    return isDerbyFixture ? Math.max(0.96, base) : base;
+  }, [currentMatchday, liveSimSeed, effectiveOppName, isWorldCupActive, isDerbyFixture]);
 
   const seatProfile = useMemo(
     () =>
@@ -1254,12 +1267,21 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const geomOccPct = emptyBowl
     ? 0
     : Math.min(100, Math.round((geomEffectiveAttendance / Math.max(1, capacity)) * 100));
+  const countryAllowsPyro = shouldShow3DPyro({
+    country: club.country,
+    stadiumPolicy: stadiumPolicy as 'balanced' | 'ultras' | 'family' | 'commercial',
+    isDerby: isDerbyFixture,
+    occPct: geomOccPct,
+    homeEndFill: seatProfile.homeEndFill,
+    isMatchdayActive,
+    isWorldCup: isWorldCupActive,
+  });
   const pyroActive =
     isMatchdayActive &&
     standGeom.hasHomeEndStand &&
     fanSectionConfig.creativeFanSectionsEnabled &&
-    (stadiumPolicy === 'ultras' || geomOccPct >= 45 || seatProfile.homeEndFill >= 0.45);
-  const pyroBoost = stadiumPolicy === 'ultras';
+    countryAllowsPyro;
+  const pyroBoost = stadiumPolicy === 'ultras' || isDerbyFixture;
 
   /**
    * High-Density Spectator & Seat Builder (returns stable 4-cohort geometry independent of sub-ticks)
@@ -3515,6 +3537,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       data-scoreboard-type={scoreboardType || 'auto'}
       data-away-fill-pct={String(Math.round(liveSeatProfile.awayEndFill * 100))}
       data-world-cup-mode={isWorldCupActive ? 'true' : 'false'}
+      data-derby-active={isDerbyFixture && isLive ? 'true' : 'false'}
     >
       {/* Broadcast Daylight Sun Wash (only for 2D SVG fallback; WebGL2 handles real 3D lighting) */}
       {!useWebGL && (
@@ -3571,6 +3594,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             opponentColor={effectiveOppColor}
             cameraAngle={camera}
             matchdaySpreadSeed={matchdaySpreadSeed}
+            allowPyro={countryAllowsPyro}
+            isDerby={isDerbyFixture}
             worldCupMode={worldCupMode}
             onOrbitHudChange={handleWebGLOrbitHudChange}
           />
@@ -7119,14 +7144,26 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           FLOATING CORNER HUD CARDS (Clean without Tactics or 3D Pitch Options)
          ===================================================================== */}
 
+      {/* LIVE DERBY RIM GLOW (Unmistakable peripheral visual cue during the 1.15s–1.5s derby spotlight beat) */}
+      {isLive && derbyBanner && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-inset ring-amber-400/80 shadow-[inset_0_0_46px_rgba(245,158,11,0.24)] transition-opacity duration-200"
+        />
+      )}
+
       {/* TOP HUD ROW: Top-Left Matchup + Primary Sim/Supercup CTA | Top-Right Scoreboard */}
       {!hideTopHud && (
-      <div className="pointer-events-none absolute inset-x-2 top-2 @[440px]:inset-x-3 @[440px]:top-3 flex items-start justify-between gap-1.5 @[440px]:gap-2">
+      <div className="pointer-events-none absolute inset-x-2 top-2 @[440px]:inset-x-3 @[440px]:top-3 z-20 flex items-start justify-between gap-1.5 @[440px]:gap-2">
         {isInteractiveMatchMode ? (
           <>
             {/* Top-Left Interactive Matchday & Simulation Card */}
             <div
-              className="pointer-events-auto overflow-hidden bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3.5 @[440px]:py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] min-w-0 max-w-[55%] @[480px]:max-w-[54%]"
+              className={`pointer-events-auto overflow-hidden bg-white/95 rounded-2xl px-2 py-1.5 @[440px]:px-3.5 @[440px]:py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] min-w-0 max-w-[55%] @[480px]:max-w-[54%] transition-colors duration-150 ${
+                isLive && derbyBanner
+                  ? 'border border-amber-400 ring-2 ring-amber-400/35'
+                  : 'border border-white/85 ring-1 ring-black/[0.04]'
+              }`}
               data-testid="stadium-matchup-hud"
             >
               {/* Row 1: Home vs Away with Crests (compact home identity below 440px; full vs Away on wider views) */}
@@ -7163,17 +7200,23 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                 <span
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] leading-none font-extrabold tracking-wide shrink-0 ${
-                    matchPhase === 'goal'
+                    isLive && derbyBanner
+                      ? 'bg-gradient-to-r from-amber-500 to-rose-600 text-white shadow-xs'
+                      : matchPhase === 'goal'
                       ? 'bg-emerald-600 text-white'
                       : isLive
                       ? 'bg-emerald-600 text-white'
                       : 'bg-[#F59E0B] text-white'
                   }`}
                 >
-                  {isLive && (
+                  {isLive && !derbyBanner && (
                     <span className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
                   )}
-                  {matchPhase === 'goal' ? 'Goal' : statusBadgeText}
+                  {isLive && derbyBanner
+                    ? `🔥 DERBY · MD ${Math.max(1, currentMatchday)}/${totalMatchdays}`
+                    : matchPhase === 'goal'
+                    ? 'Goal'
+                    : statusBadgeText}
                 </span>
                 <span className="text-[10px] font-semibold text-[#4B5563] truncate max-w-[130px] sm:max-w-[230px]">
                   {stadiumName}
@@ -7240,11 +7283,17 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
             {/* Top-Right Scoreboard Card */}
             <div
-              className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3.5 @[440px]:py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] shrink-0 min-w-[108px] @[520px]:min-w-[176px] max-w-[43%] @[520px]:max-w-[42%]"
+              className={`pointer-events-auto bg-white/95 rounded-2xl px-2 py-1.5 @[440px]:px-3.5 @[440px]:py-2.5 shadow-[0_8px_24px_rgba(15,23,42,0.16)] shrink-0 min-w-[108px] @[520px]:min-w-[176px] max-w-[43%] @[520px]:max-w-[42%] transition-colors duration-150 ${
+                isLive && derbyBanner
+                  ? 'border border-amber-400 ring-2 ring-amber-400/35'
+                  : 'border border-white/85 ring-1 ring-black/[0.04]'
+              }`}
               data-testid="stadium-scoreboard-hud"
             >
               <div className="flex items-center justify-between gap-2 text-[10px] font-semibold text-[#6B7280] mb-1.5">
-                <span>Scoreboard</span>
+                <span className={isLive && derbyBanner ? 'font-extrabold text-amber-700' : ''}>
+                  {isLive && derbyBanner ? '🔥 Derby' : 'Scoreboard'}
+                </span>
                 <span className="truncate font-mono">{scoreboardPhaseText}</span>
               </div>
 
@@ -7342,6 +7391,67 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           </>
         )}
       </div>
+      )}
+
+      {/* LIVE 3D DERBY SPOTLIGHT BANNER (Theatrical 1.15s–1.5s slowed beat with countdown bar, zero click pause) */}
+      {isLive && derbyBanner && (
+        <div
+          key={`derby-spotlight-${currentMatchday}-${derbyBanner.derbyName}`}
+          data-testid="live-derby-banner"
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-20 @[440px]:bottom-16 z-30 w-[calc(100%-24px)] max-w-[440px]"
+        >
+          <div className="animate-derby-pop relative overflow-hidden bg-slate-950/90 backdrop-blur-md border border-amber-400/60 rounded-2xl px-3.5 py-2.5 shadow-[0_18px_42px_rgba(0,0,0,0.55)] text-center">
+            <div className="text-xs sm:text-[15px] font-black tracking-tight text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <span aria-hidden="true">🔥</span>
+              <span className="truncate">{derbyBanner.derbyName}</span>
+              <span aria-hidden="true">🔥</span>
+            </div>
+            <div className="mt-1 flex items-center justify-center gap-2 text-[11px] sm:text-xs font-extrabold text-white/95 tabular-nums">
+              <span className="truncate max-w-[125px] sm:max-w-[155px] text-right">{club.name}</span>
+              <span
+                className={`px-2 py-0.5 rounded-lg font-mono font-black tracking-tight shrink-0 ${
+                  userGoals > oppGoals
+                    ? 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+                    : userGoals < oppGoals
+                    ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40'
+                    : 'bg-amber-500/25 text-amber-200 border border-amber-400/40'
+                }`}
+              >
+                {userGoals}–{oppGoals}
+              </span>
+              <span className="truncate max-w-[125px] sm:max-w-[155px] text-left">{effectiveOppName}</span>
+            </div>
+            <div className="mt-1 text-[10px] sm:text-[11px] font-medium text-amber-200/95 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 tabular-nums">
+              <span className="font-bold text-amber-300">{derbyBanner.rivalryTitle}</span>
+              <span aria-hidden="true" className="text-white/40">·</span>
+              <span className="text-white/90">{derbyBanner.streakText}</span>
+              {(typeof derbyBanner.attendanceBoostPct === 'number' && derbyBanner.attendanceBoostPct > 0) ? (
+                <>
+                  <span aria-hidden="true" className="text-white/40">·</span>
+                  <span className="text-emerald-300 font-semibold">
+                    +{derbyBanner.attendanceBoostPct}% Derby Crowd
+                  </span>
+                </>
+              ) : occPct >= 99 ? (
+                <>
+                  <span aria-hidden="true" className="text-white/40">·</span>
+                  <span className="text-emerald-300 font-semibold">Sold-Out Derby</span>
+                </>
+              ) : null}
+            </div>
+            {/* Live Slow-Motion Spotlight Countdown Drain Bar */}
+            <div className="absolute inset-x-0 bottom-0 h-[3px] bg-white/10">
+              <div
+                className="h-full w-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 animate-derby-drain"
+                style={
+                  {
+                    '--derby-pause-ms': `${derbyBanner.pauseDurationMs || 1500}ms`,
+                  } as React.CSSProperties
+                }
+              />
+            </div>
+          </div>
+        </div>
       )}
 
       {/* BOTTOM HUD ROW: Bottom-Left Camera + Day/Night Controls | Bottom-Right Attendance & Stadium Size */}

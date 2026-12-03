@@ -6,7 +6,7 @@ import { getCompetitionLogo } from '../utils/competitionLogos';
 import { motion, animate } from 'motion/react';
 import confetti from 'canvas-confetti';
 import * as htmlToImage from 'html-to-image';
-import { Club, GameState, Language, PressureSeasonVerdict, TrophiesObj, UniverseMovement } from '../types';
+import { Club, FanCultureIncident, GameState, Language, PressureSeasonVerdict, TrophiesObj, UniverseMovement } from '../types';
 import { getLeagueInfo, getDomesticCupInfo, TOURNAMENT_LOGOS, formatMoney, getCountryCurrency, isReserveClub, getLeagueMaxAttendance, calculateExpectedAttendance, getLeagueScaledVal, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { ClubLogo } from './ClubLogo';
@@ -15,6 +15,7 @@ import { getAllUniverseMovements, getHeadlineCategory, isMajorUniverseHeadline }
 import { ChampionsAlmanacView, TrophyLeadersChartView } from './HistoryAndAlmanacViews';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
 import { buildDeterministicDivisionTable, resolveDivisionClubs } from '../engine/standingsEngine';
+import { computeRivalryStory } from '../engine/rivalryEngine';
 import { safeVibrate } from '../utils/haptics';
 
 interface SeasonFinishModalProps {
@@ -54,7 +55,27 @@ interface SeasonFinishModalProps {
     totalSkillPoints?: number;
     moraleDelta?: number;
     endMorale?: number;
-    rivalData?: { name: string; wins: number; draws: number; losses: number; h2hWins: number; h2hDraws: number; h2hLosses: number; isPaused?: boolean; };
+    rivalData?: {
+      name: string;
+      derbyName?: string;
+      rivalryTitle?: string;
+      streakText?: string;
+      recentResults?: ('W' | 'D' | 'L')[];
+      lastMeetingText?: string | null;
+      wins: number;
+      draws: number;
+      losses: number;
+      h2hWins: number;
+      h2hDraws: number;
+      h2hLosses: number;
+      isPaused?: boolean;
+      newRivalForged?: {
+        previousName: string;
+        newName: string;
+        derbyName: string;
+        reason: string;
+      };
+    };
     coachAtStartOfSim?: any;
     coachDepartureAlert?: {
       coachName: string;
@@ -68,6 +89,7 @@ interface SeasonFinishModalProps {
     isSacked?: boolean;
     pointsDeducted?: number;
     pressureVerdict?: PressureSeasonVerdict | null;
+    fanCultureIncident?: FanCultureIncident | null;
   };
   lang?: Language;
   onClose: () => void;
@@ -540,7 +562,11 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
         if (b.pts !== a.pts) return b.pts - a.pts;
         const aGd = parseInt(String(a.gd ?? 0), 10) || 0;
         const bGd = parseInt(String(b.gd ?? 0), 10) || 0;
-        return bGd - aGd;
+        if (bGd !== aGd) return bGd - aGd;
+        if ((b.gf ?? 0) !== (a.gf ?? 0)) return (b.gf ?? 0) - (a.gf ?? 0);
+        if ((b.w ?? 0) !== (a.w ?? 0)) return (b.w ?? 0) - (a.w ?? 0);
+        if (Boolean(a.isUser) !== Boolean(b.isUser)) return a.isUser ? -1 : 1;
+        return String(a.name || '').localeCompare(String(b.name || ''));
       });
       mappedRows.forEach((r: any, idx: number) => {
         r.pos = idx + 1;
@@ -1473,37 +1499,132 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                   )}
 
                   {/* Arch Rival Derby Record */}
-                  {seasonData.rivalData && (
-                    <div className="bg-white rounded-2xl p-4 border border-[#E6E3DC] shadow-xs">
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="text-[10px] uppercase font-semibold tracking-wider text-rose-700 flex items-center gap-1.5">
-                          <i className="fas fa-fire text-rose-600"></i>
-                          <span>Arch Rival Derby · {seasonData.rivalData.name}</span>
+                  {seasonData.rivalData && (() => {
+                    const fallbackStory = state.currentRival
+                      ? computeRivalryStory(state.currentRival, state.club.name, state.club.country, seasonData.year)
+                      : null;
+                    const derbyName = seasonData.rivalData.derbyName || fallbackStory?.derbyName || 'Arch Rival Derby';
+                    const rivalryTitle = seasonData.rivalData.rivalryTitle || fallbackStory?.rivalryTitle;
+                    const streakText = seasonData.rivalData.streakText || fallbackStory?.streakText;
+                    const recentResults = seasonData.rivalData.recentResults || fallbackStory?.recentResults || [];
+                    const lastMeetingText = seasonData.rivalData.lastMeetingText ?? fallbackStory?.lastMeetingText;
+
+                    return (
+                      <div className="bg-white rounded-2xl p-4 border border-[#E6E3DC] shadow-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                          <div className="min-w-0">
+                            <div className="text-[10px] uppercase font-bold tracking-wider text-rose-700 flex items-center gap-1.5">
+                              <i className="fas fa-fire text-rose-600"></i>
+                              <span className="truncate">{derbyName} · vs {seasonData.rivalData.name}</span>
+                            </div>
+                            {(rivalryTitle || streakText) && (
+                              <div className="text-[11px] font-semibold text-[#4B5563] mt-0.5 tabular-nums">
+                                {[rivalryTitle, streakText].filter(Boolean).join(' · ')}
+                              </div>
+                            )}
+                          </div>
+                          {seasonData.rivalData.isPaused && (
+                            <span className="text-[10px] uppercase font-semibold tracking-wider text-[#6B7280]">
+                              Different Tier
+                            </span>
+                          )}
                         </div>
-                        {seasonData.rivalData.isPaused && (
-                          <span className="text-[9px] uppercase font-semibold text-[#6B7280] bg-[#FAF9F6] border border-[#E6E3DC] px-2 py-0.5 rounded-full">
-                            Paused
-                          </span>
+                        <div className="grid grid-cols-2 gap-2 text-center text-xs">
+                          <div className="p-2 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] tabular-nums">
+                            <span className="text-[9px] text-[#6B7280] uppercase block">This Season</span>
+                            <span className="font-bold text-emerald-700">{seasonData.rivalData.wins}W</span>{' '}
+                            <span className="text-[#9CA3AF]">·</span>{' '}
+                            <span className="font-bold text-[#4B5563]">{seasonData.rivalData.draws}D</span>{' '}
+                            <span className="text-[#9CA3AF]">·</span>{' '}
+                            <span className="font-bold text-rose-700">{seasonData.rivalData.losses}L</span>
+                          </div>
+                          <div className="p-2 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] tabular-nums">
+                            <span className="text-[9px] text-[#6B7280] uppercase block">All-Time H2H</span>
+                            <span className="font-bold text-emerald-700">{seasonData.rivalData.h2hWins}W</span>{' '}
+                            <span className="text-[#9CA3AF]">·</span>{' '}
+                            <span className="font-bold text-[#4B5563]">{seasonData.rivalData.h2hDraws}D</span>{' '}
+                            <span className="text-[#9CA3AF]">·</span>{' '}
+                            <span className="font-bold text-rose-700">{seasonData.rivalData.h2hLosses}L</span>
+                          </div>
+                        </div>
+                        {seasonData.rivalData.newRivalForged && (
+                          <div className="mt-2.5 pt-2.5 border-t border-amber-200/80 bg-amber-50/70 -mx-1 px-2.5 py-2 rounded-xl text-[11px] text-[#18191F]">
+                            <div className="font-extrabold text-amber-900 flex items-center gap-1.5">
+                              <span aria-hidden="true">🔥</span>
+                              <span>
+                                New Arch Rivalry Forged: {seasonData.rivalData.newRivalForged.newName} ({seasonData.rivalData.newRivalForged.derbyName})
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#4B5563] mt-0.5 leading-snug">
+                              {seasonData.rivalData.newRivalForged.reason}
+                            </p>
+                          </div>
+                        )}
+                        {(recentResults.length > 0 || lastMeetingText) && (
+                          <div className="mt-2.5 pt-2 border-t border-[#E6E3DC]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                            {recentResults.length > 0 && (
+                              <div className="flex items-center gap-1">
+                                <span className="text-[10px] uppercase font-semibold text-[#6B7280] mr-1">Form</span>
+                                {recentResults.map((res, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold ${
+                                      res === 'W'
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : res === 'L'
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-[#FAF9F6] text-[#4B5563] border border-[#E6E3DC]'
+                                    }`}
+                                  >
+                                    {res}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {lastMeetingText && (
+                              <span className="text-[#4B5563] font-medium tabular-nums">{lastMeetingText}</span>
+                            )}
+                          </div>
                         )}
                       </div>
-                      <div className="grid grid-cols-2 gap-2 text-center text-xs">
-                        <div className="p-2 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC]">
-                          <span className="text-[9px] text-[#6B7280] uppercase block">This Season</span>
-                          <span className="font-bold text-emerald-700">{seasonData.rivalData.wins}W</span>{' '}
-                          <span className="text-[#9CA3AF]">·</span>{' '}
-                          <span className="font-bold text-[#4B5563]">{seasonData.rivalData.draws}D</span>{' '}
-                          <span className="text-[#9CA3AF]">·</span>{' '}
-                          <span className="font-bold text-rose-700">{seasonData.rivalData.losses}L</span>
+                    );
+                  })()}
+
+                  {/* Country-Authentic Fan Culture & Disciplinary Dispatch */}
+                  {seasonData.fanCultureIncident && (
+                    <div
+                      data-testid="season-fan-culture-card"
+                      className="bg-white rounded-2xl p-4 border border-[#E6E3DC] shadow-xs"
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1.5 ${
+                            seasonData.fanCultureIncident.fineK > 0 ? 'text-amber-700' : 'text-emerald-700'
+                          }`}>
+                            <i className={`fas ${seasonData.fanCultureIncident.isPyroFine ? 'fa-fire-flame-curved' : seasonData.fanCultureIncident.fineK > 0 ? 'fa-shield-halved' : 'fa-flag'}`}></i>
+                            <span>{seasonData.fanCultureIncident.authorityName}</span>
+                          </div>
+                          <div className="text-sm font-bold text-[#18191F] mt-0.5">
+                            {seasonData.fanCultureIncident.headline.replace(
+                              new RegExp(`^${seasonData.fanCultureIncident.authorityName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:\\s*`, 'i'),
+                              ''
+                            )}
+                          </div>
                         </div>
-                        <div className="p-2 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC]">
-                          <span className="text-[9px] text-[#6B7280] uppercase block">All-Time H2H</span>
-                          <span className="font-bold text-emerald-700">{seasonData.rivalData.h2hWins}W</span>{' '}
-                          <span className="text-[#9CA3AF]">·</span>{' '}
-                          <span className="font-bold text-[#4B5563]">{seasonData.rivalData.h2hDraws}D</span>{' '}
-                          <span className="text-[#9CA3AF]">·</span>{' '}
-                          <span className="font-bold text-rose-700">{seasonData.rivalData.h2hLosses}L</span>
-                        </div>
+                        {seasonData.fanCultureIncident.fineK > 0 && (
+                          <div className="text-right shrink-0 tabular-nums">
+                            <span className="text-xs font-bold text-rose-700">
+                              -{formatMoney(seasonData.fanCultureIncident.fineK, state.club.country)}
+                            </span>
+                            <span className="block text-[9px] uppercase font-semibold text-[#6B7280]">
+                              Treasury
+                            </span>
+                          </div>
+                        )}
                       </div>
+                      <p className="text-xs text-[#4B5563] leading-relaxed mt-1.5">
+                        {seasonData.fanCultureIncident.summary}
+                      </p>
                     </div>
                   )}
 

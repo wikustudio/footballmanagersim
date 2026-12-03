@@ -25,6 +25,13 @@ import {
   generateRealisticMatchScoreline,
   ThreeWayOdds,
 } from '../engine/matchOddsEngine';
+import {
+  HalftimeTacticId,
+  resolveSecondHalfAfterHalftimeCall,
+  shouldPauseForHalftimeCall,
+  simulateFirstHalf,
+} from '../engine/halftimeTacticsEngine';
+import { HalftimeTacticalBar } from './HalftimeTacticalBar';
 
 interface DecisionDayModalProps {
   resolve: (result: {
@@ -147,6 +154,10 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
   const [liveScore, setLiveScore] = useState({ me: 0, opp: 0 });
   const [localOpponentOvr, setOpponentOvr] = useState(80);
   const [recentEvent, setRecentEvent] = useState<string | null>(null);
+  const [halftimeContext, setHalftimeContext] = useState<{
+    firstHalfMe: number;
+    firstHalfOpp: number;
+  } | null>(null);
 
   // Tactical Duel logic
   const [isTacticalDuel] = useState<boolean>(() => Math.random() > 0.5);
@@ -548,59 +559,67 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
       desc = `An instant, breathless classic! An incredible high-scoring slugfest!`;
     }
 
-    // Begin match unfolding
-    setStage('match');
-    setMatchMinute(0);
-    setLiveScore({ me: 0, opp: 0 });
-    setSimultaneousRivalScore('0-0');
-    setRecentEvent('Kickoff whistle blown. Decision Day is underway!');
+    const useHalftimeCall = shouldPauseForHalftimeCall({
+      kind: 'decision_day',
+      isTwoLegged,
+      currentLeg,
+    });
 
-    let currentMin = 0;
-    let currentMe = 0;
-    let currentOpp = 0;
-
-    const finalizeCurrentLeg = () => {
+    const finalizeWithScore = (
+      finalMeVal: number,
+      finalOppVal: number,
+      finalNarrDesc: string,
+      isComebackVal: boolean,
+      oppComebackVal: boolean
+    ) => {
       if (intervalRef.current) clearInterval(intervalRef.current);
       if (timeoutRef.current) clearTimeout(timeoutRef.current);
       intervalRef.current = null;
       timeoutRef.current = null;
       pendingFinishRef.current = null;
+      (pendingFinishRef as any)._resumeHalftime = null;
+      setHalftimeContext(null);
       setMatchMinute(90);
-      setLiveScore({ me: finalScoreMe, opp: finalScoreOpp });
+      setLiveScore({ me: finalMeVal, opp: finalOppVal });
 
       if (isTwoLegged && currentLeg === 1) {
-        const scoreStr = `${finalScoreMe}-${finalScoreOpp}`;
+        const scoreStr = `${finalMeVal}-${finalOppVal}`;
         setLeg1Result({
-          me: finalScoreMe,
-          opp: finalScoreOpp,
+          me: finalMeVal,
+          opp: finalOppVal,
           score: scoreStr,
-          tactic: directiveText || 'Directive'
+          tactic: directiveText || 'Directive',
         });
         setStage('leg1_summary');
         return;
       }
 
-      let wonActual = finalScoreMe > finalScoreOpp;
-      let drawActual = finalScoreMe === finalScoreOpp;
-      let scoreStr = `${finalScoreMe}-${finalScoreOpp}`;
-      let finalDesc = desc;
+      let wonActual = finalMeVal > finalOppVal;
+      let drawActual = finalMeVal === finalOppVal;
+      let scoreStr = `${finalMeVal}-${finalOppVal}`;
+      let finalDesc = finalNarrDesc;
 
       if (isTwoLegged && currentLeg === 2) {
         setLeg2Result({
-          me: finalScoreMe,
-          opp: finalScoreOpp,
+          me: finalMeVal,
+          opp: finalOppVal,
           score: scoreStr,
-          tactic: directiveText || 'Directive'
+          tactic: directiveText || 'Directive',
         });
 
-        const totalMe = (leg1Result?.me || 0) + finalScoreMe;
-        const totalOpp = (leg1Result?.opp || 0) + finalScoreOpp;
+        const totalMe = (leg1Result?.me || 0) + finalMeVal;
+        const totalOpp = (leg1Result?.opp || 0) + finalOppVal;
 
         if (totalMe === totalOpp) {
-          // Level on aggregate after 180 minutes -> Penalty Shootout!
           const penAdv = Math.max(-0.08, Math.min(0.08, (matchdayPlayerOvr - localOpponentOvr) * 0.005));
-          const wonPens = Math.random() < (0.5 + penAdv);
-          const stdPairs = [[5, 4], [5, 3], [4, 3], [4, 2], [3, 2]];
+          const wonPens = Math.random() < 0.5 + penAdv;
+          const stdPairs = [
+            [5, 4],
+            [5, 3],
+            [4, 3],
+            [4, 2],
+            [3, 2],
+          ];
           const chosenPair = stdPairs[Math.floor(Math.random() * stdPairs.length)];
           const mePen = wonPens ? chosenPair[0] : chosenPair[1];
           const oppPen = wonPens ? chosenPair[1] : chosenPair[0];
@@ -625,14 +644,34 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
       setMatchResult({
         won: wonActual,
         draw: drawActual,
-        isComeback,
-        oppComeback,
+        isComeback: isComebackVal,
+        oppComeback: oppComebackVal,
         score: scoreStr,
-        description: finalDesc
+        description: finalDesc,
       });
       setStage('result');
 
-      if (wonActual) {
+      const confettiOutcome = resolveDecisionDayOutcome({
+        ddType: normalizedDdType,
+        isCrossTierPlayoff,
+        isBottomTier,
+        userPreGamePts: userPts,
+        userPreGameGd: userGd,
+        rivalPreGamePts: rivalPts,
+        rivalPreGameGd: rivalGd,
+        rivalName,
+        opponentName: oppClub.name,
+        wonMatch: wonActual,
+        drawMatch: drawActual,
+        userGoals: finalMeVal,
+        oppGoals: finalOppVal,
+        isShootout: Boolean(scoreStr && scoreStr.includes('pens')),
+        regularSeasonPos: userPos,
+      });
+      const shouldCelebrateConfetti =
+        confettiOutcome.userWonDuel || (normalizedDdType === 'title' && gameState.club.tier > 1);
+
+      if (shouldCelebrateConfetti) {
         const duration = 4 * 1000;
         const animationEnd = Date.now() + duration;
         const defaults = { startVelocity: 40, spread: 360, ticks: 80, zIndex: 110 };
@@ -641,7 +680,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
           spread: 120,
           origin: { y: 0.6 },
           colors: [theme.accentHex, '#ffffff', '#38BDF8'],
-          zIndex: 110
+          zIndex: 110,
         });
         const randomInRange = (min: number, max: number) => Math.random() * (max - min) + min;
         if (intervalRef.current) clearInterval(intervalRef.current);
@@ -651,11 +690,172 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
             return clearInterval(intervalRef.current);
           }
           const particleCount = 70 * (timeLeft / duration);
-          confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 } }));
-          confetti(Object.assign({}, defaults, { particleCount, origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 } }));
+          confetti(
+            Object.assign({}, defaults, {
+              particleCount,
+              origin: { x: randomInRange(0.1, 0.3), y: Math.random() - 0.2 },
+            })
+          );
+          confetti(
+            Object.assign({}, defaults, {
+              particleCount,
+              origin: { x: randomInRange(0.7, 0.9), y: Math.random() - 0.2 },
+            })
+          );
         }, 250);
       }
     };
+
+    if (useHalftimeCall) {
+      const fh = simulateFirstHalf({
+        ovrDiff: ovrDelta,
+        userClubName: userClub.name,
+        oppClubName: oppClub.name,
+      });
+
+      let halftimeResolved = false;
+      const resumeFromHalftime = (call: HalftimeTacticId, skipTicker: boolean) => {
+        if (halftimeResolved) return;
+        halftimeResolved = true;
+        (pendingFinishRef as any)._resumeHalftime = null;
+        setHalftimeContext(null);
+        const sh = resolveSecondHalfAfterHalftimeCall({
+          firstHalfMe: fh.meGoals,
+          firstHalfOpp: fh.oppGoals,
+          ovrDiff: ovrDelta,
+          call,
+          isKnockout: false,
+          userClubName: userClub.name,
+          oppClubName: oppClub.name,
+          isRelegationSpecialistBoost,
+        });
+
+        const htIsWin = sh.finalMe > sh.finalOpp;
+        const htIsDraw = sh.finalMe === sh.finalOpp;
+        const htComeback = htIsWin && fh.meGoals < fh.oppGoals;
+        const htOppComeback = !htIsWin && !htIsDraw && fh.meGoals > fh.oppGoals;
+        const combinedDesc = [specialDesc, sh.tacticSummary].filter(Boolean).join(' ');
+
+        const finalizeSh = () => {
+          if (!isTwoLegged && !isDirectHeadToHead) {
+            setSimultaneousRivalScore(htIsWin ? '1-2' : htIsDraw ? '1-1' : '2-1');
+          }
+          finalizeWithScore(sh.finalMe, sh.finalOpp, combinedDesc, htComeback, htOppComeback);
+        };
+
+        if (skipTicker) {
+          finalizeSh();
+          return;
+        }
+
+        pendingFinishRef.current = finalizeSh;
+        const callLabel =
+          call === 'push_higher' ? 'HT: Push Higher' : call === 'lock_down' ? 'HT: Lock Down' : 'HT: Hold Shape';
+        setAppliedDirective(callLabel);
+        setRecentEvent(`46' - ${sh.tacticSummary}`);
+
+        let currentMin = 45;
+        let currentMe = fh.meGoals;
+        let currentOpp = fh.oppGoals;
+        if (intervalRef.current) clearInterval(intervalRef.current);
+        intervalRef.current = setInterval(() => {
+          currentMin += 1;
+          setMatchMinute(currentMin);
+
+          if (!isTwoLegged && !isDirectHeadToHead) {
+            if (currentMin === 52) {
+              setSimultaneousRivalScore('1-1');
+              setRecentEvent(`52' - Simultaneous Rival: ${rivalName} level at 1-1!`);
+            }
+            if (currentMin === 78) {
+              const rivalFinal = htIsWin ? '1-2' : htIsDraw ? '1-1' : '2-1';
+              setSimultaneousRivalScore(rivalFinal);
+              setRecentEvent(`78' - Simultaneous Rival: Late goal in ${rivalName} match (${rivalFinal})!`);
+            }
+          }
+
+          const eventsThisMin = sh.events.filter((e) => e.min === currentMin);
+          if (eventsThisMin.length > 0) {
+            eventsThisMin.forEach((e) => {
+              if (e.isMe) currentMe++;
+              else currentOpp++;
+              setRecentEvent(`${e.min}' - ${e.text}`);
+            });
+            setLiveScore({ me: currentMe, opp: currentOpp });
+            safeVibrate(20);
+          }
+
+          if (currentMin >= 90) {
+            if (intervalRef.current) clearInterval(intervalRef.current);
+            intervalRef.current = null;
+            safeVibrate([50, 50, 100]);
+            timeoutRef.current = setTimeout(() => {
+              finalizeSh();
+            }, 750);
+          }
+        }, 45);
+      };
+
+      pendingFinishRef.current = () => resumeFromHalftime('hold_shape', true);
+      (pendingFinishRef as any)._resumeHalftime = (call: HalftimeTacticId) =>
+        resumeFromHalftime(call, false);
+
+      setStage('match');
+      setMatchMinute(0);
+      setLiveScore({ me: 0, opp: 0 });
+      setSimultaneousRivalScore('0-0');
+      setHalftimeContext(null);
+      setRecentEvent('Kickoff whistle blown. Decision Day is underway!');
+
+      let currentMin = 0;
+      let currentMe = 0;
+      let currentOpp = 0;
+      if (intervalRef.current) clearInterval(intervalRef.current);
+      intervalRef.current = setInterval(() => {
+        currentMin += 1;
+        setMatchMinute(currentMin);
+
+        if (!isTwoLegged && !isDirectHeadToHead && currentMin === 24) {
+          setSimultaneousRivalScore('0-1');
+          setRecentEvent(`24' - Simultaneous Rival: ${rivalName} trail 0-1!`);
+        }
+
+        const eventsThisMin = fh.events.filter((e) => e.min === currentMin);
+        if (eventsThisMin.length > 0) {
+          eventsThisMin.forEach((e) => {
+            if (e.isMe) currentMe++;
+            else currentOpp++;
+            setRecentEvent(`${e.min}' - ${e.text}`);
+          });
+          setLiveScore({ me: currentMe, opp: currentOpp });
+          safeVibrate(20);
+        }
+
+        if (currentMin >= 45) {
+          if (intervalRef.current) clearInterval(intervalRef.current);
+          intervalRef.current = null;
+          setMatchMinute(45);
+          setLiveScore({ me: fh.meGoals, opp: fh.oppGoals });
+          setRecentEvent(`45' HT — Halftime on Decision Day. Choose your second-half adjustment!`);
+          setHalftimeContext({ firstHalfMe: fh.meGoals, firstHalfOpp: fh.oppGoals });
+        }
+      }, 45);
+      return;
+    }
+
+    // Begin match unfolding (Leg 1 of 2-legged playoff — fast unbroken flow)
+    setStage('match');
+    setMatchMinute(0);
+    setLiveScore({ me: 0, opp: 0 });
+    setSimultaneousRivalScore('0-0');
+    setRecentEvent('Kickoff whistle blown. Decision Day is underway!');
+
+    let currentMin = 0;
+    let currentMe = 0;
+    let currentOpp = 0;
+
+    const finalizeCurrentLeg = () =>
+      finalizeWithScore(finalScoreMe, finalScoreOpp, desc, isComeback, oppComeback);
 
     pendingFinishRef.current = finalizeCurrentLeg;
 
@@ -664,7 +864,6 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
       currentMin += 1;
       setMatchMinute(currentMin);
 
-      // Simulate simultaneous rival match updates only in parallel regular-season deciders
       if (!isTwoLegged && !isDirectHeadToHead) {
         if (currentMin === 24) {
           setSimultaneousRivalScore('0-1');
@@ -675,7 +874,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
           setRecentEvent(`52' - Simultaneous Rival: ${rivalName} level at 1-1!`);
         }
         if (currentMin === 78) {
-          const rivalFinal = isWin ? '1-2' : (isDraw ? '1-1' : '2-1');
+          const rivalFinal = isWin ? '1-2' : isDraw ? '1-1' : '2-1';
           setSimultaneousRivalScore(rivalFinal);
           setRecentEvent(`78' - Simultaneous Rival: Late goal in ${rivalName} match (${rivalFinal})!`);
         }
@@ -1607,6 +1806,18 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 )}
               </div>
 
+              {halftimeContext && (
+                <HalftimeTacticalBar
+                  scoreMe={halftimeContext.firstHalfMe}
+                  scoreOpp={halftimeContext.firstHalfOpp}
+                  isKnockout={isPlayoff || isCrossTierPlayoff}
+                  onSelect={(call) => {
+                    const resume = (pendingFinishRef as any)._resumeHalftime;
+                    if (typeof resume === 'function') resume(call);
+                  }}
+                />
+              )}
+
               {/* Match Stakes Panel: On Mobile, streamlined 1-line live status pill; on desktop, full matrix */}
               <div className="mt-3 sm:mt-4 w-full max-w-md shrink-0">
                 <div className="sm:hidden px-3.5 py-2.5 rounded-2xl bg-[#F6F5F1] border border-[#E6E3DC] text-center shadow-sm">
@@ -1913,12 +2124,18 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       ? `A tense draw on Decision Day was not enough to overtake ${rivalName}. The club drops below the survival line.`
                       : `A tense draw on Decision Day leaves ${userClub.name} just behind ${rivalName} in the final table.`)
                   : (ddType === 'title'
-                      ? `A slip-up on the final matchday costs the title. ${rivalName} takes advantage to finish ahead.`
+                      ? (matchResult?.won
+                          ? `Despite winning on the final day, ${rivalName} holds on by goal difference to finish ahead.`
+                          : `A slip-up on the final matchday costs the title. ${rivalName} takes advantage to finish ahead.`)
                       : ddType === 'relegation'
                       ? (isBottomTier
-                          ? `Heartbreaking final matchday defeat. The club finishes in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'}, but the Board of Directors has immediately sacked you for sporting failure!`
+                          ? (matchResult?.won
+                              ? `Despite a final-day victory, goal difference leaves the club in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'}, but the Board of Directors has immediately sacked you for sporting failure!`
+                              : `Heartbreaking final matchday defeat. The club finishes in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'}, but the Board of Directors has immediately sacked you for sporting failure!`)
                           : isCrossTierPlayoff
                           ? `Heartbreaking playoff defeat. The club drops below the line and is relegated to the lower division.`
+                          : matchResult?.won
+                          ? `Despite winning on the final matchday, goal difference leaves the club below the survival line into relegation.`
                           : `Heartbreaking final matchday defeat. The club drops below the line into relegation.`)
                       : `Promotion playoff falls short (${matchResult?.score || `${liveScore.me}-${liveScore.opp}`}). ${userClub.name} finishes ${userPos || 4}${userPos === 1 ? 'st' : userPos === 2 ? 'nd' : userPos === 3 ? 'rd' : 'th'} in the regular season standings. The squad will remain in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'} for the upcoming campaign.`)}
               </p>

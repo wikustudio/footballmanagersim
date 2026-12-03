@@ -348,7 +348,7 @@ export const EventUI: React.FC<EventUIProps> = ({ event, lang, isModActive, onRe
                     <div className="flex-1 min-w-[130px] bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl py-2 px-3 flex items-center gap-2 tabular-nums">
                       <i className="fas fa-building-columns text-xs text-emerald-700 shrink-0"></i>
                       <span className="text-[11px] font-bold font-mono truncate">
-                        {formatMoney(displayBudget)} {t('Budget', 'Budget')}
+                        {formatMoney(displayBudget, countryCode)} {t('Budget', 'Budget')}
                       </span>
                     </div>
 

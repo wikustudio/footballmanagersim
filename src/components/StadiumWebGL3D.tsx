@@ -83,6 +83,8 @@ export interface StadiumWebGL3DProps {
   opponentColor: string;
   cameraAngle: CameraAngle;
   matchdaySpreadSeed?: number;
+  allowPyro?: boolean;
+  isDerby?: boolean;
   worldCupMode?: WorldCupAtmosphereConfig;
   onOrbitHudChange?: (snapshot: StadiumWebGLOrbitHudSnapshot) => void;
 }
@@ -731,6 +733,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           isGoal,
           occPct: cur.occPct,
           stadiumPolicy: cur.stadiumPolicy,
+          allowPyro: cur.allowPyro,
+          isDerby: cur.isDerby,
           ballX: matchSim.ball.x,
           ballZ: matchSim.ball.z,
         });

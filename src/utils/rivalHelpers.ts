@@ -1,9 +1,29 @@
 import { Club } from '../types';
-import { isCanadianMLSClub, CANADIAN_MLS_CLUB_IDS } from '../data/gameConstants';
+import { CANADIAN_MLS_CLUB_IDS, isReserveClub } from '../data/gameConstants';
+import { findIconicDerbyMatch, resolveDerbyName } from '../engine/rivalryEngine';
 
 export const assignRival = (currentClub: Club, allClubs: Club[]) => {
-    const isCurrentCanadianMLS = (currentClub.country === 'USA' || !currentClub.country) && 
-        (CANADIAN_MLS_CLUB_IDS.includes(currentClub.id) || 
+    // 1. Prioritize authentic iconic real-world derbies (works for both real-club mod & base-game clubs)
+    const iconicMatch = findIconicDerbyMatch(currentClub, allClubs);
+    if (iconicMatch) {
+        return {
+            id: iconicMatch.rival.id,
+            name: iconicMatch.rival.name,
+            wins: 0,
+            draws: 0,
+            losses: 0,
+            derbyName: iconicMatch.derbyName,
+            recentResults: [] as ('W' | 'D' | 'L')[],
+            currentStreakCount: 0,
+            bestWinStreak: 0,
+            seasonsApart: 0,
+            descEn: iconicMatch.descEn,
+            descDe: iconicMatch.descEn,
+        };
+    }
+
+    const isCurrentCanadianMLS = (currentClub.country === 'USA' || !currentClub.country) &&
+        (CANADIAN_MLS_CLUB_IDS.includes(currentClub.id) ||
          CANADIAN_MLS_CLUB_IDS.includes(Number(currentClub.id)) ||
          (currentClub.name && (
              currentClub.name.toLowerCase().includes('toronto') ||
@@ -11,14 +31,14 @@ export const assignRival = (currentClub: Club, allClubs: Club[]) => {
              currentClub.name.toLowerCase().includes('montréal') ||
              currentClub.name.toLowerCase().includes('vancouver')
          )));
-    
-    // For Canadian MLS clubs (Toronto, Montreal, Vancouver) in MLS, prioritize fellow Canadian MLS clubs
+
+    // 2. For Canadian MLS clubs, prioritize fellow Canadian MLS clubs
     let candidates: Club[] = [];
     if (isCurrentCanadianMLS) {
-        const canMlsCandidates = allClubs.filter(c => 
-            c.id !== currentClub.id && 
+        const canMlsCandidates = allClubs.filter(c =>
+            c.id !== currentClub.id &&
             c.country === 'USA' &&
-            (CANADIAN_MLS_CLUB_IDS.includes(c.id) || 
+            (CANADIAN_MLS_CLUB_IDS.includes(c.id) ||
              CANADIAN_MLS_CLUB_IDS.includes(Number(c.id)) ||
              (c.name && (
                  c.name.toLowerCase().includes('toronto') ||
@@ -35,20 +55,27 @@ export const assignRival = (currentClub: Club, allClubs: Club[]) => {
     if (candidates.length === 0) {
         // Candidates in same country and NOT the same club
         candidates = allClubs.filter(c => c.country === currentClub.country && c.id !== currentClub.id);
-        
+
         // Try to find same tier
         const tierCandidates = candidates.filter(c => c.tier === currentClub.tier);
         if (tierCandidates.length > 0) candidates = tierCandidates;
 
-        // Fallback if no clubs in same country (unlikely but possible)
+        // Avoid assigning a reserve team (e.g. "II") as arch rival of a senior club when senior peers exist
+        if (!isReserveClub(currentClub.name)) {
+            const seniorCandidates = candidates.filter(c => !c.isReserve && !isReserveClub(c.name));
+            if (seniorCandidates.length > 0) candidates = seniorCandidates;
+        }
+
+        // Fallback if no clubs in same country
         if (candidates.length === 0) {
             candidates = allClubs.filter(c => c.id !== currentClub.id);
         }
     }
 
     const rival = candidates[Math.floor(Math.random() * candidates.length)];
+    const derbyName = resolveDerbyName(currentClub.name, rival?.name, currentClub.country);
     const isCanadianDerby = (isCurrentCanadianMLS && rival && (
-        CANADIAN_MLS_CLUB_IDS.includes(rival.id) || 
+        CANADIAN_MLS_CLUB_IDS.includes(rival.id) ||
         CANADIAN_MLS_CLUB_IDS.includes(Number(rival.id)) ||
         (rival.name && (
             rival.name.toLowerCase().includes('toronto') ||
@@ -63,16 +90,8 @@ export const assignRival = (currentClub: Club, allClubs: Club[]) => {
         `The Voyageurs Rivalry — an electric clash between two Canadian powerhouses competing for domestic bragging rights.`
     ] : [
         `A historic local derby that divides the region. Fans demand nothing less than absolute dominance over them.`,
-        `A bitter tactical rivalry that started decades ago. Matches against them are always bloodbaths.`,
-        `The 'El Clásico' of your level. Every encounter is fiercely contested on and off the pitch.`
-    ];
-    const descriptionsDe = isCanadianDerby ? [
-        `Das 'Canadian Classique' (401-Derby) — ein erbittertes Nationalduell um die Vorherrschaft im kanadischen Fußball.`,
-        `Die Voyageurs-Rivalität — ein hoch emotionales Duell zweier kanadischer Schwergewichte um nationale Vorherrschaft.`
-    ] : [
-        `Ein historisches Derby, das die Region spaltet. Die Fans fordern absolute Dominanz.`,
-        `Eine erbitterte taktische Rivalität, die vor Jahrzehnten begann. Spiele gegen sie sind immer ein Blutbad.`,
-        `Das 'El Clásico' eurer Liga. Jedes Aufeinandertreffen ist auf und neben dem Platz hart umkämpft.`
+        `A bitter tactical rivalry that started decades ago. Matches against them are always fiercely contested.`,
+        `The defining derby of your division. Every encounter packs the stands and swings season momentum.`
     ];
     const randIdx = Math.floor(Math.random() * descriptionsEn.length);
 
@@ -82,7 +101,12 @@ export const assignRival = (currentClub: Club, allClubs: Club[]) => {
         wins: 0,
         draws: 0,
         losses: 0,
+        derbyName,
+        recentResults: [] as ('W' | 'D' | 'L')[],
+        currentStreakCount: 0,
+        bestWinStreak: 0,
+        seasonsApart: 0,
         descEn: descriptionsEn[randIdx],
-        descDe: descriptionsDe[randIdx]
+        descDe: descriptionsEn[randIdx]
     };
 };

@@ -23,6 +23,13 @@ import {
   computeMatchdayReadinessModifier,
   generateRealisticMatchScoreline,
 } from '../engine/matchOddsEngine';
+import {
+  HalftimeTacticId,
+  resolveSecondHalfAfterHalftimeCall,
+  shouldPauseForHalftimeCall,
+  simulateFirstHalf,
+} from '../engine/halftimeTacticsEngine';
+import { HalftimeTacticalBar } from './HalftimeTacticalBar';
 
 interface CupRunModalProps {
   clubsDb?: Club[];
@@ -374,6 +381,13 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
   const [regularScore, setRegularScore] = useState<{ me: number; opp: number } | null>(null);
   const [recentEvent, setRecentEvent] = useState<string | null>(null);
   const pendingMatchFinishRef = useRef<(() => void) | null>(null);
+  const [halftimeContext, setHalftimeContext] = useState<{
+    firstHalfMe: number;
+    firstHalfOpp: number;
+    diff: number;
+    specialDesc: string;
+    magicText: string;
+  } | null>(null);
 
   const liveClub = useMemo(() => {
     const dbClub = clubsDb?.find(c => 
@@ -742,6 +756,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     setRegularScore(null);
     setRecentEvent(null);
     setAppliedDirective('');
+    setHalftimeContext(null);
     isResolvedRef.current = false;
     generateOpponent(cupRun.startRound || 'semi');
   }, [cupRun.id, cupRun.startRound]);
@@ -1128,6 +1143,197 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     }
     
     eventTimeline.sort((a, b) => a.min - b.min);
+
+    const useHalftimeCall = !instant && shouldPauseForHalftimeCall({ kind: 'cup', round });
+
+    if (useHalftimeCall) {
+      const fh = simulateFirstHalf({
+        ovrDiff: diff,
+        userClubName: club.name,
+        oppClubName: opponent.name,
+        isParkTheBus,
+      });
+
+      let halftimeResolved = false;
+      const resolveAndFinalizeFromHalftime = (call: HalftimeTacticId, skipTicker: boolean) => {
+        if (!opponent || halftimeResolved) return;
+        halftimeResolved = true;
+        (pendingMatchFinishRef as any)._resumeHalftime = null;
+        setHalftimeContext(null);
+        const sh = resolveSecondHalfAfterHalftimeCall({
+          firstHalfMe: fh.meGoals,
+          firstHalfOpp: fh.oppGoals,
+          ovrDiff: diff,
+          call,
+          isKnockout: true,
+          userClubName: club.name,
+          oppClubName: opponent.name,
+        });
+
+        const finalScoreMeHt = sh.finalMe;
+        const finalScoreOppHt = sh.finalOpp;
+        const hasPenHt = sh.hasPenalties;
+        const penScoreMeHt = sh.penMe;
+        const penScoreOppHt = sh.penOpp;
+        const isWinHt = sh.won;
+        const scoreStrHt = hasPenHt
+          ? `${finalScoreMeHt}-${finalScoreOppHt} AET (${penScoreMeHt}-${penScoreOppHt} pens)`
+          : `${finalScoreMeHt}-${finalScoreOppHt}`;
+        const descHt = [specialDesc, sh.tacticSummary].filter(Boolean).join('\n');
+
+        if (opponent.isDerby) {
+          setRivalStats((prev) => ({
+            w: prev.w + (isWinHt && !hasPenHt ? 1 : 0),
+            l: prev.l + (!isWinHt && !hasPenHt ? 1 : 0),
+            d: prev.d + (hasPenHt ? 1 : 0),
+          }));
+        }
+
+        const finishFinalImmediately = () => {
+          clearAllTimers();
+          pendingMatchFinishRef.current = null;
+          (pendingMatchFinishRef as any)._resumeHalftime = null;
+          setHalftimeContext(null);
+          setMatchMinute(hasPenHt ? 120 : 90);
+          setIsShootout(hasPenHt);
+          setRegularScore(hasPenHt ? { me: finalScoreMeHt, opp: finalScoreOppHt } : null);
+          setLiveScore(hasPenHt ? { me: penScoreMeHt, opp: penScoreOppHt } : { me: finalScoreMeHt, opp: finalScoreOppHt });
+          setMatchResult({ won: isWinHt, score: scoreStrHt, description: magicText + '\n' + descHt });
+          setStage('result');
+        };
+
+        if (skipTicker) {
+          finishFinalImmediately();
+          return;
+        }
+
+        pendingMatchFinishRef.current = finishFinalImmediately;
+        const callLabel =
+          call === 'push_higher' ? 'HT: Push Higher' : call === 'lock_down' ? 'HT: Lock Down' : 'HT: Hold Shape';
+        setAppliedDirective(callLabel);
+        setRecentEvent(`46' - ${sh.tacticSummary}`);
+
+        let currentMin = 45;
+        let currentMe = fh.meGoals;
+        let currentOpp = fh.oppGoals;
+        clearAllTimers();
+        intervalRef.current = setInterval(() => {
+          currentMin += 1;
+          setMatchMinute(currentMin);
+
+          const eventsThisMin = sh.events.filter((e) => e.min === currentMin);
+          if (eventsThisMin.length > 0) {
+            eventsThisMin.forEach((e) => {
+              if (e.isMe) currentMe++;
+              else currentOpp++;
+              setRecentEvent(`${e.min}' - ${e.text}`);
+            });
+            setLiveScore({ me: currentMe, opp: currentOpp });
+            safeVibrate(20);
+          }
+
+          if (currentMin >= 90) {
+            if (intervalRef.current) clearInterval(intervalRef.current);
+            intervalRef.current = null;
+
+            if (hasPenHt) {
+              setMatchMinute(120);
+              setIsShootout(true);
+              setRegularScore({ me: finalScoreMeHt, opp: finalScoreOppHt });
+              setLiveScore({ me: 0, opp: 0 });
+              setRecentEvent('Full Time (AET). Penalty shootout commences!');
+
+              let pMe = 0;
+              let pOpp = 0;
+              let turn = 0;
+              penIntervalRef.current = setInterval(() => {
+                if (pMe < penScoreMeHt || pOpp < penScoreOppHt) {
+                  if (turn % 2 === 0) {
+                    if (pMe < penScoreMeHt) {
+                      pMe++;
+                      setRecentEvent(`Spot kick converted for ${club.name}!`);
+                    } else {
+                      setRecentEvent(`${club.name} misses from the spot!`);
+                    }
+                  } else {
+                    if (pOpp < penScoreOppHt) {
+                      pOpp++;
+                      setRecentEvent(`Spot kick converted for ${opponent.name}!`);
+                    } else {
+                      setRecentEvent(`${opponent.name} misses from the spot!`);
+                    }
+                  }
+                  turn++;
+                  setLiveScore({ me: pMe, opp: pOpp });
+                  safeVibrate([30, 50, 30]);
+                } else {
+                  if (penIntervalRef.current) clearInterval(penIntervalRef.current);
+                  penIntervalRef.current = null;
+                  safeVibrate([50, 50, 100]);
+                  timeoutRef.current = setTimeout(() => {
+                    finishFinalImmediately();
+                  }, 700);
+                }
+              }, 320);
+            } else {
+              safeVibrate([50, 50, 100]);
+              timeoutRef.current = setTimeout(() => {
+                finishFinalImmediately();
+              }, 700);
+            }
+          }
+        }, 40);
+      };
+
+      // Wire Skip escape hatch during 1st half or halftime pause
+      pendingMatchFinishRef.current = () => resolveAndFinalizeFromHalftime('hold_shape', true);
+      (pendingMatchFinishRef as any)._resumeHalftime = (call: HalftimeTacticId) =>
+        resolveAndFinalizeFromHalftime(call, false);
+
+      setStage('match');
+      setMatchMinute(0);
+      setLiveScore({ me: 0, opp: 0 });
+      setIsShootout(false);
+      setRegularScore(null);
+      setHalftimeContext(null);
+      setRecentEvent('Kickoff whistle blown. The Final is underway!');
+
+      let currentMin = 0;
+      let currentMe = 0;
+      let currentOpp = 0;
+      clearAllTimers();
+      intervalRef.current = setInterval(() => {
+        currentMin += 1;
+        setMatchMinute(currentMin);
+
+        const eventsThisMin = fh.events.filter((e) => e.min === currentMin);
+        if (eventsThisMin.length > 0) {
+          eventsThisMin.forEach((e) => {
+            if (e.isMe) currentMe++;
+            else currentOpp++;
+            setRecentEvent(`${e.min}' - ${e.text}`);
+          });
+          setLiveScore({ me: currentMe, opp: currentOpp });
+          safeVibrate(20);
+        }
+
+        if (currentMin >= 45) {
+          if (intervalRef.current) clearInterval(intervalRef.current);
+          intervalRef.current = null;
+          setMatchMinute(45);
+          setLiveScore({ me: fh.meGoals, opp: fh.oppGoals });
+          setRecentEvent(`45' HT — Halftime in the Final. Make your touchline call!`);
+          setHalftimeContext({
+            firstHalfMe: fh.meGoals,
+            firstHalfOpp: fh.oppGoals,
+            diff,
+            specialDesc,
+            magicText,
+          });
+        }
+      }, 40);
+      return;
+    }
 
     if (opponent.isDerby) {
       setRivalStats(prev => ({
@@ -1801,6 +2007,19 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 </div>
               )}
             </div>
+
+            {halftimeContext && (
+              <HalftimeTacticalBar
+                scoreMe={halftimeContext.firstHalfMe}
+                scoreOpp={halftimeContext.firstHalfOpp}
+                isKnockout={true}
+                onSelect={(call) => {
+                  const resume = (pendingMatchFinishRef as any)._resumeHalftime;
+                  if (typeof resume === 'function') resume(call);
+                }}
+              />
+            )}
+
             <button
               type="button"
               onClick={handleSkipBroadcast}

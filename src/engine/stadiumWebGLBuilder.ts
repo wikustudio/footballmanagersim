@@ -197,6 +197,8 @@ export interface StadiumWebGLSceneRig {
       isGoal: boolean;
       occPct: number;
       stadiumPolicy: string;
+      allowPyro?: boolean;
+      isDerby?: boolean;
       ballX?: number;
       ballZ?: number;
     }
@@ -5575,6 +5577,8 @@ export function buildStadiumWebGLScene(
       isGoal: boolean;
       occPct: number;
       stadiumPolicy: string;
+      allowPyro?: boolean;
+      isDerby?: boolean;
       ballX?: number;
       ballZ?: number;
     }
@@ -5587,10 +5591,12 @@ export function buildStadiumWebGLScene(
     const showCrowdFx =
       !opts.emptyBowl && opts.isMatchdayActive && (opts.occPct > 15 || isUltrasPolicy || isWC);
     const isUltras = isUltrasPolicy || isWC;
+    const countryAllowsPyro = opts.allowPyro !== false;
     const pyroEnabled =
       showCrowdFx &&
+      countryAllowsPyro &&
       pyroEmitters.length > 0 &&
-      (opts.isGoal || opts.isLive || isUltras || opts.occPct >= 55);
+      (opts.isDerby || opts.isGoal || opts.isLive || isUltras || opts.occPct >= 55);
 
     // 0. Ultras First Two-Stick Banners ("Doppelhalter") rhythmic curva bounce + blueprint-only back flags
     const blueprintBackFlags = (policyGroups.ultras.userData as Record<string, unknown>)

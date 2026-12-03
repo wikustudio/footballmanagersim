@@ -479,7 +479,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 <div className="flex justify-between items-center text-[#4B5563] text-[11px] mt-0.5">
                   <span>{tr('Estimated Balance Due', 'Restverbindlichkeit')}</span>
                   <span className="text-[#18191F] font-semibold tabular-nums">
-                    {formatMoney(state.bankLoan.principal)}
+                    {fmt(state.bankLoan.principal)}
                   </span>
                 </div>
               </div>

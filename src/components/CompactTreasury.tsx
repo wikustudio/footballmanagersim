@@ -15,7 +15,8 @@ interface CompactTreasuryProps {
   onShowLedger?: () => void;
 }
 
-export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financials, t, onShowLedger }) => {
+export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, state, financials, t, onShowLedger }) => {
+  const clubCountry = state?.club?.country;
   return (
     <div 
       className="bg-[#FAF9F6] hover:bg-[#F5F4F0] p-3.5 sm:p-4 rounded-2xl border border-[#E6E3DC] relative overflow-hidden transition-all duration-200 cursor-pointer group w-full"
@@ -47,7 +48,7 @@ export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financ
             budget < 0 ? 'text-rose-700' : 'text-[#18191F]'
           }`}
         >
-          {formatMoney(budget)}
+          {formatMoney(budget, clubCountry)}
         </span>
       </div>
 
@@ -58,7 +59,7 @@ export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financ
             {t('Est. Rev', 'Einnahmen')}
           </span>
           <span className="text-emerald-700 font-bold truncate w-full">
-            {financials.estRevenue >= 1 ? `+${formatMoney(financials.estRevenue)}` : formatMoney(0)}
+            {financials.estRevenue >= 1 ? `+${formatMoney(financials.estRevenue, clubCountry)}` : formatMoney(0, clubCountry)}
           </span>
         </div>
         <div className="flex flex-col items-center border-x border-[#E6E3DC] px-1 min-w-0">
@@ -66,7 +67,7 @@ export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financ
             {t('Expenses', 'Ausgaben')}
           </span>
           <span className="text-rose-700 font-bold truncate w-full">
-            {financials.wages >= 1 ? `-${formatMoney(financials.wages)}` : formatMoney(0)}
+            {financials.wages >= 1 ? `-${formatMoney(financials.wages, clubCountry)}` : formatMoney(0, clubCountry)}
           </span>
         </div>
         <div className="flex flex-col items-center min-w-0">
@@ -78,7 +79,7 @@ export const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financ
               financials.net >= 0 ? 'text-sky-700' : 'text-rose-700'
             }`}
           >
-            {financials.net >= 0 ? '+' : ''}{formatMoney(financials.net)}
+            {financials.net >= 0 ? '+' : ''}{formatMoney(financials.net, clubCountry)}
           </span>
         </div>
       </div>

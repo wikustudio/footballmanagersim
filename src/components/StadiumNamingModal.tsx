@@ -65,7 +65,7 @@ export const StadiumNamingModal: React.FC<StadiumNamingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#18191F]/45 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-50 bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Stadium Naming Rights"
@@ -73,7 +73,7 @@ export const StadiumNamingModal: React.FC<StadiumNamingModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.18)] overflow-hidden flex flex-col max-h-[92dvh]"
+        className="w-full max-w-2xl bg-white rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.18)] overflow-hidden flex flex-col max-h-[92dvh] my-auto shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -108,7 +108,7 @@ export const StadiumNamingModal: React.FC<StadiumNamingModalProps> = ({
               <div className="text-lg font-black text-[#18191F] mt-0.5">{effectiveName}</div>
               {hasActiveDeal && currentDeal ? (
                 <div className="text-xs font-semibold text-emerald-700 mt-1 tabular-nums">
-                  Partner: {currentDeal.partnerName} · +{formatMoney(currentDeal.annualPayoutK)}/yr ·{' '}
+                  Partner: {currentDeal.partnerName} · +{formatMoney(currentDeal.annualPayoutK, club.country)}/yr ·{' '}
                   {currentDeal.yearsLeft} yr{currentDeal.yearsLeft === 1 ? '' : 's'} remaining
                 </div>
               ) : (
@@ -251,15 +251,15 @@ export const StadiumNamingModal: React.FC<StadiumNamingModalProps> = ({
                         </div>
                         <p className="text-xs text-[#6B7280] mt-1">{offer.tagline}</p>
 
-                        <div className="flex flex-wrap items-center gap-3 mt-2.5 text-xs tabular-nums">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-2.5 text-xs tabular-nums">
                           <span className="font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
-                            +{formatMoney(offer.signingBonusK)} upfront
+                            +{formatMoney(offer.signingBonusK, club.country)} upfront
                           </span>
                           <span className="font-bold text-[#18191F] bg-[#F6F5F1] border border-[#E6E3DC] px-2 py-0.5 rounded-lg">
-                            +{formatMoney(offer.annualPayoutK)}/yr × {offer.totalYears} yrs
+                            +{formatMoney(offer.annualPayoutK, club.country)}/yr × {offer.totalYears} yrs
                           </span>
                           <span className="text-[11px] font-semibold text-[#6B7280]">
-                            Total value {formatMoney(totalValue)}
+                            Total value {formatMoney(totalValue, club.country)}
                           </span>
                         </div>
                       </div>

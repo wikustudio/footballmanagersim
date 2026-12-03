@@ -1,6 +1,6 @@
 import React from 'react';
 import { Club, GameState } from '../types';
-import { getLeagueInfo, COUNTRIES, TACTICS, isReserveClub, getClubHistoricContext, getManagerStandingTier, getDomesticCupInfo, getClubFlag } from '../data/gameConstants';
+import { getLeagueInfo, COUNTRIES, TACTICS, isReserveClub, getClubHistoricContext, getManagerStandingTier, getDomesticCupInfo, getClubFlag, getPrestigeCosts } from '../data/gameConstants';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getContinentalCupNames } from '../utils/regionHelpers';
 import { t as tr } from '../data/translations';
@@ -452,7 +452,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         >
           <div className="flex items-center justify-between">
             <div className="text-[10px] font-semibold uppercase tracking-widest text-zinc-400">{t('Sporting Director', 'Sportdirektor')}</div>
-            {state.club.tier === 1 && state.budget >= 250000 && (
+            {state.club.tier === 1 && state.budget >= getPrestigeCosts(state.club.country || 'GER').unlockThreshold && (
               <button 
                 type="button"
                 onClick={(e) => {
@@ -585,7 +585,7 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
                  type="button"
                  onClick={(e) => {
                    e.stopPropagation();
-                   onOpenSkillsModal();
+                   onOpenSkillsModal?.();
                  }}
                  className="text-[9px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 px-2 py-0.5 rounded-xl border border-amber-500/25 uppercase tracking-wider cursor-pointer transition-colors tabular-nums"
                >

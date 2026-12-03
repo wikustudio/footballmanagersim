@@ -51,8 +51,8 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
   };
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1, ease: 'linear' }} className="fixed inset-0 flex items-center justify-center p-4 z-50 bg-[#18191F]/45 backdrop-blur-sm" onClick={onClose}>
-      <motion.div initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.98, opacity: 0 }} transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }} className="bg-white text-[#18191F] rounded-[28px] max-w-sm w-full shadow-[0_24px_64px_rgba(24,25,31,0.18)] border border-[#E6E3DC] flex flex-col max-h-[90vh] overflow-hidden" onClick={e => e.stopPropagation()}>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1, ease: 'linear' }} className="fixed inset-0 flex flex-col items-center justify-center p-2.5 sm:p-4 z-50 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto overscroll-contain" onClick={onClose}>
+      <motion.div initial={{ scale: 0.98, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.98, opacity: 0 }} transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }} className="bg-white text-[#18191F] rounded-[28px] max-w-sm w-full shadow-[0_24px_64px_rgba(24,25,31,0.18)] border border-[#E6E3DC] flex flex-col max-h-[92dvh] sm:max-h-[90vh] my-auto shrink-0 overflow-hidden" onClick={e => e.stopPropagation()}>
         <div className="p-5 sm:p-6 overflow-y-auto custom-scrollbar flex-1">
           <div className="flex items-center gap-3 mb-5">
             <div className="w-10 h-10 rounded-2xl bg-[#F5F4F0] border border-[#E6E3DC] flex items-center justify-center text-sky-700">

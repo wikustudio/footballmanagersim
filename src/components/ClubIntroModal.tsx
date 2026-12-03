@@ -118,8 +118,8 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
             <p className="text-sm sm:text-base font-medium text-[#18191F] leading-relaxed">
               "{budget > 0
                 ? t(
-                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish, and we've given you ${formatMoney(budget)}. Do not fail us.`,
-                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten eine Platzierung unter den Top ${targetPos}, und wir haben dir ein Budget von ${formatMoney(budget)} bereitgestellt. Enttäusche uns nicht.`
+                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish, and we've given you ${formatMoney(budget, country)}. Do not fail us.`,
+                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten eine Platzierung unter den Top ${targetPos}, und wir haben dir ein Budget von ${formatMoney(budget, country)} bereitgestellt. Enttäusche uns nicht.`
                   )
                 : `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish on a strict zero-transfer-budget model. Do not fail us.`}"
             </p>
@@ -253,7 +253,7 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                 {t('Budget', 'Budget')}
               </div>
               <div className="text-xs sm:text-sm font-mono font-bold text-emerald-700 truncate tabular-nums">
-                {formatMoney(budget)}
+                {formatMoney(budget, country)}
               </div>
             </div>
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 text-center">

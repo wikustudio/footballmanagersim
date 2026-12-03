@@ -6,35 +6,36 @@ import { getVeteranRingerEconomics, pickVeteranRinger } from '../engine/seasonSi
 
 interface CompactTreasuryProps {
   budget: number;
+  country?: string;
   financials: { estRevenue: number; wages: number; net: number };
   squadSize: number;
   t: (en: string, de: string) => string;
 }
 
-const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, financials, squadSize, t }) => {
+const CompactTreasury: React.FC<CompactTreasuryProps> = ({ budget, country, financials, squadSize, t }) => {
   return (
-    <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 grid grid-cols-3 gap-2 text-left">
-      <div>
-        <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+    <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3 sm:p-4 grid grid-cols-3 gap-2 text-left">
+      <div className="min-w-0">
+        <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5 truncate">
           {t('Transfer Budget', 'Transferbudget')}
         </div>
-        <div className="text-base sm:text-lg font-bold font-mono text-[#18191F] tracking-tight tabular-nums">
-          {formatMoney(budget)}
+        <div className="text-sm sm:text-lg font-bold font-mono text-[#18191F] tracking-tight tabular-nums truncate">
+          {formatMoney(budget, country)}
         </div>
       </div>
-      <div>
-        <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+      <div className="min-w-0">
+        <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5 truncate">
           {t('Net / Season', 'Netto / Saison')}
         </div>
-        <div className={`text-base sm:text-lg font-bold font-mono tabular-nums ${financials.net >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-          {financials.net >= 0 ? '+' : ''}{formatMoney(financials.net)}
+        <div className={`text-sm sm:text-lg font-bold font-mono tabular-nums truncate ${financials.net >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+          {financials.net >= 0 ? '+' : ''}{formatMoney(financials.net, country)}
         </div>
       </div>
-      <div className="text-right">
-        <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+      <div className="text-right min-w-0">
+        <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5 truncate">
           {t('Squad Capacity', 'Kadergröße')}
         </div>
-        <div className="text-base sm:text-lg font-bold font-mono text-[#18191F] tabular-nums">
+        <div className="text-sm sm:text-lg font-bold font-mono text-[#18191F] tabular-nums truncate">
           {squadSize}<span className="text-[#6B7280] font-normal text-xs">/50</span>
         </div>
       </div>
@@ -222,6 +223,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
         <div className="px-5 sm:px-6 pt-4 shrink-0 relative z-10 bg-white">
           <CompactTreasury
             budget={state.budget}
+            country={state.club.country}
             financials={financials}
             squadSize={currentSquadSize}
             t={t}

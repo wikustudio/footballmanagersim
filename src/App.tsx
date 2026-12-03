@@ -45,11 +45,21 @@ import {
   resolveDecisionDayOutcome,
   shouldPauseInlineSimBeforeMd34,
 } from './engine/decisionDayEngine';
+import {
+  computeRivalryStory,
+  evaluateOrganicRivalryEvolution,
+  getLiveSimStepDurationMs,
+  isFixtureAgainstRival,
+  recordDerbyOutcome,
+  resolveDerbyName,
+} from './engine/rivalryEngine';
+import { evaluateSeasonFanCultureIncident } from './engine/fanCultureEngine';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
   Club,
   EventOption,
+  FanCultureIncident,
   GameEvent,
   GameMode,
   GameState,
@@ -2111,14 +2121,27 @@ export default function App() {
       return () => clearTimeout(t);
     }
 
+    const activeSnap = latestGameStateRef.current || gameState;
+    const activeRival = activeSnap?.currentRival;
+    const currentMatch = inlineSim.schedule[inlineSim.currentIdx];
+    const isCurrentDerby = Boolean(
+      currentMatch && isFixtureAgainstRival(currentMatch, activeRival)
+    );
+
     if (inlineSim.currentIdx >= inlineSim.targetEndIdx) {
+      const doneDelayMs = isCurrentDerby
+        ? getLiveSimStepDurationMs({ isDerby: true, isFastMode: inlineSim.isFastMode })
+        : (inlineSim.isFastMode ? 220 : 500);
       const doneTimer = setTimeout(() => {
         finishInlineSimPhase();
-      }, inlineSim.isFastMode ? 220 : 500);
+      }, doneDelayMs);
       return () => clearTimeout(doneTimer);
     }
 
-    const tickMs = inlineSim.isFastMode ? 42 : 105;
+    const tickMs = getLiveSimStepDurationMs({
+      isDerby: isCurrentDerby,
+      isFastMode: inlineSim.isFastMode,
+    });
     const tickTimer = setTimeout(() => {
       setInlineSim((prev) => ({
         ...prev,
@@ -2128,7 +2151,7 @@ export default function App() {
     }, tickMs);
 
     return () => clearTimeout(tickTimer);
-  }, [inlineSim.active, inlineSim.currentIdx, inlineSim.targetEndIdx, inlineSim.isFastMode, inlineSim.schedule.length]);
+  }, [inlineSim.active, inlineSim.currentIdx, inlineSim.targetEndIdx, inlineSim.isFastMode, inlineSim.schedule]);
 
   const handleSelectPitchDesign = (pitchId: PitchDesignId) => {
     setGameState((prev) => {
@@ -7241,6 +7264,10 @@ export default function App() {
       updated.pressureCommitment = null;
 
       updated.seasonPhase = 'start';
+      updated.midSeasonPts = undefined;
+      updated.pendingSeasonFinishData = null;
+      updated.seasonFanCultureIncidents = [];
+      (updated as any).lastRivalChallengerYear = undefined;
       updated.winterTransfers = 0;
       updated.winterKeyTransfers = 0;
       updated.winterCampDone = false;
@@ -7646,6 +7673,7 @@ export default function App() {
           pendingSeasonState: precalcPending,
           latestOutcome: preMd33Outcome,
           rivalClub: liveEntryState.currentRival,
+          userPointsDeducted: preSimDeduction,
           isModActive,
         });
         const preMd33Ctx = computeMd33StandingsContext({
@@ -7938,9 +7966,22 @@ export default function App() {
                 }
 
                 if (result.rivalStats && state.currentRival) {
-                    state.currentRival.wins += result.rivalStats.w;
-                    state.currentRival.losses += result.rivalStats.l;
-                    state.currentRival.draws += result.rivalStats.d;
+                    if (!state.currentRival.derbyName) {
+                        state.currentRival.derbyName = resolveDerbyName(state.club.name, state.currentRival.name, state.club.country || 'GER');
+                    }
+                    for (let k = 0; k < result.rivalStats.w; k++) {
+                        const rec = recordDerbyOutcome(state.currentRival, { result: 'W', year: state.year });
+                        state.currentRival = rec.updated;
+                        if (rec.brokeNemesisCurse) {
+                            showToast(`CURSE BROKEN! Defeated arch-rivals ${state.currentRival.name} in the cup to snap the derby losing streak!`, 'success');
+                        }
+                    }
+                    for (let k = 0; k < result.rivalStats.d; k++) {
+                        state.currentRival = recordDerbyOutcome(state.currentRival, { result: 'D', year: state.year }).updated;
+                    }
+                    for (let k = 0; k < result.rivalStats.l; k++) {
+                        state.currentRival = recordDerbyOutcome(state.currentRival, { result: 'L', year: state.year }).updated;
+                    }
                 }
 
                 const mpToDeduct = typeof result.mpSpent === 'number' ? result.mpSpent : (result.choice === 'mp_boost' ? 5 : 0);
@@ -8539,12 +8580,13 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     // Overpowered teams often win the league mathematically early, avoiding Decision Day drama
     const titleDramaChance = isOverpowered ? 0.30 : 1.0; 
     
+    let deductionPosPenalty = 0;
     if (state.pendingSeasonState) {
       const pendingPos = state.pendingSeasonState.pos ?? state.pendingSeasonState.approxPos;
       if (typeof pendingPos === 'number' && Number.isFinite(pendingPos)) {
         const predictedDed = state.pendingSeasonState._meta?.predictedPointsDeducted || 0;
         const deductionDelta = Math.max(0, pointsDeducted - predictedDed);
-        const deductionPosPenalty = deductionDelta > 0 ? Math.floor(deductionDelta / 2.5) : 0;
+        deductionPosPenalty = deductionDelta > 0 ? Math.floor(deductionDelta / 2.5) : 0;
         approxPos = Math.max(1, Math.min(18, pendingPos + deductionPosPenalty));
       }
     }
@@ -8573,6 +8615,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       pendingSeasonState: state.pendingSeasonState,
       latestOutcome: md33Outcome,
       rivalClub: state.currentRival,
+      userPointsDeducted: pointsDeducted,
       isModActive,
     });
     const md33Ctx = computeMd33StandingsContext({
@@ -8609,6 +8652,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     let ddType: 'title' | 'relegation' | 'promotion_playoff' = ddTrigger.ddType;
     let rivalSeasonW = 0, rivalSeasonD = 0, rivalSeasonL = 0;
     let ddOpponentName = '';
+    let ddMatchOpponentId: number | undefined;
 
     let ddOpponentId: number | undefined;
     let ddOpponentTier: number | undefined;
@@ -8781,6 +8825,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         const winProb = computeThreeWayOdds(ovrDelta, relegationSpecialistBonus).winPct;
 
         ddOpponentName = matchOpponent.name;
+        ddMatchOpponentId = typeof matchOpponent.id === 'number' ? matchOpponent.id : undefined;
         setDecisionDay({ resolve, rivalName: finalRivalName, userPts: userPreGamePts, userGd: userPreGameGd, rivalPts: rivalPreGamePts, rivalGd: rivalPreGameGd, opponentName: matchOpponent.name, opponentOvr: Math.min(99, matchOpponent.baseOvr), ddType, isBottomTier, isCrossTierPlayoff, pointsDeducted, winProb, userPos: approxPos });
 
         });
@@ -8831,17 +8876,25 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           regularSeasonPos: approxPos,
         });
         
-        // Track DecisionDay rivalry match if we actually played the arch rival
-        if (state.currentRival && ddOpponentName === state.currentRival.name) {
-            if (ddWon) {
-               state.currentRival.wins += 1;
-               rivalSeasonW += 1;
-            } else if (ddDraw) {
-               state.currentRival.draws += 1;
-               rivalSeasonD += 1;
-            } else {
-               state.currentRival.losses += 1;
-               rivalSeasonL += 1;
+        // Track post-season Playoff rivalry match directly (League MD 34 Decision Day is reconciled into matchdaySchedule[33] and tallied once below)
+        if (
+          isPostSeasonPlayoffMode(ddType, isCrossTierPlayoff) &&
+          state.currentRival &&
+          isFixtureAgainstRival({ opponentId: ddMatchOpponentId, opponentName: ddOpponentName }, state.currentRival)
+        ) {
+            const playoffRes: 'W' | 'D' | 'L' = ddWon ? 'W' : ddDraw ? 'D' : 'L';
+            const rec = recordDerbyOutcome(state.currentRival, {
+                result: playoffRes,
+                userGoals: resolvedDdGoalsMe,
+                oppGoals: resolvedDdGoalsOpp,
+                year: completedSeasonYear,
+            });
+            state.currentRival = rec.updated;
+            if (playoffRes === 'W') rivalSeasonW += 1;
+            else if (playoffRes === 'D') rivalSeasonD += 1;
+            else rivalSeasonL += 1;
+            if (rec.brokeNemesisCurse) {
+                showToast(`CURSE BROKEN! Defeated arch-rivals ${state.currentRival.name} in the playoff to snap the derby losing streak!`, 'success');
             }
         }
 
@@ -8884,7 +8937,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     const syncedPending = state.pendingSeasonState;
     state.pendingSeasonState = null;
     if (!isDecisionDayFired && syncedPending) {
-      approxPos = syncedPending.pos;
+      approxPos = Math.max(1, Math.min(18, syncedPending.pos + deductionPosPenalty));
       setInlineSim((prevSim) => {
         if (!prevSim.schedule || prevSim.schedule.length === 0) return prevSim;
         const endIdx = prevSim.schedule.length - 1;
@@ -8923,11 +8976,17 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       const ddMd34Pts: 3 | 1 | 0 = ddWon ? 3 : ddDraw ? 1 : 0;
       const ddRunningPts = wins * 3 + draws;
       const ddRunningGd = gf - ga;
+      const ddMd34IsDerby = Boolean(
+        state.currentRival &&
+        isFixtureAgainstRival({ opponentId: ddMatchOpponentId, opponentName: ddOpponentName }, state.currentRival)
+      );
       if (syncedPending?.matchdaySchedule && syncedPending.matchdaySchedule.length >= 34) {
         const lastIdx = syncedPending.matchdaySchedule.length - 1;
         syncedPending.matchdaySchedule[lastIdx] = {
           ...syncedPending.matchdaySchedule[lastIdx],
+          opponentId: ddMatchOpponentId ?? syncedPending.matchdaySchedule[lastIdx].opponentId,
           opponentName: ddOpponentName || syncedPending.matchdaySchedule[lastIdx].opponentName,
+          isDerby: ddMd34IsDerby,
           userGoals: md34UserGf,
           oppGoals: md34UserGa,
           result: ddMd34Result,
@@ -8954,7 +9013,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         const lastIdx = nextSched.length - 1;
         nextSched[lastIdx] = {
           ...nextSched[lastIdx],
+          opponentId: ddMatchOpponentId ?? nextSched[lastIdx].opponentId,
           opponentName: ddOpponentName || nextSched[lastIdx].opponentName,
+          isDerby: ddMd34IsDerby,
           userGoals: md34UserGf,
           oppGoals: md34UserGa,
           result: ddMd34Result,
@@ -9523,9 +9584,22 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             }
             
             if (cupResult.rivalStats && state.currentRival) {
-                state.currentRival.wins += cupResult.rivalStats.w;
-                state.currentRival.losses += cupResult.rivalStats.l;
-                state.currentRival.draws += cupResult.rivalStats.d;
+                if (!state.currentRival.derbyName) {
+                    state.currentRival.derbyName = resolveDerbyName(state.club.name, state.currentRival.name, clubCountry);
+                }
+                for (let k = 0; k < cupResult.rivalStats.w; k++) {
+                    const rec = recordDerbyOutcome(state.currentRival, { result: 'W', year: completedSeasonYear });
+                    state.currentRival = rec.updated;
+                    if (rec.brokeNemesisCurse) {
+                        showToast(`CURSE BROKEN! Defeated arch-rivals ${state.currentRival.name} in the cup to snap the derby losing streak!`, 'success');
+                    }
+                }
+                for (let k = 0; k < cupResult.rivalStats.d; k++) {
+                    state.currentRival = recordDerbyOutcome(state.currentRival, { result: 'D', year: completedSeasonYear }).updated;
+                }
+                for (let k = 0; k < cupResult.rivalStats.l; k++) {
+                    state.currentRival = recordDerbyOutcome(state.currentRival, { result: 'L', year: completedSeasonYear }).updated;
+                }
                 rivalSeasonW += cupResult.rivalStats.w;
                 rivalSeasonL += cupResult.rivalStats.l;
                 rivalSeasonD += cupResult.rivalStats.d;
@@ -9806,6 +9880,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     // --- RIVAL MATCHES LOGIC ---
     let rivalIsPaused = false;
     if (state.currentRival) {
+      if (!state.currentRival.derbyName) {
+        state.currentRival.derbyName = resolveDerbyName(state.club.name, state.currentRival.name, clubCountry);
+      }
       const rivalNameLower = (state.currentRival.name || '').toLowerCase().trim();
       const rivalClub = clubsDb.find(
         c => c.id === state.currentRival.id || (rivalNameLower && c.name.toLowerCase().trim() === rivalNameLower)
@@ -9826,13 +9903,22 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
              const roll = Math.random() * 100;
              const winChance = 33 + diff;
              let cupW = 0, cupD = 0, cupL = 0;
-             if (roll < winChance) { cupW++; }
-             else if (roll < winChance + 25) { cupD++; } // cups can go to pens, count as draw historically
-             else { cupL++; }
+             let cupRes: 'W' | 'D' | 'L' = 'L';
+             let ug = 1, og = 2;
+             if (roll < winChance) { cupW++; cupRes = 'W'; ug = 2; og = 1; }
+             else if (roll < winChance + 25) { cupD++; cupRes = 'D'; ug = 1; og = 1; } // cups can go to pens, count as draw historically
+             else { cupL++; cupRes = 'L'; ug = 0; og = 1; }
              
-             state.currentRival.wins += cupW;
-             state.currentRival.draws += cupD;
-             state.currentRival.losses += cupL;
+             const rec = recordDerbyOutcome(state.currentRival, {
+               result: cupRes,
+               userGoals: ug,
+               oppGoals: og,
+               year: completedSeasonYear,
+             });
+             state.currentRival = rec.updated;
+             if (rec.brokeNemesisCurse) {
+               showToast(`CURSE BROKEN! Defeated arch-rivals ${state.currentRival.name} (${ug}–${og}) to snap the derby losing streak!`, 'success');
+             }
              rivalSeasonW += cupW;
              rivalSeasonD += cupD;
              rivalSeasonL += cupL;
@@ -9840,28 +9926,68 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         } else {
           let moraleShift = 0;
           let leagueW = 0, leagueD = 0, leagueL = 0;
-          for (let i = 0; i < 2; i++) {
-            const diff = state.club.baseOvr - rivalClub.baseOvr;
-            const roll = Math.random() * 100;
-            const winChance = 33 + diff;
-            const drawChance = 30;
-            if (roll < winChance) { leagueW++; moraleShift += 15; }
-            else if (roll < winChance + drawChance) { leagueD++; }
-            else { leagueL++; moraleShift -= 15; }
+          let brokeCurseThisSeason = false;
+
+          // Prefer exact played arch-rival derby fixtures from the live 3D schedule so narrative & scoreboard stay 100% aligned
+          const scheduledDerbies = (syncedPending?.matchdaySchedule || syncedPending?.schedule || []).filter(
+            (m: any) => m && isFixtureAgainstRival(m, state.currentRival)
+          );
+
+          if (scheduledDerbies.length > 0) {
+            for (const dm of scheduledDerbies) {
+              const res: 'W' | 'D' | 'L' = dm.result === 'W' || dm.result === 'D' || dm.result === 'L'
+                ? dm.result
+                : (dm.userGoals > dm.oppGoals ? 'W' : dm.userGoals < dm.oppGoals ? 'L' : 'D');
+              if (res === 'W') { leagueW++; moraleShift += 15; }
+              else if (res === 'D') { leagueD++; }
+              else { leagueL++; moraleShift -= 15; }
+
+              const rec = recordDerbyOutcome(state.currentRival, {
+                result: res,
+                userGoals: typeof dm.userGoals === 'number' ? dm.userGoals : undefined,
+                oppGoals: typeof dm.oppGoals === 'number' ? dm.oppGoals : undefined,
+                year: completedSeasonYear,
+              });
+              state.currentRival = rec.updated;
+              if (rec.brokeNemesisCurse) brokeCurseThisSeason = true;
+            }
+          } else {
+            for (let i = 0; i < 2; i++) {
+              const diff = state.club.baseOvr - rivalClub.baseOvr;
+              const roll = Math.random() * 100;
+              const winChance = 33 + diff;
+              const drawChance = 30;
+              let res: 'W' | 'D' | 'L' = 'L';
+              let ug = 1, og = 2;
+              if (roll < winChance) { leagueW++; moraleShift += 15; res = 'W'; ug = 2; og = 1; }
+              else if (roll < winChance + drawChance) { leagueD++; res = 'D'; ug = 1; og = 1; }
+              else { leagueL++; moraleShift -= 15; res = 'L'; ug = 0; og = 2; }
+
+              const rec = recordDerbyOutcome(state.currentRival, {
+                result: res,
+                userGoals: ug,
+                oppGoals: og,
+                year: completedSeasonYear,
+              });
+              state.currentRival = rec.updated;
+              if (rec.brokeNemesisCurse) brokeCurseThisSeason = true;
+            }
           }
-          state.currentRival.wins += leagueW;
-          state.currentRival.draws += leagueD;
-          state.currentRival.losses += leagueL;
+
           rivalSeasonW += leagueW;
           rivalSeasonD += leagueD;
           rivalSeasonL += leagueL;
           state.club.morale = Math.max(0, Math.min(100, (state.club.morale ?? 100) + moraleShift));
 
-          if (leagueW === 2) {
+          if (brokeCurseThisSeason) {
+            showToast(`CURSE BROKEN! Beat arch-rivals ${state.currentRival.name} to end the derby losing streak!`, 'success');
+          }
+
+          if (leagueW >= 2 && leagueL === 0) {
             state.skillPoints = (state.skillPoints || 0) + 1;
             state.clubImpactScore = Math.min(100, (state.clubImpactScore || 50) + 4);
-            showToast(`🔥 DERBY DOUBLE! Swept arch-rivals ${state.currentRival.name} (+1 DP, +4 Board Impact)!`, 'success');
-          } else if (leagueL === 2) {
+            showToast(`DERBY DOUBLE! Swept arch-rivals ${state.currentRival.name} (+1 DP, +4 Board Impact)!`, 'success');
+          } else if (leagueL >= 2 && leagueW === 0) {
             state.clubImpactScore = Math.max(impactFloor, (state.clubImpactScore || 50) - 4);
             decayReasons.push(`Swept by Arch-Rivals ${state.currentRival.name} (-4 Board Impact)`);
           }
@@ -11142,6 +11268,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     state.medicalUpgradedThisSeason = 0;
     state.academyCallUpsThisSeason = 0;
     state.youthScoutedThisSeason = 0;
+    state.midSeasonPts = undefined;
     state.pendingSeasonState = null;
 
     // Pillar 5: Youth Academy Level 5 (World-Class La Masia Complex) — Passive Youth Solidarity Dividend (already credited in financials.net)
@@ -11587,6 +11714,25 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
     state.seasonStandingsArchive[completedSeasonYear][seasonLeague] = userTierTable;
 
+    // Keep Season History rivalPts & rivalGd 100% aligned with the canonical archived division table
+    if (!isLeagueDecisionDay && state.currentRival && !rivalIsPaused && Array.isArray(state.history) && state.history.length > 0) {
+      const archivedRivalRow = userTierTable.find(
+        (r) =>
+          !r.isUser &&
+          (r.isRival ||
+            (state.currentRival?.id != null && r.id != null && String(r.id) === String(state.currentRival.id)) ||
+            (r.name && state.currentRival?.name && r.name.toLowerCase().trim() === state.currentRival.name.toLowerCase().trim()))
+      );
+      if (archivedRivalRow) {
+        const latestHistEntry = state.history[state.history.length - 1];
+        if (latestHistEntry && latestHistEntry.year === completedSeasonYear) {
+          latestHistEntry.rivalName = archivedRivalRow.name;
+          latestHistEntry.rivalPts = archivedRivalRow.pts;
+          latestHistEntry.rivalGd = parseInt(String(archivedRivalRow.gd ?? 0), 10) || 0;
+        }
+      }
+    }
+
     // --- TARGET ON THE BACK: DIVERSE DYNASTY CHALLENGER ENGINE ---
     // Instead of repeating a Billionaire Takeover every single season, enforce a multi-season cooldown
     // and rotate across 5 authentic football challenger storylines.
@@ -11940,13 +12086,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       if (state.stockHistory.length > 50) state.stockHistory = state.stockHistory.slice(-50);
     }
 
+    const reachedAnyCupFinalThisSeason = Boolean(
+      state.madeCupFinal ||
+      (state.cupRunResults || []).some(r => r.year === completedSeasonYear && (r.won || r.exitRound === 'final'))
+    );
+
     if (state.boardVision && !isSackedRelegation && !sackedJobOffer) {
       // FIX: Use the captured values instead of the wiped state values (and include Wonderkid auto-sale if triggered this season)
       const actualNetTransferProfit = Math.max(0, (prevTransferIncome + wonderkidAutoSaleK) - prevTransferSpend);
-      const reachedAnyCupFinalThisSeason = Boolean(
-        state.madeCupFinal ||
-        (state.cupRunResults || []).some(r => r.year === completedSeasonYear && (r.won || r.exitRound === 'final'))
-      );
       const visionResult = updateBoardVisionSeasonEnd(state.boardVision, {
         pos: approxPos,
         tier: seasonLeague,
@@ -12076,12 +12223,108 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     state.pressureChoiceThisSeason = null;
     state.pressureCommitment = null;
 
+    // Evaluate country-authentic fan culture / pyro fine / derby atmosphere incident (auto news card + ledger deduction)
+    let fanCultureIncidentThisSeason: FanCultureIncident | null = null;
+    try {
+      const hadDerbyThisSeason = rivalSeasonW + rivalSeasonD + rivalSeasonL > 0;
+      const resolvedDerbyName = state.currentRival
+        ? (state.currentRival.derbyName || resolveDerbyName(state.club.name, state.currentRival.name, clubCountry))
+        : undefined;
+      fanCultureIncidentThisSeason = evaluateSeasonFanCultureIncident({
+        country: clubCountry,
+        tier: seasonLeague,
+        year: completedSeasonYear,
+        stadiumPolicy: state.stadiumPolicy || 'balanced',
+        hadDerbyThisSeason,
+        derbyName: resolvedDerbyName,
+        rivalName: state.currentRival?.name,
+        clubName: state.club.name,
+        reachedFinal: reachedAnyCupFinalThisSeason,
+      });
+
+      if (fanCultureIncidentThisSeason) {
+        if (fanCultureIncidentThisSeason.fineK > 0) {
+          state.budget = adjustBudget(state.budget, -fanCultureIncidentThisSeason.fineK);
+        }
+        if (fanCultureIncidentThisSeason.moraleDelta !== 0) {
+          state.club.morale = Math.max(
+            0,
+            Math.min(100, (state.club.morale ?? 100) + fanCultureIncidentThisSeason.moraleDelta)
+          );
+        }
+        const prevIncidents = Array.isArray(state.seasonFanCultureIncidents) ? state.seasonFanCultureIncidents : [];
+        state.seasonFanCultureIncidents = [...prevIncidents, fanCultureIncidentThisSeason].slice(-12);
+
+        const incidentRef = fanCultureIncidentThisSeason;
+        setTimeout(() => {
+          showToast(
+            `${incidentRef.headline} — ${incidentRef.summary}`,
+            incidentRef.fineK > 0 ? 'warning' : 'info'
+          );
+        }, 900);
+      }
+    } catch (fanCultureErr) {
+      console.warn('Non-fatal evaluateSeasonFanCultureIncident error:', fanCultureErr);
+    }
+
+    const completedSeasonRival = state.currentRival ? { ...state.currentRival } : null;
+    const rivalStorySummary = completedSeasonRival
+      ? computeRivalryStory(completedSeasonRival, state.club.name, clubCountry, completedSeasonYear)
+      : null;
+
+    // Organic Rivalry Evolution: if arch rivals drift into different divisions for 3+ consecutive seasons,
+    // organically forge a new arch rival from close same-tier competitors for upcoming seasons.
+    let newRivalForgedInfo: {
+      previousName: string;
+      newName: string;
+      derbyName: string;
+      reason: string;
+    } | undefined;
+    if (state.currentRival && !isSackedRelegation && !sackedJobOffer) {
+      const divisionTablePeers = (userTierTable || []).map((row: any, idx: number) => ({
+        id: row.id,
+        name: row.name,
+        pos: row.pos ?? idx + 1,
+        pts: row.pts,
+      }));
+      const rivalEvo = evaluateOrganicRivalryEvolution({
+        userClub: state.club,
+        currentRival: state.currentRival,
+        rivalIsPaused,
+        nextTier,
+        userFinalPos: approxPos,
+        divisionTablePeers,
+        allClubs: cleanNewClubsDb,
+        livingTiers: state.livingTiers,
+        completedYear: completedSeasonYear,
+      });
+      state.currentRival = rivalEvo.updatedRival;
+      if (rivalEvo.forgedNewRival) {
+        newRivalForgedInfo = {
+          previousName: rivalEvo.previousRivalName || completedSeasonRival?.name || 'Former Rival',
+          newName: rivalEvo.updatedRival.name,
+          derbyName: rivalEvo.updatedRival.derbyName || 'Division Rivalry',
+          reason:
+            rivalEvo.forgeReason ||
+            `Close division battles forged a new arch rivalry with ${rivalEvo.updatedRival.name}.`,
+        };
+        const forgedRef = newRivalForgedInfo;
+        setTimeout(() => {
+          showToast(
+            `🔥 New Arch Rivalry Forged: ${state.club.name} vs ${forgedRef.newName} (${forgedRef.derbyName})!`,
+            'info'
+          );
+        }, 1250);
+      }
+    }
+
     // Set Season Finish Modal Data for completed season and persist on state so reload re-hydrates cleanly
     const finishDataPayload = {
       coachAtStartOfSim: expiredCoachToOffer || ((state.currentCoach && !coachResigned) ? JSON.parse(JSON.stringify(state.currentCoach)) : null), // Prevent resurrection
       coachDepartureAlert,
       pressureVerdict: pressureOutcome.verdict,
-      moraleDelta: newMorale - currentMorale,
+      fanCultureIncident: fanCultureIncidentThisSeason,
+      moraleDelta: (state.club.morale ?? newMorale) - currentMorale,
       isSackedRelegation: !!(isSackedRelegation || sackedJobOffer),
       isSacked: !!(isSackedRelegation || sackedJobOffer),
       billionaireLeaving,
@@ -12102,12 +12345,29 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       ga,
       revenue: financials.estRevenue,
       wages: financials.wages,
-      netProfit: financials.net,
+      netProfit: financials.net - (fanCultureIncidentThisSeason?.fineK || 0),
       endBudget: state.budget,
       trophiesThisYear,
       euroNextSeason,
       euroThisSeason: currentEuroStatus,
-      rivalData: state.currentRival ? { name: state.currentRival.name, wins: rivalSeasonW, draws: rivalSeasonD, losses: rivalSeasonL, h2hWins: state.currentRival.wins, h2hDraws: state.currentRival.draws, h2hLosses: state.currentRival.losses, isPaused: rivalIsPaused } : undefined,
+      rivalData: completedSeasonRival
+        ? {
+            name: completedSeasonRival.name,
+            derbyName: rivalStorySummary?.derbyName,
+            rivalryTitle: rivalStorySummary?.rivalryTitle,
+            streakText: rivalStorySummary?.streakText,
+            recentResults: rivalStorySummary?.recentResults,
+            lastMeetingText: rivalStorySummary?.lastMeetingText,
+            wins: rivalSeasonW,
+            draws: rivalSeasonD,
+            losses: rivalSeasonL,
+            h2hWins: completedSeasonRival.wins,
+            h2hDraws: completedSeasonRival.draws,
+            h2hLosses: completedSeasonRival.losses,
+            isPaused: rivalIsPaused,
+            newRivalForged: newRivalForgedInfo,
+          }
+        : undefined,
       graduatedYouths,
       departedYouths,
       transfersIn: prevRegTransfers + prevKeyTransfers + prevGalacticos + prevLoans,
@@ -16105,10 +16365,10 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                         </div>
                         <p className={`text-[11px] sm:text-xs ${isStructured ? 'text-amber-800' : 'text-rose-800'} mt-0.5 leading-snug`}>
                           {isExtreme
-                            ? `-${formatMoney(Math.abs(gameState.budget))} deficit (>65% credit ceiling). FFP point deductions & ${finHealth.overdraftAprPct}% distressed APR active even with operating profit.`
+                            ? `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (>65% credit ceiling). FFP point deductions & ${finHealth.overdraftAprPct}% distressed APR active even with operating profit.`
                             : isStructured
-                            ? `-${formatMoney(Math.abs(gameState.budget))} deficit (${finHealth.overdraftAprPct}% APR). Operating profit pauses insolvency timer while under 65% leverage.`
-                            : `-${formatMoney(Math.abs(gameState.budget))} deficit (${finHealth.overdraftAprPct}% APR). ${maxDebtYears} red seasons trigger insolvency & point deductions.`}
+                            ? `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (${finHealth.overdraftAprPct}% APR). Operating profit pauses insolvency timer while under 65% leverage.`
+                            : `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (${finHealth.overdraftAprPct}% APR). ${maxDebtYears} red seasons trigger insolvency & point deductions.`}
                         </p>
                       </div>
                     </div>

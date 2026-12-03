@@ -522,10 +522,15 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
           (resolvedArch.id != null && inspectedHist.clubId != null && resolvedArch.id === inspectedHist.clubId) ||
           (inspectedHist.clubName && r.name?.toLowerCase().trim() === inspectedHist.clubName.toLowerCase().trim());
         const isArchivedUser = Boolean(matchesHistClub || (inspectedHist.clubId == null && !inspectedHist.clubName && r.isUser));
-        const isArchivedRival = !isArchivedUser && Boolean(
-          state.currentRival &&
-          ((r.id != null && r.id === state.currentRival.id) ||
-            (r.name && state.currentRival.name && r.name.toLowerCase().trim() === state.currentRival.name.toLowerCase().trim()))
+        const hasRecordedArchivedRival = archivedTierRows.some((row) => Boolean(row.isRival));
+        const isArchivedRival = !isArchivedUser && (
+          hasRecordedArchivedRival
+            ? Boolean(r.isRival)
+            : Boolean(
+                state.currentRival &&
+                ((r.id != null && r.id === state.currentRival.id) ||
+                  (r.name && state.currentRival.name && r.name.toLowerCase().trim() === state.currentRival.name.toLowerCase().trim()))
+              )
         );
         tableData.push({
           ...r,

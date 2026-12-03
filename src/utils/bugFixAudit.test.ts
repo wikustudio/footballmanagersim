@@ -131,7 +131,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
 
   it('ensures LedgerModal renders raw principal without double amortization', () => {
     const ledgerSrc = fs.readFileSync('src/components/LedgerModal.tsx', 'utf-8');
-    expect(ledgerSrc).toContain('{formatMoney(state.bankLoan.principal)}');
+    expect(ledgerSrc).toContain('{fmt(state.bankLoan.principal)}');
     expect(ledgerSrc).not.toContain('state.bankLoan.principal * (state.bankLoan.yearsLeft / state.bankLoan.totalYears)');
   });
 

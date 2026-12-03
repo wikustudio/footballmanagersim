@@ -12,6 +12,12 @@ import {
 } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { resolveDivisionClubs, syncScheduleRunningPositions } from './standingsEngine';
+import {
+  arrangeDivisionFixtureOrder,
+  computeDerbyAttendanceBoost,
+  isFixtureAgainstRival,
+  resolveDerbyName,
+} from './rivalryEngine';
 
 export interface VeteranRingerProfile {
   name: string;
@@ -1225,9 +1231,10 @@ export function calculateProbabilisticSeason(
     gf = Math.min(108, ga + minFeasibleGd);
   }
 
-  // Build canonical 17 division opponents via single shared roster resolver
+  // Build canonical 17 division opponents via single shared roster resolver,
+  // then arrange deterministically per season so derbies land cleanly mid-half (MD 4–14 & 21–31)
   const safeDb = Array.isArray(clubsDb) && clubsDb.length > 0 ? clubsDb : ALL_CLUBS;
-  const divisionOpponents = resolveDivisionClubs({
+  const rawDivisionOpponents = resolveDivisionClubs({
     clubsDb: safeDb,
     country: clubCountry,
     tier: seasonLeague,
@@ -1237,6 +1244,13 @@ export function calculateProbabilisticSeason(
     isModActive,
     rivalClub: state.currentRival,
   });
+  const divisionOpponents = arrangeDivisionFixtureOrder(
+    rawDivisionOpponents,
+    state.club.name,
+    clubCountry,
+    state.currentRival,
+    year
+  );
 
   // Check if 1st Half outcomes (MD 1-17) are locked in existing state
   const candidateFirstHalf =
@@ -1499,6 +1513,33 @@ export function calculateProbabilisticSeason(
     stadiumPolicy: state.stadiumPolicy,
   });
 
+  const applyDerbyAnnotation = (m: MatchdayOutcome, rawAttendance: number): MatchdayOutcome => {
+    const isArchRival = isFixtureAgainstRival(m, state.currentRival);
+    if (!isArchRival) {
+      return { ...m, attendance: rawAttendance, isDerby: false, derbyName: undefined, derbyAttendanceBoostPct: undefined };
+    }
+    const derbyName =
+      m.derbyName ||
+      resolveDerbyName(
+        state.club.name,
+        m.opponentName,
+        clubCountry,
+        state.currentRival?.derbyName
+      );
+    const { boostedAttendance, boostPct } = computeDerbyAttendanceBoost({
+      tier: seasonLeague,
+      baseAttendance: rawAttendance,
+      stadiumCapacity: currentStadium || 10000,
+    });
+    return {
+      ...m,
+      attendance: boostedAttendance,
+      isDerby: true,
+      derbyName,
+      derbyAttendanceBoostPct: boostPct,
+    };
+  };
+
   if (lockedFirstHalf) {
     // Preserve locked 1st-half matchday attendances (backfilling if absent on legacy saves)
     const fhMissingAtt = lockedFirstHalf.some((m) => typeof m.attendance !== 'number' || m.attendance <= 0);
@@ -1523,10 +1564,30 @@ export function calculateProbabilisticSeason(
       seedYear: year + 100,
     });
 
-    schedule = schedule.map((m, idx) => ({
-      ...m,
-      attendance: idx < 17 ? fhAttendances[idx] : shAttendances[idx - 17],
-    }));
+    schedule = schedule.map((m, idx) => {
+      if (idx < 17) {
+        const isArchRival = isFixtureAgainstRival(m, state.currentRival);
+        return {
+          ...m,
+          attendance: fhAttendances[idx],
+          ...(isArchRival
+            ? {
+                isDerby: true,
+                derbyName:
+                  m.derbyName ||
+                  resolveDerbyName(
+                    state.club.name,
+                    m.opponentName,
+                    clubCountry,
+                    state.currentRival?.derbyName
+                  ),
+                derbyAttendanceBoostPct: m.derbyAttendanceBoostPct,
+              }
+            : { isDerby: false, derbyName: undefined, derbyAttendanceBoostPct: undefined }),
+        };
+      }
+      return applyDerbyAnnotation(m, shAttendances[idx - 17]);
+    });
   } else {
     const fullAttendances = buildFluctuatingMatchdayAttendances({
       fixtures: schedule,
@@ -1536,10 +1597,7 @@ export function calculateProbabilisticSeason(
       rivalClubId: state.currentRival?.id,
       seedYear: year,
     });
-    schedule = schedule.map((m, idx) => ({
-      ...m,
-      attendance: fullAttendances[idx],
-    }));
+    schedule = schedule.map((m, idx) => applyDerbyAnnotation(m, fullAttendances[idx]));
   }
 
   const lockedFirstHalfAnchorPos =

@@ -63,7 +63,7 @@ const getCoachQuote = (ovrBoost: number, isDe: boolean, coachId: string) => {
     
   const quotes1 = isDe
     ? ["Solide Grundlagen. Eine sichere Wahl.", "Kennt die Liga gut. Eine pragmatische Entscheidung.", "Eine ruhige Präsenz, um die Kabine zu stabilisieren.", "Respektabler Taktiker. Wird seinen Job machen.", "Guter Menschenfänger mit ordentlichem Lebenslauf."]
-    : ["Solid fundamentals. A safe pair of hands.", "Knows the league well. A pragmatic choice.", "A steady presence to stabilize the dressing room.", "Respectable tactician. Will get the job done.", "Good man-manager (coach) with a decent resume."];
+    : ["Solid fundamentals. A safe pair of hands.", "Knows the league well. A pragmatic choice.", "A steady presence to stabilize the dressing room.", "Respectable tactician. Will get the job done.", "Good man-manager with a decent resume."];
     
   const quotes0 = isDe
     ? ["Sofort verfügbar und günstig im Unterhalt.", "Braucht eine Chance, sich auf diesem Niveau zu beweisen.", "Eine risikoarme Wahl für unser aktuelles Budget.", "Hatte zuletzt Probleme, ist aber heiß auf einen Neustart."]
@@ -1417,24 +1417,26 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
 
                 {/* Sticky Mobile Action Bar */}
-                <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-md border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none sm:backdrop-blur-none flex items-center justify-center gap-3">
+                <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-md border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none sm:backdrop-blur-none flex items-center justify-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       setSubStep2('2A');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="bg-white hover:bg-[#FAF9F6] text-[#18191F] text-xs sm:text-sm font-semibold py-3.5 px-6 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center gap-2"
+                    className="bg-white hover:bg-[#FAF9F6] text-[#18191F] text-xs sm:text-sm font-semibold py-3.5 px-4 sm:px-6 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <i className="fa-solid fa-arrow-left text-xs"></i>
-                    <span>{t('Back to Identity & Country', 'Zurück zu Identität & Land')}</span>
+                    <span className="sm:hidden">{t('Back', 'Zurück')}</span>
+                    <span className="hidden sm:inline">{t('Back to Identity & Country', 'Zurück zu Identität & Land')}</span>
                   </button>
                   <button
                     type="button"
                     onClick={handleGoToStep3}
-                    className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-xs sm:text-sm font-semibold tracking-wide py-3.5 px-8 sm:px-10 rounded-2xl transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer flex-1 sm:flex-none sm:min-w-[240px] flex items-center justify-center gap-2.5"
+                    className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-xs sm:text-sm font-semibold tracking-wide py-3.5 px-5 sm:px-10 rounded-2xl transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer flex-1 sm:flex-none sm:min-w-[240px] flex items-center justify-center gap-2 whitespace-nowrap"
                   >
-                    <span>{t('Continue to Club Selection', 'Weiter zur Vereinswahl')}</span>
+                    <span className="sm:hidden">{t('Choose Club', 'Verein wählen')}</span>
+                    <span className="hidden sm:inline">{t('Continue to Club Selection', 'Weiter zur Vereinswahl')}</span>
                     <i className="fa-solid fa-arrow-right text-xs"></i>
                   </button>
                 </div>
@@ -1472,15 +1474,22 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
           {/* CR27_Footy Real Name Pack Status & Responsive Toggle */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 max-w-5xl mx-auto mb-6 px-1">
-            <div className="inline-flex items-center gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-[#E6E3DC] text-xs shadow-sm">
+            <div className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-[#E6E3DC] text-xs shadow-sm min-w-0">
               <span className={`w-2 h-2 rounded-full shrink-0 ${isModActive ? 'bg-emerald-600 ring-2 ring-emerald-500/25' : 'bg-[#9A9890]'}`} />
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="font-bold text-[#18191F] tracking-tight">CR27_Footy Pack</span>
-                <span className="text-[#D4CFC4]">·</span>
+              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <span className="font-bold text-[#18191F] tracking-tight whitespace-nowrap shrink-0">CR27_Footy Pack</span>
+                <span className="text-[#D4CFC4] shrink-0">·</span>
                 <span className="text-[#52525B] font-medium truncate">
-                  {isModActive
-                    ? (isDe ? '1.202 reale Vereine & Wappen aktiv' : '1,202 verified clubs & crests active')
-                    : (isDe ? 'Lizenzfreie Standard-Namen' : 'Standard copyright-safe names')}
+                  <span className="sm:hidden">
+                    {isModActive
+                      ? (isDe ? '1.202 reale Vereine' : '1,202 real clubs')
+                      : (isDe ? 'Standard-Namen' : 'Standard names')}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {isModActive
+                      ? (isDe ? '1.202 reale Vereine & Wappen aktiv' : '1,202 verified clubs & crests active')
+                      : (isDe ? 'Lizenzfreie Standard-Namen' : 'Standard copyright-safe names')}
+                  </span>
                 </span>
               </div>
             </div>
@@ -1655,9 +1664,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     type="text"
                     value={searchQuery}
                     onChange={(e) => handleSearchChange(e.target.value)}
-                    placeholder={isModActive
-                      ? (isDe ? 'Verein suchen... (z.B. Bayern, Dortmund, Real Madrid, Arsenal)' : 'Search club by name... (e.g. Bayern, Dortmund, Real Madrid, Arsenal)')
-                      : (isDe ? 'Verein suchen... (z.B. Bavaria, Prussia, Manchester Blue)' : 'Search club by name... (e.g. Bavaria, Prussia, Manchester Blue)')}
+                    placeholder={isDe ? 'Verein suchen...' : 'Search club name...'}
                     enterKeyHint="search"
                     autoComplete="off"
                     autoCorrect="off"
@@ -2164,11 +2171,14 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                               <span>{isDe ? archConfig.labelDe : archConfig.labelEn}</span>
                             </span>
 
-                            <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold transition-colors ${
-                              isSelected
-                                ? 'bg-[#18191F] text-white border border-[#18191F]'
-                                : 'bg-[#F6F5F1] border border-[#E6E3DC] text-[#52525B]'
-                            }`}>{coach.strength}</span>
+                            {coach.strength &&
+                              coach.strength.trim().toLowerCase() !== (isDe ? archConfig.labelDe : archConfig.labelEn).trim().toLowerCase() && (
+                              <span className={`text-[10px] px-2 py-0.5 rounded-md font-semibold transition-colors ${
+                                isSelected
+                                  ? 'bg-[#18191F] text-white border border-[#18191F]'
+                                  : 'bg-[#F6F5F1] border border-[#E6E3DC] text-[#52525B]'
+                              }`}>{coach.strength}</span>
+                            )}
                           </div>
 
                           <div className="text-xs sm:text-sm flex items-center gap-2 flex-wrap">
@@ -2226,16 +2236,18 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             );
           })()}
 
-          <div className="mt-8 flex gap-3">
+          {/* Sticky Mobile Action Bar */}
+          <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-md border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:backdrop-blur-none mt-6 sm:mt-8 flex gap-2.5 sm:gap-3">
             <button 
               type="button" 
               onClick={() => setStep(3)} 
-              className="bg-white hover:bg-[#FAF9F6] text-[#18191F] font-semibold text-xs sm:text-sm py-3.5 px-7 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center gap-2"
+              className="bg-white hover:bg-[#FAF9F6] text-[#18191F] font-semibold text-xs sm:text-sm py-3.5 px-5 sm:px-7 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
             >
               <i className="fa-solid fa-arrow-left text-xs"></i>
               <span>{t('Back', 'Zurück')}</span>
             </button>
             <button 
+              type="button"
               onClick={() => {
                 onStartGame({
                   club: selectedClubForArchetype,
@@ -2248,7 +2260,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   coach: selectedCoach || undefined,
                 });
               }}
-              className={`flex-1 font-semibold text-xs sm:text-sm py-3.5 px-8 rounded-2xl transition-all duration-200 cursor-pointer ${
+              className={`flex-1 font-semibold text-xs sm:text-sm py-3.5 px-6 sm:px-8 rounded-2xl transition-all duration-200 cursor-pointer whitespace-nowrap ${
                 selectedCoach
                   ? 'bg-[#18191F] hover:bg-[#2A2B33] text-white shadow-[0_8px_24px_rgba(24,25,31,0.18)] active:scale-95'
                   : 'bg-[#EAE7E0] text-[#9A9890] border border-[#E6E3DC] cursor-not-allowed shadow-none'

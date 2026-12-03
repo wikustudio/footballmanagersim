@@ -272,7 +272,27 @@ export interface GameState {
   currentCoach?: Coach;
   coachTenure?: number;
   hasNewManagerBounce?: boolean;
-  currentRival?: { id: number, name: string, wins: number, draws: number, losses: number, descEn: string, descDe: string };
+  currentRival?: {
+    id: number;
+    name: string;
+    wins: number;
+    draws: number;
+    losses: number;
+    descEn: string;
+    descDe: string;
+    derbyName?: string;
+    recentResults?: ('W' | 'D' | 'L')[];
+    currentStreakType?: 'W' | 'D' | 'L';
+    currentStreakCount?: number;
+    bestWinStreak?: number;
+    lastMeetingScore?: string;
+    lastMeetingResult?: 'W' | 'D' | 'L';
+    lastMeetingYear?: number;
+    curseBrokenYear?: number;
+    seasonsApart?: number;
+    forgedYear?: number;
+  };
+  seasonFanCultureIncidents?: FanCultureIncident[];
   youthTrophies?: number;
   youthChampionshipPlayedYear?: number;
   lastYouthChampionshipResult?: { year: number; won: boolean; stage?: string };
@@ -539,6 +559,9 @@ export interface MatchdayOutcome {
   runningPosition: number;
   isUpsetWin?: boolean;
   attendance?: number;
+  isDerby?: boolean;
+  derbyName?: string;
+  derbyAttendanceBoostPct?: number;
 }
 
 export interface PendingSeasonState {
@@ -939,6 +962,20 @@ export interface PressureSeasonVerdict {
   tone: 'crisis' | 'warning' | 'triumph' | 'relief';
   boardTrustBonus?: number;
   repBonus?: number;
+}
+
+export interface FanCultureIncident {
+  id: string;
+  year: number;
+  type: 'pyro_fine' | 'derby_security_notice' | 'tifo_showcase';
+  country: string;
+  culture: 'high_pyro' | 'strict_ban' | 'choreo_tifo';
+  authorityName: string;
+  fineK: number;
+  moraleDelta: number;
+  isPyroFine: boolean;
+  headline: string;
+  summary: string;
 }
 
 declare global {

@@ -57,6 +57,12 @@ import {
   resolveStandingsForSeasonSnapshot,
 } from '../utils/seasonSnapshotHelper';
 import { evaluateTrophyHunterMilestones } from '../engine/dynastyMilestonesEngine';
+import {
+  computeRivalryStory,
+  getLiveSimStepDurationMs,
+  isFixtureAgainstRival,
+} from '../engine/rivalryEngine';
+import { getCountryFanCulture } from '../engine/fanCultureEngine';
 
 export interface InlineSimState {
   active: boolean;
@@ -1000,58 +1006,93 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   ? realizedScheduleAvg
                   : avgAtt;
 
+              const isArchRivalFixture = Boolean(
+                currentOutcome && isFixtureAgainstRival(currentOutcome, state.currentRival)
+              );
+              const liveDerbyBanner =
+                inlineSim.active && isArchRivalFixture
+                  ? (() => {
+                      const fanCulture = getCountryFanCulture(state.club.country);
+                      const pauseDurationMs = getLiveSimStepDurationMs({
+                        isDerby: true,
+                        isFastMode: inlineSim.isFastMode,
+                      });
+                      const story = computeRivalryStory(
+                        state.currentRival,
+                        state.club.name,
+                        state.club.country,
+                        state.year
+                      );
+                      return {
+                        derbyName: currentOutcome?.derbyName || story.derbyName,
+                        rivalryTitle: story.rivalryTitle,
+                        streakText: story.streakText,
+                        attendanceBoostPct: currentOutcome?.derbyAttendanceBoostPct,
+                        isPyroCulture: fanCulture.allowsPyroVisuals,
+                        pauseDurationMs,
+                        isArchRival: true,
+                      };
+                    })()
+                  : null;
+
               return (
-                <StadiumBowl3D
-                  club={state.club}
-                  namingRights={state.stadiumNamingRights}
-                  pitchDesignId={state.pitchDesign}
-                  stadiumStyle={state.stadiumStyle}
-                  roofType={state.stadiumRoofType}
-                  floodlightType={state.stadiumFloodlightType}
-                  scoreboardType={state.stadiumScoreboardType}
-                  stadiumColor={state.stadiumColor}
-                  stadiumSecondaryColor={state.stadiumSecondaryColor}
-                  stadiumPolicy={state.stadiumPolicy || 'balanced'}
-                  vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
-                  attendance={displayedAttendance}
-                  capacity={maxAtt}
-                  isLive={inlineSim.active}
-                  currentOutcome={currentOutcome}
-                  currentMatchday={playedMatchdays}
-                  totalMatchdays={totalMds}
-                  subTick={inlineSim.subTick}
-                  opponentName={previewOpponent.name}
-                  opponentColor={previewOpponent.color}
-                  opponentClub={previewOpponent}
-                  userGoals={currentOutcome?.userGoals ?? 0}
-                  oppGoals={currentOutcome?.oppGoals ?? 0}
-                  userRecord={userRec}
-                  oppRecord={oppRec}
-                  tacticLabel={state.tactic || 'Total Football'}
-                  supercupEligibility={supercupEligibility}
-                  seasonPhase={state.seasonPhase}
-                  isFastMode={inlineSim.isFastMode}
-                  onSimulateSeason={onSimulateSeason}
-                  onOpenSupercup={onOpenSupercup}
-                  onToggleSimSpeed={onToggleSimSpeed}
-                  onSkipInlineSim={onSkipInlineSim}
-                  isModActive={isModActive}
-                  activeSponsorName={recentSponsorName}
-                  cameraAngle={cameraAngle}
-                  onCameraChange={onCameraChange}
-                />
+                <>
+                  <StadiumBowl3D
+                    club={state.club}
+                    namingRights={state.stadiumNamingRights}
+                    pitchDesignId={state.pitchDesign}
+                    stadiumStyle={state.stadiumStyle}
+                    roofType={state.stadiumRoofType}
+                    floodlightType={state.stadiumFloodlightType}
+                    scoreboardType={state.stadiumScoreboardType}
+                    stadiumColor={state.stadiumColor}
+                    stadiumSecondaryColor={state.stadiumSecondaryColor}
+                    stadiumPolicy={state.stadiumPolicy || 'balanced'}
+                    vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
+                    attendance={displayedAttendance}
+                    capacity={maxAtt}
+                    isLive={inlineSim.active}
+                    currentOutcome={currentOutcome}
+                    currentMatchday={playedMatchdays}
+                    totalMatchdays={totalMds}
+                    subTick={inlineSim.subTick}
+                    opponentName={previewOpponent.name}
+                    opponentColor={previewOpponent.color}
+                    opponentClub={previewOpponent}
+                    userGoals={currentOutcome?.userGoals ?? 0}
+                    oppGoals={currentOutcome?.oppGoals ?? 0}
+                    userRecord={userRec}
+                    oppRecord={oppRec}
+                    tacticLabel={state.tactic || 'Total Football'}
+                    supercupEligibility={supercupEligibility}
+                    seasonPhase={state.seasonPhase}
+                    isFastMode={inlineSim.isFastMode}
+                    onSimulateSeason={onSimulateSeason}
+                    onOpenSupercup={onOpenSupercup}
+                    onToggleSimSpeed={onToggleSimSpeed}
+                    onSkipInlineSim={onSkipInlineSim}
+                    isModActive={isModActive}
+                    activeSponsorName={recentSponsorName}
+                    cameraAngle={cameraAngle}
+                    onCameraChange={onCameraChange}
+                    derbyBanner={liveDerbyBanner}
+                  />
+                  {/* Live Matchday Progress Track (Warms to amber during a live derby pause) */}
+                  {(inlineSim.active || playedMatchdays > 0) && (
+                    <div className="w-full h-1.5 rounded-full bg-[#EAE7E0] overflow-hidden mt-2">
+                      <div
+                        className={`h-full transition-all duration-200 ${
+                          liveDerbyBanner
+                            ? 'bg-gradient-to-r from-amber-500 to-rose-600'
+                            : 'bg-[#18191F]'
+                        }`}
+                        style={{ width: `${Math.max(5, progressPct)}%` }}
+                      />
+                    </div>
+                  )}
+                </>
               );
             })()}
-
-            {/* Live Matchday Progress Track (Visible cleanly during sim / winter break) */}
-            {(inlineSim.active || playedMatchdays > 0) && (
-              <div className="w-full h-1.5 rounded-full bg-[#EAE7E0] overflow-hidden">
-                <div
-                  className="h-full bg-[#18191F] transition-all duration-200"
-                  style={{ width: `${Math.max(5, progressPct)}%` }}
-                />
-              </div>
-            )}
           </div>
 
           {/* Season & Club History Archive (Stretches to align bottom edge) */}

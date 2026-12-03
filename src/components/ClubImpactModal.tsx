@@ -4,6 +4,7 @@ import { GameState, Language, BoardVision } from '../types';
 import { calculateClubReputation } from '../data/gameConstants';
 import { generateBoardVision } from '../engine/boardVisionEngine';
 import { getPressureLevelMeta } from '../engine/pressureEngine';
+import { computeRivalryStory } from '../engine/rivalryEngine';
 
 interface ClubImpactModalProps {
   state: GameState;
@@ -523,59 +524,117 @@ export const ClubImpactModal: React.FC<ClubImpactModalProps> = ({
               </div>
 
               {/* Dynamic Arch Rivalry Record */}
-              {state.currentRival && (
-                <div className="bg-[#FAF9F6] rounded-2xl sm:rounded-3xl border border-[#E6E3DC] overflow-hidden">
-                  <div className="p-4 sm:p-5 border-b border-[#E6E3DC]">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center text-sm shrink-0">
-                          <i className="fas fa-fire"></i>
-                        </div>
-                        <div>
-                          <div className="text-[10px] uppercase font-bold tracking-wider text-rose-700">
-                            Arch Rival Derby
+              {state.currentRival && (() => {
+                const story = computeRivalryStory(
+                  state.currentRival,
+                  state.club.name,
+                  state.club.country,
+                  state.year
+                );
+                const titleColor =
+                  story.tone === 'curse_breaker'
+                    ? 'text-amber-700'
+                    : story.tone === 'dominant'
+                    ? 'text-emerald-700'
+                    : story.tone === 'nemesis'
+                    ? 'text-rose-700'
+                    : 'text-[#4B5563]';
+
+                return (
+                  <div
+                    data-testid="rivalry-chronicle-card"
+                    className="bg-[#FAF9F6] rounded-2xl sm:rounded-3xl border border-[#E6E3DC] overflow-hidden"
+                  >
+                    <div className="p-4 sm:p-5 border-b border-[#E6E3DC]">
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div className="w-10 h-10 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 flex items-center justify-center text-sm shrink-0">
+                            <i className="fas fa-fire"></i>
                           </div>
-                          <div className="text-base font-bold text-[#18191F]">
-                            {state.currentRival.name}
+                          <div className="min-w-0">
+                            <div className="text-[10px] uppercase font-bold tracking-wider text-rose-700 truncate">
+                              {story.derbyName}
+                            </div>
+                            <div className="text-base font-bold text-[#18191F] truncate">
+                              vs {state.currentRival.name}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="text-right shrink-0">
+                          <div className={`text-[11px] font-bold uppercase tracking-wider ${titleColor}`}>
+                            {story.rivalryTitle}
+                          </div>
+                          <div className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
+                            {story.streakText}
                           </div>
                         </div>
                       </div>
 
-                      <span className="text-[10px] font-semibold text-[#4B5563] uppercase bg-white px-2.5 py-1 rounded-lg border border-[#E6E3DC] shrink-0">
-                        Head-to-Head Derby
-                      </span>
+                      <p className="text-xs text-[#4B5563] italic mt-3 leading-relaxed">
+                        "{state.currentRival.descEn || state.currentRival.descDe || 'Fierce regional competitors contesting local bragging rights.'}"
+                      </p>
+
+                      {(story.recentResults.length > 0 || story.lastMeetingText) && (
+                        <div className="mt-3 pt-2.5 border-t border-[#E6E3DC]/70 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          {story.recentResults.length > 0 && (
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-[10px] uppercase font-semibold tracking-wider text-[#6B7280]">
+                                Last {story.recentResults.length}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {story.recentResults.map((res, idx) => (
+                                  <span
+                                    key={idx}
+                                    className={`w-5 h-5 rounded-md flex items-center justify-center text-[10px] font-bold tabular-nums ${
+                                      res === 'W'
+                                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                        : res === 'L'
+                                        ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                                        : 'bg-[#F3F1EC] text-[#4B5563] border border-[#E6E3DC]'
+                                    }`}
+                                  >
+                                    {res}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          {story.lastMeetingText && (
+                            <span className="text-[#4B5563] font-medium tabular-nums">
+                              {story.lastMeetingText}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    <p className="text-xs text-[#4B5563] italic mt-3 leading-relaxed">
-                      "{state.currentRival.descEn || state.currentRival.descDe || 'Fierce regional competitors contesting local bragging rights.'}"
-                    </p>
-                  </div>
-
-                  {/* Head-to-head score row */}
-                  <div className="p-4 bg-white flex items-center justify-around text-center">
-                    <div>
-                      <div className="text-2xl font-bold text-emerald-700 leading-none tabular-nums">
-                        {state.currentRival.wins}
+                    {/* Head-to-head score row */}
+                    <div className="p-4 bg-white flex items-center justify-around text-center">
+                      <div>
+                        <div className="text-2xl font-bold text-emerald-700 leading-none tabular-nums">
+                          {state.currentRival.wins}
+                        </div>
+                        <div className="text-[10px] uppercase font-semibold text-[#6B7280] mt-1">Wins</div>
                       </div>
-                      <div className="text-[10px] uppercase font-semibold text-[#6B7280] mt-1">Wins</div>
-                    </div>
-                    <div className="text-[#D6D3CB] text-base font-light">·</div>
-                    <div>
-                      <div className="text-2xl font-bold text-[#4B5563] leading-none tabular-nums">
-                        {state.currentRival.draws}
+                      <div className="text-[#D6D3CB] text-base font-light">·</div>
+                      <div>
+                        <div className="text-2xl font-bold text-[#4B5563] leading-none tabular-nums">
+                          {state.currentRival.draws}
+                        </div>
+                        <div className="text-[10px] uppercase font-semibold text-[#6B7280] mt-1">Draws</div>
                       </div>
-                      <div className="text-[10px] uppercase font-semibold text-[#6B7280] mt-1">Draws</div>
-                    </div>
-                    <div className="text-[#D6D3CB] text-base font-light">·</div>
-                    <div>
-                      <div className="text-2xl font-bold text-rose-700 leading-none tabular-nums">
-                        {state.currentRival.losses}
+                      <div className="text-[#D6D3CB] text-base font-light">·</div>
+                      <div>
+                        <div className="text-2xl font-bold text-rose-700 leading-none tabular-nums">
+                          {state.currentRival.losses}
+                        </div>
+                        <div className="text-[10px] uppercase font-semibold text-[#6B7280] mt-1">Losses</div>
                       </div>
-                      <div className="text-[10px] uppercase font-semibold text-[#6B7280] mt-1">Losses</div>
                     </div>
                   </div>
-                </div>
-              )}
+                );
+              })()}
             </div>
           )}
         </div>

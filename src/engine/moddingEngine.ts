@@ -205,46 +205,6 @@ export const parseAndNormalizeModBudget = (
     return fallback;
   }
 
-  let normalized = parsed;
-
-  // If no suffix was provided, convert full Euros to in-engine thousands (K)
-  if (!isBillion && !isMillion && !isThousand) {
-    // 1. Full Euro sums >= 1,000,000 are full Euros across all tiers (e.g. 18,880,000 -> 18,880)
-    if (normalized >= 1000000) {
-      normalized = normalized / 1000;
-    }
-    // 2. Full Euro sums > 250,000 in Tier 1 (above €250M engine cap) or >= 100,000 in Tier 2+ (above €60M Tier 2 cap) are full Euros
-    else if ((safeTier === 1 && normalized > 250000) || (safeTier >= 2 && normalized >= 100000)) {
-      normalized = normalized / 1000;
-    }
-    // 3. For amateur / lower tiers (Tier 6-11), max engine budget is 600K.
-    // Any raw value >= 1,000 is full Euros (e.g. 18,880 or 50,000 -> 18.88K or 50K)
-    else if (safeTier >= 6 && normalized >= 1000) {
-      normalized = normalized / 1000;
-    }
-    // 4. For semi-pro tiers (Tier 4-5), any raw value >= 25,000 is full Euros
-    else if (safeTier >= 4 && normalized >= 25000) {
-      normalized = normalized / 1000;
-    }
-    // 5. For Tier 1-3, detect shorthand millions (e.g. 30 meaning €30M for Tier 1, 8 meaning €8M for Tier 2)
-    // Scale the upper bound with cMult so small-market mod budgets (e.g. 250 = 250K in Wales/India) are not multiplied by 1,000!
-    else {
-      const cMultHint = getCountryMult(country);
-      const t1ShortMax = Math.max(15, Math.round(300 * Math.min(1, cMultHint)));
-      const t2ShortMax = Math.max(8, Math.round(60 * Math.min(1, cMultHint)));
-      const t3ShortMax = Math.max(4, Math.round(15 * Math.min(1, cMultHint)));
-      if (safeTier === 1 && normalized > 0 && normalized <= t1ShortMax) {
-        normalized = normalized * 1000;
-      } else if (safeTier === 2 && normalized > 0 && normalized <= t2ShortMax) {
-        normalized = normalized * 1000;
-      } else if (safeTier === 3 && normalized > 0 && normalized <= t3ShortMax) {
-        normalized = normalized * 1000;
-      } else if (safeTier === 4 && normalized > 0 && normalized <= 4) {
-        normalized = normalized * 1000;
-      }
-    }
-  }
-
   // Country-aware starting budget bounds:
   // Calibrate min/max starting cash proportionally to national football economy (cMult)
   // so small markets (WAL/CAN/IND/IDN/BOL/SVK) and mid-markets (ARG/BRA/POR/DEN/SWE) stay grounded.
@@ -266,6 +226,46 @@ export const parseAndNormalizeModBudget = (
   } else if (cMult < 1.0) {
     maxAllowed = Math.max(25, Math.round(tierConfig.max * Math.max(0.02, cMult)));
     minAllowed = Math.max(1, Math.round(tierConfig.min * Math.max(0.02, cMult)));
+  }
+
+  let normalized = parsed;
+
+  // If no suffix was provided, convert full currency units to in-engine thousands (K)
+  if (!isBillion && !isMillion && !isThousand) {
+    // 1. Any raw value >= 1,000,000 or exceeding the country/tier K-unit ceiling is in full currency units
+    // (fixes small-market Tier 1 inversions like WAL £220,000 / CAN $200,000 / POR T5 €20,000 / GER T10 €420)
+    if (normalized >= 1000000 || normalized > maxAllowed) {
+      normalized = normalized / 1000;
+    }
+    // 2. Full currency sums >= 100,000 in Tier 2+ (above Tier 2 cap) are full units
+    else if (safeTier >= 2 && normalized >= 100000) {
+      normalized = normalized / 1000;
+    }
+    // 3. For amateur / lower tiers (Tier 6-11), max engine budget is 600K.
+    // Any raw value >= 1,000 is full currency units (e.g. 18,880 or 50,000 -> 18.88K or 50K)
+    else if (safeTier >= 6 && normalized >= 1000) {
+      normalized = normalized / 1000;
+    }
+    // 4. For semi-pro tiers (Tier 4-5), any raw value >= 25,000 is full currency units
+    else if (safeTier >= 4 && normalized >= 25000) {
+      normalized = normalized / 1000;
+    }
+    // 5. For Tier 1-3, detect shorthand millions (e.g. 30 meaning €30M for Tier 1, 8 meaning €8M for Tier 2)
+    // Scale the upper bound with cMult so small-market mod budgets (e.g. 250 = 250K in Wales/India) are not multiplied by 1,000!
+    else {
+      const t1ShortMax = Math.max(15, Math.round(300 * Math.min(1, cMult)));
+      const t2ShortMax = Math.max(8, Math.round(60 * Math.min(1, cMult)));
+      const t3ShortMax = Math.max(4, Math.round(15 * Math.min(1, cMult)));
+      if (safeTier === 1 && normalized > 0 && normalized <= t1ShortMax) {
+        normalized = normalized * 1000;
+      } else if (safeTier === 2 && normalized > 0 && normalized <= t2ShortMax) {
+        normalized = normalized * 1000;
+      } else if (safeTier === 3 && normalized > 0 && normalized <= t3ShortMax) {
+        normalized = normalized * 1000;
+      } else if (safeTier === 4 && normalized > 0 && normalized <= 4) {
+        normalized = normalized * 1000;
+      }
+    }
   }
 
   // Final economic safeguard: clamp strictly between tier minimum and tier maximum

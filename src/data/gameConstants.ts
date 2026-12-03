@@ -3019,9 +3019,9 @@ export const calculateClubFinancials = (state: {
     ? Math.max(0, Math.round(Number((state as any).stadiumNamingRights.annualPayoutK) || 0))
     : 0;
 
-  // Prudent Treasury Reserve Yield (4% p.a. on positive reserves up to tier cap & €60M FFP cap)
+  // Prudent Treasury Reserve Yield (4% p.a. on positive reserves up to tier & country FFP cap)
   const creditLimitForFin = getCreditLimit(tier, country);
-  const treasuryYield = calculateTreasuryYieldK(state.budget, creditLimitForFin);
+  const treasuryYield = calculateTreasuryYieldK(state.budget, creditLimitForFin, getLuxuryTaxThresholds(country).t1);
 
   // FIX: Do NOT include extraSponsorInc in estRevenue to prevent double-counting upfront cash
   let boardSubsidy = 0;

@@ -309,3 +309,85 @@ describe('World Cup Tactical Choices & Readiness Systems', () => {
     expect(nationalStats['Brazil'].years).toEqual([2034]);
   });
 });
+
+describe('Mobile Formatting, UX Polish & Logic Safety Audits', () => {
+  it('enforces Onboarding mobile polish, deduplicated coach badge, and sticky coach CTA bar', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const onboardingSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/Onboarding.tsx'),
+      'utf8'
+    );
+
+    // No "(coach)" typo in quotes
+    expect(onboardingSrc).not.toContain('Good man-manager (coach)');
+    // Concise mobile labels for Director Vision footer buttons
+    expect(onboardingSrc).toContain("<span className=\"sm:hidden\">{t('Choose Club', 'Verein wählen')}</span>");
+    // CR27_Footy Pack stays single-line with responsive short mobile subtitle
+    expect(onboardingSrc).toContain('whitespace-nowrap shrink-0">CR27_Footy Pack</span>');
+    // Concise club search placeholder that will not clip under club count badge on 390px
+    expect(onboardingSrc).toContain("placeholder={isDe ? 'Verein suchen...' : 'Search club name...'}");
+    // Coach strength pill deduplicated against archetype pill
+    expect(onboardingSrc).toContain(
+      'coach.strength.trim().toLowerCase() !== (isDe ? archConfig.labelDe : archConfig.labelEn).trim().toLowerCase()'
+    );
+    // Sticky mobile action bar on Step 4 (Hire Head Coach)
+    const stickyCount = (onboardingSrc.match(/sticky bottom-0 z-40/g) || []).length;
+    expect(stickyCount).toBeGreaterThanOrEqual(3);
+  });
+
+  it('enforces country-scaled Prestige unlock & guarded skills callback in DashboardHeader', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+    const headerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/DashboardHeader.tsx'),
+      'utf8'
+    );
+
+    expect(headerSrc).toContain('getPrestigeCosts(state.club.country || \'GER\').unlockThreshold');
+    expect(headerSrc).not.toContain('state.budget >= 250000');
+    expect(headerSrc).toContain('onOpenSkillsModal?.()');
+  });
+
+  it('enforces mobile scroll safety & touch-friendly sim controls in SimulatingOverlay and modals', async () => {
+    const fs = await import('fs');
+    const path = await import('path');
+
+    const simSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/SimulatingOverlay.tsx'),
+      'utf8'
+    );
+    expect(simSrc).toContain('overflow-y-auto overscroll-contain flex flex-col');
+    expect(simSrc).toContain('min-h-[30px]');
+
+    for (const modalFile of [
+      'src/components/AttendanceAnalyticsModal.tsx',
+      'src/components/StadiumNamingModal.tsx',
+      'src/components/ClubCustomizationModal.tsx',
+    ]) {
+      const src = fs.readFileSync(path.resolve(process.cwd(), modalFile), 'utf8');
+      expect(src, modalFile).toContain('overflow-y-auto overscroll-contain');
+    }
+
+    const introSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/ClubIntroModal.tsx'),
+      'utf8'
+    );
+    expect(introSrc).not.toMatch(/formatMoney\(budget\)/);
+    expect(introSrc).toContain('formatMoney(budget, country)');
+
+    const treasurySrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/CompactTreasury.tsx'),
+      'utf8'
+    );
+    expect(treasurySrc).toContain('formatMoney(budget, clubCountry)');
+
+    const transferSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'src/components/TransferModal.tsx'),
+      'utf8'
+    );
+    expect(transferSrc).toContain('formatMoney(budget, country)');
+    expect(transferSrc).toContain('text-sm sm:text-lg font-bold font-mono text-[#18191F] tracking-tight tabular-nums truncate');
+  });
+});
+

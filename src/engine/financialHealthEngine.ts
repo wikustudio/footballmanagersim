@@ -198,12 +198,14 @@ export const calculateOverdraftInterest = (
  */
 export const calculateTreasuryYieldK = (
   budget: number,
-  creditLimit: number
+  creditLimit: number,
+  ffpThresholdK: number = FFP_LUXURY_TAX_THRESHOLD_K
 ): number => {
   if (!Number.isFinite(budget) || budget <= 0) return 0;
   const safeLimit = Math.max(100, Number.isFinite(creditLimit) ? creditLimit : 1000);
-  const tierYieldCap = Math.min(FFP_LUXURY_TAX_THRESHOLD_K, Math.max(100, Math.round(safeLimit * 0.12)));
-  const eligibleReserveK = Math.min(budget, tierYieldCap, FFP_LUXURY_TAX_THRESHOLD_K);
+  const safeFfpCap = Number.isFinite(ffpThresholdK) && ffpThresholdK > 0 ? ffpThresholdK : FFP_LUXURY_TAX_THRESHOLD_K;
+  const tierYieldCap = Math.min(safeFfpCap, Math.max(100, Math.round(safeLimit * 0.12)));
+  const eligibleReserveK = Math.min(budget, tierYieldCap, safeFfpCap);
   return Math.floor(eligibleReserveK * 0.04);
 };
 
