@@ -1307,6 +1307,13 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
         expect(seg.attendeeSharePct).toBeLessThanOrEqual(100);
       }
     }
+
+    // 5. Fan Strategy ultras seat ordering: Ultras First > Balanced > Grassroots & Family > Executive Hospitality
+    const ultrasSeats = (policy: 'ultras' | 'balanced' | 'family' | 'commercial') =>
+      getSupporterBreakdown(30000, 20000, 3, policy).find((s) => s.key === 'ultras')!.seats;
+    expect(ultrasSeats('ultras')).toBeGreaterThan(ultrasSeats('balanced'));
+    expect(ultrasSeats('balanced')).toBeGreaterThan(ultrasSeats('family'));
+    expect(ultrasSeats('family')).toBeGreaterThan(ultrasSeats('commercial'));
   });
 
   it('ensures Executive Hospitality generates significantly more Ultras events, Fortress Curva generates more money-issue events, and Balanced/Family retain normal distributions', async () => {
@@ -1360,16 +1367,31 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
       type.includes('shortfall') ||
       type.includes('liquidity');
 
-    // 1. Executive Hospitality policy: deals with much more ultras events
-    const commercialState = { ...baseState, stadiumPolicy: 'commercial' };
+    const isBoycottType = (type: string) =>
+      type === 'commercial_ultras_silent_boycott' ||
+      type === 'ticket_boycott_crisis' ||
+      type === 'fan_ticket_protest' ||
+      type === 'ticket_protest' ||
+      type.includes('boycott');
+
+    // 1. Executive Hospitality policy: deals with much more ultras & boycott events (even in top-half seasons)
+    const commercialState = {
+      ...baseState,
+      stadiumPolicy: 'commercial',
+      history: [{ year: 2025, pos: 4, tier: 2 }],
+    };
     let commercialUltrasCount = 0;
-    const TRIALS = 150;
+    let commercialBoycottCount = 0;
+    const TRIALS = 200;
     for (let i = 0; i < TRIALS; i++) {
       const ev = generateRandomEvent(commercialState);
       if (ev && isUltrasType(ev.type)) commercialUltrasCount++;
+      if (ev && isBoycottType(ev.type)) commercialBoycottCount++;
     }
     const commercialUltrasRate = commercialUltrasCount / TRIALS;
-    expect(commercialUltrasRate).toBeGreaterThanOrEqual(0.40); // 60% boost ensures ~50-70% ultras events
+    const commercialBoycottRate = commercialBoycottCount / TRIALS;
+    expect(commercialUltrasRate).toBeGreaterThanOrEqual(0.55); // 72% boost ensures frequent ultras protests
+    expect(commercialBoycottRate).toBeGreaterThanOrEqual(0.25); // High boycott priority under Executive Hospitality
 
     // 2. Fortress Curva policy: deals with much more money issue events
     const ultrasState = { ...baseState, stadiumPolicy: 'ultras' };
@@ -1381,15 +1403,23 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const curvaMoneyRate = curvaMoneyCount / TRIALS;
     expect(curvaMoneyRate).toBeGreaterThanOrEqual(0.40); // 60% boost ensures ~50-70% money events
 
-    // 3. Balanced policy: normal event distribution (neither boosted to 50%+)
-    const balancedState = { ...baseState, stadiumPolicy: 'balanced' };
+    // 3. Balanced policy: normal event distribution (neither boosted to 50%+, low boycott rate)
+    const balancedState = {
+      ...baseState,
+      stadiumPolicy: 'balanced',
+      history: [{ year: 2025, pos: 4, tier: 2 }],
+    };
     let balancedUltrasCount = 0;
+    let balancedBoycottCount = 0;
     for (let i = 0; i < TRIALS; i++) {
       const ev = generateRandomEvent(balancedState);
       if (ev && isUltrasType(ev.type)) balancedUltrasCount++;
+      if (ev && isBoycottType(ev.type)) balancedBoycottCount++;
     }
     const balancedUltrasRate = balancedUltrasCount / TRIALS;
+    const balancedBoycottRate = balancedBoycottCount / TRIALS;
     expect(balancedUltrasRate).toBeLessThan(0.30); // Normal baseline pool rate is typically ~5-15%
+    expect(commercialBoycottRate).toBeGreaterThan(balancedBoycottRate * 3);
 
     // 4. Test resolution of dedicated policy events
     const mockUltrasEv: any = {

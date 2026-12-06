@@ -9,6 +9,7 @@
 
 import * as THREE from 'three';
 import {
+  ActiveRareStadiumEvent,
   Club,
   MatchPhase,
   PitchDesignId,
@@ -16,6 +17,7 @@ import {
   StadiumFloodlightType,
   StadiumRoofType,
   StadiumScoreboardType,
+  StadiumSeatPattern,
 } from '../types';
 import {
   PitchDesignConfig,
@@ -38,12 +40,28 @@ import {
   buildStadiumSeatLayout,
   computePyroBurstEnvelope,
   computeStadiumDimensions3D,
+  computeUltrasSectionTierScale,
   evaluateInstancedFanWave,
   hashDeterministic,
   isSeatOccupied,
   isWorldCupAwayHalfSeat,
+  isCommercializedGoalLightShowAllowed,
   resolveArenaMediaLevel,
 } from './stadiumWebGLCrowd';
+import type {
+  Player3DRuntimeKinematics,
+  TacticalPhilosophy3DProfile,
+} from './match3DSimEngine';
+import type { MatchdayWeatherType } from './stadiumWeatherEngine';
+import {
+  DUSSELDORF_CONFETTI_PALETTE,
+  PIXELATED_AWAY_PALETTE,
+  buildPixelatedClubPalette,
+  computeStandingFanMetrics,
+  isStandingSectionSeat,
+  normalizeStadiumSeatPattern,
+  resolveSeatPatternToneIndex,
+} from './stadiumSeatPatternEngine';
 
 export interface WorldCupAtmosphereConfig {
   active: boolean;
@@ -68,6 +86,9 @@ export interface StadiumWebGLStructuralConfig {
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
   stadiumSecondaryColor?: string;
+  stadiumSeatPattern?: StadiumSeatPattern;
+  ultrasStandingSection?: boolean;
+  stadiumPolicy?: string;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
   worldCupMode?: WorldCupAtmosphereConfig;
@@ -82,6 +103,7 @@ export interface StadiumWebGLLiveCrowdState {
   isDaytime: boolean;
   matchdaySpreadSeed?: number;
   worldCupMode?: WorldCupAtmosphereConfig;
+  rareStadiumEvent?: ActiveRareStadiumEvent | null;
 }
 
 export interface WavingFlagHandle {
@@ -201,7 +223,14 @@ export interface StadiumWebGLSceneRig {
       isDerby?: boolean;
       ballX?: number;
       ballZ?: number;
+      rareStadiumEvent?: ActiveRareStadiumEvent | null;
+      weather?: MatchdayWeatherType;
     }
+  ) => void;
+  updateTacticalOverlay: (
+    visible: boolean,
+    profile: TacticalPhilosophy3DProfile,
+    homePlayers: ReadonlyArray<Player3DRuntimeKinematics>
   ) => void;
   updateJumbotron: (params: {
     homeShort: string;
@@ -217,6 +246,7 @@ export interface StadiumWebGLSceneRig {
   updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
   updateAwayTeamColors: (awayHex: string) => void;
   updateStadiumColors: (primary?: string, secondary?: string) => void;
+  updateSeatAppearance: (pattern: StadiumSeatPattern, ultrasStanding: boolean) => void;
   dispose: () => void;
 }
 
@@ -623,7 +653,8 @@ function createCurvaBannerTexture(
   label: string,
   primaryHex: string,
   secondaryHex: string,
-  textHex: string
+  textHex: string,
+  maxChars: number = 18
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -643,11 +674,13 @@ function createCurvaBannerTexture(
     ctx.fillRect(canvas.width - 22 - i * 16, 18, 8, canvas.height - 36);
   }
 
+  const displayText = label.toUpperCase().slice(0, maxChars);
+  const fontSize = displayText.length > 22 ? 26 : displayText.length > 16 ? 32 : 40;
   ctx.fillStyle = textHex;
-  ctx.font = '900 40px Inter, system-ui, sans-serif';
+  ctx.font = `900 ${fontSize}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label.toUpperCase().slice(0, 18), canvas.width / 2, canvas.height / 2 + 1);
+  ctx.fillText(displayText, canvas.width / 2, canvas.height / 2 + 1);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -1359,7 +1392,17 @@ export function buildStadiumWebGLScene(
   const iconic = config.iconicStadium;
   const isBombonera = Boolean(iconic?.asymmetricForegroundPalcos);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
-  const layout = buildStadiumSeatLayout(dims);
+  const ultrasTierProfile = computeUltrasSectionTierScale(
+    config.club.tier,
+    config.worldCupMode?.active,
+    config.stadiumPolicy
+  );
+  const layout = buildStadiumSeatLayout(
+    dims,
+    config.club.tier,
+    config.worldCupMode?.active,
+    config.stadiumPolicy
+  );
 
   const resolveStadiumPalette = (rawPrimary?: string, rawSecondary?: string) => {
     const hasCustom = Boolean(rawPrimary && /^#[0-9A-Fa-f]{6}$/.test(rawPrimary.trim()));
@@ -1609,13 +1652,35 @@ export function buildStadiumWebGLScene(
       hasCustomStadiumColor ? customPrimaryHex : bannerTheme.primary
     )
   );
+  const pitchMat = trackMat(new THREE.MeshBasicMaterial({ map: pitchTex }));
   const pitchMesh = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(dims.pitchHalfX * 2, dims.pitchHalfZ * 2)),
-    trackMat(new THREE.MeshBasicMaterial({ map: pitchTex }))
+    pitchMat
   );
   pitchMesh.rotation.x = -Math.PI / 2;
   pitchMesh.position.y = 0.02;
   scene.add(pitchMesh);
+
+  // Subtle wet-turf / winter frost sheen overlay (offset with polygonOffset to prevent Z-fighting)
+  const pitchWeatherSheenMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#BAE6FD',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  const pitchWeatherSheen = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(dims.pitchHalfX * 2, dims.pitchHalfZ * 2)),
+    pitchWeatherSheenMat
+  );
+  pitchWeatherSheen.rotation.x = -Math.PI / 2;
+  pitchWeatherSheen.position.y = 0.032;
+  pitchWeatherSheen.visible = false;
+  scene.add(pitchWeatherSheen);
 
   // 3D Goals + Nets
   const postMat = makeToon('#F8FAFC');
@@ -1897,6 +1962,49 @@ export function buildStadiumWebGLScene(
   // =========================================================================
   // Bright sunlit architectural concrete terrace bowl (never an all-black pit!)
   const concreteStepMat = makeToon('#B4C0CE');
+  const curvaBannerMaterials: THREE.MeshBasicMaterial[] = [];
+  const capoDrumMeshes: THREE.Mesh[] = [];
+  const defaultCurvaBannerTex = trackTex(
+    createCurvaBannerTexture(
+      `${config.club.name.split(' ')[0]} CURVA`,
+      bannerTheme.primary,
+      bannerTheme.secondary,
+      bannerTheme.bannerText
+    )
+  );
+  defaultCurvaBannerTex.anisotropy = maxAnisotropy;
+  const rareCurvaBannerTexCache = new Map<string, THREE.CanvasTexture>();
+  const getRareCurvaBannerTex = (event?: ActiveRareStadiumEvent | null): THREE.CanvasTexture => {
+    if (!event) return defaultCurvaBannerTex;
+    const cacheKey = `${event.type}:${event.bannerText}`;
+    const cached = rareCurvaBannerTexCache.get(cacheKey);
+    if (cached) return cached;
+    let tex: THREE.CanvasTexture;
+    if (event.type === 'ultra_strike') {
+      // Stark black-on-white protest banner with crimson warning bars
+      tex = trackTex(
+        createCurvaBannerTexture(event.bannerText || 'CURVA BOYCOTT · DIRECTOR OUT', '#F8FAFC', '#DC2626', '#0F172A', 30)
+      );
+    } else if (event.type === 'stadium_ban') {
+      // Dark disciplinary closed-doors banner
+      tex = trackTex(
+        createCurvaBannerTexture(event.bannerText || 'CLOSED DOORS · STADIUM BAN', '#0F172A', '#E11D48', '#F8FAFC', 30)
+      );
+    } else if (event.type === 'corporate_sponsor_summit') {
+      // Luxury obsidian & champagne-gold VIP Gala banner for Executive Hospitality Sponsor Summit
+      tex = trackTex(
+        createCurvaBannerTexture(event.bannerText || 'GLOBAL SPONSOR SUMMIT · VIP GALA', '#111827', '#F59E0B', '#FEF3C7', 28)
+      );
+    } else {
+      // Royal championship gold commemorative banner for Club Legend Testimonial
+      tex = trackTex(
+        createCurvaBannerTexture(event.bannerText || 'CLUB LEGEND TESTIMONIAL', '#78350F', '#FACC15', '#FEF9C3', 30)
+      );
+    }
+    tex.anisotropy = maxAnisotropy;
+    rareCurvaBannerTexCache.set(cacheKey, tex);
+    return tex;
+  };
 
   // Club-matched or user-customized exterior stadium cladding; authentic original facades for iconic venues unless custom color is active!
   const exteriorWallHex = initialPalette.exteriorWallHex;
@@ -2227,27 +2335,37 @@ export function buildStadiumWebGLScene(
       scene.add(pillar);
     }
 
-    // Home Curva Bold Crested Banner & Capo Drums along West (-X) oval inner curve
-    const bannerTex = trackTex(
-      createCurvaBannerTexture(
-        `${config.club.name.split(' ')[0]} CURVA`,
-        bannerTheme.primary,
-        bannerTheme.secondary,
-        bannerTheme.bannerText
-      )
-    );
+    // Home Curva Bold Crested Banner & Capo Drums along West (-X) oval inner curve (tier-scaled!)
+    const curvaBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: defaultCurvaBannerTex }));
+    curvaBannerMaterials.push(curvaBannerMat);
+    const ovalBannerW = Math.max(3.2, 11.0 * ultrasTierProfile.spanFrac);
+    const ovalBannerH = 0.78 + 0.27 * ultrasTierProfile.spanFrac;
     const curvaBanner = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(11.0, 1.05)),
-      trackMat(new THREE.MeshBasicMaterial({ map: bannerTex }))
+      trackGeo(new THREE.PlaneGeometry(ovalBannerW, ovalBannerH)),
+      curvaBannerMat
     );
     curvaBanner.rotation.y = Math.PI / 2;
-    curvaBanner.position.set(-(dims.ovalInnerRx - 0.16), 0.72, 0);
+    curvaBanner.position.set(-(dims.ovalInnerRx - 0.16), ovalBannerH * 0.5 + 0.22, 0);
     scene.add(curvaBanner);
 
     const drumMat = makeToon(bannerTheme.secondary);
-    for (const dz of [-1.4, 1.4]) {
-      const drum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 8)), drumMat);
-      drum.position.set(-(dims.ovalInnerRx - 0.65), 0.35, dz);
+    const ovalDrumOffsets = ultrasTierProfile.hasDualDrums
+      ? [-1.4 * ultrasTierProfile.capoScale, 1.4 * ultrasTierProfile.capoScale]
+      : [0];
+    for (const dz of ovalDrumOffsets) {
+      const drum = new THREE.Mesh(
+        trackGeo(
+          new THREE.CylinderGeometry(
+            0.32 * ultrasTierProfile.capoScale,
+            0.32 * ultrasTierProfile.capoScale,
+            0.45 * ultrasTierProfile.capoScale,
+            8
+          )
+        ),
+        drumMat
+      );
+      drum.position.set(-(dims.ovalInnerRx - 0.65), 0.35 * ultrasTierProfile.capoScale, dz);
+      capoDrumMeshes.push(drum);
       scene.add(drum);
     }
 
@@ -2444,28 +2562,38 @@ export function buildStadiumWebGLScene(
     const len = dims.isSemiProGround ? dims.straightHalfZ * 1.7 : dims.straightHalfZ * 2;
     buildStandWedge(len, dims.standDepth, dims.standHeight, -dims.standInnerX, 0, Math.PI, true);
 
-    // Home Curva Bold Crested Banner & Capo Drum Platform!
-    const bannerTex = trackTex(
-      createCurvaBannerTexture(
-        `${config.club.name.split(' ')[0]} CURVA`,
-        bannerTheme.primary,
-        bannerTheme.secondary,
-        bannerTheme.bannerText
-      )
-    );
+    // Home Curva Bold Crested Banner & Capo Drum Platform (scaled by league tier!)
+    const curvaBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: defaultCurvaBannerTex }));
+    curvaBannerMaterials.push(curvaBannerMat);
+    const rectBannerW = Math.max(3.0, len * 0.72 * ultrasTierProfile.spanFrac);
+    const rectBannerH = 0.78 + 0.27 * ultrasTierProfile.spanFrac;
     const curvaBanner = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(len * 0.72, 1.05)),
-      trackMat(new THREE.MeshBasicMaterial({ map: bannerTex }))
+      trackGeo(new THREE.PlaneGeometry(rectBannerW, rectBannerH)),
+      curvaBannerMat
     );
     curvaBanner.rotation.y = Math.PI / 2;
-    curvaBanner.position.set(-(dims.standInnerX - 0.16), 0.72, 0);
+    curvaBanner.position.set(-(dims.standInnerX - 0.16), rectBannerH * 0.5 + 0.22, 0);
     scene.add(curvaBanner);
 
-    // Capo stand + twin bass drums right in front of the Home Curva
+    // Capo stand + bass drum(s) right in front of the Home Curva (single drum in lower amateur tiers)
     const drumMat = makeToon(bannerTheme.secondary);
-    for (const dz of [-1.2, 1.2]) {
-      const drum = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.45, 8)), drumMat);
-      drum.position.set(-(dims.standInnerX - 0.55), 0.35, dz);
+    const rectDrumOffsets = ultrasTierProfile.hasDualDrums
+      ? [-1.2 * ultrasTierProfile.capoScale, 1.2 * ultrasTierProfile.capoScale]
+      : [0];
+    for (const dz of rectDrumOffsets) {
+      const drum = new THREE.Mesh(
+        trackGeo(
+          new THREE.CylinderGeometry(
+            0.32 * ultrasTierProfile.capoScale,
+            0.32 * ultrasTierProfile.capoScale,
+            0.45 * ultrasTierProfile.capoScale,
+            8
+          )
+        ),
+        drumMat
+      );
+      drum.position.set(-(dims.standInnerX - 0.55), 0.35 * ultrasTierProfile.capoScale, dz);
+      capoDrumMeshes.push(drum);
       scene.add(drum);
     }
   }
@@ -3127,10 +3255,14 @@ export function buildStadiumWebGLScene(
         bannerTheme.bannerText
       )
     );
+    const ultraSpan = endSpan * ultrasTierProfile.spanFrac;
     const ultrasBannerWidth = dims.isOvalTrackBowl
-      ? Math.min(endSpan * 0.7, 9.2)
-      : endSpan * 0.88;
-    const ultrasBannerHeight = Math.min(1.18, Math.max(0.76, dims.standHeight * 0.23));
+      ? Math.max(3.2, Math.min(endSpan * 0.7, 9.2) * ultrasTierProfile.spanFrac)
+      : Math.max(3.2, ultraSpan * 0.9);
+    const ultrasBannerHeight = Math.min(
+      1.18,
+      Math.max(0.68, dims.standHeight * 0.23 * (0.76 + 0.24 * ultrasTierProfile.spanFrac))
+    );
     const ultrasBanner = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(ultrasBannerWidth, ultrasBannerHeight)),
       trackMat(new THREE.MeshBasicMaterial({ map: ultrasBannerTex, side: THREE.DoubleSide }))
@@ -3139,18 +3271,29 @@ export function buildStadiumWebGLScene(
     ultrasBanner.position.set(-(homeEdgeX - 0.14), ultrasBannerHeight * 0.5 + 0.36, 0);
     policyGroups.ultras.add(ultrasBanner);
 
-    // Safe-standing metallic crush barrier rails tiered up the Home Curva (ellipse-aligned on oval bowls!)
+    // Safe-standing metallic crush barrier rails tiered up the active Home Curva (ellipse-aligned on oval bowls!)
+    // Grouped separately so they hide automatically when the dedicated Safe-Standing Terrace is installed.
+    const policyUltrasRails = new THREE.Group();
     if (dims.isOvalTrackBowl) {
-      const segs = 5;
-      const arcStart = Math.PI - 0.32;
-      const arcEnd = Math.PI + 0.32;
-      for (let r = 0; r < 3; r++) {
-        const rf = 0.24 + r * 0.26;
+      const segs = Math.max(2, Math.round(5 * ultrasTierProfile.spanFrac));
+      const railHalfArc = 0.32 * ultrasTierProfile.spanFrac;
+      const arcStart = Math.PI - railHalfArc;
+      const arcEnd = Math.PI + railHalfArc;
+      const ovalRailRows = Math.max(1, Math.round(3 * ultrasTierProfile.depthFrac));
+      for (let r = 0; r < ovalRailRows; r++) {
+        const rf =
+          ovalRailRows === 1
+            ? Math.min(0.28, ultrasTierProfile.depthFrac * 0.55)
+            : 0.16 + (r / (ovalRailRows - 1)) * Math.max(0.18, ultrasTierProfile.depthFrac * 0.64);
         const d = deckProfileDepth(rf);
-        const ry = deckProfileY(rf, dims.standHeight) + 0.48;
         for (let s = 0; s < segs; s++) {
           const t0 = arcStart + (s / segs) * (arcEnd - arcStart);
           const t1 = arcStart + ((s + 1) / segs) * (arcEnd - arcStart);
+          const tMid = (t0 + t1) * 0.5;
+          const localH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(tMid)) * 0.65;
+          const ry = deckProfileY(rf, localH) + 0.48;
           const x0 = Math.cos(t0) * (dims.ovalInnerRx + d);
           const z0 = Math.sin(t0) * (dims.ovalInnerRz + d);
           const x1 = Math.cos(t1) * (dims.ovalInnerRx + d);
@@ -3162,69 +3305,97 @@ export function buildStadiumWebGLScene(
           );
           rail.position.set((x0 + x1) * 0.5, ry, (z0 + z1) * 0.5);
           rail.rotation.y = Math.atan2(x1 - x0, z1 - z0);
-          policyGroups.ultras.add(rail);
+          policyUltrasRails.add(rail);
         }
       }
     } else {
-      const railRows = isCompactStand ? 2 : 3;
+      const baseRailRows = isCompactStand ? 2 : 3;
+      const railRows = Math.max(1, Math.round(baseRailRows * ultrasTierProfile.depthFrac));
+      const railSpan = Math.max(2.6, ultraSpan * 0.84);
       for (let r = 0; r < railRows; r++) {
-        const rf = 0.26 + r * 0.26;
+        const rf =
+          railRows === 1
+            ? Math.min(0.26, ultrasTierProfile.depthFrac * 0.55)
+            : 0.18 + (r / (railRows - 1)) * Math.max(0.16, ultrasTierProfile.depthFrac * 0.62);
         const d = deckProfileDepth(rf);
         const ry = deckProfileY(rf, dims.standHeight) + 0.48;
         const rail = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.1, 0.1, endSpan * 0.82)),
+          trackGeo(new THREE.BoxGeometry(0.1, 0.1, railSpan)),
           steelRailMat
         );
         rail.position.set(-(homeEdgeX + d), ry, 0);
-        policyGroups.ultras.add(rail);
+        policyUltrasRails.add(rail);
       }
     }
+    policyGroups.ultras.add(policyUltrasRails);
+    (policyGroups.ultras.userData as Record<string, unknown>).policyUltrasRails = policyUltrasRails;
 
-    // Compact Capo Megaphone Podium + Twin Bass Drums recessed cleanly onto the front terrace parapet
-    // (positioned behind homeEdgeX so it NEVER protrudes into the goal net even on compact grounds!)
+    // Compact Capo Megaphone Podium + Bass Drum(s) recessed cleanly onto the front terrace parapet
+    // Scales smoothly from a modest grassroots capo spot to a commanding Tier 1 double-drum stage!
+    const capoS = ultrasTierProfile.capoScale;
     const capoX = -(homeEdgeX + 0.18);
     const capoY = ultrasBannerHeight + 0.36;
-    const capoStage = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 0.52, 2.15)), darkMetalMat);
-    capoStage.position.set(capoX, capoY - 0.1, 0);
-    const drumShellGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.3, 10));
+    const capoStage = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.76 * capoS, 0.52 * capoS, (ultrasTierProfile.hasDualDrums ? 2.15 : 1.28) * capoS)),
+      darkMetalMat
+    );
+    capoStage.position.set(capoX, capoY - 0.1 * capoS, 0);
+    const drumShellGeo = trackGeo(new THREE.CylinderGeometry(0.24 * capoS, 0.24 * capoS, 0.3 * capoS, 10));
     const drumShellMat = makeToon(bannerTheme.primary);
-    for (const dz of [-0.68, 0.68]) {
+    const capoDrumOffsets = ultrasTierProfile.hasDualDrums ? [-0.68 * capoS, 0.68 * capoS] : [0.34 * capoS];
+    for (const dz of capoDrumOffsets) {
       const drumShell = new THREE.Mesh(drumShellGeo, drumShellMat);
       drumShell.rotation.z = Math.PI / 2;
-      drumShell.position.set(capoX + 0.06, capoY + 0.32, dz);
-      const drumHead = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.21, 0.21, 0.32, 10)), drumSkinMat);
+      drumShell.position.set(capoX + 0.06, capoY + 0.32 * capoS, dz);
+      const drumHead = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.21 * capoS, 0.21 * capoS, 0.32 * capoS, 10)),
+        drumSkinMat
+      );
       drumHead.rotation.z = Math.PI / 2;
-      drumHead.position.set(capoX + 0.06, capoY + 0.32, dz);
+      drumHead.position.set(capoX + 0.06, capoY + 0.32 * capoS, dz);
       policyGroups.ultras.add(drumShell, drumHead);
     }
-    const megaphoneCone = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.16, 0.34, 8)), drumSkinMat);
+    const megaphoneCone = new THREE.Mesh(
+      trackGeo(new THREE.ConeGeometry(0.16 * capoS, 0.34 * capoS, 8)),
+      drumSkinMat
+    );
     megaphoneCone.rotation.z = -Math.PI / 2;
-    megaphoneCone.position.set(capoX + 0.22, capoY + 0.42, 0);
+    megaphoneCone.position.set(capoX + 0.22, capoY + 0.42 * capoS, ultrasTierProfile.hasDualDrums ? 0 : -0.24 * capoS);
     policyGroups.ultras.add(capoStage, megaphoneCone);
 
-    // 4 sleek low-profile pyro rig boxes strictly flanking outside the goalposts (never behind/in the net)
-    const rigBoxGeo = trackGeo(new THREE.BoxGeometry(0.38, 0.32, 0.38));
-    const rigBeaconGeo = trackGeo(new THREE.SphereGeometry(0.15, 6, 6));
-    if (dims.isOvalTrackBowl) {
-      for (const thetaOff of [-0.34, -0.18, 0.18, 0.34]) {
-        const theta = Math.PI + thetaOff;
-        const rx = Math.cos(theta) * (dims.ovalInnerRx - 0.32);
-        const rz = Math.sin(theta) * (dims.ovalInnerRz - 0.32);
-        const rigBox = new THREE.Mesh(rigBoxGeo, darkMetalMat);
-        rigBox.position.set(rx, 0.2, rz);
-        const beacon = new THREE.Mesh(rigBeaconGeo, pyroBeaconMat);
-        beacon.position.set(rx, 0.46, rz);
-        policyGroups.ultras.add(rigBox, beacon);
-      }
-    } else {
-      const outerPz = Math.min(endSpan * 0.42, 5.4);
-      const innerPz = Math.max(3.1, outerPz * 0.62);
-      for (const pz of [-outerPz, -innerPz, innerPz, outerPz]) {
-        const rigBox = new THREE.Mesh(rigBoxGeo, darkMetalMat);
-        rigBox.position.set(-(homeEdgeX - 0.18), 0.2, pz);
-        const beacon = new THREE.Mesh(rigBeaconGeo, pyroBeaconMat);
-        beacon.position.set(-(homeEdgeX - 0.18), 0.45, pz);
-        policyGroups.ultras.add(rigBox, beacon);
+    // Sleek low-profile pyro rig boxes strictly flanking outside the goalposts (tier-scaled: 0 in T9-11, 2 in T5-8, 4 in T1-4)
+    if (ultrasTierProfile.pyroRigBoxCount > 0) {
+      const rigBoxGeo = trackGeo(new THREE.BoxGeometry(0.38, 0.32, 0.38));
+      const rigBeaconGeo = trackGeo(new THREE.SphereGeometry(0.15, 6, 6));
+      if (dims.isOvalTrackBowl) {
+        const ovalRigOffsets =
+          ultrasTierProfile.pyroRigBoxCount >= 4
+            ? [-0.34 * ultrasTierProfile.spanFrac, -0.18 * ultrasTierProfile.spanFrac, 0.18 * ultrasTierProfile.spanFrac, 0.34 * ultrasTierProfile.spanFrac]
+            : [-0.22 * ultrasTierProfile.spanFrac, 0.22 * ultrasTierProfile.spanFrac];
+        for (const thetaOff of ovalRigOffsets) {
+          const theta = Math.PI + thetaOff;
+          const rx = Math.cos(theta) * (dims.ovalInnerRx - 0.32);
+          const rz = Math.sin(theta) * (dims.ovalInnerRz - 0.32);
+          const rigBox = new THREE.Mesh(rigBoxGeo, darkMetalMat);
+          rigBox.position.set(rx, 0.2, rz);
+          const beacon = new THREE.Mesh(rigBeaconGeo, pyroBeaconMat);
+          beacon.position.set(rx, 0.46, rz);
+          policyGroups.ultras.add(rigBox, beacon);
+        }
+      } else {
+        const outerPz = Math.max(3.1, Math.min(ultraSpan * 0.44, 5.4));
+        const innerPz = Math.max(3.0, outerPz * 0.66);
+        const rectRigZ =
+          ultrasTierProfile.pyroRigBoxCount >= 4
+            ? [-outerPz, -innerPz, innerPz, outerPz]
+            : [-outerPz, outerPz];
+        for (const pz of rectRigZ) {
+          const rigBox = new THREE.Mesh(rigBoxGeo, darkMetalMat);
+          rigBox.position.set(-(homeEdgeX - 0.18), 0.2, pz);
+          const beacon = new THREE.Mesh(rigBeaconGeo, pyroBeaconMat);
+          beacon.position.set(-(homeEdgeX - 0.18), 0.45, pz);
+          policyGroups.ultras.add(rigBox, beacon);
+        }
       }
     }
 
@@ -3268,29 +3439,33 @@ export function buildStadiumWebGLScene(
     (policyGroups.ultras.userData as Record<string, unknown>).sharedHomeFlagPriMat = sharedHomeFlagPriMat;
     (policyGroups.ultras.userData as Record<string, unknown>).sharedHomeFlagSecMat = sharedHomeFlagSecMat;
 
-    // Tasteful back-rail club-crested blueprint flags (hidden during live matchday so they never double-stack with waving flags!)
+    // Tasteful back-rail club-crested blueprint flags scaled to the tier's ultra section footprint
+    // (hidden during live matchday so they never double-stack with waving flags!)
     const blueprintBackFlags = new THREE.Group();
-    const backFlagCount = isCompactStand ? 3 : 4;
+    const backFlagCount = Math.min(isCompactStand ? 3 : 4, ultrasTierProfile.maxBackFlags);
+    const backFlagDepthRf = Math.min(0.86, Math.max(0.32, ultrasTierProfile.depthFrac * 0.86));
     const uPoleGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.045, 3.0, 5));
     const uClothGeo = trackGeo(new THREE.PlaneGeometry(1.75, 1.08));
     uClothGeo.translate(0.875, 0, 0);
     for (let i = 0; i < backFlagCount; i++) {
-      const f = i / (backFlagCount - 1);
+      const f = backFlagCount === 1 ? 0.5 : i / (backFlagCount - 1);
       let fx: number;
       let fy: number;
       let fz: number;
       let clothRotY: number;
       if (dims.isOvalTrackBowl) {
-        const theta = Math.PI - 0.36 + f * 0.72;
-        const d = deckProfileDepth(0.86);
+        const halfArc = 0.36 * ultrasTierProfile.spanFrac;
+        const theta = Math.PI - halfArc + f * halfArc * 2;
+        const d = deckProfileDepth(backFlagDepthRf);
         fx = Math.cos(theta) * (dims.ovalInnerRx + d);
         fz = Math.sin(theta) * (dims.ovalInnerRz + d);
-        fy = deckProfileY(0.86, dims.standHeight) + 0.08;
+        fy = deckProfileY(backFlagDepthRf, dims.standHeight) + 0.08;
         clothRotY = Math.atan2(-fx, -fz) - Math.PI * 0.22;
       } else {
-        fz = -endSpan * 0.36 + f * endSpan * 0.72;
-        fx = -(homeEdgeX + dims.standDepth * 0.86);
-        fy = dims.standHeight * 0.86;
+        const halfZ = ultraSpan * 0.36;
+        fz = -halfZ + f * halfZ * 2;
+        fx = -(homeEdgeX + deckProfileDepth(backFlagDepthRf));
+        fy = deckProfileY(backFlagDepthRf, dims.standHeight);
         clothRotY = Math.PI * 0.22;
       }
       const pole = new THREE.Mesh(uPoleGeo, steelRailMat);
@@ -3345,8 +3520,9 @@ export function buildStadiumWebGLScene(
     const twoStickPoleGeo = trackGeo(new THREE.CylinderGeometry(0.028, 0.032, 1.92, 5));
     const twoStickClothGeo = trackGeo(new THREE.PlaneGeometry(1.28, 0.94));
 
-    const twoStickRows = isCompactStand ? 1 : 2;
-    const TWO_STICK_COUNT = isCompactStand ? 5 : dims.hasUpperRing ? 10 : 8;
+    const baseTwoStickMax = isCompactStand ? 5 : dims.hasUpperRing ? 10 : 8;
+    const TWO_STICK_COUNT = Math.max(2, Math.min(baseTwoStickMax, ultrasTierProfile.maxTwoStickBanners));
+    const twoStickRows = TWO_STICK_COUNT <= 3 ? 1 : isCompactStand ? 1 : 2;
     const twoStickSpecs: Array<{
       x: number;
       y: number;
@@ -3363,14 +3539,16 @@ export function buildStadiumWebGLScene(
       const col = Math.floor(i / twoStickRows);
       const colCount = Math.ceil(TWO_STICK_COUNT / twoStickRows);
       const frac = (col + 0.5) / colCount;
-      const rf =
+      const rawRf =
         twoStickRows === 1
           ? 0.42 + (i % 2 === 0 ? -0.1 : 0.14)
           : 0.24 + row * 0.34;
+      const rf = Math.min(0.82, Math.max(0.14, rawRf * ultrasTierProfile.depthFrac));
       const variant: 0 | 1 = i % 2 === 0 ? 0 : 1;
       const variantIdx = variant === 0 ? tsIdxA++ : tsIdxB++;
       if (dims.isOvalTrackBowl) {
-        const theta = Math.PI - 0.4 + frac * 0.8 + (row % 2 === 0 ? -0.02 : 0.02);
+        const halfArc = 0.4 * ultrasTierProfile.spanFrac;
+        const theta = Math.PI - halfArc + frac * halfArc * 2 + (row % 2 === 0 ? -0.02 : 0.02);
         const d = deckProfileDepth(rf);
         const bx = Math.cos(theta) * (dims.ovalInnerRx + d);
         const bz = Math.sin(theta) * (dims.ovalInnerRz + d);
@@ -3385,9 +3563,10 @@ export function buildStadiumWebGLScene(
           variantIdx,
         });
       } else {
-        const bx = -(homeEdgeX + 0.55 + rf * Math.max(1.6, dims.standDepth - 1.2));
-        const by = 0.65 + rf * Math.max(1.2, dims.standHeight - 0.95);
-        const bz = -endSpan * 0.38 + frac * endSpan * 0.76 + (row === 1 ? 0.32 : 0);
+        const halfZ = ultraSpan * 0.38;
+        const bx = -(homeEdgeX + deckProfileDepth(rf));
+        const by = deckProfileY(rf, dims.standHeight) + 0.2;
+        const bz = -halfZ + frac * halfZ * 2 + (row === 1 ? 0.24 : 0);
         twoStickSpecs.push({
           x: bx,
           y: by,
@@ -3547,6 +3726,215 @@ export function buildStadiumWebGLScene(
   policyGroups.balanced.visible = true;
   policyGroups.family.visible = false;
   policyGroups.commercial.visible = false;
+
+  // =========================================================================
+  // 5C-2. DEDICATED ULTRAS SAFE-STANDING TERRACE (STEHPLATZ CRUSH BARRIERS)
+  // Independent architectural feature toggled via Venue -> Color & Seating.
+  // Converts the Home Curva into raw stepped concrete terracing with tiered
+  // galvanized steel crush-barrier rails, stanchion posts & safety gangways.
+  // =========================================================================
+  const ultrasStandingGroup = new THREE.Group();
+  if (dims.hasHomeEndStand) {
+    const homeEdgeX = dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX;
+    const fullStandingSpan = dims.isOvalTrackBowl
+      ? 12.8
+      : Math.max(7.6, dims.straightHalfZ * 1.84);
+    const standingSpan = Math.max(2.6, fullStandingSpan * ultrasTierProfile.spanFrac);
+    const standingDepthFrac = Math.min(1.0, Math.max(0.36, ultrasTierProfile.depthFrac));
+    const terraceConcreteMat = makeToon('#7E8A9B');
+    const terraceRiserMat = makeToon('#5B6678');
+    const steelTopRailMat = makeToon('#E2E8F0');
+    const steelLowerBarMat = makeToon('#64748B');
+    const stanchionPostMat = makeToon('#334155');
+    const safetyStepMat = makeToon('#F59E0B');
+
+    const baseBarrierRows = dims.isAmateurGround
+      ? 3
+      : dims.isSemiProGround
+      ? 5
+      : dims.isMegaArena
+      ? 7
+      : 6;
+    const barrierRows = Math.max(2, Math.round(baseBarrierRows * standingDepthFrac));
+
+    if (dims.isOvalTrackBowl) {
+      // Exact match to oval HomeCurva angular span (cosT < -0.62 -> Math.PI ± 0.90 rad) scaled by tier
+      // and foreground South height taper so rails & treads hug the ellipse deck flush!
+      const arcStart = Math.PI - 0.86;
+      const arcEnd = Math.PI + 0.86;
+      const scaledArcHalf = ((arcEnd - arcStart) * 0.5) * ultrasTierProfile.spanFrac;
+      const effArcStart = Math.PI - scaledArcHalf;
+      const effArcEnd = Math.PI + scaledArcHalf;
+      const segs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
+      const postGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.44, 0.075));
+      const gangwayStepGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.06, 0.52));
+
+      for (let r = 0; r < barrierRows; r++) {
+        const rf =
+          0.08 + (r / Math.max(1, barrierRows - 1)) * (0.82 * standingDepthFrac);
+        const d = deckProfileDepth(rf);
+
+        for (let s = 0; s < segs; s++) {
+          const t0 = effArcStart + (s / segs) * (effArcEnd - effArcStart);
+          const t1 = effArcStart + ((s + 1) / segs) * (effArcEnd - effArcStart);
+          const tMid = (t0 + t1) * 0.5;
+          const localH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(tMid)) * 0.65;
+          const baseY = deckProfileY(rf, localH);
+          const topRailY = baseY + 0.44;
+          const midRailY = baseY + 0.24;
+
+          const x0 = Math.cos(t0) * (dims.ovalInnerRx + d);
+          const z0 = Math.sin(t0) * (dims.ovalInnerRz + d);
+          const x1 = Math.cos(t1) * (dims.ovalInnerRx + d);
+          const z1 = Math.sin(t1) * (dims.ovalInnerRz + d);
+          const segLen = Math.hypot(x1 - x0, z1 - z0);
+          const yaw = Math.atan2(x1 - x0, z1 - z0);
+          const mx = (x0 + x1) * 0.5;
+          const mz = (z0 + z1) * 0.5;
+
+          // Concrete terrace step tread
+          const stepTread = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.62, 0.085, segLen * 1.02)),
+            r % 2 === 0 ? terraceConcreteMat : terraceRiserMat
+          );
+          stepTread.position.set(mx, baseY + 0.04, mz);
+          stepTread.rotation.y = yaw;
+          ultrasStandingGroup.add(stepTread);
+
+          // Leave crisp break gaps at the two radial gangways once the ultra section grows wide enough
+          if (segs >= 8 && (s === Math.floor(segs * 0.27) || s === Math.floor(segs * 0.72))) {
+            const marker = new THREE.Mesh(gangwayStepGeo, safetyStepMat);
+            marker.position.set(mx, baseY + 0.085, mz);
+            marker.rotation.y = yaw;
+            ultrasStandingGroup.add(marker);
+            continue;
+          }
+
+          // Galvanized steel crush barrier top bar + mid knee bar
+          const topBar = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.08, 0.08, segLen * 0.94)),
+            steelTopRailMat
+          );
+          topBar.position.set(mx, topRailY, mz);
+          topBar.rotation.y = yaw;
+
+          const midBar = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.06, 0.055, segLen * 0.94)),
+            steelLowerBarMat
+          );
+          midBar.position.set(mx, midRailY, mz);
+          midBar.rotation.y = yaw;
+
+          // Vertical steel stanchion post at segment start
+          const postLocalH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(t0)) * 0.65;
+          const postBaseY = deckProfileY(rf, postLocalH);
+          const post = new THREE.Mesh(postGeo, stanchionPostMat);
+          post.position.set(x0, postBaseY + 0.22, z0);
+
+          ultrasStandingGroup.add(topBar, midBar, post);
+        }
+      }
+    } else {
+      // Rectangular & Continental curved bowls: compact central standing block in lower tiers,
+      // expanding outward & upward into full-stand 3-bay stepped concrete terracing as the club climbs!
+      const stepCount = barrierRows + 2;
+      const stepMaxRf = 0.06 + 0.88 * standingDepthFrac;
+      for (let s = 0; s < stepCount; s++) {
+        const rf = 0.06 + (s / Math.max(1, stepCount - 1)) * (stepMaxRf - 0.06);
+        const d = deckProfileDepth(rf);
+        const baseY = deckProfileY(rf, dims.standHeight);
+        const stepWidth = Math.max(0.55, (dims.standDepth * standingDepthFrac) / stepCount);
+        const tread = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(stepWidth, 0.09, standingSpan)),
+          s % 2 === 0 ? terraceConcreteMat : terraceRiserMat
+        );
+        tread.position.set(-(homeEdgeX + d), baseY + 0.04, 0);
+        ultrasStandingGroup.add(tread);
+      }
+
+      const hasMultiBayStanding = ultrasTierProfile.spanFrac >= 0.58;
+      if (hasMultiBayStanding) {
+        // Twin amber-yellow vertical stair gangway markers once terrace expands beyond a single central block
+        const aisleOffsetsZ = [-standingSpan * 0.17, standingSpan * 0.17];
+        const gangwayStepGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.06, 0.56));
+        for (const az of aisleOffsetsZ) {
+          for (let g = 0; g < barrierRows + 1; g++) {
+            const rf = 0.08 + (g / Math.max(1, barrierRows)) * (0.84 * standingDepthFrac);
+            const d = deckProfileDepth(rf);
+            const baseY = deckProfileY(rf, dims.standHeight);
+            const marker = new THREE.Mesh(gangwayStepGeo, safetyStepMat);
+            marker.position.set(-(homeEdgeX + d), baseY + 0.08, az);
+            ultrasStandingGroup.add(marker);
+          }
+        }
+      }
+
+      // Tiered galvanized steel safe-standing crush barrier rows
+      const blockSegments: Array<{ zCenter: number; span: number }> = hasMultiBayStanding
+        ? [
+            { zCenter: -standingSpan * 0.335, span: standingSpan * 0.28 },
+            { zCenter: 0, span: standingSpan * 0.28 },
+            { zCenter: standingSpan * 0.335, span: standingSpan * 0.28 },
+          ]
+        : [{ zCenter: 0, span: standingSpan * 0.88 }];
+      const postGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.44, 0.08));
+
+      for (let r = 0; r < barrierRows; r++) {
+        const rf =
+          0.12 + (r / Math.max(1, barrierRows - 1)) * (0.78 * standingDepthFrac);
+        const d = deckProfileDepth(rf);
+        const baseY = deckProfileY(rf, dims.standHeight);
+        const rx = -(homeEdgeX + d);
+
+        for (const seg of blockSegments) {
+          const topBar = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.085, 0.085, seg.span)),
+            steelTopRailMat
+          );
+          topBar.position.set(rx, baseY + 0.44, seg.zCenter);
+
+          const midBar = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.06, 0.055, seg.span)),
+            steelLowerBarMat
+          );
+          midBar.position.set(rx, baseY + 0.24, seg.zCenter);
+
+          ultrasStandingGroup.add(topBar, midBar);
+
+          // 3 stanchion posts per rail segment (left, center, right)
+          for (const pFrac of [-0.46, 0, 0.46]) {
+            const post = new THREE.Mesh(postGeo, stanchionPostMat);
+            post.position.set(rx, baseY + 0.22, seg.zCenter + seg.span * pFrac);
+            ultrasStandingGroup.add(post);
+          }
+        }
+      }
+
+      // Flanking steel wave-breaker perimeter fences framing the active Ultra Section block
+      const fencePostsPerSide = Math.max(2, Math.round(4 * standingDepthFrac));
+      for (const sideSign of [-1, 1]) {
+        const fz = sideSign * (standingSpan * 0.505);
+        for (let f = 0; f < fencePostsPerSide; f++) {
+          const rf =
+            0.12 + (f / Math.max(1, fencePostsPerSide - 1)) * (0.74 * standingDepthFrac);
+          const d = deckProfileDepth(rf);
+          const baseY = deckProfileY(rf, dims.standHeight);
+          const fencePost = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.12, 0.62, 0.12)),
+            stanchionPostMat
+          );
+          fencePost.position.set(-(homeEdgeX + d), baseY + 0.31, fz);
+          ultrasStandingGroup.add(fencePost);
+        }
+      }
+    }
+  }
+  scene.add(ultrasStandingGroup);
+  ultrasStandingGroup.visible = Boolean(config.ultrasStandingSection) && dims.hasHomeEndStand;
 
   // =========================================================================
   // 5D. TIER 2 & TIER 1 BROADCAST & PRESS MEDIA INSTALLATIONS
@@ -4929,11 +5317,74 @@ export function buildStadiumWebGLScene(
   const seatAltBlockColor = new THREE.Color();
   const seatCurvaAccentColor = new THREE.Color();
   const awaySeatColor = new THREE.Color('#64748B');
+  const confettiSeatColors = DUSSELDORF_CONFETTI_PALETTE.map((h) => new THREE.Color(h));
+  const pixelAwaySeatColors = PIXELATED_AWAY_PALETTE.map((h) => new THREE.Color(h));
+  const pixelClubSeatColors = Array.from({ length: 6 }, () => new THREE.Color());
   const skinColors = SKIN_HEX.map((h) => new THREE.Color(h));
 
-  const applySeatColorsInPlace = (primaryHex: string, secondaryHex: string) => {
-    primarySeatCol.set(safeHex(primaryHex, bannerTheme.primary));
-    secondarySeatCol.set(safeHex(secondaryHex, bannerTheme.secondary));
+  let currentSeatPrimaryHex = initialPalette.seatPrimaryHex;
+  let currentSeatSecondaryHex = initialPalette.seatSecondaryHex;
+  let currentSeatPattern: StadiumSeatPattern = normalizeStadiumSeatPattern(config.stadiumSeatPattern);
+  let currentUltrasStanding = Boolean(config.ultrasStandingSection);
+
+  const applySeatColorsInPlace = (
+    primaryHex: string,
+    secondaryHex: string,
+    pattern: StadiumSeatPattern = currentSeatPattern
+  ) => {
+    currentSeatPrimaryHex = primaryHex;
+    currentSeatSecondaryHex = secondaryHex;
+    currentSeatPattern = normalizeStadiumSeatPattern(pattern);
+
+    const resolvedPri = safeHex(primaryHex, bannerTheme.primary);
+    const resolvedSec = safeHex(secondaryHex, bannerTheme.secondary);
+
+    if (currentSeatPattern === 'confetti') {
+      for (let i = 0; i < layout.count; i++) {
+        const sec = layout.section[i] as CrowdSection;
+        const idx = resolveSeatPatternToneIndex(
+          'confetti',
+          sec,
+          layout.seatBlock[i],
+          layout.rowFrac[i],
+          layout.x[i],
+          layout.z[i],
+          i
+        );
+        seatMesh.setColorAt(i, confettiSeatColors[idx]);
+      }
+      if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
+      return;
+    }
+
+    if (currentSeatPattern === 'pixelated') {
+      const pixelHexes = buildPixelatedClubPalette(resolvedPri, resolvedSec);
+      for (let p = 0; p < pixelClubSeatColors.length; p++) {
+        pixelClubSeatColors[p].set(pixelHexes[p] || resolvedPri);
+      }
+      for (let i = 0; i < layout.count; i++) {
+        const sec = layout.section[i] as CrowdSection;
+        const idx = resolveSeatPatternToneIndex(
+          'pixelated',
+          sec,
+          layout.seatBlock[i],
+          layout.rowFrac[i],
+          layout.x[i],
+          layout.z[i],
+          i
+        );
+        if (sec === CrowdSection.AwayEnd) {
+          seatMesh.setColorAt(i, pixelAwaySeatColors[idx % pixelAwaySeatColors.length]);
+        } else {
+          seatMesh.setColorAt(i, pixelClubSeatColors[idx % pixelClubSeatColors.length]);
+        }
+      }
+      if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
+      return;
+    }
+
+    primarySeatCol.set(resolvedPri);
+    secondarySeatCol.set(resolvedSec);
     const secLuma =
       secondarySeatCol.r * 0.299 + secondarySeatCol.g * 0.587 + secondarySeatCol.b * 0.114;
     seatBaseColor.copy(primarySeatCol).lerp(seatShadeRef, 0.16);
@@ -4962,27 +5413,65 @@ export function buildStadiumWebGLScene(
     if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
   };
 
+  const applySeatMatricesForStanding = (ultrasStanding: boolean) => {
+    currentUltrasStanding = Boolean(ultrasStanding);
+    ultrasStandingGroup.visible = currentUltrasStanding && dims.hasHomeEndStand;
+    const policyRails = (policyGroups.ultras.userData as Record<string, unknown>).policyUltrasRails as
+      | THREE.Group
+      | undefined;
+    if (policyRails) {
+      policyRails.visible = !currentUltrasStanding;
+    }
+    for (let i = 0; i < layout.count; i++) {
+      const sec = layout.section[i] as CrowdSection;
+      if (isStandingSectionSeat(sec, currentUltrasStanding)) {
+        dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.seatOffsetY, layout.z[i]);
+        dummy.rotation.set(0, layout.rotY[i], 0);
+        dummy.scale.set(0, 0, 0);
+      } else {
+        dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.seatOffsetY, layout.z[i]);
+        dummy.rotation.set(0, layout.rotY[i], 0);
+        dummy.scale.set(1, 1, 1);
+      }
+      dummy.updateMatrix();
+      seatMesh.setMatrixAt(i, dummy.matrix);
+    }
+    seatMesh.instanceMatrix.needsUpdate = true;
+  };
+
   for (let i = 0; i < layout.count; i++) {
-    dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.seatOffsetY, layout.z[i]);
-    dummy.rotation.set(0, layout.rotY[i], 0);
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    seatMesh.setMatrixAt(i, dummy.matrix);
     fanHeadMesh.setColorAt(i, skinColors[layout.skinIndex[i] % skinColors.length]);
   }
-  seatMesh.instanceMatrix.needsUpdate = true;
   if (fanHeadMesh.instanceColor) fanHeadMesh.instanceColor.needsUpdate = true;
-  applySeatColorsInPlace(initialPalette.seatPrimaryHex, initialPalette.seatSecondaryHex);
+  applySeatMatricesForStanding(currentUltrasStanding);
+  applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, currentSeatPattern);
 
-  const applyStadiumPolicyVisuals = (policy: string) => {
+  const applyStadiumPolicyVisuals = (
+    policy: string,
+    rareEvent?: ActiveRareStadiumEvent | null
+  ) => {
     const normalized =
       policy === 'ultras' || policy === 'family' || policy === 'commercial' ? policy : 'balanced';
-    policyGroups.ultras.visible = normalized === 'ultras';
-    policyGroups.balanced.visible = normalized === 'balanced';
-    policyGroups.family.visible = normalized === 'family';
-    policyGroups.commercial.visible = normalized === 'commercial';
+    const isBan = rareEvent?.type === 'stadium_ban';
+    const isStrike = rareEvent?.type === 'ultra_strike';
+    policyGroups.ultras.visible = !isBan && !isStrike && normalized === 'ultras';
+    policyGroups.balanced.visible = !isBan && normalized === 'balanced';
+    policyGroups.family.visible = !isBan && normalized === 'family';
+    policyGroups.commercial.visible = !isBan && normalized === 'commercial';
+
+    const targetBannerTex = getRareCurvaBannerTex(rareEvent);
+    for (let b = 0; b < curvaBannerMaterials.length; b++) {
+      if (curvaBannerMaterials[b].map !== targetBannerTex) {
+        curvaBannerMaterials[b].map = targetBannerTex;
+        curvaBannerMaterials[b].needsUpdate = true;
+      }
+    }
+    const showCapoDrums = !isBan && !isStrike;
+    for (let d = 0; d < capoDrumMeshes.length; d++) {
+      capoDrumMeshes[d].visible = showCapoDrums;
+    }
   };
-  applyStadiumPolicyVisuals('balanced');
+  applyStadiumPolicyVisuals(config.stadiumPolicy || 'balanced', null);
 
   scene.add(seatMesh, fanTorsoMesh, fanHeadMesh, scarfMesh);
 
@@ -5005,7 +5494,10 @@ export function buildStadiumWebGLScene(
   let currentWorldCupFinal = Boolean(config.worldCupMode?.isFinal);
 
   const updateCrowdInPlace = (state: StadiumWebGLLiveCrowdState) => {
-    applyStadiumPolicyVisuals(state.stadiumPolicy);
+    const rareEvt = state.rareStadiumEvent ?? null;
+    const rareType = rareEvt?.type ?? null;
+    const isLegendMode = rareType === 'club_legend_testimonial';
+    applyStadiumPolicyVisuals(state.stadiumPolicy, rareEvt);
 
     const isWC = Boolean(state.worldCupMode?.active || config.worldCupMode?.active);
     currentWorldCupActive = isWC;
@@ -5027,7 +5519,8 @@ export function buildStadiumWebGLScene(
         state.stadiumPolicy,
         state.emptyBowl,
         spreadSeed,
-        isWC
+        isWC,
+        rareType
       );
       occupiedFlags[i] = occ ? 1 : 0;
 
@@ -5049,7 +5542,7 @@ export function buildStadiumWebGLScene(
       const sec = layout.section[i] as CrowdSection;
       const bucket = layout.colorBucket[i];
 
-      // Assign vibrant supporter jersey colors per section (or 50/50 Dual-Nation World Cup carnival!)
+      // Assign vibrant supporter jersey colors per section (or 50/50 Dual-Nation World Cup carnival / Legend Gold!)
       if (isWC) {
         const isAwayNationSide = isWorldCupAwayHalfSeat(layout.x[i], sec);
         if (isAwayNationSide) {
@@ -5068,25 +5561,29 @@ export function buildStadiumWebGLScene(
         else if (bucket === 1) tempColor.copy(awaySecCol);
         else tempColor.copy(whiteCol);
       } else if (sec === CrowdSection.HomeCurva) {
-        if (bucket === 0) tempColor.copy(homePriCol);
+        if (isLegendMode && i % 4 === 0) tempColor.copy(wcGoldCol);
+        else if (bucket === 0) tempColor.copy(homePriCol);
         else if (bucket === 1) tempColor.copy(homeSecCol);
         else if (bucket === 2) tempColor.copy(homeTertCol);
         else tempColor.copy(whiteCol);
       } else {
-        if (bucket === 0) tempColor.copy(homePriCol);
+        if (isLegendMode && i % 5 === 0) tempColor.copy(wcGoldCol);
+        else if (bucket === 0) tempColor.copy(homePriCol);
         else if (bucket === 1) tempColor.copy(homeSecCol);
         else if (bucket === 2) tempColor.copy(whiteCol);
         else tempColor.copy(darkCol);
       }
       fanTorsoMesh.setColorAt(i, tempColor);
 
-      dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.torsoOffsetY, layout.z[i]);
+      const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
+      dummy.position.set(layout.x[i], layout.y[i] + standMetrics.torsoOffsetY, layout.z[i]);
       dummy.rotation.set(0, layout.rotY[i], 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
       dummy.updateMatrix();
       fanTorsoMesh.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.headOffsetY, layout.z[i]);
+      dummy.position.set(layout.x[i], layout.y[i] + standMetrics.headOffsetY, layout.z[i]);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       fanHeadMesh.setMatrixAt(i, dummy.matrix);
 
@@ -5106,6 +5603,12 @@ export function buildStadiumWebGLScene(
               : bucket % 2 === 0
               ? homePriCol
               : homeSecCol
+          );
+        } else if (isLegendMode && sec !== CrowdSection.AwayEnd) {
+          // Golden commemorative testimonial scarves woven across the home crowd
+          scarfMesh.setColorAt(
+            sIdx,
+            sIdx % 2 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
           );
         } else {
           scarfMesh.setColorAt(
@@ -5133,13 +5636,29 @@ export function buildStadiumWebGLScene(
     if (fanTorsoMesh.instanceColor) fanTorsoMesh.instanceColor.needsUpdate = true;
     if (scarfMesh.instanceColor) scarfMesh.instanceColor.needsUpdate = true;
 
-    // Repaint confetti ribbons in World Cup mode to vibrant Dual-Nation + Championship Gold!
-    if (isWC && confettiMesh) {
-      for (let i = 0; i < CONFETTI_COUNT; i++) {
-        confettiMesh.setColorAt(
-          i,
-          i % 4 === 0 ? wcGoldCol : i % 4 === 1 ? homePriCol : i % 4 === 2 ? awayPriCol : whiteCol
-        );
+    // Repaint confetti ribbons for World Cup, Club Legend Testimonial (championship gold), or standard club colors
+    if (confettiMesh) {
+      if (isWC) {
+        for (let i = 0; i < CONFETTI_COUNT; i++) {
+          confettiMesh.setColorAt(
+            i,
+            i % 4 === 0 ? wcGoldCol : i % 4 === 1 ? homePriCol : i % 4 === 2 ? awayPriCol : whiteCol
+          );
+        }
+      } else if (isLegendMode) {
+        for (let i = 0; i < CONFETTI_COUNT; i++) {
+          confettiMesh.setColorAt(
+            i,
+            i % 2 === 0 ? wcGoldCol : i % 4 === 1 ? homePriCol : whiteCol
+          );
+        }
+      } else {
+        for (let i = 0; i < CONFETTI_COUNT; i++) {
+          confettiMesh.setColorAt(
+            i,
+            i % 3 === 0 ? homePriCol : i % 3 === 1 ? homeSecCol : whiteCol
+          );
+        }
       }
       if (confettiMesh.instanceColor) confettiMesh.instanceColor.needsUpdate = true;
     }
@@ -5158,29 +5677,32 @@ export function buildStadiumWebGLScene(
 
     for (let k = 0; k < occupiedCount; k++) {
       const i = occupiedIndices[k];
+      const sec = layout.section[i] as CrowdSection;
       const { jumpY } = evaluateInstancedFanWave(
         layout.bowlAngle[i],
         layout.phase[i],
         layout.freq[i],
-        layout.section[i] as CrowdSection,
+        sec,
         tSec,
         isLive,
         isGoal,
         isUltrasPolicy
       );
+      const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
       const bx = layout.x[i];
       const by = layout.y[i];
       const bz = layout.z[i];
       const rot = layout.rotY[i];
-      const hop = jumpY * 0.92;
+      const hop = jumpY * 0.92 * standMetrics.hopMultiplier;
 
-      dummy.position.set(bx, by + FAN_3D_METRICS.torsoOffsetY + hop, bz);
+      dummy.position.set(bx, by + standMetrics.torsoOffsetY + hop, bz);
       dummy.rotation.set(0, rot, 0);
-      dummy.scale.set(1, 1, 1);
+      dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
       dummy.updateMatrix();
       fanTorsoMesh.setMatrixAt(i, dummy.matrix);
 
-      dummy.position.set(bx, by + FAN_3D_METRICS.headOffsetY + hop, bz);
+      dummy.position.set(bx, by + standMetrics.headOffsetY + hop, bz);
+      dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       fanHeadMesh.setMatrixAt(i, dummy.matrix);
     }
@@ -5188,20 +5710,25 @@ export function buildStadiumWebGLScene(
     for (let k = 0; k < occupiedScarfCount; k++) {
       const sIdx = occupiedScarfIndices[k];
       const i = layout.scarfSeatIndex[sIdx];
+      const sec = layout.section[i] as CrowdSection;
       const { jumpY, scarfLift, scarfTilt } = evaluateInstancedFanWave(
         layout.bowlAngle[i],
         layout.phase[i],
         layout.freq[i],
-        layout.section[i] as CrowdSection,
+        sec,
         tSec,
         isLive,
         isGoal,
         isUltrasPolicy
       );
+      const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
       const visible = scarfLift > 0.22;
       dummy.position.set(
         layout.x[i],
-        layout.y[i] + FAN_3D_METRICS.scarfOffsetY + jumpY * 0.92 + scarfLift * 0.16,
+        layout.y[i] +
+          standMetrics.scarfOffsetY +
+          jumpY * 0.92 * standMetrics.hopMultiplier +
+          scarfLift * 0.16,
         layout.z[i]
       );
       dummy.rotation.set(0, layout.rotY[i], scarfTilt * 1.15);
@@ -5273,12 +5800,13 @@ export function buildStadiumWebGLScene(
   // Single shared away flag material tracked for instant zero-teardown opponent color sync
   const awayFlagMaterials: THREE.MeshToonMaterial[] = [sharedAwayFlagMat];
   if (dims.isOvalTrackBowl) {
-    // Oval-aligned Home Curva club-logo flags (well-spaced across West curve theta ~ PI)
-    const homeFlagCount = 7;
+    // Oval-aligned Home Curva club-logo flags (scaled cleanly by league tier & centered inside the active ultra section!)
+    const homeFlagCount = ultrasTierProfile.maxHomeFlags;
+    const flagHalfArc = 0.42 * ultrasTierProfile.spanFrac;
     for (let i = 0; i < homeFlagCount; i++) {
-      const f = i / (homeFlagCount - 1);
-      const theta = Math.PI - 0.42 + f * 0.84;
-      const rf = 0.24 + (i % 3) * 0.24;
+      const f = homeFlagCount === 1 ? 0.5 : i / (homeFlagCount - 1);
+      const theta = Math.PI - flagHalfArc + f * flagHalfArc * 2;
+      const rf = Math.min(0.84, (0.24 + (i % 3) * 0.24) * ultrasTierProfile.depthFrac);
       const d = deckProfileDepth(rf);
       const fx = Math.cos(theta) * (dims.ovalInnerRx + d);
       const fz = Math.sin(theta) * (dims.ovalInnerRz + d);
@@ -5326,13 +5854,15 @@ export function buildStadiumWebGLScene(
     }
   } else {
     if (dims.hasHomeEndStand) {
-      const homeFlagCount = dims.isSemiProGround || dims.standDepth < 5.0 ? 4 : 7;
+      const maxForStand = dims.isSemiProGround || dims.standDepth < 5.0 ? 4 : 7;
+      const homeFlagCount = Math.min(maxForStand, ultrasTierProfile.maxHomeFlags);
+      const flagHalfZ = Math.max(1.2, (dims.straightHalfZ - 1.6) * ultrasTierProfile.spanFrac);
       for (let i = 0; i < homeFlagCount; i++) {
-        const f = i / Math.max(1, homeFlagCount - 1);
-        const rf = 0.3 + (i % 2) * 0.34;
-        const fx = -(dims.standInnerX + 0.75 + rf * (dims.standDepth - 1.4));
-        const fy = 0.8 + rf * (dims.standHeight - 1.05);
-        const fz = -(dims.straightHalfZ - 1.6) + f * (dims.straightHalfZ - 1.6) * 2;
+        const f = homeFlagCount === 1 ? 0.5 : i / (homeFlagCount - 1);
+        const rf = Math.min(0.84, (0.28 + (i % 2) * 0.32) * ultrasTierProfile.depthFrac);
+        const fx = -(dims.standInnerX + deckProfileDepth(rf));
+        const fy = deckProfileY(rf, dims.standHeight) + 0.3;
+        const fz = -flagHalfZ + f * flagHalfZ * 2;
         addWavingFlag(
           fx,
           fy,
@@ -5420,21 +5950,24 @@ export function buildStadiumWebGLScene(
     }
   }
 
-  // Pyro Emitters (10 Home Curva emitters — 6 core + 4 extra Ultras First bengalo points + 2 Away)
+  // Pyro Emitters (tier-scaled Home Curva emitters — 2 in grassroots T10-11 growing to 10 in T1 + 2 Away)
   // Rendered inside the single GPU-instanced pyroFlareMesh & smokeMesh (0 extra draw calls!)
   const pyroEmitters: PyroEmitterSpec[] = [];
+  const homePyroCore = ultrasTierProfile.pyroCoreCount;
+  const homePyroTotal = homePyroCore + ultrasTierProfile.pyroUltrasExtraCount;
   if (dims.isOvalTrackBowl) {
-    for (let i = 0; i < 10; i++) {
-      const f = (i + 0.5) / 10;
-      const theta = Math.PI - 0.46 + f * 0.92;
-      const rf = 0.14 + (i % 3) * 0.2;
+    const pyroHalfArc = 0.46 * ultrasTierProfile.spanFrac;
+    for (let i = 0; i < homePyroTotal; i++) {
+      const f = (i + 0.5) / homePyroTotal;
+      const theta = Math.PI - pyroHalfArc + f * pyroHalfArc * 2;
+      const rf = Math.min(0.75, (0.14 + (i % 3) * 0.2) * ultrasTierProfile.depthFrac);
       const d = deckProfileDepth(rf);
       pyroEmitters.push({
         x: Math.cos(theta) * (dims.ovalInnerRx + d),
         y: deckProfileY(rf, dims.standHeight) + 0.52,
         z: Math.sin(theta) * (dims.ovalInnerRz + d),
         isAway: false,
-        isUltrasOnly: i >= 6,
+        isUltrasOnly: i >= homePyroCore,
         phase: i * 0.87,
         color: new THREE.Color(
           i % 3 === 0 ? bannerTheme.smokePrimary : i % 3 === 1 ? '#FF5A1F' : '#FACC15'
@@ -5456,17 +5989,17 @@ export function buildStadiumWebGLScene(
     }
   } else {
     if (dims.hasHomeEndStand) {
-      const count = 10;
-      for (let i = 0; i < count; i++) {
-        const f = (i + 0.5) / count;
-        const z = -(dims.straightHalfZ - 1.2) + f * (dims.straightHalfZ - 1.2) * 2;
-        const rf = 0.14 + (i % 3) * 0.2;
+      const pyroHalfZ = Math.max(1.2, (dims.straightHalfZ - 1.2) * ultrasTierProfile.spanFrac);
+      for (let i = 0; i < homePyroTotal; i++) {
+        const f = (i + 0.5) / homePyroTotal;
+        const z = -pyroHalfZ + f * pyroHalfZ * 2;
+        const rf = Math.min(0.75, (0.14 + (i % 3) * 0.2) * ultrasTierProfile.depthFrac);
         pyroEmitters.push({
-          x: -(dims.standInnerX + 0.65 + rf * (dims.standDepth - 1.35)),
-          y: 1.0 + rf * (dims.standHeight - 1.15),
+          x: -(dims.standInnerX + deckProfileDepth(rf)),
+          y: deckProfileY(rf, dims.standHeight) + 0.48,
           z,
           isAway: false,
-          isUltrasOnly: i >= 6,
+          isUltrasOnly: i >= homePyroCore,
           phase: i * 0.87,
           color: new THREE.Color(
             i % 3 === 0 ? bannerTheme.smokePrimary : i % 3 === 1 ? '#FF5A1F' : '#FACC15'
@@ -5566,6 +6099,112 @@ export function buildStadiumWebGLScene(
   flashMesh.frustumCulled = false;
   scene.add(flashMesh);
 
+  // =========================================================================
+  // 8B. DYNAMIC MATCHDAY WEATHER (RAIN, SNOW, VOLUMETRIC FLOODLIGHT BEAMS)
+  // =========================================================================
+  const weatherSpanX = dims.pitchHalfX * 2.55;
+  const weatherSpanZ = dims.pitchHalfZ * 2.65;
+  const weatherMaxY = dims.standHeight + 13;
+
+  // Lightweight falling rain streaks (pre-allocated LineSegments buffer, zero GC per frame)
+  const RAIN_COUNT = 220;
+  const rainPositions = new Float32Array(RAIN_COUNT * 2 * 3);
+  const rainSeedX = new Float32Array(RAIN_COUNT);
+  const rainSeedY = new Float32Array(RAIN_COUNT);
+  const rainSeedZ = new Float32Array(RAIN_COUNT);
+  const rainSpeed = new Float32Array(RAIN_COUNT);
+  for (let i = 0; i < RAIN_COUNT; i++) {
+    rainSeedX[i] = (hashDeterministic(i * 19.3 + 1.1) - 0.5) * weatherSpanX;
+    rainSeedY[i] = hashDeterministic(i * 23.7 + 2.3) * weatherMaxY;
+    rainSeedZ[i] = (hashDeterministic(i * 29.1 + 3.7) - 0.5) * weatherSpanZ;
+    rainSpeed[i] = 17 + hashDeterministic(i * 37.9 + 4.9) * 8;
+  }
+  const rainGeo = trackGeo(new THREE.BufferGeometry());
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+  const rainMat = trackMat(
+    new THREE.LineBasicMaterial({
+      color: '#BAE6FD',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+    })
+  );
+  const rainLines = new THREE.LineSegments(rainGeo, rainMat);
+  rainLines.frustumCulled = false;
+  rainLines.visible = false;
+  scene.add(rainLines);
+
+  // Winter snow flurries (pre-allocated Points buffer, zero GC per frame)
+  const SNOW_COUNT = 200;
+  const snowPositions = new Float32Array(SNOW_COUNT * 3);
+  const snowSeedX = new Float32Array(SNOW_COUNT);
+  const snowSeedY = new Float32Array(SNOW_COUNT);
+  const snowSeedZ = new Float32Array(SNOW_COUNT);
+  const snowPhase = new Float32Array(SNOW_COUNT);
+  for (let i = 0; i < SNOW_COUNT; i++) {
+    snowSeedX[i] = (hashDeterministic(i * 41.3 + 5.1) - 0.5) * weatherSpanX;
+    snowSeedY[i] = hashDeterministic(i * 47.7 + 6.3) * weatherMaxY;
+    snowSeedZ[i] = (hashDeterministic(i * 53.1 + 7.7) - 0.5) * weatherSpanZ;
+    snowPhase[i] = hashDeterministic(i * 59.9 + 8.9) * Math.PI * 2;
+  }
+  const snowGeo = trackGeo(new THREE.BufferGeometry());
+  snowGeo.setAttribute('position', new THREE.BufferAttribute(snowPositions, 3));
+  const snowMat = trackMat(
+    new THREE.PointsMaterial({
+      color: '#F8FAFC',
+      size: 0.34,
+      transparent: true,
+      opacity: 0.84,
+      depthWrite: false,
+    })
+  );
+  const snowPoints = new THREE.Points(snowGeo, snowMat);
+  snowPoints.frustumCulled = false;
+  snowPoints.visible = false;
+  scene.add(snowPoints);
+
+  // Volumetric Floodlight Beams (4 soft translucent cones angled from corner towers toward center pitch)
+  const floodlightBeamMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#FEF9C3',
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const floodlightBeamGroup = new THREE.Group();
+  const beamGeo = trackGeo(new THREE.CylinderGeometry(0.65, 9.2, 1, 10, 1, true));
+  const beamTarget = new THREE.Vector3();
+  const beamOrigin = new THREE.Vector3();
+  const beamDir = new THREE.Vector3();
+  const beamUp = new THREE.Vector3(0, -1, 0);
+  const beamCorners: Array<[number, number, number, number]> = [
+    [-(dims.standInnerX + dims.standDepth * 0.6), -(dims.standInnerZ + dims.standDepth * 0.55), -dims.pitchHalfX * 0.25, -dims.pitchHalfZ * 0.12],
+    [dims.standInnerX + dims.standDepth * 0.6, -(dims.standInnerZ + dims.standDepth * 0.55), dims.pitchHalfX * 0.25, -dims.pitchHalfZ * 0.12],
+    [-(dims.standInnerX + dims.standDepth * 0.6), dims.standInnerZ + dims.standDepth * 0.55, -dims.pitchHalfX * 0.25, dims.pitchHalfZ * 0.12],
+    [dims.standInnerX + dims.standDepth * 0.6, dims.standInnerZ + dims.standDepth * 0.55, dims.pitchHalfX * 0.25, dims.pitchHalfZ * 0.12],
+  ];
+  const beamTopY = dims.standHeight + (dims.isAmateurGround ? 8.5 : 13.5);
+  for (let b = 0; b < beamCorners.length; b++) {
+    const [bx, bz, tx, tz] = beamCorners[b];
+    beamOrigin.set(bx, beamTopY, bz);
+    beamTarget.set(tx, 0.2, tz);
+    beamDir.copy(beamTarget).sub(beamOrigin);
+    const len = beamDir.length();
+    const beamMesh = new THREE.Mesh(beamGeo, floodlightBeamMat);
+    beamMesh.position.copy(beamOrigin).addScaledVector(beamDir, 0.5);
+    beamMesh.scale.set(1, len, 1);
+    beamMesh.quaternion.setFromUnitVectors(beamUp, beamDir.clone().normalize());
+    floodlightBeamGroup.add(beamMesh);
+  }
+  floodlightBeamGroup.visible = false;
+  scene.add(floodlightBeamGroup);
+
+  let baseSunIntensity = 1.42;
+  let baseAmbientIntensity = 0.68;
+
   const animateAtmosphereFrame = (
     tSec: number,
     dt: number,
@@ -5581,15 +6220,31 @@ export function buildStadiumWebGLScene(
       isDerby?: boolean;
       ballX?: number;
       ballZ?: number;
+      rareStadiumEvent?: ActiveRareStadiumEvent | null;
+      weather?: MatchdayWeatherType;
     }
   ) => {
-    // Scroll LED boards continuously
-    ledTexture.offset.x = (ledTexture.offset.x + dt * (opts.isLive ? 0.28 : 0.14)) % 1;
+    const isCommercialLightShow = isCommercializedGoalLightShowAllowed(
+      config.club.tier,
+      currentWorldCupActive
+    );
+    // Scroll digital LED perimeter boards only in commercialized Tier 1-2 / World Cup football
+    if (isCommercialLightShow) {
+      ledTexture.offset.x = (ledTexture.offset.x + dt * (opts.isLive ? 0.28 : 0.14)) % 1;
+    }
+
+    const rareType = opts.rareStadiumEvent?.type ?? null;
+    const isStadiumBan = rareType === 'stadium_ban';
+    const isUltraStrike = rareType === 'ultra_strike';
+    const isLegendMode = rareType === 'club_legend_testimonial';
 
     const isWC = currentWorldCupActive;
-    const isUltrasPolicy = opts.stadiumPolicy === 'ultras';
+    const isUltrasPolicy = opts.stadiumPolicy === 'ultras' && !isUltraStrike && !isStadiumBan;
     const showCrowdFx =
-      !opts.emptyBowl && opts.isMatchdayActive && (opts.occPct > 15 || isUltrasPolicy || isWC);
+      !opts.emptyBowl &&
+      !isStadiumBan &&
+      opts.isMatchdayActive &&
+      (opts.occPct > 15 || isUltrasPolicy || isWC || isLegendMode);
     const isUltras = isUltrasPolicy || isWC;
     const countryAllowsPyro = opts.allowPyro !== false;
     const pyroEnabled =
@@ -5602,7 +6257,7 @@ export function buildStadiumWebGLScene(
     const blueprintBackFlags = (policyGroups.ultras.userData as Record<string, unknown>)
       .blueprintBackFlags as THREE.Group | undefined;
     if (blueprintBackFlags) {
-      blueprintBackFlags.visible = !showCrowdFx;
+      blueprintBackFlags.visible = !showCrowdFx && !isUltraStrike && !isStadiumBan;
     }
     const animateTwoStickBanners = (policyGroups.ultras.userData as Record<string, unknown>)
       .animateTwoStickBanners as ((t: number, amp: number) => void) | undefined;
@@ -5631,27 +6286,30 @@ export function buildStadiumWebGLScene(
     for (let f = 0; f < flags.length; f++) {
       const fl = flags[f];
       let visible = showCrowdFx;
+      if (visible && isUltraStrike && fl.section === 'home') {
+        visible = false;
+      }
       if (visible && fl.section === 'away') {
         awayFlagSeen += 1;
         if (awayFlagSeen > allowedAwayFlags) visible = false;
       }
       fl.group.visible = visible;
       if (!visible) continue;
-      // Subtle Home Curva club-logo flag presence boost under Ultras First (keeps terrace airy!)
-      const flagScale = isUltrasPolicy && fl.section === 'home' ? 1.12 : 1.0;
+      // Subtle Home Curva club-logo flag presence boost under Ultras First or Legend Testimonial
+      const flagScale = (isUltrasPolicy || isLegendMode) && fl.section === 'home' ? 1.12 : 1.0;
       fl.group.scale.setScalar(flagScale);
-      const swaySpeed = opts.isGoal ? 6.4 : isUltras ? 5.4 : opts.isLive ? 4.4 : 2.9;
+      const swaySpeed = opts.isGoal ? 6.4 : isUltras || isLegendMode ? 5.4 : opts.isLive ? 4.4 : 2.9;
       fl.group.rotation.z =
         Math.sin(tSec * swaySpeed + fl.phase) *
-        (opts.isGoal ? 0.25 : isUltras ? 0.2 : 0.13);
+        (opts.isGoal ? 0.25 : isUltras || isLegendMode ? 0.2 : 0.13);
       const posAttr = fl.cloth.geometry.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       const base = fl.basePositions;
       for (let v = 0; v < posAttr.count; v++) {
         const bx = base[v * 3];
-        const amp = (bx / 1.45) * (opts.isGoal ? 0.27 : isUltras ? 0.22 : 0.16);
+        const amp = (bx / 1.45) * (opts.isGoal ? 0.27 : isUltras || isLegendMode ? 0.22 : 0.16);
         arr[v * 3 + 2] =
-          Math.sin(tSec * (opts.isGoal ? 11.8 : isUltras ? 8.8 : 7.2) - bx * 3.6 + fl.phase) * amp;
+          Math.sin(tSec * (opts.isGoal ? 11.8 : isUltras || isLegendMode ? 8.8 : 7.2) - bx * 3.6 + fl.phase) * amp;
       }
       posAttr.needsUpdate = true;
     }
@@ -5665,6 +6323,7 @@ export function buildStadiumWebGLScene(
       if (
         !pyroEnabled ||
         env.flareIntensity <= 0.02 ||
+        (isUltraStrike && !em.isAway) ||
         (em.isAway && !awayPyroAllowed) ||
         (em.isUltrasOnly && !isUltras)
       ) {
@@ -5697,6 +6356,7 @@ export function buildStadiumWebGLScene(
         !pyroEnabled ||
         !em ||
         env.smokeIntensity <= 0.02 ||
+        (isUltraStrike && !em.isAway) ||
         (em.isAway && !awayPyroAllowed) ||
         (em.isUltrasOnly && !isUltras)
       ) {
@@ -5724,8 +6384,10 @@ export function buildStadiumWebGLScene(
     smokeMesh.instanceMatrix.needsUpdate = true;
     if (smokeMesh.instanceColor) smokeMesh.instanceColor.needsUpdate = true;
 
-    // 3. Tumbling Club Confetti Ribbons (or Full-Arena World Cup Golden Carnival Showers!)
-    const showConfetti = showCrowdFx && (opts.isGoal || isUltras || opts.isLive || isWC);
+    // 3. Tumbling Club Confetti Ribbons (or Full-Arena World Cup / Legend Testimonial Golden Showers!)
+    const fullArenaConfetti = isWC || isLegendMode;
+    const showConfetti =
+      showCrowdFx && !isUltraStrike && (opts.isGoal || isUltras || opts.isLive || fullArenaConfetti);
     for (let i = 0; i < CONFETTI_COUNT; i++) {
       if (!showConfetti) {
         dummy.scale.set(0, 0, 0);
@@ -5734,25 +6396,25 @@ export function buildStadiumWebGLScene(
         continue;
       }
       const seed = i * 11.7;
-      const fall = ((tSec * (opts.isGoal ? 0.58 : isWC ? 0.42 : 0.28) + hashDeterministic(seed)) % 1);
-      const cx = isWC
+      const fall = ((tSec * (opts.isGoal ? 0.58 : fullArenaConfetti ? 0.42 : 0.28) + hashDeterministic(seed)) % 1);
+      const cx = fullArenaConfetti
         ? (hashDeterministic(seed + 1) - 0.5) * (dims.standInnerX * 2.35)
         : -(dims.standInnerX + 1.2) +
           (hashDeterministic(seed + 1) - 0.35) * (opts.isGoal ? 12 : 6.5);
-      const cz = isWC
+      const cz = fullArenaConfetti
         ? (hashDeterministic(seed + 2) - 0.5) * (dims.standInnerZ * 2.35)
         : (hashDeterministic(seed + 2) - 0.5) * dims.straightHalfZ * 2.1;
-      const cy = 1.2 + (1 - fall) * (dims.standHeight + (isWC ? 6.5 : 4.2));
+      const cy = 1.2 + (1 - fall) * (dims.standHeight + (fullArenaConfetti ? 6.5 : 4.2));
       dummy.position.set(cx + Math.sin(tSec * 3.2 + i) * 0.65, cy, cz);
       dummy.rotation.set(tSec * 4 + i, tSec * 3.1 + i * 0.7, tSec * 2.2);
-      const s = opts.isGoal ? 1.45 : currentWorldCupFinal ? 1.3 : isWC ? 1.15 : 0.85;
+      const s = opts.isGoal ? 1.45 : currentWorldCupFinal || isLegendMode ? 1.28 : isWC ? 1.15 : 0.85;
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       confettiMesh.setMatrixAt(i, dummy.matrix);
     }
     confettiMesh.instanceMatrix.needsUpdate = true;
 
-    // 4. Camera Flashes across all stands (amplified for vibrant World Cup atmosphere!)
+    // 4. Camera Flashes across all stands (amplified for World Cup & Club Legend Testimonial!)
     for (let i = 0; i < FLASH_COUNT; i++) {
       const sp = flashSpots[i];
       if (!showCrowdFx) {
@@ -5762,10 +6424,10 @@ export function buildStadiumWebGLScene(
         continue;
       }
       const v = Math.sin(tSec * sp.speed + sp.phase);
-      const threshold = opts.isGoal ? 0.70 : isWC ? 0.78 : !opts.isDaytime ? 0.84 : 0.92;
+      const threshold = opts.isGoal ? 0.70 : isWC || isLegendMode ? 0.76 : !opts.isDaytime ? 0.84 : 0.92;
       const active = v > threshold;
       const s = active
-        ? ((v - threshold) / (1 - threshold)) * (opts.isGoal ? 1.55 : isWC ? 1.4 : !opts.isDaytime ? 1.25 : 0.9)
+        ? ((v - threshold) / (1 - threshold)) * (opts.isGoal ? 1.55 : isWC || isLegendMode ? 1.4 : !opts.isDaytime ? 1.25 : 0.9)
         : 0;
       dummy.position.set(sp.x, sp.y, sp.z);
       dummy.rotation.set(0, tSec * 4, 0);
@@ -5812,6 +6474,88 @@ export function buildStadiumWebGLScene(
       const ca = craneArms[c];
       const sweep = Math.sin(tSec * (opts.isLive ? 1.15 : 0.45) + ca.phase) * 0.28;
       ca.pivot.rotation.y = ca.baseYaw + sweep;
+    }
+
+    // 6. Dynamic Matchday Weather (Rain streaks + wet-turf sheen, Winter snow, Volumetric Floodlight Beams)
+    const activeWeather: MatchdayWeatherType = opts.emptyBowl ? 'clear' : opts.weather ?? 'clear';
+    const isRain = activeWeather === 'rain';
+    const isSnow = activeWeather === 'snow';
+    const isHaze = activeWeather === 'floodlight_haze';
+
+    rainLines.visible = isRain;
+    if (isRain) {
+      const attr = rainGeo.attributes.position as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        const y = weatherMaxY - ((rainSeedY[i] + tSec * rainSpeed[i]) % weatherMaxY);
+        const x = rainSeedX[i] + (weatherMaxY - y) * 0.08;
+        const z = rainSeedZ[i];
+        const idx = i * 6;
+        arr[idx] = x;
+        arr[idx + 1] = y;
+        arr[idx + 2] = z;
+        arr[idx + 3] = x + 0.16;
+        arr[idx + 4] = y - 1.35;
+        arr[idx + 5] = z;
+      }
+      attr.needsUpdate = true;
+    }
+
+    snowPoints.visible = isSnow;
+    if (isSnow) {
+      const attr = snowGeo.attributes.position as THREE.BufferAttribute;
+      const arr = attr.array as Float32Array;
+      for (let i = 0; i < SNOW_COUNT; i++) {
+        const y = weatherMaxY - ((snowSeedY[i] + tSec * 3.1) % weatherMaxY);
+        const idx = i * 3;
+        arr[idx] = snowSeedX[i] + Math.sin(tSec * 1.4 + snowPhase[i]) * 1.4;
+        arr[idx + 1] = y;
+        arr[idx + 2] = snowSeedZ[i] + Math.cos(tSec * 1.1 + snowPhase[i]) * 1.1;
+      }
+      attr.needsUpdate = true;
+    }
+
+    // Wet-turf sheen in rain / subtle frost highlight in snow
+    if (isRain) {
+      pitchWeatherSheen.visible = true;
+      pitchWeatherSheenMat.color.set(opts.isDaytime ? '#BAE6FD' : '#93C5FD');
+      pitchWeatherSheenMat.opacity = opts.isDaytime ? 0.09 : 0.13;
+      pitchMat.color.set('#DCEAE6');
+    } else if (isSnow) {
+      pitchWeatherSheen.visible = true;
+      pitchWeatherSheenMat.color.set('#F8FAFC');
+      pitchWeatherSheenMat.opacity = 0.15;
+      pitchMat.color.set('#EBF4FA');
+    } else {
+      pitchWeatherSheen.visible = false;
+      pitchMat.color.set('#FFFFFF');
+    }
+
+    // Volumetric floodlight beams at night / haze / derby (goal strobe only in Tier 1-2 commercial football)
+    const goalAllowed = opts.isGoal && !isStadiumBan && !isUltraStrike && !opts.emptyBowl;
+    const goalLightShowActive = goalAllowed && isCommercialLightShow;
+    const showBeams = !opts.isDaytime && !opts.emptyBowl && (isHaze || opts.isDerby || goalLightShowActive);
+    floodlightBeamGroup.visible = showBeams;
+    if (showBeams) {
+      const beamPulse = goalLightShowActive ? 0.055 * (0.5 + 0.5 * Math.sin(tSec * 14)) : 0;
+      floodlightBeamMat.opacity = (isHaze ? 0.085 : 0.055) + beamPulse;
+    }
+
+    // 7. Commercialized Goal-Moment Floodlight Flicker / Strobe (strictly Tier 1-2 & World Cup only)
+    if (goalLightShowActive) {
+      const flash = 0.5 + 0.5 * Math.sin(tSec * 16);
+      sunLight.intensity = baseSunIntensity + flash * 0.34;
+      ambientLight.intensity = baseAmbientIntensity + flash * 0.14;
+      for (let i = 0; i < floodlightGlowMaterials.length; i++) {
+        floodlightGlowMaterials[i].color.set(flash > 0.55 ? '#FFFFFF' : '#FEF08A');
+      }
+    } else {
+      sunLight.intensity = baseSunIntensity;
+      ambientLight.intensity = baseAmbientIntensity;
+      const steadyLampHex = opts.isDaytime ? '#E2E8F0' : '#FEF08A';
+      for (let i = 0; i < floodlightGlowMaterials.length; i++) {
+        floodlightGlowMaterials[i].color.set(steadyLampHex);
+      }
     }
   };
 
@@ -5971,6 +6715,149 @@ export function buildStadiumWebGLScene(
   shotArcLine.visible = false;
   playersGroup.add(shotArcLine);
 
+  // =========================================================================
+  // 9B. 3D TACTICAL TURF OVERLAY (Formation Links, Pressing Line & Zone Wash)
+  // =========================================================================
+  const tacticalOverlayGroup = new THREE.Group();
+  tacticalOverlayGroup.visible = false;
+
+  // 11 formation links (22 vertices) connecting Home backline, midfield, frontline & spine
+  const TACTICAL_LINKS: ReadonlyArray<readonly [number, number]> = [
+    [1, 2],
+    [2, 3],
+    [3, 4],
+    [5, 6],
+    [6, 7],
+    [5, 7],
+    [8, 10],
+    [9, 10],
+    [2, 6],
+    [3, 6],
+    [6, 10],
+  ];
+  const tactLinkPositions = new Float32Array(TACTICAL_LINKS.length * 2 * 3);
+  const tactLinkGeo = trackGeo(new THREE.BufferGeometry());
+  tactLinkGeo.setAttribute('position', new THREE.BufferAttribute(tactLinkPositions, 3));
+  const tactLinkMat = trackMat(
+    new THREE.LineBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.85,
+      depthWrite: false,
+    })
+  );
+  const tactLinkLines = new THREE.LineSegments(tactLinkGeo, tactLinkMat);
+  tactLinkLines.frustumCulled = false;
+  tacticalOverlayGroup.add(tactLinkLines);
+
+  // Pressing engagement threshold line spanning touchline-to-touchline
+  const pressLinePositions = new Float32Array(2 * 3);
+  const pressLineGeo = trackGeo(new THREE.BufferGeometry());
+  pressLineGeo.setAttribute('position', new THREE.BufferAttribute(pressLinePositions, 3));
+  const pressLineMat = trackMat(
+    new THREE.LineBasicMaterial({
+      color: '#F97316',
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    })
+  );
+  const pressLine = new THREE.Line(pressLineGeo, pressLineMat);
+  pressLine.frustumCulled = false;
+  tacticalOverlayGroup.add(pressLine);
+
+  // Translucent tactical zone wash (high-press zone or deep compact shell)
+  const pressZoneMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.13,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    })
+  );
+  const pressZoneMesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(1, dims.pitchHalfZ * 1.94)), pressZoneMat);
+  pressZoneMesh.rotation.x = -Math.PI / 2;
+  pressZoneMesh.position.y = 0.05;
+  tacticalOverlayGroup.add(pressZoneMesh);
+
+  // Subtle tactical ring halos beneath Home outfield players (indices 1..10)
+  const tactHaloGeo = trackGeo(new THREE.RingGeometry(0.46, 0.62, 16));
+  const tactHaloMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#38BDF8',
+      transparent: true,
+      opacity: 0.78,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    })
+  );
+  const tactHalos: THREE.Mesh[] = [];
+  for (let i = 0; i < 10; i++) {
+    const h = new THREE.Mesh(tactHaloGeo, tactHaloMat);
+    h.rotation.x = -Math.PI / 2;
+    h.position.y = 0.058;
+    tactHalos.push(h);
+    tacticalOverlayGroup.add(h);
+  }
+  playersGroup.add(tacticalOverlayGroup);
+
+  const updateTacticalOverlay = (
+    visible: boolean,
+    profile: TacticalPhilosophy3DProfile,
+    homeKin: ReadonlyArray<Player3DRuntimeKinematics>
+  ) => {
+    tacticalOverlayGroup.visible = visible;
+    if (!visible || homeKin.length < 11) return;
+
+    tactLinkMat.color.set(profile.accentHex);
+    pressLineMat.color.set(profile.accentHex);
+    pressZoneMat.color.set(profile.accentHex);
+    tactHaloMat.color.set(profile.accentHex);
+
+    const linkAttr = tactLinkGeo.attributes.position as THREE.BufferAttribute;
+    const linkArr = linkAttr.array as Float32Array;
+    for (let i = 0; i < TACTICAL_LINKS.length; i++) {
+      const a = homeKin[TACTICAL_LINKS[i][0]];
+      const b = homeKin[TACTICAL_LINKS[i][1]];
+      const o = i * 6;
+      linkArr[o] = a.x;
+      linkArr[o + 1] = 0.062;
+      linkArr[o + 2] = a.z;
+      linkArr[o + 3] = b.x;
+      linkArr[o + 4] = 0.062;
+      linkArr[o + 5] = b.z;
+    }
+    linkAttr.needsUpdate = true;
+
+    for (let i = 0; i < 10; i++) {
+      const p = homeKin[i + 1];
+      tactHalos[i].position.set(p.x, 0.058, p.z);
+    }
+
+    const lineX = profile.pressLineX * dims.pitchHalfX;
+    const pAttr = pressLineGeo.attributes.position as THREE.BufferAttribute;
+    const pArr = pAttr.array as Float32Array;
+    pArr[0] = lineX;
+    pArr[1] = 0.068;
+    pArr[2] = -dims.pitchHalfZ * 0.97;
+    pArr[3] = lineX;
+    pArr[4] = 0.068;
+    pArr[5] = dims.pitchHalfZ * 0.97;
+    pAttr.needsUpdate = true;
+
+    // For deep-block tactics highlight the compact defending zone; for high-press highlight the pressing trap zone
+    const isDeepBlock = profile.key === 'low_block' || profile.key === 'direct_counter';
+    const zoneStartX = isDeepBlock ? -dims.pitchHalfX : lineX;
+    const zoneEndX = isDeepBlock ? lineX : dims.pitchHalfX;
+    const zoneWidth = Math.max(1.2, zoneEndX - zoneStartX);
+    pressZoneMesh.scale.set(zoneWidth, 1, 1);
+    pressZoneMesh.position.set((zoneStartX + zoneEndX) * 0.5, 0.05, 0);
+  };
+
   scene.add(playersGroup);
 
   // Empty-Bowl 3D Ride-On Lawn Mower (Infrastructure preview mode)
@@ -5998,12 +6885,14 @@ export function buildStadiumWebGLScene(
     targetScene.fog = new THREE.Fog(isDaytime ? dayFogColor : nightFogColor, 95, 220);
 
     const isWcLight = Boolean(currentWorldCupActive || config.worldCupMode?.active);
-    ambientLight.intensity = isDaytime ? 0.68 : (isWcLight ? 0.36 : 0.26);
+    baseAmbientIntensity = isDaytime ? 0.68 : (isWcLight ? 0.36 : 0.26);
+    ambientLight.intensity = baseAmbientIntensity;
     ambientLight.color.set(isDaytime ? '#FFFFFF' : (isWcLight ? '#DBEAFE' : '#93C5FD'));
     hemiLight.intensity = isDaytime ? 0.56 : (isWcLight ? 0.30 : 0.22);
     hemiLight.color.set(isDaytime ? '#E0F2FE' : '#60A5FA');
     hemiLight.groundColor.set(isDaytime ? '#3B5E48' : '#0F172A');
-    sunLight.intensity = isDaytime ? 1.42 : (isWcLight ? 0.96 : 0.78);
+    baseSunIntensity = isDaytime ? 1.42 : (isWcLight ? 0.96 : 0.78);
+    sunLight.intensity = baseSunIntensity;
     sunLight.color.set(isDaytime ? '#FFF7E6' : '#E0F2FE');
     rimLight.intensity = isDaytime ? 0.46 : 0.48;
     groundMat.color.set(
@@ -6092,7 +6981,35 @@ export function buildStadiumWebGLScene(
     }
 
     // 4. Instanced stadium bowl seating colors (in-place buffer update, < 0.3ms)
-    applySeatColorsInPlace(pal.seatPrimaryHex, pal.seatSecondaryHex);
+    applySeatColorsInPlace(pal.seatPrimaryHex, pal.seatSecondaryHex, currentSeatPattern);
+  };
+
+  const updateSeatAppearance = (pattern: StadiumSeatPattern, ultrasStanding: boolean) => {
+    const nextPattern = normalizeStadiumSeatPattern(pattern);
+    const nextStanding = Boolean(ultrasStanding);
+    applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, nextPattern);
+    applySeatMatricesForStanding(nextStanding);
+    // Immediately refresh standing fan poses for any already-occupied Home Curva fans
+    if (occupiedCount > 0) {
+      for (let k = 0; k < occupiedCount; k++) {
+        const i = occupiedIndices[k];
+        const sec = layout.section[i] as CrowdSection;
+        if (sec !== CrowdSection.HomeCurva) continue;
+        const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
+        dummy.position.set(layout.x[i], layout.y[i] + standMetrics.torsoOffsetY, layout.z[i]);
+        dummy.rotation.set(0, layout.rotY[i], 0);
+        dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
+        dummy.updateMatrix();
+        fanTorsoMesh.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(layout.x[i], layout.y[i] + standMetrics.headOffsetY, layout.z[i]);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        fanHeadMesh.setMatrixAt(i, dummy.matrix);
+      }
+      fanTorsoMesh.instanceMatrix.needsUpdate = true;
+      fanHeadMesh.instanceMatrix.needsUpdate = true;
+    }
   };
 
   const updateAwayTeamColors = (awayHex: string) => {
@@ -6208,10 +7125,12 @@ export function buildStadiumWebGLScene(
     updateCrowdInPlace,
     animateCrowdFrame,
     animateAtmosphereFrame,
+    updateTacticalOverlay,
     updateJumbotron,
     updateLightingForTimeOfDay,
     updateAwayTeamColors,
     updateStadiumColors,
+    updateSeatAppearance,
     dispose,
   };
 

@@ -2589,17 +2589,17 @@ export const TEAMS: FootballClub[] = [
   },
   {
     "id": 183,
-    "name": "VfB Eppingen",
+    "name": "BSG Stahl Brandenburg",
     "tier": 11,
     "baseOvr": 12,
-    "color": "dc2626",
-    "stadium": 2000,
+    "color": "244e9c",
+    "stadium": 15500,
     "country": "GER",
     "rep": 10,
-    "fanBase": 1460,
+    "fanBase": 11250,
     "currentBudget": 300,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/47/VfB_Eppingen_logo.svg",
-    "historicContext": "The Kraichgau club who made football history in 1974 by pulling off one of the greatest DFB-Pokal upsets, defeating Hamburger SV 2-1."
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/3f/BSG_Stahl_Brandenburg_Logo_2022.svg",
+    "historicContext": "The blue-and-white steelworkers of Stadion am Quenz, famed for reaching the 1986–87 UEFA Cup from the DDR-Oberliga and featuring in the 2. Bundesliga after reunification."
   },
   {
     "id": 184,

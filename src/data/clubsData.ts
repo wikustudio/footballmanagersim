@@ -246,7 +246,7 @@ export const GERMANY_CLUBS: Club[] = [
   { id: 171, name: "Vorderpfalz Mechtersheim", tier: 11, baseOvr: 12, color: "1d4ed8", stadium: 2500, country: "GER", rep: 10, fanBase: 1823, currentBudget: 300 },
   { id: 170, name: "Rhein Engers Neuwied", tier: 11, baseOvr: 12, color: "dc2626", stadium: 2000, country: "GER", rep: 10, fanBase: 1460, currentBudget: 300 },
   { id: 177, name: "Lahn Waldgirmes", tier: 11, baseOvr: 12, color: "dc2626", stadium: 2000, country: "GER", rep: 10, fanBase: 1460, currentBudget: 300 },
-  { id: 183, name: "Kraichgau Eppingen", tier: 11, baseOvr: 12, color: "dc2626", stadium: 2000, country: "GER", rep: 10, fanBase: 1460, currentBudget: 300 },
+  { id: 183, name: "FC Brandenburg", tier: 11, baseOvr: 12, color: "244e9c", stadium: 15500, country: "GER", rep: 10, fanBase: 11250, currentBudget: 300 },
   { id: 173, name: "Alois-Omlor Jägersburg", tier: 11, baseOvr: 12, color: "9333ea", stadium: 1500, country: "GER", rep: 10, fanBase: 1098, currentBudget: 300 },
   { id: 178, name: "Main-Taunus Hattersheim", tier: 11, baseOvr: 12, color: "000000", stadium: 1500, country: "GER", rep: 10, fanBase: 1098, currentBudget: 300 },
   { id: 179, name: "Opieß Fernwald", tier: 11, baseOvr: 12, color: "2563eb", stadium: 1500, country: "GER", rep: 10, fanBase: 1098, currentBudget: 300 },

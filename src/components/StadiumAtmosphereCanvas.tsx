@@ -14,6 +14,8 @@ export interface StadiumAtmosphereCanvasProps {
   isLive: boolean;
   isGoal: boolean;
   isDaytime: boolean;
+  /** Commercialized Tier 1-2 / World Cup goal light-show & animated LED perimeter gimmicks */
+  commercialGoalLightShow?: boolean;
   /** Keep mounted cleanly; renders nothing when scene is empty */
   enabled: boolean;
 }
@@ -31,11 +33,12 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
   isLive,
   isGoal,
   isDaytime,
+  commercialGoalLightShow = false,
   enabled,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ scene, isLive, isGoal, isDaytime, enabled });
-  stateRef.current = { scene, isLive, isGoal, isDaytime, enabled };
+  const stateRef = useRef({ scene, isLive, isGoal, isDaytime, commercialGoalLightShow, enabled });
+  stateRef.current = { scene, isLive, isGoal, isDaytime, commercialGoalLightShow, enabled };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -85,7 +88,7 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         return;
       }
 
-      const { scene: sc, isLive: live, isGoal: goal, isDaytime: daytime } = cur;
+      const { scene: sc, isLive: live, isGoal: goal, isDaytime: daytime, commercialGoalLightShow } = cur;
       const tSec = (nowMs - startMs) * 0.001;
 
       // Reset & clear full backing store
@@ -98,8 +101,8 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
 
       const fans = layer === 'back' ? sc.backFans : sc.frontFans;
 
-      // 1. PITCHSIDE ANIMATED LED PERIMETER SWEEP (Back layer only)
-      if (layer === 'back' && sc.ledSegments.length > 0) {
+      // 1. PITCHSIDE ANIMATED LED PERIMETER SWEEP & GOAL FLASH (Back layer, strictly Tier 1-2 commercial football)
+      if (layer === 'back' && commercialGoalLightShow && sc.ledSegments.length > 0) {
         ctx.save();
         ctx.lineCap = 'round';
         const sweepSpeed = goal ? 7.5 : live ? 4.4 : 2.6;

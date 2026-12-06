@@ -54,9 +54,19 @@ import {
   resolveDerbyName,
 } from './engine/rivalryEngine';
 import { evaluateSeasonFanCultureIncident } from './engine/fanCultureEngine';
+import {
+  evaluateRareStadiumEventForNewSeason,
+  getRareStadiumEventOvrModifier,
+  shouldSuppressUltrasHomeEdge,
+} from './engine/rareStadiumEventEngine';
+import {
+  getStadiumSeatPatternMeta,
+  normalizeStadiumSeatPattern,
+} from './engine/stadiumSeatPatternEngine';
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
+  ActiveRareStadiumEvent,
   Club,
   EventOption,
   FanCultureIncident,
@@ -78,6 +88,7 @@ import {
   StadiumRoofType,
   StadiumFloodlightType,
   StadiumScoreboardType,
+  StadiumSeatPattern,
   CameraAngle,
   SupercupResult,
 } from './types';
@@ -376,8 +387,16 @@ export const sanitizeGameState = (state: any): GameState | null => {
     ? Math.max(rawSeasonCount, historyArr.length + 1, resolvedYear - resolvedStartYear + 1)
     : Math.max(rawSeasonCount, historyArr.length + 1);
 
+  const validActiveRareEvent =
+    state.activeRareStadiumEvent &&
+    typeof state.activeRareStadiumEvent.year === 'number' &&
+    state.activeRareStadiumEvent.year >= resolvedYear
+      ? state.activeRareStadiumEvent
+      : null;
+
   return {
     ...state,
+    activeRareStadiumEvent: validActiveRareEvent,
     seasonPhase: resolvedSeasonPhase,
     pendingSeasonState: isStuckMidPhase ? null : state.pendingSeasonState,
     pendingForcedEvent: isForcedJobOfferInvalid ? undefined : state.pendingForcedEvent,
@@ -992,6 +1011,8 @@ export const sanitizeGameState = (state: any): GameState | null => {
       /^#[0-9A-Fa-f]{6}$/.test(state.stadiumSecondaryColor.trim())
         ? state.stadiumSecondaryColor.trim()
         : undefined,
+    stadiumSeatPattern: normalizeStadiumSeatPattern(state.stadiumSeatPattern),
+    ultrasStandingSection: Boolean(state.ultrasStandingSection),
     stadiumNamingRights: state.stadiumNamingRights && typeof state.stadiumNamingRights === 'object' && (state.stadiumNamingRights.yearsLeft ?? 0) > 0
       ? state.stadiumNamingRights
       : null,
@@ -2289,6 +2310,50 @@ export default function App() {
     const meta = getStadiumColorMeta(cleanPrimary);
     showToast(
       cleanPrimary ? `Stadium color updated: ${meta.name}` : 'Stadium color reset to Club Default',
+      'info'
+    );
+  };
+
+  const handleSelectStadiumSeatPattern = (pattern: StadiumSeatPattern) => {
+    const normalized = normalizeStadiumSeatPattern(pattern);
+    const current = latestGameStateRef.current || gameState;
+    if (current && normalizeStadiumSeatPattern(current.stadiumSeatPattern) === normalized) {
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      if (normalizeStadiumSeatPattern(prev.stadiumSeatPattern) === normalized) return prev;
+      const updated: GameState = {
+        ...prev,
+        stadiumSeatPattern: normalized,
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const meta = getStadiumSeatPatternMeta(normalized);
+    showToast(`Seat layout updated: ${meta.name}`, 'info');
+  };
+
+  const handleToggleUltrasStandingSection = (enabled: boolean) => {
+    const next = Boolean(enabled);
+    const current = latestGameStateRef.current || gameState;
+    if (current && Boolean(current.ultrasStandingSection) === next) {
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      if (Boolean(prev.ultrasStandingSection) === next) return prev;
+      const updated: GameState = {
+        ...prev,
+        ultrasStandingSection: next,
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    showToast(
+      next
+        ? 'Ultras Safe-Standing Terrace installed in the Home Curva'
+        : 'Home Curva converted back to all-seater stands',
       'info'
     );
   };
@@ -6578,21 +6643,28 @@ export default function App() {
         de: 'Stadion-Strategie: Ausgewogene Tradition. Harmonische Ränge & normale Events.',
       },
       ultras: {
-        en: 'Stadium Strategy: Ultras First! +1 Squad OVR, pyro, two-stick banners & full curva vibrancy (faces more money-issue events).',
+        en: 'Stadium Strategy: Ultras First! +1 Squad OVR, faster ultra-section growth, pyro & full curva vibrancy (faces more budget events).',
         de: 'Stadion-Strategie: Ultras First! +1 Kader-GES & Hexenkessel (mehr Budget-Events).',
       },
       commercial: {
-        en: 'Stadium Strategy: Executive Hospitality! +18% Matchday & VIP Revenue (deals with more Ultras events).',
+        en: 'Stadium Strategy: Executive Hospitality! +18% Matchday & VIP Revenue (smaller ultra section & more frequent boycotts).',
         de: 'Stadion-Strategie: VIP-Hospitality! +18% Spieltags- & Logeneinnahmen (mehr Ultras-Events).',
       },
       family: {
-        en: 'Stadium Strategy: Grassroots & Family! +10% Youth Graduate Bonus & +25% Fan Growth (normal events).',
+        en: 'Stadium Strategy: Grassroots & Family! +10% Youth Graduate Bonus, +25% Fan Growth & gradual ultra-section growth (normal events).',
         de: 'Stadion-Strategie: Familien- & Nachwuchsfokus! +10% Jugend-Erfolgsbonus & +25% Fan-Wachstum.',
       },
     };
 
+    const isUltraStrikeBlocking =
+      policy === 'ultras' && latestGameStateRef.current?.activeRareStadiumEvent?.type === 'ultra_strike';
     const msg = policyMessages[policy];
-    showToast(lang === 'de' ? msg.de : msg.en, 'success');
+    showToast(
+      isUltraStrikeBlocking
+        ? 'Stadium Strategy: Ultras First selected — note that the +1 Squad OVR bonus remains suspended this season due to the active Ultra Strike.'
+        : (lang === 'de' ? msg.de : msg.en),
+      isUltraStrikeBlocking ? 'info' : 'success'
+    );
   };
 
   const handleToggleVipHospitality = () => {
@@ -7350,8 +7422,11 @@ export default function App() {
       updated.stadiumScoreboardType = 'auto';
       updated.stadiumColor = undefined;
       updated.stadiumSecondaryColor = undefined;
+      updated.stadiumSeatPattern = 'classic';
+      updated.ultrasStandingSection = false;
       updated.vipHospitality = false;
       updated.stadiumPolicy = 'atmosphere';
+      updated.activeRareStadiumEvent = null;
       updated.isPublic = false;
       updated.stockPrice = undefined;
       updated.ipoPrice = undefined;
@@ -8439,7 +8514,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     }
 
     // PATCH: Enforce absolute hard cap of 100 on the final effective OVR
-    const rawEffectiveOvr = state.club.baseOvr + philosophyOvrBonus;
+    const rawEffectiveOvr = state.club.baseOvr + philosophyOvrBonus + getRareStadiumEventOvrModifier(state);
     const effectiveOvrForSim = Math.min(100, rawEffectiveOvr);
     const ovrDiff = effectiveOvrForSim - league.avgOvr;
 
@@ -8496,7 +8571,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     if (coachStrength === 'Chaos Magnet') coachPosModifier += (Math.random() < 0.30 ? -2.2 : (Math.random() < 0.25 ? 1.8 : 0));
     if (coachWeakness === 'Late Match Heartbreak') coachPosModifier += 1.2; // 90+ min heartbreaks cost league positions
     if (coachWeakness === 'Fan Alienation') coachPosModifier += 0.6; // Stifled attack leads to goalless stalemates
-    const stadiumPolicyModifier = state.stadiumPolicy === 'ultras' ? -0.35 : 0;
+    const stadiumPolicyModifier =
+      state.stadiumPolicy === 'ultras' && !shouldSuppressUltrasHomeEdge(state) ? -0.35 : 0;
     const midExpectedPts = 25;
     const midMomentumPosShift = state.midSeasonPts ? (midExpectedPts - state.midSeasonPts) * 0.12 : 0;
     let rawPos = 9.5 - ovrDiff * 0.46 + championTargetPenalty + stadiumPosImpact + variance + coachPosModifier + stadiumPolicyModifier + midMomentumPosShift;
@@ -9056,20 +9132,22 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       ownership: state.ownership,
       stadiumPolicy: state.stadiumPolicy,
       catchmentMod,
+      activeRareStadiumEvent: state.activeRareStadiumEvent,
     });
     const simSchedForAtt = syncedPending?.matchdaySchedule || syncedPending?.schedule;
-    const expectedAtt =
-      simSchedForAtt &&
-      simSchedForAtt.length > 0 &&
-      simSchedForAtt.every((m) => typeof m.attendance === 'number' && m.attendance > 0)
-        ? Math.min(
-            Math.max(15, state.club.stadium || 10000),
-            Math.round(
-              simSchedForAtt.reduce((sum, m) => sum + (m.attendance || baseExpectedAtt), 0) /
-                simSchedForAtt.length
-            )
+    const expectedAtt = state.activeRareStadiumEvent?.emptyAllStands
+      ? 0
+      : simSchedForAtt &&
+        simSchedForAtt.length > 0 &&
+        simSchedForAtt.every((m) => typeof m.attendance === 'number' && m.attendance > 0)
+      ? Math.min(
+          Math.max(15, state.club.stadium || 10000),
+          Math.round(
+            simSchedForAtt.reduce((sum, m) => sum + (m.attendance || baseExpectedAtt), 0) /
+              simSchedForAtt.length
           )
-        : baseExpectedAtt;
+        )
+      : baseExpectedAtt;
 
     const totalAtt = expectedAtt * 17;
     const stadiumUtil = Math.min(100, Math.round((expectedAtt / Math.max(1, state.club.stadium)) * 100));
@@ -9740,7 +9818,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 else if (cup.id === 'ecl') { prize = Math.round(getLeagueScaledVal(1, 15000, state.club.country) * regionalPrizeMult); repBonus = 0; }
                 else if (cup.id === 'dfb') { prize = getLeagueScaledVal(seasonTier, 4320, state.club.country); repBonus = 0; }
                 else if (cup.id === 'efl') { prize = Math.max(50, getLeagueScaledVal(seasonTier, 600, state.club.country)); repBonus = 0; }
-                else if (cup.id === 'lower') { prize = Math.max(50, getLeagueScaledVal(seasonTier, 600, state.club.country)); repBonus = 0; }
+                else if (cup.id === 'lower') {
+                    const lowerCupFloor = seasonTier <= 4 ? 35 : seasonTier <= 6 ? 12 : seasonTier <= 8 ? 4 : 1;
+                    prize = Math.max(lowerCupFloor, getLeagueScaledVal(seasonTier, 600, state.club.country));
+                    repBonus = 0;
+                }
                 else if (cup.id === 'reg') { prize = getLeagueScaledVal(seasonTier, 150, state.club.country); repBonus = 0; }
                 
                 if (cup.id === 'cl') {
@@ -9761,7 +9843,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                     prize = getLeagueScaledVal(seasonTier, rawConsolation, state.club.country);
                     repBonus = cupResult.exitRound === 'final' ? 2 : 1;
                 }
-                else if (cup.id === 'lower' || cup.id === 'efl') { prize = Math.max(15, getLeagueScaledVal(seasonTier, 150, state.club.country)); repBonus = cupResult.exitRound === 'final' ? 1 : 0; }
+                else if (cup.id === 'lower' || cup.id === 'efl') {
+                    const lowerConsFloor = cup.id === 'efl' ? 15 : seasonTier <= 4 ? 12 : seasonTier <= 6 ? 4 : seasonTier <= 8 ? 2 : 1;
+                    prize = Math.max(lowerConsFloor, getLeagueScaledVal(seasonTier, 150, state.club.country));
+                    repBonus = cupResult.exitRound === 'final' ? 1 : 0;
+                }
                 else if (cup.id === 'reg') {
                     const rawRegConsolation = cupResult.exitRound === 'final' ? 50 : 25;
                     prize = getLeagueScaledVal(seasonTier, rawRegConsolation, state.club.country);
@@ -12318,12 +12404,85 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
     }
 
+    // 1-Season Rare Visual Stadium Event Lifecycle:
+    // Clear the completed season's rare stadium event, then roll whether a rare event triggers for the upcoming season.
+    const completedRareStadiumEvent: ActiveRareStadiumEvent | null = state.activeRareStadiumEvent || null;
+    state.activeRareStadiumEvent = null;
+    let upcomingRareStadiumEvent: ActiveRareStadiumEvent | null = null;
+    if (!isSackedRelegation && !sackedJobOffer && (state.history || []).length < MAX_SEASONS) {
+      try {
+        const upcomingYear = completedSeasonYear + 1;
+        const upcomingSeasonCount = Math.max(
+          (state.history?.length || 1) + 1,
+          (state.seasonCount || 1) + 1
+        );
+        upcomingRareStadiumEvent = evaluateRareStadiumEventForNewSeason({
+          stadiumPolicy: state.stadiumPolicy,
+          year: upcomingYear,
+          seasonCount: upcomingSeasonCount,
+          yearsAtCurrentClub: state.yearsAtCurrentClub || 1,
+          country: clubCountry,
+          clubName: state.club.name,
+          clubId: state.club.id,
+          tier: nextTier,
+          finishedPos: approxPos,
+          boardTargetFinish: state.boardTargetFinish || 10,
+          wasRelegated: nextTier > seasonLeague,
+          wasPromoted: nextTier < seasonLeague,
+          wonTrophy,
+          morale: state.club.morale ?? 100,
+          mediaPressure: state.mediaPressure ?? 0,
+          derbyLossesThisSeason: rivalSeasonL,
+          derbyMatchesThisSeason: rivalSeasonW + rivalSeasonD + rivalSeasonL,
+          hasNamingRightsSold: Boolean(state.stadiumNamingRights),
+          isPublic: Boolean(state.isPublic),
+          fanCultureIncident: fanCultureIncidentThisSeason,
+          lastRareStadiumEventYear: state.lastRareStadiumEventYear,
+        });
+
+        if (upcomingRareStadiumEvent) {
+          state.activeRareStadiumEvent = upcomingRareStadiumEvent;
+          state.lastRareStadiumEventYear = upcomingRareStadiumEvent.year;
+          const prevRareHistory = Array.isArray(state.rareStadiumEventHistory)
+            ? state.rareStadiumEventHistory
+            : [];
+          state.rareStadiumEventHistory = [
+            ...prevRareHistory,
+            {
+              year: upcomingRareStadiumEvent.year,
+              type: upcomingRareStadiumEvent.type,
+              title: upcomingRareStadiumEvent.title,
+              legendName: upcomingRareStadiumEvent.legendName,
+            },
+          ].slice(-15);
+          if (upcomingRareStadiumEvent.moraleDelta !== 0) {
+            state.club.morale = Math.max(
+              0,
+              Math.min(100, (state.club.morale ?? 100) + upcomingRareStadiumEvent.moraleDelta)
+            );
+          }
+          const rareRef = upcomingRareStadiumEvent;
+          setTimeout(() => {
+            showToast(
+              `${rareRef.title} (${rareRef.badge})`,
+              rareRef.tone === 'legend' || rareRef.tone === 'vip' ? 'success' : 'warning'
+            );
+          }, 1150);
+        }
+      } catch (rareEvtErr) {
+        console.warn('Non-fatal evaluateRareStadiumEventForNewSeason error:', rareEvtErr);
+      }
+    }
+
     // Set Season Finish Modal Data for completed season and persist on state so reload re-hydrates cleanly
     const finishDataPayload = {
       coachAtStartOfSim: expiredCoachToOffer || ((state.currentCoach && !coachResigned) ? JSON.parse(JSON.stringify(state.currentCoach)) : null), // Prevent resurrection
       coachDepartureAlert,
       pressureVerdict: pressureOutcome.verdict,
       fanCultureIncident: fanCultureIncidentThisSeason,
+      upcomingRareStadiumEvent,
+      completedRareStadiumEvent,
+      att: expectedAtt,
       moraleDelta: (state.club.morale ?? newMorale) - currentMorale,
       isSackedRelegation: !!(isSackedRelegation || sackedJobOffer),
       isSacked: !!(isSackedRelegation || sackedJobOffer),
@@ -16424,6 +16583,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onSelectStadiumFloodlight={handleSelectStadiumFloodlight}
               onSelectStadiumScoreboard={handleSelectStadiumScoreboard}
               onSelectStadiumColor={handleSelectStadiumColor}
+              onSelectStadiumSeatPattern={handleSelectStadiumSeatPattern}
+              onToggleUltrasStandingSection={handleToggleUltrasStandingSection}
               onSelectStadiumPolicy={handleSelectStadiumPolicy}
               onToggleVipHospitality={handleToggleVipHospitality}
               onOpenNamingRights={() => setShowNamingRightsModal(true)}
@@ -17655,6 +17816,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                   year: gameState.year,
                   ownership: gameState.ownership,
                   stadiumPolicy: gameState.stadiumPolicy,
+                  activeRareStadiumEvent: gameState.activeRareStadiumEvent,
                 })
           }
           annualMatchdayIncomeK={('matchdayIncomeK' in financials && financials.matchdayIncomeK != null) ? financials.matchdayIncomeK : Math.round((financials.estRevenue || 1000) * 0.35)}

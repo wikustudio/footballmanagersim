@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import {
+  ActiveRareStadiumEvent,
   CameraAngle,
   Club,
   MatchdayOutcome,
@@ -11,6 +12,7 @@ import {
   StadiumPolicy,
   StadiumRoofType,
   StadiumScoreboardType,
+  StadiumSeatPattern,
 } from '../types';
 import {
   MatchTimeOfDay,
@@ -33,6 +35,10 @@ import { formatNum, isReserveClub } from '../data/gameConstants';
 import { ClubLogo } from './ClubLogo';
 import { JumbotronOverlaySpec, NightFlashSpot, StadiumLivePitchLayer } from './StadiumLivePitchLayer';
 import { StadiumAtmosphereCanvas } from './StadiumAtmosphereCanvas';
+import {
+  computeUltrasSectionTierScale,
+  isCommercializedGoalLightShowAllowed,
+} from '../engine/stadiumWebGLCrowd';
 import { buildStadiumAtmosphereScene } from '../engine/stadiumAtmosphereEngine';
 import type { WorldCupAtmosphereConfig } from '../engine/stadiumWebGLBuilder';
 import {
@@ -85,6 +91,13 @@ import {
   IconicRoofLandmarkLayer,
 } from './IconicStadiumLayers';
 import { shouldShow3DPyro } from '../engine/fanCultureEngine';
+import {
+  MatchdayWeatherType,
+  WEATHER_CYCLE_ORDER,
+  getWeatherMeta,
+  resolveMatchdayWeather,
+} from '../engine/stadiumWeatherEngine';
+import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 
 export interface LiveDerbyBannerInfo {
   derbyName: string;
@@ -114,6 +127,8 @@ interface StadiumBowl3DProps {
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
   stadiumSecondaryColor?: string;
+  stadiumSeatPattern?: StadiumSeatPattern;
+  ultrasStandingSection?: boolean;
   stadiumPolicy?: StadiumPolicy;
   vipHospitalityActive?: boolean;
   attendance: number;
@@ -156,6 +171,7 @@ interface StadiumBowl3DProps {
   customAwayBoardText?: string;
   worldCupMode?: WorldCupAtmosphereConfig;
   derbyBanner?: LiveDerbyBannerInfo | null;
+  activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   containerClassName?: string;
 }
 
@@ -183,6 +199,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   scoreboardType,
   stadiumColor,
   stadiumSecondaryColor,
+  stadiumSeatPattern,
+  ultrasStandingSection,
   stadiumPolicy = 'balanced',
   vipHospitalityActive = false,
   attendance,
@@ -223,11 +241,14 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   customAwayBoardText,
   worldCupMode,
   derbyBanner = null,
+  activeRareStadiumEvent = null,
   containerClassName,
 }) => {
   const [internalCam, setInternalCam] = useState<CameraAngle>('isometric');
   const [inspectZoom, setInspectZoom] = useState(1);
   const [forcedTimeOfDay, setForcedTimeOfDay] = useState<MatchTimeOfDay | 'auto'>(initialTimeOfDay);
+  const [showTacticalOverlay, setShowTacticalOverlay] = useState<boolean>(false);
+  const [forcedWeather, setForcedWeather] = useState<MatchdayWeatherType | 'auto'>('auto');
   const [liveSimSeed, setLiveSimSeed] = useState<number>(1);
   const prevIsLiveRef = useRef<boolean>(isLive);
   const camera = controlledCam ?? internalCam;
@@ -901,11 +922,43 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const timeOfDay: MatchTimeOfDay = forcedTimeOfDay === 'auto' ? autoTimeOfDay : forcedTimeOfDay;
   const isDaytime = timeOfDay === 'day';
 
-  // Crowd atmosphere driven by attendance + capacity + per-matchday away turnout & organic arena spread
-  const effectiveAttendance = emptyBowl ? 0 : attendance;
-  const geomEffectiveAttendance = emptyBowl ? 0 : geomAttendance;
-  const isMatchdayActive = !emptyBowl && (isLive || currentMatchday > 0 || effectiveAttendance > 0);
+  // Crowd atmosphere driven by attendance + capacity + per-matchday away turnout & rare stadium events
+  const isStadiumBan = activeRareStadiumEvent?.type === 'stadium_ban';
+  const effectiveAttendance = emptyBowl || isStadiumBan ? 0 : attendance;
+  const geomEffectiveAttendance = emptyBowl || isStadiumBan ? 0 : geomAttendance;
+  // Keep 11v11 live football active on pitch even when Stadium Ban empties 100% of stands!
+  const isMatchdayActive =
+    !emptyBowl && (isLive || currentMatchday > 0 || effectiveAttendance > 0 || isStadiumBan);
   const isWorldCupActive = Boolean(worldCupMode?.active);
+
+  const autoWeather: MatchdayWeatherType = useMemo(
+    () =>
+      resolveMatchdayWeather({
+        matchday: Math.max(1, currentMatchday || 1),
+        totalMatchdays,
+        country: club.country,
+        isDaytime,
+        isDerby: Boolean(derbyBanner || currentOutcome?.isDerby),
+        isContinental: isWorldCupActive,
+        emptyBowl,
+        seed: liveSimSeed,
+      }),
+    [currentMatchday, totalMatchdays, club.country, isDaytime, derbyBanner, currentOutcome?.isDerby, isWorldCupActive, emptyBowl, liveSimSeed]
+  );
+  useEffect(() => {
+    setForcedWeather('auto');
+  }, [club.id]);
+
+  const matchdayWeather: MatchdayWeatherType = emptyBowl
+    ? 'clear'
+    : forcedWeather === 'auto'
+    ? autoWeather
+    : forcedWeather;
+  const weatherMeta = getWeatherMeta(matchdayWeather);
+  const tacticalProfile = useMemo(
+    () => resolveTacticalPhilosophyProfile(tacticLabel),
+    [tacticLabel]
+  );
 
   const matchdaySpreadSeed = useMemo(() => {
     const key = `${currentMatchday}:${effectiveOppName}:${liveSimSeed}`;
@@ -1209,8 +1262,17 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     { maxFontPx: 6.0, minFontPx: 2.8, maxFillRatio: 0.86 }
   );
 
-  // Behind-goal Home Curva parapet banner layout with Club Crest + Label (stays strictly within homeStandHalfV)
-  const curvaBannerSpanV = Math.min(homeStandHalfV * 0.9, Math.max(30, homeStandHalfV * 0.86));
+  const ultrasTierProfile = computeUltrasSectionTierScale(
+    club.tier,
+    worldCupMode?.active,
+    stadiumPolicy
+  );
+
+  // Behind-goal Home Curva parapet banner layout with Club Crest + Label (tier-scaled within homeStandHalfV)
+  const curvaBannerSpanV = Math.min(
+    homeStandHalfV * 0.9,
+    Math.max(24, homeStandHalfV * 0.86 * ultrasTierProfile.spanFrac)
+  );
   const curvaBannerLayout = computeCurvaBannerWithLogoLayout(
     project(-(standBaseU + standGeom.standDepth * 0.17), -curvaBannerSpanV, standGeom.tierHeight * 0.25),
     project(-(standBaseU + standGeom.standDepth * 0.17), curvaBannerSpanV, standGeom.tierHeight * 0.25),
@@ -3232,7 +3294,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             fanSectionConfig.twoPoleBanners.length > 0 &&
             homeCurvaEffectiveFill > 0.15 && (
               <g data-testid="two-pole-banners">
-                {fanSectionConfig.twoPoleBanners.map((spec, idx) => renderTwoPoleBanner(spec, idx))}
+                {fanSectionConfig.twoPoleBanners
+                  .slice(
+                    0,
+                    Math.max(
+                      1,
+                      Math.round(fanSectionConfig.twoPoleBanners.length * ultrasTierProfile.spanFrac)
+                    )
+                  )
+                  .map((spec, idx) => renderTwoPoleBanner(spec, idx))}
               </g>
             )}
 
@@ -3574,6 +3644,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             scoreboardType={scoreboardType}
             stadiumColor={stadiumColor}
             stadiumSecondaryColor={stadiumSecondaryColor}
+            stadiumSeatPattern={stadiumSeatPattern}
+            ultrasStandingSection={ultrasStandingSection}
             vipHospitalityActive={Boolean(vipHospitalityActive || stadiumPolicy === 'commercial')}
             activeSponsorName={activeSponsorName}
             seatProfile={liveSeatProfile}
@@ -3594,9 +3666,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             opponentColor={effectiveOppColor}
             cameraAngle={camera}
             matchdaySpreadSeed={matchdaySpreadSeed}
-            allowPyro={countryAllowsPyro}
+            allowPyro={countryAllowsPyro && !isStadiumBan}
             isDerby={isDerbyFixture}
             worldCupMode={worldCupMode}
+            activeRareStadiumEvent={activeRareStadiumEvent}
+            showTacticalOverlay={showTacticalOverlay}
+            matchdayWeather={matchdayWeather}
             onOrbitHudChange={handleWebGLOrbitHudChange}
           />
         ) : (
@@ -6256,6 +6331,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           isLive={isLive}
           isGoal={matchPhase === 'goal'}
           isDaytime={isDaytime}
+          commercialGoalLightShow={isCommercializedGoalLightShowAllowed(club.tier, worldCupMode?.active)}
           enabled={!emptyBowl && isMatchdayActive}
         />
         )}
@@ -7042,6 +7118,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           isLive={isLive}
           isGoal={matchPhase === 'goal'}
           isDaytime={isDaytime}
+          commercialGoalLightShow={isCommercializedGoalLightShowAllowed(club.tier, worldCupMode?.active)}
           enabled={!emptyBowl && isMatchdayActive}
         />
         )}
@@ -7149,6 +7226,22 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-inset ring-amber-400/80 shadow-[inset_0_0_46px_rgba(245,158,11,0.24)] transition-opacity duration-200"
+        />
+      )}
+
+      {/* RARE 1-SEASON STADIUM EVENT RIM ACCENT (Non-blocking perimeter frame cue) */}
+      {activeRareStadiumEvent && !(isLive && derbyBanner) && !emptyBowl && (
+        <div
+          aria-hidden="true"
+          className={`pointer-events-none absolute inset-0 z-10 rounded-[inherit] ring-2 ring-inset ${
+            activeRareStadiumEvent.tone === 'legend'
+              ? 'ring-amber-400/80 shadow-[inset_0_0_38px_rgba(250,204,21,0.18)]'
+              : activeRareStadiumEvent.tone === 'vip'
+              ? 'ring-indigo-400/80 shadow-[inset_0_0_38px_rgba(99,102,241,0.2)]'
+              : activeRareStadiumEvent.tone === 'ban'
+              ? 'ring-rose-500/80 shadow-[inset_0_0_40px_rgba(225,29,72,0.22)]'
+              : 'ring-rose-400/75 shadow-[inset_0_0_36px_rgba(244,63,94,0.16)]'
+          }`}
         />
       )}
 
@@ -7454,6 +7547,58 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         </div>
       )}
 
+      {/* RARE 1-SEASON VISUAL STADIUM EVENT STRIP (Clean solid card, zero backdrop-blur over WebGL) */}
+      {activeRareStadiumEvent && !emptyBowl && !(isLive && derbyBanner) && (
+        <div
+          data-testid="stadium-rare-event-banner"
+          className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-14 @[440px]:bottom-14 z-20 max-w-[calc(100%-16px)]"
+        >
+          <div
+            className={`px-3 py-1.5 rounded-xl border shadow-[0_10px_24px_rgba(15,23,42,0.34)] flex items-center gap-2 text-[10px] sm:text-[11px] font-bold tracking-tight whitespace-nowrap ${
+              activeRareStadiumEvent.tone === 'legend'
+                ? 'bg-[#2B1D07] border-amber-400 text-amber-100'
+                : activeRareStadiumEvent.tone === 'vip'
+                ? 'bg-[#111827] border-amber-400/90 text-amber-50'
+                : activeRareStadiumEvent.tone === 'ban'
+                ? 'bg-[#1F0A12] border-rose-500 text-rose-100'
+                : 'bg-[#18191F] border-rose-400 text-white'
+            }`}
+          >
+            <i
+              className={`fas ${
+                activeRareStadiumEvent.tone === 'legend'
+                  ? 'fa-star text-amber-400'
+                  : activeRareStadiumEvent.tone === 'vip'
+                  ? 'fa-champagne-glasses text-amber-300'
+                  : activeRareStadiumEvent.tone === 'ban'
+                  ? 'fa-lock text-rose-400'
+                  : 'fa-bullhorn text-rose-400'
+              } shrink-0`}
+            ></i>
+            <span className="truncate max-w-[190px] sm:max-w-[290px]">
+              {activeRareStadiumEvent.title}
+            </span>
+            <span
+              className={`hidden sm:inline px-1.5 py-0.5 rounded-md text-[9px] font-extrabold uppercase tracking-wider shrink-0 ${
+                activeRareStadiumEvent.tone === 'legend' || activeRareStadiumEvent.tone === 'vip'
+                  ? 'bg-amber-400/20 text-amber-200'
+                  : 'bg-rose-500/25 text-rose-200'
+              }`}
+            >
+              {activeRareStadiumEvent.type === 'club_legend_testimonial'
+                ? '+35% Crowd · +1 OVR'
+                : activeRareStadiumEvent.type === 'corporate_sponsor_summit'
+                ? '+22% Gate · VIP Gala'
+                : activeRareStadiumEvent.type === 'stadium_ban'
+                ? '0 Fans · Closed Doors'
+                : stadiumPolicy === 'ultras'
+                ? 'Empty Curva · Ultras +1 Blocked'
+                : 'Empty Curva · -22% Attendance'}
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* BOTTOM HUD ROW: Bottom-Left Camera + Day/Night Controls | Bottom-Right Attendance & Stadium Size */}
       <div
         data-stadium-hud="true"
@@ -7500,6 +7645,46 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             <i className={`fa-solid ${isDaytime ? 'fa-sun text-amber-500' : 'fa-moon text-amber-300'} text-[10px] shrink-0`} />
             <span className="hidden @[440px]:inline">{isDaytime ? 'Day' : 'Night'}</span>
           </button>
+          {!emptyBowl && (
+            <>
+              <button
+                type="button"
+                data-testid="stadium-tactics-toggle"
+                aria-pressed={showTacticalOverlay}
+                onClick={() => setShowTacticalOverlay((prev) => !prev)}
+                title={`3D Tactical Overlay · ${tacticalProfile.label} (${tacticalProfile.formationLabel})`}
+                className={`shrink-0 whitespace-nowrap px-1.5 @[440px]:px-2 py-1.5 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
+                  showTacticalOverlay
+                    ? 'bg-emerald-600 text-white shadow-xs hover:bg-emerald-700'
+                    : 'bg-[#F6F5F1] text-[#374151] hover:bg-[#EAE7E0] hover:text-[#18191F]'
+                }`}
+              >
+                <i className="fa-solid fa-diagram-project text-[10px] shrink-0" />
+                <span className="hidden @[500px]:inline">Tactics</span>
+              </button>
+              <button
+                type="button"
+                data-testid="stadium-weather-toggle"
+                onClick={() => {
+                  const idx = WEATHER_CYCLE_ORDER.indexOf(matchdayWeather);
+                  const next = WEATHER_CYCLE_ORDER[(idx + 1) % WEATHER_CYCLE_ORDER.length];
+                  setForcedWeather(next);
+                  if (next === 'floodlight_haze' && isDaytime) {
+                    setForcedTimeOfDay('night');
+                  }
+                }}
+                title={`${weatherMeta.label} — Click to cycle matchday weather`}
+                className={`shrink-0 whitespace-nowrap px-1.5 @[440px]:px-2 py-1.5 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
+                  matchdayWeather !== 'clear'
+                    ? 'bg-sky-50 text-sky-900 border border-sky-200 hover:bg-sky-100'
+                    : 'bg-[#F6F5F1] text-[#374151] hover:bg-[#EAE7E0] hover:text-[#18191F]'
+                }`}
+              >
+                <i className={`fa-solid ${weatherMeta.iconClass} text-[10px] shrink-0`} />
+                <span className="hidden @[580px]:inline">{weatherMeta.shortLabel}</span>
+              </button>
+            </>
+          )}
         </div>
 
         <div

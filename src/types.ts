@@ -6,6 +6,7 @@ export type StadiumArchitectureStyle = 'english_box' | 'olympic_track' | 'contin
 export type StadiumRoofType = 'auto' | 'open_air' | 'truss_canopy' | 'floating_ring' | 'cable_tension' | 'arch_crown';
 export type StadiumFloodlightType = 'auto' | 'classic_pylons' | 'modern_ring' | 'twin_towers' | 'halo_paddles' | 'led_gantries';
 export type StadiumScoreboardType = 'auto' | 'classic_corner' | 'dual_jumbotron' | 'center_halo' | 'retro_clock' | 'ribbon_wall';
+export type StadiumSeatPattern = 'classic' | 'pixelated' | 'confetti';
 
 export interface SponsorSlot {
   id: string;
@@ -374,6 +375,14 @@ export interface GameState {
   stadiumPolicy?: StadiumPolicy;
   vipHospitality?: boolean;
   unlockedStadiumStyles?: StadiumArchitectureStyle[];
+  activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
+  lastRareStadiumEventYear?: number;
+  rareStadiumEventHistory?: Array<{
+    year: number;
+    type: RareStadiumEventType;
+    title: string;
+    legendName?: string;
+  }>;
   glassCeilingCursed?: boolean;
   billionaireTakeoverYear?: number;
   wonderkidOvrBoost?: number;
@@ -525,6 +534,8 @@ export interface GameState {
   stadiumScoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
   stadiumSecondaryColor?: string;
+  stadiumSeatPattern?: StadiumSeatPattern;
+  ultrasStandingSection?: boolean;
   stadiumNamingRights?: StadiumNamingRightsDeal | null;
   namingRightsSignedYear?: number;
   supercupPlayedYear?: number;
@@ -602,6 +613,7 @@ export interface PendingSeasonState {
     skillsKeyAtCalculation?: string;
     stadiumAtCalculation?: number;
     stadiumPolicyAtCalculation?: string;
+    rareStadiumEventIdAtCalculation?: string;
     pressureBoostAtCalculation?: number;
     mediaPressureAtCalculation?: number;
     predictedPointsDeducted?: number;
@@ -976,6 +988,35 @@ export interface FanCultureIncident {
   isPyroFine: boolean;
   headline: string;
   summary: string;
+}
+
+export type RareStadiumEventType =
+  | 'ultra_strike'
+  | 'stadium_ban'
+  | 'club_legend_testimonial'
+  | 'corporate_sponsor_summit';
+
+export interface ActiveRareStadiumEvent {
+  id: string;
+  type: RareStadiumEventType;
+  year: number;
+  title: string;
+  badge: string;
+  bannerText: string;
+  summary: string;
+  triggerReason: string;
+  legendName?: string;
+  legendShirtNumber?: number;
+  legendAppearances?: number;
+  tone: 'crisis' | 'ban' | 'legend' | 'vip';
+  blocksUltrasOvrBonus: boolean;
+  emptyCurvaOnly: boolean;
+  emptyAllStands: boolean;
+  forceSellout: boolean;
+  attendanceMultiplier: number;
+  gateRevenueMultiplier: number;
+  ovrModifier: number;
+  moraleDelta: number;
 }
 
 declare global {

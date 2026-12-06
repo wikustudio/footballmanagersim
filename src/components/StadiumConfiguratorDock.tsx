@@ -5,7 +5,15 @@ import {
   StadiumFloodlightType,
   StadiumRoofType,
   StadiumScoreboardType,
+  StadiumSeatPattern,
 } from '../types';
+import {
+  DUSSELDORF_CONFETTI_PALETTE,
+  STADIUM_SEAT_PATTERN_OPTIONS,
+  buildPixelatedClubPalette,
+  getStadiumSeatPatternMeta,
+  normalizeStadiumSeatPattern,
+} from '../engine/stadiumSeatPatternEngine';
 import {
   STADIUM_COLOR_PRESETS,
   STADIUM_FLOODLIGHT_OPTIONS,
@@ -43,6 +51,8 @@ interface StadiumConfiguratorDockProps {
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
   stadiumSecondaryColor?: string;
+  stadiumSeatPattern?: StadiumSeatPattern;
+  ultrasStandingSection?: boolean;
   infraPreviewCap: number | null;
   pendingRemodelStyle: StadiumArchitectureStyle | null;
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
@@ -50,6 +60,8 @@ interface StadiumConfiguratorDockProps {
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
+  onSelectStadiumSeatPattern?: (pattern: StadiumSeatPattern) => void;
+  onToggleUltrasStandingSection?: (enabled: boolean) => void;
   onChangePreviewCap: (cap: number | null) => void;
   onChangePendingRemodel: (style: StadiumArchitectureStyle | null) => void;
 }
@@ -73,6 +85,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   scoreboardType = 'auto' as StadiumScoreboardType,
   stadiumColor,
   stadiumSecondaryColor,
+  stadiumSeatPattern = 'classic',
+  ultrasStandingSection = false,
   infraPreviewCap,
   pendingRemodelStyle,
   onSelectStadiumStyle,
@@ -80,6 +94,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
   onSelectStadiumColor,
+  onSelectStadiumSeatPattern,
+  onToggleUltrasStandingSection,
   onChangePreviewCap,
   onChangePendingRemodel,
 }) => {
@@ -91,6 +107,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     (s) => s.id === (explicitStyle || resolvedAuto)
   );
   const activeColorMeta = getStadiumColorMeta(stadiumColor);
+  const normalizedSeatPattern = normalizeStadiumSeatPattern(stadiumSeatPattern);
+  const activeSeatPatternMeta = getStadiumSeatPatternMeta(normalizedSeatPattern);
   const activeRoofMeta = getStadiumRoofMeta(roofType);
   const activeLightsMeta = getStadiumFloodlightMeta(floodlightType);
   const activeBoardMeta = getStadiumScoreboardMeta(scoreboardType);
@@ -108,6 +126,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
 
   const hasCustomHardwareOrScale =
     Boolean(stadiumColor) ||
+    normalizedSeatPattern !== 'classic' ||
+    Boolean(ultrasStandingSection) ||
     roofType !== 'auto' ||
     floodlightType !== 'auto' ||
     scoreboardType !== 'auto' ||
@@ -115,12 +135,21 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
 
   const handleResetAll = () => {
     if (stadiumColor) onSelectStadiumColor?.(null, null);
+    if (normalizedSeatPattern !== 'classic') onSelectStadiumSeatPattern?.('classic');
+    if (ultrasStandingSection) onToggleUltrasStandingSection?.(false);
     if (roofType !== 'auto') onSelectStadiumRoof?.('auto');
     if (floodlightType !== 'auto') onSelectStadiumFloodlight?.('auto');
     if (scoreboardType !== 'auto') onSelectStadiumScoreboard?.('auto');
     if (infraPreviewCap !== null) onChangePreviewCap(null);
     if (pendingRemodelStyle !== null) onChangePendingRemodel(null);
   };
+
+  const colorTabSummary =
+    normalizedSeatPattern !== 'classic'
+      ? activeSeatPatternMeta.shortName
+      : ultrasStandingSection
+      ? 'Standing'
+      : activeColorMeta.shortName;
 
   const tabs: Array<{ id: StudioSectionId; label: string; value: string }> = [
     {
@@ -130,8 +159,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     },
     {
       id: 'color',
-      label: 'Color',
-      value: activeColorMeta.shortName,
+      label: 'Seats',
+      value: colorTabSummary,
     },
     {
       id: 'roof',
@@ -400,7 +429,137 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
       )}
 
       {activeSection === 'color' && (
-        <div className="space-y-2" data-testid="infra-color-panel">
+        <div className="space-y-3" data-testid="infra-color-panel">
+          {/* Seat Layout Pattern (Classic / Pixelated Mosaic / Confetti Arena) */}
+          <div className="space-y-1.5" data-testid="infra-seat-pattern-bar">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
+                Seat Layout Pattern
+              </span>
+              <span className="text-[10px] font-semibold text-[#6B7280]">
+                {activeSeatPatternMeta.name}
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {STADIUM_SEAT_PATTERN_OPTIONS.map((opt) => {
+                const isActive = normalizedSeatPattern === opt.id;
+                const pixelSwatches = buildPixelatedClubPalette(
+                  pickerDisplayHex,
+                  stadiumSecondaryColor || clubCampusColors.secondary
+                );
+                const swatchTiles =
+                  opt.id === 'confetti'
+                    ? DUSSELDORF_CONFETTI_PALETTE.slice(0, 8)
+                    : opt.id === 'pixelated'
+                    ? [
+                        pixelSwatches[0],
+                        pixelSwatches[2],
+                        pixelSwatches[1],
+                        pixelSwatches[4],
+                        pixelSwatches[3],
+                        pixelSwatches[1],
+                        pixelSwatches[5],
+                        pixelSwatches[2],
+                      ]
+                    : [
+                        pickerDisplayHex,
+                        pickerDisplayHex,
+                        stadiumSecondaryColor || clubCampusColors.secondary,
+                        stadiumSecondaryColor || clubCampusColors.secondary,
+                        pickerDisplayHex,
+                        pickerDisplayHex,
+                        stadiumSecondaryColor || clubCampusColors.secondary,
+                        stadiumSecondaryColor || clubCampusColors.secondary,
+                      ];
+
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    data-testid={`infra-seat-pattern-btn-${opt.id}`}
+                    data-active={isActive ? 'true' : 'false'}
+                    onClick={() => onSelectStadiumSeatPattern?.(opt.id)}
+                    className={`text-left p-2.5 rounded-xl border cursor-pointer flex items-start gap-2.5 ${
+                      isActive
+                        ? 'bg-[#18191F] border-[#18191F] text-white'
+                        : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                    }`}
+                  >
+                    <span className="grid grid-cols-4 grid-rows-2 w-8 h-5 rounded-md overflow-hidden border border-black/15 shrink-0 mt-0.5">
+                      {swatchTiles.map((hex, idx) => (
+                        <span key={idx} style={{ backgroundColor: hex }} />
+                      ))}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="text-[11px] font-extrabold leading-tight truncate">
+                          {opt.name}
+                        </span>
+                        {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                      </div>
+                      <span
+                        className={`block text-[10px] leading-snug mt-0.5 ${
+                          isActive ? 'text-white/75' : 'text-[#6B7280]'
+                        }`}
+                      >
+                        {opt.desc}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Ultras Safe-Standing Terrace Toggle */}
+          <div className="px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="text-[11px] font-extrabold text-[#18191F]">
+                  Ultras Safe-Standing Terrace
+                </span>
+                <span
+                  className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                    ultrasStandingSection
+                      ? 'bg-[#18191F] text-white'
+                      : 'bg-[#EAE7E0] text-[#6B7280]'
+                  }`}
+                >
+                  {ultrasStandingSection ? 'Standing Active' : 'All-Seater'}
+                </span>
+              </div>
+              <div className="text-[10px] text-[#6B7280] mt-0.5">
+                Replaces Home Curva chairs with stepped concrete terracing, steel crush-barrier rails &amp; standing supporters.
+              </div>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Boolean(ultrasStandingSection)}
+              data-testid="infra-ultras-standing-toggle"
+              onClick={() => onToggleUltrasStandingSection?.(!ultrasStandingSection)}
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 border ${
+                ultrasStandingSection
+                  ? 'bg-[#18191F] hover:bg-[#2A2C35] border-[#18191F] text-white'
+                  : 'bg-white hover:bg-[#EAE7E0] border-[#D8D4CA] text-[#18191F]'
+              }`}
+            >
+              {ultrasStandingSection ? 'Switch to Seated' : 'Install Standing Section'}
+            </button>
+          </div>
+
+          {/* Seat & Bowl Color Palette */}
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between px-0.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
+                Seat &amp; Bowl Color
+              </span>
+              {normalizedSeatPattern === 'confetti' && (
+                <span className="text-[10px] text-[#6B7280]">
+                  Confetti seats active · tint applies to fascia &amp; exterior
+                </span>
+              )}
+            </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-1.5">
             {/* Club Default Palette */}
             <button
@@ -475,6 +634,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                 </button>
               );
             })}
+          </div>
           </div>
 
           {/* Custom Color Picker Row */}

@@ -5435,14 +5435,17 @@ export const generateRandomEvent = (currentState: GameState): GameEvent | null =
       if (ev.type.startsWith('top_club_juventus_') && !isJuventus) return false;
       if (ev.type.startsWith('top_club_bvb_') && !isBVB) return false;
 
-            // 3. Prevent Boycott if team is performing well or if in USA (USA fans don't boycott)
+      // 3. Prevent Boycott if team is performing well or if in USA (USA fans don't boycott)
+      //    Exception: Executive Hospitality ('commercial') can trigger ticket boycotts even during winning campaigns.
       if (ev.type === 'ticket_boycott_crisis') {
         if (isUsa) return false;
-        // Check if last season pos was top half
-        const lastPos = currentState.history && currentState.history.length > 0 
-          ? currentState.history[currentState.history.length - 1].pos 
-          : 10;
-        if (lastPos <= 10) return false; // Only boycott if team is in the bottom half (pos > 10)
+        if (currentState.stadiumPolicy !== 'commercial') {
+          // Check if last season pos was top half
+          const lastPos = currentState.history && currentState.history.length > 0 
+            ? currentState.history[currentState.history.length - 1].pos 
+            : 10;
+          if (lastPos <= 10) return false; // Only boycott if team is in the bottom half (pos > 10)
+        }
       }
       // Exclude European Ultras / Hooliganism events for Ecuador and USA
       if ((isEcuador || isUsa) && (ev.type === 'ultras_seat_destruction' || ev.type === 'fan_pyro' || ev.type === 'tennis_ball_protest' || ev.type.startsWith('ita_ultras_'))) return false;
@@ -5544,11 +5547,27 @@ export const generateRandomEvent = (currentState: GameState): GameEvent | null =
       );
     };
 
+    const isBoycottEvent = (ev: GameEvent): boolean => {
+      const t = ev.type.toLowerCase();
+      return (
+        t === 'commercial_ultras_silent_boycott' ||
+        t === 'ticket_boycott_crisis' ||
+        t === 'fan_ticket_protest' ||
+        t === 'ticket_protest' ||
+        t.includes('boycott')
+      );
+    };
+
     // Stadium Policy Event Balancing:
-    // 1. Executive Hospitality ('commercial'): deals with much more ultras events (60% weight towards ultras protests/boycotts).
+    // 1. Executive Hospitality ('commercial'): alienates active terraces -> 72% weight towards ultras protests,
+    //    with strong priority (60% of those) on direct supporter boycotts.
     // 2. Fortress Curva ('ultras'): lacks corporate hospitality cash, so it deals with much more money issue events (60% weight towards financial shortfalls/fines).
     // 3. Balanced Tradition & Grassroots/Family: normal event distribution, same as family (unweighted standard pool).
-    if (isCommercialPolicy && Math.random() < 0.60) {
+    if (isCommercialPolicy && Math.random() < 0.72) {
+      const boycottPool = filteredEvents.filter(isBoycottEvent);
+      if (boycottPool.length > 0 && Math.random() < 0.60) {
+        return boycottPool[Math.floor(Math.random() * boycottPool.length)];
+      }
       const ultrasPool = filteredEvents.filter(isUltrasEvent);
       if (ultrasPool.length > 0) {
         return ultrasPool[Math.floor(Math.random() * ultrasPool.length)];

@@ -36,7 +36,7 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
       .slice(-4)
       .map((h) => ({
         label: `${h.year}`,
-        att: h.att && h.att > 0 ? h.att : currentAvgAtt,
+        att: typeof h.att === 'number' && h.att >= 0 ? h.att : currentAvgAtt,
         cap: Math.max(capacity, h.att || capacity),
       }));
 
@@ -53,7 +53,7 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
   if (!isOpen) return null;
 
   const utilPct = Math.min(100, Math.round((currentAvgAtt / capacity) * 100));
-  const yieldPerFan = currentAvgAtt > 0 ? Math.round((annualMatchdayIncomeK * 1000) / (currentAvgAtt * 17)) : 28;
+  const yieldPerFan = currentAvgAtt > 0 ? Math.round((annualMatchdayIncomeK * 1000) / (currentAvgAtt * 17)) : 0;
   const totalSupporters = club.fanBase || currentAvgAtt;
 
   return (
@@ -132,21 +132,28 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
 
             <div className="space-y-2.5">
               {trendRows.map((row) => {
-                const pct = Math.min(100, Math.max(4, Math.round((row.att / row.cap) * 100)));
+                const displayPct = Math.min(100, Math.round((row.att / row.cap) * 100));
+                const barWidthPct = row.att <= 0 ? 0 : Math.max(4, displayPct);
                 return (
                   <div key={row.label} className="flex items-center gap-3 text-xs">
                     <div className="w-14 font-bold text-[#4B5563] tabular-nums shrink-0">
                       {row.label}
                     </div>
-                    <div className="flex-1 h-6 bg-white border border-[#E6E3DC] rounded-xl overflow-hidden p-0.5">
-                      <div
-                        className="h-full rounded-lg bg-[#18191F] transition-all duration-500 flex items-center justify-end pr-2"
-                        style={{ width: `${pct}%` }}
-                      >
-                        <span className="text-[10px] font-bold text-white tabular-nums">
-                          {pct}%
+                    <div className="flex-1 h-6 bg-white border border-[#E6E3DC] rounded-xl overflow-hidden p-0.5 flex items-center">
+                      {barWidthPct > 0 ? (
+                        <div
+                          className="h-full rounded-lg bg-[#18191F] transition-all duration-500 flex items-center justify-end pr-2"
+                          style={{ width: `${barWidthPct}%` }}
+                        >
+                          <span className="text-[10px] font-bold text-white tabular-nums">
+                            {displayPct}%
+                          </span>
+                        </div>
+                      ) : (
+                        <span className="text-[10px] font-bold text-rose-700 px-2 tabular-nums">
+                          0% · Closed Doors
                         </span>
-                      </div>
+                      )}
                     </div>
                     <div className="w-20 text-right font-extrabold text-[#18191F] tabular-nums shrink-0">
                       {formatNum(row.att)}
@@ -165,7 +172,9 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
               </div>
               <p className="text-xs text-[#6B7280] mt-1">
                 Regional &amp; Global Supporter Pool: {formatNum(totalSupporters)} ({utilPct}% matchday bowl utilization).{' '}
-                {utilPct >= 92
+                {currentAvgAtt <= 0
+                  ? 'All stands are locked behind closed doors for this 1-season federation sanction — normal matchday crowds resume next season.'
+                  : utilPct >= 92
                   ? 'Near-capacity sellouts every home match — expanding seating tiers will convert pent-up demand directly into gate revenue.'
                   : 'Plenty of stadium headroom — promotions, winning streaks, and Grassroots ticketing will steadily pack outer wings and upper decks.'}
               </p>

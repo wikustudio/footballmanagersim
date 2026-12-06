@@ -2,48 +2,107 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { Club, PitchDesignId } from '../types';
+import { ActiveRareStadiumEvent, Club, PitchDesignId } from '../types';
 import { HqScaleSpec } from '../engine/campusAndBowlGeometry';
 import {
   CampusWebGLSceneRig,
   buildCommercialHQWebGLScene,
   buildTrainingPitchWebGLScene,
 } from '../engine/campusWebGLBuilder';
+import {
+  buildBoardroomWebGLScene,
+  resolveBoardroomMood,
+} from '../engine/boardroomWebGLBuilder';
+import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 
 export interface ClubCampusWebGL3DProps {
-  sceneKind: 'training' | 'hq';
+  sceneKind: 'training' | 'hq' | 'boardroom';
   club: Club;
   pitchDesignId?: PitchDesignId;
   academyLevel: number;
   medicalLevel: number;
   activeTactic: string;
+  youthCount?: number;
+  activeInjuryCount?: number;
   hqSpec: HqScaleSpec;
   commercialLevel: number;
   valuationLabel: string;
   revenueLabel: string;
   isPublic: boolean;
+  activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
+  financialDistress?: boolean;
+  isProsperous?: boolean;
+  managerName?: string;
+  clubImpactScore?: number;
+  trophyCount?: number;
+  roadmapGoalsDone?: number;
+  roadmapGoalsTotal?: number;
+  boardConfidence?: number;
+  hasUltimatum?: boolean;
   camIdx: 0 | 1 | 2;
   isDaytime: boolean;
 }
 
-function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
+let cachedCampusWebGLProbe: { supported: boolean; isSoftwareGl: boolean } | null = null;
+
+function probeCampusWebGLSupport(): { supported: boolean; isSoftwareGl: boolean } {
+  if (cachedCampusWebGLProbe) return cachedCampusWebGLProbe;
   try {
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    if (ext) {
-      const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
-      return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
+    const testCanvas = document.createElement('canvas');
+    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+    if (!gl) {
+      cachedCampusWebGLProbe = { supported: false, isSoftwareGl: false };
+      return cachedCampusWebGLProbe;
     }
+    let isSoftwareGl = false;
+    try {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+        isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
+      }
+    } catch {
+      // Ignore restricted extension queries
+    }
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    cachedCampusWebGLProbe = { supported: true, isSoftwareGl };
+    return cachedCampusWebGLProbe;
   } catch {
-    // Ignore restricted extension queries
+    cachedCampusWebGLProbe = { supported: false, isSoftwareGl: false };
+    return cachedCampusWebGLProbe;
   }
-  return false;
 }
 
 function getCampusCameraPreset(
-  sceneKind: 'training' | 'hq',
+  sceneKind: 'training' | 'hq' | 'boardroom',
   camIdx: 0 | 1 | 2,
   commercialLevel: number
 ): { pos: THREE.Vector3; target: THREE.Vector3; zoom: number } {
+  if (sceneKind === 'boardroom') {
+    if (camIdx === 1) {
+      // Trophy Cabinet & Live KPI Screen Focus
+      return {
+        pos: new THREE.Vector3(14.5, 6.4, 10.5),
+        target: new THREE.Vector3(-4.2, 2.9, 0.4),
+        zoom: 1.32,
+      };
+    }
+    if (camIdx === 2) {
+      // Elevated Chairman & Conference Table Angle
+      return {
+        pos: new THREE.Vector3(12.2, 18.8, 12.2),
+        target: new THREE.Vector3(0.6, 1.5, 0.2),
+        zoom: 1.08,
+      };
+    }
+    // Executive Isometric Cutaway Default (shows Panoramic Stadium Window, Trophy Cabinet, KPI Wall & Directors unobstructed)
+    return {
+      pos: new THREE.Vector3(17.8, 13.4, 18.4),
+      target: new THREE.Vector3(-0.35, 2.35, -0.35),
+      zoom: 0.91,
+    };
+  }
+
   if (sceneKind === 'training') {
     if (camIdx === 1) {
       // Tactical Overhead
@@ -102,6 +161,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
   const sceneRef = useRef<THREE.Scene | null>(null);
   const camRef = useRef<THREE.OrthographicCamera | null>(null);
   const controlsRef = useRef<OrbitControls | null>(null);
+  const forceRenderRef = useRef<(() => void) | null>(null);
   const transitionRef = useRef<{
     active: boolean;
     targetPos: THREE.Vector3;
@@ -124,18 +184,24 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     props.club.name,
     props.club.color,
     props.pitchDesignId || 'default',
-    props.sceneKind === 'training' ? `${props.academyLevel}:${props.medicalLevel}:${props.activeTactic}` : '',
-    props.sceneKind === 'hq' ? `${props.commercialLevel}:${props.isPublic ? 'plc' : 'priv'}:${props.valuationLabel}` : '',
+    props.sceneKind === 'training'
+      ? `${props.academyLevel}:${props.medicalLevel}:${props.activeTactic}:${props.youthCount ?? 0}:${props.activeInjuryCount ?? 0}`
+      : '',
+    props.sceneKind === 'hq'
+      ? `${props.commercialLevel}:${props.isPublic ? 'plc' : 'priv'}:${props.valuationLabel}:${props.activeRareStadiumEvent?.type || 'none'}:${props.financialDistress ? 'dist' : 'ok'}:${props.isProsperous ? 'prosp' : 'std'}`
+      : '',
+    props.sceneKind === 'boardroom'
+      ? `${props.trophyCount ?? 0}:${props.clubImpactScore ?? 50}:${Math.round(props.boardConfidence ?? 50)}:${props.roadmapGoalsDone ?? 0}:${props.hasUltimatum ? 'ult' : 'ok'}:${props.activeRareStadiumEvent?.type || 'none'}`
+      : '',
   ].join('|');
 
   useEffect(() => {
     const container = mountRef.current;
     if (!container) return;
 
-    const testCanvas = document.createElement('canvas');
-    const probeGl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
-    if (!probeGl) return;
-    const isSoftwareGl = detectSoftwareWebGL(probeGl);
+    const probe = probeCampusWebGLSupport();
+    if (!probe.supported) return;
+    const isSoftwareGl = probe.isSoftwareGl;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -197,6 +263,20 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
               academyLevel: initial.academyLevel,
               medicalLevel: initial.medicalLevel,
               activeTactic: initial.activeTactic,
+              youthCount: initial.youthCount,
+              activeInjuryCount: initial.activeInjuryCount,
+            })
+          : initial.sceneKind === 'boardroom'
+          ? buildBoardroomWebGLScene(scene, {
+              club: initial.club,
+              managerName: initial.managerName || 'Director',
+              clubImpactScore: initial.clubImpactScore ?? 50,
+              trophyCount: initial.trophyCount ?? 0,
+              roadmapGoalsDone: initial.roadmapGoalsDone ?? 0,
+              roadmapGoalsTotal: initial.roadmapGoalsTotal ?? 4,
+              boardConfidence: initial.boardConfidence ?? initial.clubImpactScore ?? 50,
+              hasUltimatum: initial.hasUltimatum,
+              activeRareStadiumEvent: initial.activeRareStadiumEvent,
             })
           : buildCommercialHQWebGLScene(scene, {
               club: initial.club,
@@ -205,6 +285,9 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
               valuationLabel: initial.valuationLabel,
               revenueLabel: initial.revenueLabel,
               isPublic: initial.isPublic,
+              activeRareStadiumEvent: initial.activeRareStadiumEvent,
+              financialDistress: initial.financialDistress,
+              isProsperous: initial.isProsperous,
             });
     } catch (err) {
       console.warn('[ClubCampusWebGL3D] Scene build failed:', err);
@@ -216,7 +299,12 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     rig.updateLightingForTimeOfDay(scene, initial.isDaytime);
 
     // Orthographic Architectural Camera matching StadiumWebGL3D
-    const frustumHalf = initial.sceneKind === 'hq' ? 16.5 + initial.commercialLevel * 1.15 : 16.2;
+    const frustumHalf =
+      initial.sceneKind === 'hq'
+        ? 16.5 + initial.commercialLevel * 1.15
+        : initial.sceneKind === 'boardroom'
+        ? 10.6
+        : 16.2;
     const aspect = initW / initH;
     const cam = new THREE.OrthographicCamera(
       -frustumHalf * aspect,
@@ -389,11 +477,18 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
 
+    forceRenderRef.current = () => {
+      if (!disposed) {
+        renderer.render(scene, cam);
+      }
+    };
+
     // Synchronous frame 0 for immediate paint
     tick();
 
     return () => {
       disposed = true;
+      forceRenderRef.current = null;
       stopLoop();
       resizeObserver.disconnect();
       intersectionObserver.disconnect();
@@ -419,6 +514,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
   useEffect(() => {
     if (rigRef.current && sceneRef.current) {
       rigRef.current.updateLightingForTimeOfDay(sceneRef.current, props.isDaytime);
+      forceRenderRef.current?.();
     }
   }, [props.isDaytime]);
 
@@ -433,12 +529,32 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     };
   }, [props.camIdx, props.sceneKind, props.commercialLevel]);
 
+  const boardMood = resolveBoardroomMood({
+    boardConfidence: props.boardConfidence ?? props.clubImpactScore ?? 50,
+    hasUltimatum: props.hasUltimatum,
+    rareEventType: props.activeRareStadiumEvent?.type ?? null,
+  });
+  const tacticKey = resolveTacticalPhilosophyProfile(props.activeTactic).key;
+  const hqMode =
+    props.activeRareStadiumEvent?.type === 'ultra_strike'
+      ? 'protest'
+      : props.activeRareStadiumEvent?.type === 'corporate_sponsor_summit'
+      ? 'vip_gala'
+      : props.financialDistress
+      ? 'austerity'
+      : props.isProsperous && props.isPublic
+      ? 'prosperity'
+      : 'standard';
+
   return (
     <div
       ref={mountRef}
       className="w-full h-full relative"
       data-testid={`campus-webgl-${props.sceneKind}`}
       data-time-of-day={props.isDaytime ? 'day' : 'night'}
+      data-tactic-drill={props.sceneKind === 'training' ? tacticKey : undefined}
+      data-hq-mode={props.sceneKind === 'hq' ? hqMode : undefined}
+      data-boardroom-mood={props.sceneKind === 'boardroom' ? boardMood : undefined}
     />
   );
 });

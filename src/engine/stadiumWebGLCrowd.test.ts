@@ -4,6 +4,7 @@ import {
   buildStadiumSeatLayout,
   computePyroBurstEnvelope,
   computeStadiumDimensions3D,
+  computeUltrasSectionTierScale,
   CrowdSection,
   evaluateInstancedFanWave,
   FAN_3D_METRICS,
@@ -468,6 +469,146 @@ test('Iconic 3D club stadium landmarks resolve for Boca Juniors, Lazio, LDU Quit
   assert.equal(bsc?.displayLandmarkName, 'Estadio Monumental Banco Pichincha');
   assert.equal(bsc?.openAirCauldron, true);
 });
+
+test('Ultra section starts compact in lower tiers and grows strictly monotonically as the club climbs to Tier 1', () => {
+  // 1. Profile metrics must grow monotonically from Tier 11 -> Tier 1
+  for (let t = 11; t >= 2; t--) {
+    const lower = computeUltrasSectionTierScale(t, false);
+    const higher = computeUltrasSectionTierScale(t - 1, false);
+    assert.ok(
+      higher.spanFrac > lower.spanFrac,
+      `Tier ${t - 1} spanFrac (${higher.spanFrac}) must exceed Tier ${t} (${lower.spanFrac})`
+    );
+    assert.ok(
+      higher.depthFrac > lower.depthFrac,
+      `Tier ${t - 1} depthFrac (${higher.depthFrac}) must exceed Tier ${t} (${lower.depthFrac})`
+    );
+    assert.ok(higher.maxHomeFlags >= lower.maxHomeFlags);
+    assert.ok(higher.maxTwoStickBanners >= lower.maxTwoStickBanners);
+    assert.ok(
+      higher.pyroCoreCount + higher.pyroUltrasExtraCount >=
+        lower.pyroCoreCount + lower.pyroUltrasExtraCount
+    );
+  }
+
+  const t11Profile = computeUltrasSectionTierScale(11, false);
+  const t1Profile = computeUltrasSectionTierScale(1, false);
+  const wcProfile = computeUltrasSectionTierScale(9, true);
+  assert.ok(t11Profile.spanFrac <= 0.30, 'Tier 11 ultra section should be compact (<=30% width)');
+  assert.equal(t1Profile.spanFrac, 1.0, 'Tier 1 ultra section commands full Home Curva width');
+  assert.equal(wcProfile.spanFrac, 1.0, 'World Cup fixtures use full Home Curva width');
+
+  // 2. Actual 3D HomeCurva seat footprint grows steadily across promotions on the EXACT same stadium
+  for (const style of ['continental_bowl', 'olympic_track'] as const) {
+    const arch = computeStadiumArchitecture(25000, style);
+    const dims = computeStadiumDimensions3D(arch, false);
+    const countHomeCurva = (tier: number) => {
+      const layout = buildStadiumSeatLayout(dims, tier, false);
+      let curva = 0;
+      let maxAbsZ = 0;
+      for (let i = 0; i < layout.count; i++) {
+        if (layout.section[i] === CrowdSection.HomeCurva) {
+          curva++;
+          maxAbsZ = Math.max(maxAbsZ, Math.abs(layout.z[i]));
+        }
+      }
+      return { curva, maxAbsZ, total: layout.count };
+    };
+
+    const s11 = countHomeCurva(11);
+    const s7 = countHomeCurva(7);
+    const s4 = countHomeCurva(4);
+    const s1 = countHomeCurva(1);
+
+    // Same physical stadium total seats, but ultra section grows from small central core to full end
+    assert.equal(s11.total, s1.total, `[${style}] Total stadium seat count must remain identical across tiers`);
+    assert.ok(s11.curva > 0 && s11.curva < s7.curva, `[${style}] T11 (${s11.curva}) < T7 (${s7.curva})`);
+    assert.ok(s7.curva < s4.curva, `[${style}] T7 (${s7.curva}) < T4 (${s4.curva})`);
+    assert.ok(s4.curva < s1.curva, `[${style}] T4 (${s4.curva}) < T1 (${s1.curva})`);
+    assert.ok(s11.curva < s1.curva * 0.25, `[${style}] Tier 11 ultra block (${s11.curva}) should be much smaller than Tier 1 (${s1.curva})`);
+    assert.ok(s11.maxAbsZ < s1.maxAbsZ * 0.55, `[${style}] Tier 11 ultra block stays centrally clustered behind goal`);
+  }
+});
+
+test('Fan Strategy modulates ultra-section growth: Ultras First grows quicker than Grassroots/Balanced, Executive Hospitality shrinks ultra section', () => {
+  // 1. Across every division (Tier 11 -> Tier 1), Ultras First >= Balanced > Grassroots & Family > Executive Hospitality
+  for (let tier = 11; tier >= 1; tier--) {
+    const ultras = computeUltrasSectionTierScale(tier, false, 'ultras');
+    const balanced = computeUltrasSectionTierScale(tier, false, 'balanced');
+    const family = computeUltrasSectionTierScale(tier, false, 'family');
+    const commercial = computeUltrasSectionTierScale(tier, false, 'commercial');
+
+    if (tier >= 2) {
+      assert.ok(
+        ultras.spanFrac > balanced.spanFrac,
+        `Tier ${tier}: Ultras First spanFrac (${ultras.spanFrac}) must grow quicker than Balanced (${balanced.spanFrac})`
+      );
+      assert.ok(
+        ultras.depthFrac > balanced.depthFrac,
+        `Tier ${tier}: Ultras First depthFrac (${ultras.depthFrac}) must exceed Balanced (${balanced.depthFrac})`
+      );
+    } else {
+      assert.equal(ultras.spanFrac, 1.0);
+    }
+
+    assert.ok(
+      ultras.spanFrac > family.spanFrac,
+      `Tier ${tier}: Ultras First (${ultras.spanFrac}) must exceed Grassroots & Family (${family.spanFrac})`
+    );
+    assert.ok(
+      balanced.spanFrac > family.spanFrac,
+      `Tier ${tier}: Balanced (${balanced.spanFrac}) must exceed Grassroots & Family (${family.spanFrac})`
+    );
+    assert.ok(
+      family.spanFrac > commercial.spanFrac,
+      `Tier ${tier}: Grassroots & Family (${family.spanFrac}) must exceed Executive Hospitality (${commercial.spanFrac})`
+    );
+    assert.ok(
+      family.depthFrac > commercial.depthFrac,
+      `Tier ${tier}: Grassroots & Family depth (${family.depthFrac}) must exceed Executive Hospitality (${commercial.depthFrac})`
+    );
+  }
+
+  // 2. Monotonic tier growth holds within every individual policy
+  for (const policy of ['ultras', 'balanced', 'family', 'commercial'] as const) {
+    for (let t = 11; t >= 2; t--) {
+      const lower = computeUltrasSectionTierScale(t, false, policy);
+      const higher = computeUltrasSectionTierScale(t - 1, false, policy);
+      assert.ok(
+        higher.spanFrac >= lower.spanFrac && higher.depthFrac >= lower.depthFrac,
+        `[${policy}] Tier ${t - 1} must be >= Tier ${t}`
+      );
+    }
+  }
+
+  // 3. Verify 3D HomeCurva seat count reflects policy footprint on the exact same physical ground
+  const arch = computeStadiumArchitecture(25000, 'continental_bowl');
+  const dims = computeStadiumDimensions3D(arch, false);
+  const countCurva = (tier: number, policy: string) => {
+    const layout = buildStadiumSeatLayout(dims, tier, false, policy);
+    let curva = 0;
+    for (let i = 0; i < layout.count; i++) {
+      if (layout.section[i] === CrowdSection.HomeCurva) curva++;
+    }
+    return curva;
+  };
+
+  for (const tier of [11, 7, 4, 1]) {
+    const cUltras = countCurva(tier, 'ultras');
+    const cBalanced = countCurva(tier, 'balanced');
+    const cFamily = countCurva(tier, 'family');
+    const cCommercial = countCurva(tier, 'commercial');
+
+    if (tier >= 2) {
+      assert.ok(cUltras > cBalanced, `Tier ${tier}: Ultras First seats (${cUltras}) > Balanced (${cBalanced})`);
+    }
+    assert.ok(cUltras > cFamily, `Tier ${tier}: Ultras First seats (${cUltras}) > Grassroots (${cFamily})`);
+    assert.ok(cFamily > cCommercial, `Tier ${tier}: Grassroots seats (${cFamily}) > Commercial (${cCommercial})`);
+    assert.ok(cCommercial > 0, `Tier ${tier}: Commercial still retains a small core ultra pocket`);
+  }
+});
+
+
 
 
 

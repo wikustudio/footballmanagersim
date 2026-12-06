@@ -214,6 +214,8 @@ const KNOWN_CLUB_STADIUMS: Array<{ match: string; stadium: string }> = [
   { match: 'eintracht frankfurt', stadium: 'Waldstadion' },
   { match: '1. fc köln', stadium: 'RheinEnergieStadion' },
   { match: '1. fc koln', stadium: 'RheinEnergieStadion' },
+  { match: 'stahl brandenburg', stadium: 'Stadion am Quenz' },
+  { match: 'fc brandenburg', stadium: 'Stadion am Quenz' },
   { match: 'arsenal', stadium: 'Emirates Stadium' },
   { match: 'liverpool', stadium: 'Anfield' },
   { match: 'chelsea', stadium: 'Stamford Bridge' },
@@ -553,7 +555,7 @@ export const resolveClubStadiumStyle = (
 
   // Explicit heritage cues (Olympic bowls, Athletics parks, tight UK grounds)
   if (
-    /olymp|olimpico|stade de france|vogtland|rosenau|sportpark|karlsruhe|hertha|nürnberg|nuremberg|plauen|chemnitz|lazio|roma|napoli|bari/i.test(
+    /olymp|olimpico|stade de france|vogtland|rosenau|sportpark|karlsruhe|hertha|nürnberg|nuremberg|plauen|chemnitz|lazio|roma|napoli|bari|stahl brandenburg|fc brandenburg|quenz/i.test(
       `${nameLower} ${stadLower}`
     )
   ) {
@@ -2887,9 +2889,14 @@ export const getNamingRightsOffers = (
 ): NamingRightsOffer[] => {
   const tier = club.tier || 3;
   const country = club.country || 'GER';
+  const minAnnualFloor = tier <= 2 ? 45 : tier === 3 ? 20 : 1;
+  const stadFactor =
+    tier <= 3
+      ? Math.max(0.75, Math.min(2.2, stadiumCap / 25000))
+      : Math.max(0.75, Math.min(1.45, stadiumCap / Math.max(2500, 14000 / Math.max(1, tier - 3))));
   const baseAnnual = Math.max(
-    45,
-    Math.round(getLeagueScaledVal(tier, 520, country) * Math.max(0.75, Math.min(2.2, stadiumCap / 25000)))
+    minAnnualFloor,
+    Math.round(getLeagueScaledVal(tier, 520, country) * stadFactor)
   );
   const cMult = getCountryMult(country);
   const globalBonusMult = Math.max(0.9, Math.min(1.4, cMult));

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { Club, PitchDesignId } from '../types';
+import { ActiveRareStadiumEvent, Club, PitchDesignId } from '../types';
 import { getClubCampusColors, getPitchDesign } from '../engine/liveSimVisualEngine';
 import {
   COMMERCIAL_LEVEL_TITLES,
@@ -9,6 +9,8 @@ import {
 } from '../engine/campusAndBowlGeometry';
 import { formatMoney, formatNum } from '../data/gameConstants';
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
+import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
+import { resolveBoardroomMood } from '../engine/boardroomWebGLBuilder';
 import { ClubLogo } from './ClubLogo';
 import { ClubCampusWebGL3D } from './ClubCampusWebGL3D';
 
@@ -40,9 +42,15 @@ interface ClubCampus3DProps {
   maxSquadSize?: number;
   morale?: number;
   youthCount?: number;
+  activeInjuryCount?: number;
   activeTactic?: string;
   pitchDesignId?: PitchDesignId;
   activeSponsorName?: string;
+  activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
+  financialDistress?: boolean;
+  isProsperous?: boolean;
+  boardConfidence?: number;
+  hasUltimatum?: boolean;
   isModActive?: boolean;
   onPrimaryAction?: () => void;
   onSecondaryAction?: () => void;
@@ -73,8 +81,14 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
   maxSquadSize = 50,
   morale = 80,
   youthCount = 0,
+  activeInjuryCount = 0,
   activeTactic = 'Total Football',
   pitchDesignId,
+  activeRareStadiumEvent = null,
+  financialDistress = false,
+  isProsperous = false,
+  boardConfidence,
+  hasUltimatum = false,
   isModActive = false,
   onPrimaryAction,
   onSecondaryAction,
@@ -86,13 +100,27 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
   const [isDaytime, setIsDaytime] = useState<boolean>(true);
   const palette = useMemo(() => getClubCampusColors(club), [club]);
   const pitchDesign = getPitchDesign(pitchDesignId);
+  const tacticProfile = useMemo(() => resolveTacticalPhilosophyProfile(activeTactic), [activeTactic]);
+  const effectiveBoardConfidence = boardConfidence ?? clubImpactScore;
+  const boardMood = useMemo(
+    () =>
+      resolveBoardroomMood({
+        boardConfidence: effectiveBoardConfidence,
+        hasUltimatum,
+        rareEventType: activeRareStadiumEvent?.type ?? null,
+      }),
+    [effectiveBoardConfidence, hasUltimatum, activeRareStadiumEvent?.type]
+  );
 
   const useWebGL = useMemo(() => {
-    if (scene !== 'hq' && scene !== 'training') return false;
+    if (scene !== 'hq' && scene !== 'training' && scene !== 'boardroom') return false;
     if (typeof document === 'undefined') return false;
     try {
       const c = document.createElement('canvas');
-      return Boolean(c.getContext('webgl2') || c.getContext('webgl'));
+      const gl = c.getContext('webgl2') || c.getContext('webgl');
+      if (!gl) return false;
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
+      return true;
     } catch {
       return false;
     }
@@ -565,11 +593,17 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
       data-commercial-level={scene === 'hq' ? effectiveCommLevel : undefined}
       data-render-engine={useWebGL ? 'webgl2' : 'svg'}
     >
-      {/* Real-Time Three.js WebGL2 Campus Canvas (Training Pitch & Commercial HQ) OR SVG Fallback/Boardroom */}
-      {useWebGL && (scene === 'hq' || scene === 'training') ? (
+      {/* Real-Time Three.js WebGL2 Campus Canvas (Training Pitch, Commercial HQ & Interactive 3D Boardroom) */}
+      {useWebGL && (scene === 'hq' || scene === 'training' || scene === 'boardroom') ? (
         <div
           className="w-full h-full cursor-grab active:cursor-grabbing"
-          data-testid={scene === 'hq' ? 'hq-campus-3d' : 'training-pitch-3d'}
+          data-testid={
+            scene === 'hq'
+              ? 'hq-campus-3d'
+              : scene === 'training'
+              ? 'training-pitch-3d'
+              : 'boardroom-3d'
+          }
         >
           <ClubCampusWebGL3D
             sceneKind={scene}
@@ -578,11 +612,23 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
             academyLevel={academyLevel}
             medicalLevel={medicalLevel}
             activeTactic={activeTactic}
+            youthCount={youthCount}
+            activeInjuryCount={activeInjuryCount}
             hqSpec={hqSpec}
             commercialLevel={effectiveCommLevel}
             valuationLabel={formatMoney(valuationK)}
             revenueLabel={formatMoney(estRevenueK)}
             isPublic={isPublic}
+            activeRareStadiumEvent={activeRareStadiumEvent}
+            financialDistress={financialDistress}
+            isProsperous={isProsperous}
+            managerName={managerName}
+            clubImpactScore={clubImpactScore}
+            trophyCount={trophyCount}
+            roadmapGoalsDone={roadmapGoalsDone}
+            roadmapGoalsTotal={roadmapGoalsTotal}
+            boardConfidence={effectiveBoardConfidence}
+            hasUltimatum={hasUltimatum}
             camIdx={camIdx}
             isDaytime={isDaytime}
           />
@@ -1613,10 +1659,22 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
             </div>
             <div className="text-[10px] font-medium text-[#6B7280] truncate">
               {scene === 'hq'
-                ? `Level ${effectiveCommLevel} · ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]} (Acad L${academyLevel} / Med L${medicalLevel})`
+                ? activeRareStadiumEvent?.type === 'ultra_strike'
+                  ? `Supporter Protest Outside HQ · Level ${effectiveCommLevel}`
+                  : activeRareStadiumEvent?.type === 'corporate_sponsor_summit'
+                  ? `Global Sponsor Gala · Level ${effectiveCommLevel} ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]}`
+                  : financialDistress
+                  ? `Austerity Mode · Level ${effectiveCommLevel} ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]}`
+                  : `Level ${effectiveCommLevel} · ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]} (Acad L${academyLevel} / Med L${medicalLevel})`
                 : scene === 'training'
-                ? `Shuttle Sprints · Passing Rondo · GK Drills`
-                : `${managerName} · ${archetypeLabel}`}
+                ? `${tacticProfile.formationLabel} · ${tacticProfile.pressersCount}-Man Press Drill`
+                : `${managerName} · ${trophyCount} ${trophyCount === 1 ? 'Trophy' : 'Trophies'} · ${
+                    boardMood === 'tense'
+                      ? 'Board Alert'
+                      : boardMood === 'confident'
+                      ? 'Full Backing'
+                      : 'Steady Backing'
+                  }`}
             </div>
           </div>
         </div>
@@ -1712,7 +1770,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
             </button>
           ))}
 
-          {(scene === 'hq' || scene === 'training') && (
+          {(scene === 'hq' || scene === 'training' || scene === 'boardroom') && (
             <>
               <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5" />
               <button

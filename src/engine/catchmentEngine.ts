@@ -63,6 +63,7 @@ export const METRO_POPULATIONS: Record<string, { city: string; population: numbe
   'mannheim': { city: 'Mannheim', population: 315000, regionName: 'Rhine-Neckar' },
   'aachen': { city: 'Aachen', population: 250000, regionName: 'Aachen District' },
   'cottbus': { city: 'Cottbus', population: 100000, regionName: 'Lusatia Region' },
+  'brandenburg': { city: 'Brandenburg an der Havel', population: 74000, regionName: 'Havelland / Brandenburg' },
 
   // ==========================================
   // England (ENG)

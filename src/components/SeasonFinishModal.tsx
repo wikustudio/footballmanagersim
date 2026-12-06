@@ -6,7 +6,7 @@ import { getCompetitionLogo } from '../utils/competitionLogos';
 import { motion, animate } from 'motion/react';
 import confetti from 'canvas-confetti';
 import * as htmlToImage from 'html-to-image';
-import { Club, FanCultureIncident, GameState, Language, PressureSeasonVerdict, TrophiesObj, UniverseMovement } from '../types';
+import { ActiveRareStadiumEvent, Club, FanCultureIncident, GameState, Language, PressureSeasonVerdict, TrophiesObj, UniverseMovement } from '../types';
 import { getLeagueInfo, getDomesticCupInfo, TOURNAMENT_LOGOS, formatMoney, getCountryCurrency, isReserveClub, getLeagueMaxAttendance, calculateExpectedAttendance, getLeagueScaledVal, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { ClubLogo } from './ClubLogo';
@@ -90,6 +90,9 @@ interface SeasonFinishModalProps {
     pointsDeducted?: number;
     pressureVerdict?: PressureSeasonVerdict | null;
     fanCultureIncident?: FanCultureIncident | null;
+    upcomingRareStadiumEvent?: ActiveRareStadiumEvent | null;
+    completedRareStadiumEvent?: ActiveRareStadiumEvent | null;
+    att?: number;
   };
   lang?: Language;
   onClose: () => void;
@@ -433,9 +436,9 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
     return list;
   }, [seasonData.trophiesThisYear, country, t1League, league, cupInfo, state.cupRunResults, state.supercupHistory, seasonData.year, state.year, effectiveModActive]);
 
-  // Attendance Metrics
+  // Attendance Metrics (preserve explicit 0 attendance during behind-closed-doors Stadium Ban seasons)
   const avgAttendance =
-    typeof (seasonData as any).att === 'number' && (seasonData as any).att > 0
+    typeof (seasonData as any).att === 'number' && (seasonData as any).att >= 0
       ? (seasonData as any).att
       : calculateExpectedAttendance({
           club: state.club,
@@ -443,6 +446,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
           year: seasonData.year || 2026,
           ownership: state.ownership,
           stadiumPolicy: state.stadiumPolicy,
+          activeRareStadiumEvent: seasonData.completedRareStadiumEvent,
         });
   const fillPercentage = Math.min(100, Math.round((avgAttendance / Math.max(1, state.club.stadium)) * 100));
 
@@ -1624,6 +1628,75 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       </div>
                       <p className="text-xs text-[#4B5563] leading-relaxed mt-1.5">
                         {seasonData.fanCultureIncident.summary}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Rare 1-Season Visual Stadium Event Announced for Upcoming Season */}
+                  {seasonData.upcomingRareStadiumEvent && (
+                    <div
+                      data-testid="season-rare-stadium-event-card"
+                      className={`rounded-2xl p-4 border shadow-xs ${
+                        seasonData.upcomingRareStadiumEvent.tone === 'legend'
+                          ? 'bg-amber-50/90 border-amber-300'
+                          : seasonData.upcomingRareStadiumEvent.tone === 'vip'
+                          ? 'bg-indigo-50/90 border-indigo-300'
+                          : seasonData.upcomingRareStadiumEvent.tone === 'ban'
+                          ? 'bg-rose-50/95 border-rose-300'
+                          : 'bg-[#FAF9F6] border-rose-300'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div
+                            className={`text-[10px] uppercase font-bold tracking-wider flex items-center gap-1.5 ${
+                              seasonData.upcomingRareStadiumEvent.tone === 'legend'
+                                ? 'text-amber-800'
+                                : seasonData.upcomingRareStadiumEvent.tone === 'vip'
+                                ? 'text-indigo-800'
+                                : 'text-rose-700'
+                            }`}
+                          >
+                            <i
+                              className={`fas ${
+                                seasonData.upcomingRareStadiumEvent.tone === 'legend'
+                                  ? 'fa-star'
+                                  : seasonData.upcomingRareStadiumEvent.tone === 'vip'
+                                  ? 'fa-champagne-glasses'
+                                  : seasonData.upcomingRareStadiumEvent.tone === 'ban'
+                                  ? 'fa-lock'
+                                  : 'fa-bullhorn'
+                              }`}
+                            ></i>
+                            <span>Next Season · {seasonData.upcomingRareStadiumEvent.badge}</span>
+                          </div>
+                          <div className="text-sm font-bold text-[#18191F] mt-0.5">
+                            {seasonData.upcomingRareStadiumEvent.title}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-[10px] font-bold uppercase tracking-wider px-2 py-1 rounded-lg border shrink-0 ${
+                            seasonData.upcomingRareStadiumEvent.tone === 'legend'
+                              ? 'bg-amber-100 border-amber-300 text-amber-900'
+                              : seasonData.upcomingRareStadiumEvent.tone === 'vip'
+                              ? 'bg-indigo-100 border-indigo-300 text-indigo-900'
+                              : 'bg-rose-100 border-rose-300 text-rose-800'
+                          }`}
+                        >
+                          {seasonData.upcomingRareStadiumEvent.type === 'club_legend_testimonial'
+                            ? '+35% Crowd · +1 OVR'
+                            : seasonData.upcomingRareStadiumEvent.type === 'corporate_sponsor_summit'
+                            ? '+22% Gate · VIP Gala'
+                            : seasonData.upcomingRareStadiumEvent.type === 'stadium_ban'
+                            ? '0 Fans · Closed Doors'
+                            : 'Empty Curva · -22% Att'}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#374151] leading-relaxed mt-1.5">
+                        {seasonData.upcomingRareStadiumEvent.summary}
+                      </p>
+                      <p className="text-[11px] font-medium text-[#6B7280] mt-1">
+                        {seasonData.upcomingRareStadiumEvent.triggerReason}
                       </p>
                     </div>
                   )}

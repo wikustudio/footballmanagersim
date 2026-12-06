@@ -667,6 +667,13 @@ export const REAL_CLUB_ALIASES: Record<string, number> = {
   // German Lower Tier / Amateur
   'asc 09 dortmund': 166,
   'dortmund west 08': 166,
+  'bsg stahl brandenburg': 183,
+  'stahl brandenburg': 183,
+  'fc stahl brandenburg': 183,
+  'fc brandenburg': 183,
+  'brandenburger sc süd 05': 122,
+  'brandenburger sc sued 05': 122,
+  'havel brandenburg': 122,
 
   // Spain Tier 1
   'real madrid cf': 501,

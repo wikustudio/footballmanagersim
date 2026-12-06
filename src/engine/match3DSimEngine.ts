@@ -247,23 +247,238 @@ function pickCandidateExcluding(
   return pool[0];
 }
 
-// Base tactical shape normalized to [-1, 1] x [-1, 1] for Home (attacking +X) and Away (attacking -X)
+export type TacticalPhilosophy3DKey =
+  | 'total_football'
+  | 'gegenpress'
+  | 'tiki_taka'
+  | 'direct_counter'
+  | 'low_block';
+
+export interface TacticalPhilosophy3DProfile {
+  key: TacticalPhilosophy3DKey;
+  label: string;
+  formationLabel: string;
+  accentHex: string;
+  homeAnchors: ReadonlyArray<readonly [number, number]>;
+  defensiveLineShift: number;
+  attackPush: number;
+  defendPush: number;
+  pressersCount: 1 | 2 | 3;
+  fullbackOverlap: number;
+  falseNineDrop: number;
+  wingCutInside: number;
+  passTempoMult: number;
+  oneTwoBias: number;
+  longSwitchBias: number;
+  counterBreakBias: number;
+  possessionWidth: number;
+  defendWidth: number;
+  sprintMult: number;
+  pressLineX: number; // normalized [-1..1] line where the pressing block engages
+  tackleTurnoverChance: number;
+}
+
+// Base tactical shapes normalized to [-1, 1] x [-1, 1] for Home (attacking +X) and Away (attacking -X)
 // Index 0 = GK, 1..4 = DEF, 5..7 = MID, 8..10 = Wingers / Striker
-const HOME_ANCHORS: ReadonlyArray<[number, number]> = [
-  [-0.93, 0.0], // 0 GK
-  [-0.58, -0.68], // 1 LB
-  [-0.64, -0.24], // 2 LCB
-  [-0.64, 0.24], // 3 RCB
-  [-0.58, 0.68], // 4 RB
-  [-0.22, -0.32], // 5 LCM
-  [-0.28, 0.0], // 6 CDM
-  [-0.16, 0.34], // 7 RCM
-  [0.24, -0.66], // 8 LW
-  [0.24, 0.66], // 9 RW
-  [0.36, 0.02], // 10 ST
+
+const TOTAL_FOOTBALL_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [-0.87, 0.0], // 0 Sweeper GK
+  [-0.46, -0.62], // 1 High/Inverted LB
+  [-0.56, -0.24], // 2 LCB
+  [-0.56, 0.24], // 3 RCB
+  [-0.46, 0.62], // 4 High/Inverted RB
+  [-0.12, -0.34], // 5 LCM
+  [-0.22, 0.0], // 6 Pivot
+  [-0.08, 0.34], // 7 RCM
+  [0.30, -0.56], // 8 Inside LW
+  [0.30, 0.56], // 9 Inside RW
+  [0.26, 0.0], // 10 False 9
 ];
 
-const AWAY_ANCHORS: ReadonlyArray<[number, number]> = [
+const GEGENPRESS_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [-0.84, 0.0], // 0 High Sweeper GK
+  [-0.42, -0.64], // 1 High LB
+  [-0.44, -0.22], // 2 High LCB
+  [-0.44, 0.22], // 3 High RCB
+  [-0.42, 0.64], // 4 High RB
+  [-0.04, -0.30], // 5 Pressing LCM
+  [-0.16, 0.0], // 6 Counter-press Anchor
+  [-0.02, 0.30], // 7 Pressing RCM
+  [0.34, -0.50], // 8 Narrow Pressing LW
+  [0.34, 0.50], // 9 Narrow Pressing RW
+  [0.44, 0.0], // 10 Spearhead Press ST
+];
+
+const TIKI_TAKA_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [-0.86, 0.0], // 0 Ball-playing GK
+  [-0.48, -0.66], // 1 LB
+  [-0.54, -0.22], // 2 LCB
+  [-0.54, 0.22], // 3 RCB
+  [-0.48, 0.66], // 4 RB
+  [-0.10, -0.26], // 5 Interior LCM (tight triangle)
+  [-0.22, 0.0], // 6 Regista CDM
+  [-0.10, 0.26], // 7 Interior RCM (tight triangle)
+  [0.24, -0.76], // 8 Touchline LW
+  [0.24, 0.76], // 9 Touchline RW
+  [0.28, 0.0], // 10 Link-up False 9
+];
+
+const DIRECT_COUNTER_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [-0.93, 0.0], // 0 GK
+  [-0.68, -0.62], // 1 LB
+  [-0.72, -0.22], // 2 LCB
+  [-0.72, 0.22], // 3 RCB
+  [-0.68, 0.62], // 4 RB
+  [-0.36, -0.30], // 5 Box-to-box LCM
+  [-0.44, 0.0], // 6 Holding CDM
+  [-0.34, 0.30], // 7 Vertical RCM
+  [0.14, -0.68], // 8 Coiled Sprint LW
+  [0.14, 0.68], // 9 Coiled Sprint RW
+  [0.32, 0.0], // 10 Shoulder-of-last-defender ST
+];
+
+const LOW_BLOCK_ANCHORS: ReadonlyArray<readonly [number, number]> = [
+  [-0.94, 0.0], // 0 Deep GK
+  [-0.74, -0.58], // 1 Narrow LB
+  [-0.80, -0.24], // 2 Deep LCB
+  [-0.80, 0.24], // 3 Deep RCB
+  [-0.74, 0.58], // 4 Narrow RB
+  [-0.50, -0.44], // 5 Deep LM
+  [-0.66, 0.0], // 6 3rd CB / Destroyer Anchor
+  [-0.50, 0.44], // 7 Deep RM
+  [-0.36, -0.22], // 8 Shuttling Mid/Wing
+  [-0.36, 0.22], // 9 Shuttling Mid/Wing
+  [0.08, 0.0], // 10 Lone Target ST
+];
+
+const TACTICAL_PROFILES: Record<TacticalPhilosophy3DKey, TacticalPhilosophy3DProfile> = {
+  total_football: {
+    key: 'total_football',
+    label: 'Total Football',
+    formationLabel: '4-3-3 Fluid Rotation',
+    accentHex: '#38BDF8',
+    homeAnchors: TOTAL_FOOTBALL_ANCHORS,
+    defensiveLineShift: 0.12,
+    attackPush: 0.22,
+    defendPush: -0.02,
+    pressersCount: 2,
+    fullbackOverlap: 0.46,
+    falseNineDrop: -0.15,
+    wingCutInside: 0.22,
+    passTempoMult: 0.90,
+    oneTwoBias: 0.54,
+    longSwitchBias: 0.46,
+    counterBreakBias: 0.28,
+    possessionWidth: 1.12,
+    defendWidth: 0.84,
+    sprintMult: 1.08,
+    pressLineX: 0.32,
+    tackleTurnoverChance: 0.19,
+  },
+  gegenpress: {
+    key: 'gegenpress',
+    label: 'Gegenpressing',
+    formationLabel: '4-2-3-1 High Press',
+    accentHex: '#F97316',
+    homeAnchors: GEGENPRESS_ANCHORS,
+    defensiveLineShift: 0.21,
+    attackPush: 0.26,
+    defendPush: 0.10,
+    pressersCount: 3,
+    fullbackOverlap: 0.36,
+    falseNineDrop: 0.0,
+    wingCutInside: 0.16,
+    passTempoMult: 0.78,
+    oneTwoBias: 0.44,
+    longSwitchBias: 0.20,
+    counterBreakBias: 0.62,
+    possessionWidth: 1.02,
+    defendWidth: 0.72,
+    sprintMult: 1.24,
+    pressLineX: 0.52,
+    tackleTurnoverChance: 0.26,
+  },
+  tiki_taka: {
+    key: 'tiki_taka',
+    label: 'Tiki-Taka',
+    formationLabel: '4-3-3 Positional Play',
+    accentHex: '#10B981',
+    homeAnchors: TIKI_TAKA_ANCHORS,
+    defensiveLineShift: 0.15,
+    attackPush: 0.20,
+    defendPush: 0.03,
+    pressersCount: 2,
+    fullbackOverlap: 0.30,
+    falseNineDrop: -0.11,
+    wingCutInside: 0.04,
+    passTempoMult: 0.72,
+    oneTwoBias: 0.78,
+    longSwitchBias: 0.10,
+    counterBreakBias: 0.18,
+    possessionWidth: 0.96,
+    defendWidth: 0.80,
+    sprintMult: 1.02,
+    pressLineX: 0.38,
+    tackleTurnoverChance: 0.16,
+  },
+  direct_counter: {
+    key: 'direct_counter',
+    label: 'Direct Counter',
+    formationLabel: '4-2-3-1 Transition',
+    accentHex: '#FACC15',
+    homeAnchors: DIRECT_COUNTER_ANCHORS,
+    defensiveLineShift: -0.11,
+    attackPush: 0.14,
+    defendPush: -0.20,
+    pressersCount: 1,
+    fullbackOverlap: 0.22,
+    falseNineDrop: 0.0,
+    wingCutInside: 0.10,
+    passTempoMult: 0.94,
+    oneTwoBias: 0.26,
+    longSwitchBias: 0.52,
+    counterBreakBias: 0.78,
+    possessionWidth: 1.15,
+    defendWidth: 0.70,
+    sprintMult: 1.18,
+    pressLineX: -0.10,
+    tackleTurnoverChance: 0.22,
+  },
+  low_block: {
+    key: 'low_block',
+    label: 'Low Block',
+    formationLabel: '5-4-1 Deep Shell',
+    accentHex: '#94A3B8',
+    homeAnchors: LOW_BLOCK_ANCHORS,
+    defensiveLineShift: -0.22,
+    attackPush: 0.04,
+    defendPush: -0.28,
+    pressersCount: 1,
+    fullbackOverlap: 0.08,
+    falseNineDrop: 0.0,
+    wingCutInside: 0.0,
+    passTempoMult: 1.14,
+    oneTwoBias: 0.14,
+    longSwitchBias: 0.58,
+    counterBreakBias: 0.56,
+    possessionWidth: 0.86,
+    defendWidth: 0.60,
+    sprintMult: 0.94,
+    pressLineX: -0.34,
+    tackleTurnoverChance: 0.21,
+  },
+};
+
+export function resolveTacticalPhilosophyProfile(tacticLabel?: string): TacticalPhilosophy3DProfile {
+  const s = (tacticLabel || '').trim().toLowerCase();
+  if (/gegen|press/.test(s)) return TACTICAL_PROFILES.gegenpress;
+  if (/tiki|control|possess/.test(s)) return TACTICAL_PROFILES.tiki_taka;
+  if (/park|bus|low|catenaccio|defens/.test(s)) return TACTICAL_PROFILES.low_block;
+  if (/counter|direct|vertical|lethal|wing/.test(s)) return TACTICAL_PROFILES.direct_counter;
+  return TACTICAL_PROFILES.total_football;
+}
+
+const AWAY_ANCHORS: ReadonlyArray<readonly [number, number]> = [
   [0.93, 0.0], // 0 GK
   [0.58, 0.68], // 1 LB
   [0.64, 0.24], // 2 LCB
@@ -276,6 +491,10 @@ const AWAY_ANCHORS: ReadonlyArray<[number, number]> = [
   [-0.24, -0.66], // 9 RW
   [-0.36, -0.02], // 10 ST
 ];
+
+// Zero-allocation scratch buffers for multi-presser trap selection
+const _presserIdx = [-1, -1, -1];
+const _presserDist = [Infinity, Infinity, Infinity];
 
 function launchBallFlight(
   sim: Match3DSimState,
@@ -430,6 +649,7 @@ export function stepMatch3DSimulation(
 ): void {
   const dt = clampVal(params.dt, 0.004, 0.05);
   const { pitchHalfX, pitchHalfZ, isLive, matchPhase, shootout } = params;
+  const homeTactic = resolveTacticalPhilosophyProfile(params.tacticLabel);
 
   // Decay net ripple, counter-attack momentum, and tackle timers
   if (sim.goalNetRippleTimer > 0) {
@@ -908,7 +1128,10 @@ export function stepMatch3DSimulation(
         // Tactical foul outside the penalty area -> Direct curling Free Kick!
         const sideSign: -1 | 1 = carrier.z >= 0 ? 1 : -1;
         triggerFreeKickSetup(sim, sim.possessionSide, sideSign, pitchHalfX, pitchHalfZ);
-      } else if (r < 0.18 && forwardProgress > -0.2) {
+      } else if (
+        r < (sim.possessionSide === 'away' ? homeTactic.tackleTurnoverChance : 0.18) &&
+        forwardProgress > -0.2
+      ) {
         // Active defensive tackle & turnover -> often ignites an explosive counter-attack!
         sim.possessionSide = sim.possessionSide === 'home' ? 'away' : 'home';
         const newTeam = sim.possessionSide === 'home' ? sim.home : sim.away;
@@ -926,19 +1149,20 @@ export function stepMatch3DSimulation(
         sim.oneTwoOriginIndex = -1;
         sim.tackleFlashTimer = 0.32;
         newTeam[closestIdx].kickTimer = 0.30;
-        if (r2 < 0.58) {
+        const breakChance = sim.possessionSide === 'home' ? homeTactic.counterBreakBias : 0.52;
+        if (r2 < breakChance) {
           // Immediately spring a vertical counter-attack breakaway!
-          sim.counterTimer = 2.6;
+          sim.counterTimer = sim.possessionSide === 'home' && homeTactic.key === 'direct_counter' ? 3.2 : 2.6;
           sim.actionKind = 'counter_attack';
-          sim.actionDuration = 0.32;
+          sim.actionDuration = 0.28 * (sim.possessionSide === 'home' ? homeTactic.passTempoMult : 1);
         } else {
           sim.actionKind = 'tackle_turnover';
-          sim.actionDuration = 0.40;
+          sim.actionDuration = 0.38 * (sim.possessionSide === 'home' ? homeTactic.passTempoMult : 1);
         }
       } else if (
         (sim.carrierIndex === 1 || sim.carrierIndex === 4 || sim.carrierIndex === 8 || sim.carrierIndex === 9) &&
         Math.abs(carrier.z) > pitchHalfZ * 0.36 &&
-        r < 0.42
+        r < (sim.possessionSide === 'home' ? homeTactic.longSwitchBias : 0.38)
       ) {
         // Sweeping diagonal cross-field Long Switch to the opposite flank!
         const farWingIdx = carrier.z < 0 ? (r2 < 0.65 ? 9 : 4) : (r2 < 0.65 ? 8 : 1);
@@ -964,8 +1188,12 @@ export function stepMatch3DSimulation(
           false,
           false
         );
-      } else if (sim.carrierIndex >= 5 && sim.carrierIndex <= 9 && r < 0.56) {
-        // Crisp Tiki-Taka One-Two wall-pass triangle!
+      } else if (
+        sim.carrierIndex >= 5 &&
+        sim.carrierIndex <= 9 &&
+        r < (sim.possessionSide === 'home' ? homeTactic.oneTwoBias : 0.48)
+      ) {
+        // Crisp Tiki-Taka / fluid One-Two wall-pass triangle!
         const partnerIdx =
           sim.carrierIndex === 5
             ? 8
@@ -977,31 +1205,39 @@ export function stepMatch3DSimulation(
         sim.oneTwoOriginIndex = sim.carrierIndex;
         sim.receiverIndex = partnerIdx;
         const recv = team[partnerIdx];
-        carrier.kickTimer = 0.30;
+        carrier.kickTimer = 0.28;
         sim.actionKind = 'one_two_pass';
-        const targetX = clampVal(recv.x + attackDir * 0.8, -pitchHalfX * 0.84, pitchHalfX * 0.84);
+        const tempo = sim.possessionSide === 'home' ? homeTactic.passTempoMult : 1.0;
+        const targetX = clampVal(recv.x + attackDir * 0.85, -pitchHalfX * 0.84, pitchHalfX * 0.84);
         const targetZ = clampVal(recv.z, -pitchHalfZ * 0.84, pitchHalfZ * 0.84);
-        launchBallFlight(sim, sim.ball.x, sim.ball.z, targetX, targetZ, 0.22, 0.36, 0, false, false);
+        launchBallFlight(sim, sim.ball.x, sim.ball.z, targetX, targetZ, 0.18, clampVal(0.36 * tempo, 0.24, 0.48), 0, false, false);
       } else {
         // Crisp progressive passing sequence or vertical counter release
-        const pool =
-          sim.carrierIndex <= 4
-            ? DEF_PASS_TARGETS
-            : sim.carrierIndex <= 7
-            ? r2 < 0.5
-              ? MID_ADV_TARGETS
-              : MID_ALL_TARGETS
-            : ATT_LINK_TARGETS;
+        const isHomeDirectLong =
+          sim.possessionSide === 'home' &&
+          (homeTactic.key === 'direct_counter' || homeTactic.key === 'low_block') &&
+          sim.carrierIndex <= 6 &&
+          r2 < 0.62;
+        const pool = isHomeDirectLong
+          ? MID_ADV_TARGETS
+          : sim.carrierIndex <= 4
+          ? DEF_PASS_TARGETS
+          : sim.carrierIndex <= 7
+          ? r2 < 0.5
+            ? MID_ADV_TARGETS
+            : MID_ALL_TARGETS
+          : ATT_LINK_TARGETS;
         const nextIdx = pickCandidateExcluding(pool, sim.carrierIndex, r);
         sim.receiverIndex = nextIdx;
         const recv = team[nextIdx];
 
-        const isCounterBreak = sim.counterTimer > 0;
-        const leadAdvance = attackDir * (isCounterBreak ? 3.2 : nextIdx >= 8 ? 2.2 : 1.0);
+        const isCounterBreak = sim.counterTimer > 0 || isHomeDirectLong;
+        const leadAdvance = attackDir * (isCounterBreak ? 3.5 : nextIdx >= 8 ? 2.2 : 1.0);
         const targetX = clampVal(recv.x + leadAdvance, -pitchHalfX * 0.86, pitchHalfX * 0.86);
         const targetZ = clampVal(recv.z + (r2 - 0.5) * 1.4, -pitchHalfZ * 0.86, pitchHalfZ * 0.86);
         const passDist = Math.hypot(targetX - sim.ball.x, targetZ - sim.ball.z);
-        const isBigDiagonal = passDist > 10.2;
+        const isTikiTakaGround = sim.possessionSide === 'home' && homeTactic.key === 'tiki_taka';
+        const isBigDiagonal = !isTikiTakaGround && (passDist > 10.2 || isHomeDirectLong);
 
         carrier.kickTimer = 0.34;
         if (isCounterBreak) {
@@ -1014,14 +1250,15 @@ export function stepMatch3DSimulation(
           sim.actionKind = 'buildup_pass';
         }
 
+        const tempo = sim.possessionSide === 'home' ? homeTactic.passTempoMult : 1.0;
         launchBallFlight(
           sim,
           sim.ball.x,
           sim.ball.z,
           targetX,
           targetZ,
-          isBigDiagonal ? 2.65 : 0.28 + Math.min(0.48, passDist * 0.04),
-          clampVal(passDist / (isCounterBreak ? 21.0 : 17.5), 0.32, 0.78),
+          isBigDiagonal ? 2.65 : isTikiTakaGround ? 0.16 : 0.28 + Math.min(0.48, passDist * 0.04),
+          clampVal((passDist / (isCounterBreak ? 21.5 : 17.5)) * tempo, 0.25, 0.78),
           isBigDiagonal ? (r2 - 0.5) * 1.05 : nextIdx >= 8 ? (r2 - 0.5) * 0.55 : 0,
           false,
           false
@@ -1036,21 +1273,32 @@ export function stepMatch3DSimulation(
   const ballNormX = clampVal(sim.ball.x / pitchHalfX, -1, 1);
   const ballNormZ = clampVal(sim.ball.z / pitchHalfZ, -1, 1);
 
-  const tacticHighLine = /press|gegen|total|tiki|attack|wing/i.test(params.tacticLabel)
-    ? 0.1
-    : /park|bus|low|catenaccio|counter/i.test(params.tacticLabel)
-    ? -0.09
-    : 0.0;
-
-  // Identify closest defending presser to close down the ball carrier
+  // Identify 1..3 closest defending pressers (Gegenpress swarms with 3 simultaneous pressers!)
   const defTeam = sim.possessionSide === 'home' ? sim.away : sim.home;
-  let presserIdx = 6;
-  let minPressDist = Infinity;
+  const activePressersCount = sim.possessionSide === 'away' ? homeTactic.pressersCount : 1;
+  _presserIdx[0] = -1;
+  _presserIdx[1] = -1;
+  _presserIdx[2] = -1;
+  _presserDist[0] = Infinity;
+  _presserDist[1] = Infinity;
+  _presserDist[2] = Infinity;
   for (let i = 1; i < 11; i++) {
     const d = Math.hypot(defTeam[i].x - sim.ball.x, defTeam[i].z - sim.ball.z);
-    if (d < minPressDist) {
-      minPressDist = d;
-      presserIdx = i;
+    if (d < _presserDist[0]) {
+      _presserDist[2] = _presserDist[1];
+      _presserIdx[2] = _presserIdx[1];
+      _presserDist[1] = _presserDist[0];
+      _presserIdx[1] = _presserIdx[0];
+      _presserDist[0] = d;
+      _presserIdx[0] = i;
+    } else if (d < _presserDist[1]) {
+      _presserDist[2] = _presserDist[1];
+      _presserIdx[2] = _presserIdx[1];
+      _presserDist[1] = d;
+      _presserIdx[1] = i;
+    } else if (d < _presserDist[2]) {
+      _presserDist[2] = d;
+      _presserIdx[2] = i;
     }
   }
 
@@ -1061,7 +1309,7 @@ export function stepMatch3DSimulation(
   const updateTeam = (side: 'home' | 'away') => {
     const isHome = side === 'home';
     const players = isHome ? sim.home : sim.away;
-    const anchors = isHome ? HOME_ANCHORS : AWAY_ANCHORS;
+    const anchors = isHome ? homeTactic.homeAnchors : AWAY_ANCHORS;
     const attackDir = isHome ? 1 : -1;
     const hasBall = sim.possessionSide === side;
     const isCelebratingSide = sim.celebrationTimer > 0 && sim.celebrationSide === side;
@@ -1220,43 +1468,93 @@ export function stepMatch3DSimulation(
         tx = clampVal(p.x + attackDir * 3.1, -pitchHalfX * 0.84, pitchHalfX * 0.84);
         tz = clampVal(p.z + (p.z >= 0 ? -0.9 : 0.9), -pitchHalfZ * 0.82, pitchHalfZ * 0.82);
         dampLambda = 7.4;
-      } else if (!hasBall && i === presserIdx && sim.celebrationTimer <= 0) {
-        // Nearest defender actively sprints to close down the ball carrier!
-        tx = sim.ball.x - attackDir * 0.9;
-        tz = sim.ball.z + (p.z >= sim.ball.z ? 0.45 : -0.45);
-        dampLambda = 7.0;
+      } else if (
+        !hasBall &&
+        sim.celebrationTimer <= 0 &&
+        (i === _presserIdx[0] ||
+          (activePressersCount >= 2 && i === _presserIdx[1]) ||
+          (activePressersCount >= 3 && i === _presserIdx[2]))
+      ) {
+        // Active pressing trap! Gegenpress swarms with 3 coordinated pressers cutting passing lanes!
+        const pressRank = i === _presserIdx[0] ? 0 : i === _presserIdx[1] ? 1 : 2;
+        const pressOffsetX = pressRank === 0 ? -0.85 : pressRank === 1 ? -1.9 : 1.15;
+        const pressOffsetZ =
+          pressRank === 0
+            ? (p.z >= sim.ball.z ? 0.45 : -0.45)
+            : pressRank === 1
+            ? (p.z >= sim.ball.z ? 1.75 : -1.75)
+            : (p.z >= sim.ball.z ? -1.45 : 1.45);
+        tx = clampVal(sim.ball.x + attackDir * pressOffsetX, -pitchHalfX * 0.88, pitchHalfX * 0.88);
+        tz = clampVal(sim.ball.z + pressOffsetZ, -pitchHalfZ * 0.86, pitchHalfZ * 0.86);
+        dampLambda = (pressRank === 0 ? 7.4 : 6.5) * (isHome ? homeTactic.sprintMult : 1.0);
       } else {
-        // Cohesive team-block shifting with natural off-ball runs, overlaps, and counter-attack sprints
+        // Cohesive team-block shifting shaped by active Tactical Philosophy!
         const isDef = i <= 4;
         const isMid = i >= 5 && i <= 7;
-        const shiftWeightX = isDef ? 0.42 : isMid ? 0.56 : 0.64;
+        const shiftWeightX = isDef
+          ? isHome && homeTactic.key === 'low_block'
+            ? 0.24
+            : 0.42
+          : isMid
+          ? 0.56
+          : 0.64;
         const counterPush = isCounterPhase
-          ? (hasBall ? (i >= 8 ? 0.36 : 0.22) : -0.24) * attackDir
+          ? (hasBall
+              ? (i >= 8 ? (isHome && homeTactic.key === 'direct_counter' ? 0.46 : 0.36) : 0.22)
+              : -0.24) * attackDir
           : 0;
+        const lineShift = isHome ? homeTactic.defensiveLineShift : 0;
+        const attPushBase = isHome ? homeTactic.attackPush : 0.18;
+        const defPushBase = isHome ? homeTactic.defendPush : -0.1;
         const attackPush =
-          (hasBall ? 0.18 + tacticHighLine : -0.1 + tacticHighLine * 0.5) * attackDir + counterPush;
+          (hasBall ? attPushBase + lineShift * 0.5 : defPushBase + lineShift * 0.55) * attackDir +
+          counterPush;
+        const overlapAmt = isHome ? homeTactic.fullbackOverlap : 0.36;
         const overlapBoost =
-          hasBall && (i === 1 || i === 4) && ballNormX * attackDir > 0.08
-            ? attackDir * 0.36
+          hasBall && (i === 1 || i === 4) && ballNormX * attackDir > 0.04
+            ? attackDir * overlapAmt
+            : 0;
+        // Total Football & Tiki-Taka False 9 drop + inverted wingers cutting inside
+        const falseNineShift =
+          isHome && hasBall && i === 10 && homeTactic.falseNineDrop !== 0
+            ? attackDir * homeTactic.falseNineDrop
+            : 0;
+        const wingPinch =
+          isHome && hasBall && (i === 8 || i === 9) && homeTactic.wingCutInside > 0
+            ? (az > 0 ? -1 : 1) * homeTactic.wingCutInside
+            : 0;
+        // Total Football fluid positional swap rotation between fullback & winger
+        const totalFootInvertZ =
+          isHome && hasBall && homeTactic.key === 'total_football' && (i === 1 || i === 4)
+            ? (az > 0 ? -0.18 : 0.18) * Math.sin(params.elapsedSec * 0.9 + i)
             : 0;
         const offBallRunX = Math.sin(params.elapsedSec * 1.55 + i * 1.1) * 0.09;
         const offBallRunZ = Math.cos(params.elapsedSec * 1.35 + i * 0.9) * 0.10;
 
         const normX = clampVal(
-          ax + ballNormX * shiftWeightX + attackPush + overlapBoost + offBallRunX,
+          ax + ballNormX * shiftWeightX + attackPush + overlapBoost + falseNineShift + offBallRunX,
           -0.88,
           0.88
         );
-        const widthFactor = hasBall ? (isCounterPhase ? 1.12 : 1.06) : 0.82;
+        const widthFactor = hasBall
+          ? isCounterPhase
+            ? 1.14
+            : isHome
+            ? homeTactic.possessionWidth
+            : 1.06
+          : isHome
+          ? homeTactic.defendWidth
+          : 0.82;
         const normZ = clampVal(
-          az * widthFactor + ballNormZ * 0.34 + offBallRunZ,
+          az * widthFactor + wingPinch + totalFootInvertZ + ballNormZ * 0.34 + offBallRunZ,
           -0.88,
           0.88
         );
 
         tx = normX * pitchHalfX;
         tz = normZ * pitchHalfZ;
-        dampLambda = isCounterPhase && i >= 7 ? 7.2 : hasBall && i >= 8 ? 5.8 : 4.5;
+        const tempoSprint = isHome ? homeTactic.sprintMult : 1.0;
+        dampLambda = (isCounterPhase && i >= 7 ? 7.4 : hasBall && i >= 8 ? 5.8 : 4.6) * tempoSprint;
       }
 
       advancePlayerKinematics(p, tx, tz, ty, sim.ball.x, sim.ball.z, dampLambda, dt, sim.seeded);

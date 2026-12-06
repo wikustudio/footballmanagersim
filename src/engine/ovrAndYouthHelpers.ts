@@ -1,5 +1,6 @@
 import { GameState } from '../types';
 import { getLeagueInfo, isTacticalSynergy, TACTICS } from '../data/gameConstants';
+import { getRareStadiumEventOvrModifier } from './rareStadiumEventEngine';
 
 export type OvrHistoryEntry = {
   year: number;
@@ -150,6 +151,7 @@ export interface MatchdayOvrBreakdown {
   isStale: boolean;
   isSurveillance: boolean;
   stalePenalty: number;
+  rareStadiumEventMod: number;
   tacticalNetMod: number;
   effectiveMatchdayOvr: number;
 }
@@ -157,7 +159,8 @@ export interface MatchdayOvrBreakdown {
 /**
  * Exact 1:1 calculation of matchday tactical simulation modifiers matching `seasonSimEngine.ts`.
  * Note: `Fortress Curva` (`stadiumPolicy === 'ultras'`) +1 OVR is already stored directly in `club.baseOvr`
- * and therefore is NOT added a second time into `tacticalNetMod`.
+ * and therefore is NOT added a second time into `tacticalNetMod` (unless neutralized by an active `ultra_strike`
+ * which applies `-1` via `rareStadiumEventMod`).
  */
 export function computeMatchdayOvrBreakdown(
   state: Pick<
@@ -174,7 +177,11 @@ export function computeMatchdayOvrBreakdown(
     | 'pressureBoostOvr'
     | 'mediaPressure'
     | 'pressureChoiceThisSeason'
-  > & { leagueMetaTactic?: string }
+  > & {
+    leagueMetaTactic?: string;
+    stadiumPolicy?: GameState['stadiumPolicy'];
+    activeRareStadiumEvent?: GameState['activeRareStadiumEvent'];
+  }
 ): MatchdayOvrBreakdown {
   const baseOvr =
     typeof state.club?.baseOvr === 'number' && !Number.isNaN(state.club.baseOvr)
@@ -269,6 +276,11 @@ export function computeMatchdayOvrBreakdown(
     tacticBonus = 1.5;
   }
 
+  const rareStadiumEventMod = getRareStadiumEventOvrModifier({
+    activeRareStadiumEvent: state.activeRareStadiumEvent,
+    stadiumPolicy: state.stadiumPolicy,
+  });
+
   const rawTacticalNetMod =
     synergyGain +
     (hasMastermind ? 2 : 0) +
@@ -280,7 +292,8 @@ export function computeMatchdayOvrBreakdown(
     pressureBoostMod +
     mediaPressurePenalty +
     leagueMetaMod +
-    tacticBonus -
+    tacticBonus +
+    rareStadiumEventMod -
     stalePenalty;
 
   const tacticalNetMod = Math.round(rawTacticalNetMod * 10) / 10;
@@ -307,6 +320,7 @@ export function computeMatchdayOvrBreakdown(
     isStale,
     isSurveillance,
     stalePenalty,
+    rareStadiumEventMod,
     tacticalNetMod,
     effectiveMatchdayOvr,
   };

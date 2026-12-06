@@ -11,6 +11,7 @@ import {
   StadiumPolicy,
   StadiumRoofType,
   StadiumScoreboardType,
+  StadiumSeatPattern,
   WorkspaceTab,
 } from '../types';
 import {
@@ -63,6 +64,7 @@ import {
   isFixtureAgainstRival,
 } from '../engine/rivalryEngine';
 import { getCountryFanCulture } from '../engine/fanCultureEngine';
+import { getRareStadiumEventOvrModifier } from '../engine/rareStadiumEventEngine';
 
 export interface InlineSimState {
   active: boolean;
@@ -116,6 +118,8 @@ interface WorkspaceTabsProps {
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
+  onSelectStadiumSeatPattern?: (pattern: StadiumSeatPattern) => void;
+  onToggleUltrasStandingSection?: (enabled: boolean) => void;
   onSelectStadiumPolicy: (policy: StadiumPolicy) => void;
   onToggleVipHospitality?: () => void;
   onOpenNamingRights: () => void;
@@ -183,6 +187,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
   onSelectStadiumColor,
+  onSelectStadiumSeatPattern,
+  onToggleUltrasStandingSection,
   onSelectStadiumPolicy,
   onToggleVipHospitality,
   onOpenNamingRights,
@@ -388,6 +394,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       year: state.year,
       ownership: state.ownership,
       stadiumPolicy: state.stadiumPolicy,
+      activeRareStadiumEvent: state.activeRareStadiumEvent,
     });
   const maxLoanAmount = getClubMaxBankLoan(state.club, state.budget, state.reputation);
   const loanProgress = state.bankLoan ? getLoanProgress(state.bankLoan) : null;
@@ -422,19 +429,19 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       id: 'ultras',
       title: 'Ultras First',
       badge: '+1 Squad OVR',
-      desc: '+1 Squad OVR immediately & full curva fan culture with pyro, two-stick banners & club-crested flags. Note: Lacks corporate executive revenue, triggering more money-issue & budget events.',
+      desc: '+1 Squad OVR & accelerated ultra-section growth through the divisions with full curva pyro, two-stick banners & club flags. Note: Lacks corporate executive revenue, triggering more budget events.',
     },
     {
       id: 'commercial',
       title: 'Executive Hospitality',
       badge: '+18% Matchday Cash',
-      desc: '+18% Matchday & Hospitality Revenue boost every season. Note: Alienates active supporters, triggering significantly more Ultras protests & boycott events.',
+      desc: '+18% Matchday & Hospitality Revenue boost every season. Note: Compresses the ultra section into a smaller pocket and triggers significantly more frequent supporter boycotts & protests.',
     },
     {
       id: 'family',
       title: 'Grassroots & Family',
       badge: '+10% Youth & +25% Fans',
-      desc: '+10% Youth Academy Graduate Promotion Chance & +25% Accelerated Fanbase Growth per season. Normal event distribution.',
+      desc: '+10% Youth Academy Promotion Chance & +25% Fanbase Growth per season, with gradual ultra-section growth as affordable family stands expand first. Normal event distribution.',
     },
   ];
 
@@ -803,7 +810,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     Avg Att
                   </div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
-                    {snapshotStats.att ? formatNum(snapshotStats.att) : '—'}
+                    {snapshotStats.att != null ? formatNum(snapshotStats.att) : '—'}
                   </div>
                 </div>
               </div>
@@ -992,19 +999,23 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
               const isMidSimOrMidSeason =
                 inlineSim.active || (playedMatchdays > 0 && playedMatchdays < totalMds);
+              const isClosedDoorsBan = state.activeRareStadiumEvent?.type === 'stadium_ban';
               const realizedScheduleAvg =
-                activeSchedule.length > 0 && activeSchedule.every((m) => typeof m.attendance === 'number' && m.attendance > 0)
+                isClosedDoorsBan
+                  ? 0
+                  : activeSchedule.length > 0 && activeSchedule.every((m) => typeof m.attendance === 'number' && m.attendance > 0)
                   ? Math.round(
                       activeSchedule.reduce((sum, m) => sum + (m.attendance || avgAtt), 0) /
                         activeSchedule.length
                     )
                   : avgAtt;
-              const displayedAttendance =
-                isMidSimOrMidSeason && currentOutcome?.attendance
-                  ? currentOutcome.attendance
-                  : playedMatchdays >= totalMds && !inlineSim.active
-                  ? realizedScheduleAvg
-                  : avgAtt;
+              const displayedAttendance = isClosedDoorsBan
+                ? 0
+                : isMidSimOrMidSeason && currentOutcome?.attendance
+                ? currentOutcome.attendance
+                : playedMatchdays >= totalMds && !inlineSim.active
+                ? realizedScheduleAvg
+                : avgAtt;
 
               const isArchRivalFixture = Boolean(
                 currentOutcome && isFixtureAgainstRival(currentOutcome, state.currentRival)
@@ -1047,8 +1058,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     scoreboardType={state.stadiumScoreboardType}
                     stadiumColor={state.stadiumColor}
                     stadiumSecondaryColor={state.stadiumSecondaryColor}
+                    stadiumSeatPattern={state.stadiumSeatPattern}
+                    ultrasStandingSection={state.ultrasStandingSection}
                     stadiumPolicy={state.stadiumPolicy || 'balanced'}
                     vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
+                    activeRareStadiumEvent={state.activeRareStadiumEvent}
                     attendance={displayedAttendance}
                     capacity={maxAtt}
                     isLive={inlineSim.active}
@@ -1151,7 +1165,24 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 <div className="text-xl font-black text-[#18191F] tabular-nums leading-tight mt-0.5">
                   {state.club.baseOvr}
                 </div>
-                <div className="text-[10px] font-medium text-[#6B7280] mt-0.5">Out of 100</div>
+                {(() => {
+                  const rareMod = getRareStadiumEventOvrModifier(state);
+                  if (rareMod < 0) {
+                    return (
+                      <div className="text-[10px] font-bold text-rose-600 mt-0.5 truncate">
+                        Ultras +1 blocked
+                      </div>
+                    );
+                  }
+                  if (rareMod > 0) {
+                    return (
+                      <div className="text-[10px] font-bold text-amber-700 mt-0.5 truncate">
+                        +{rareMod} Matchday (Legend)
+                      </div>
+                    );
+                  }
+                  return <div className="text-[10px] font-medium text-[#6B7280] mt-0.5">Out of 100</div>;
+                })()}
               </button>
               <button
                 type="button"
@@ -1412,6 +1443,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               isPublic={Boolean(state.isPublic)}
               estRevenueK={financials.estRevenue}
               valuationK={valuationK}
+              activeRareStadiumEvent={state.activeRareStadiumEvent}
+              financialDistress={state.budget < 0 || Boolean(state.bankLoan && state.bankLoan.remaining > 0 && financials.netCashFlow < 0)}
+              isProsperous={state.budget > 0 && financials.netCashFlow > 0 && !state.bankLoan}
               isModActive={isModActive}
               primaryActionLabel="Financial Ledger"
               secondaryActionLabel="PLC Shares"
@@ -1921,6 +1955,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               maxSquadSize={50}
               morale={state.club.morale ?? 80}
               youthCount={(state.youthPipeline || []).length}
+              activeInjuryCount={
+                (state.club.morale ?? 80) < 60
+                  ? 2
+                  : (state.club.medicalLevel || 1) >= 2
+                  ? 1
+                  : 0
+              }
               activeTactic={state.tactic || 'Total Football'}
               pitchDesignId={state.pitchDesign}
               activeSponsorName={recentSponsorName}
@@ -2303,8 +2344,28 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
             </div>
             <p className="text-[11px] text-[#6B7280] mb-2.5">
-              Each choice shapes supporter atmosphere, club events & visually appears in the 3D live stadium.
+              Each choice shapes supporter atmosphere, club events &amp; visually appears in the 3D live stadium.
             </p>
+            {state.activeRareStadiumEvent && (
+              <div
+                data-testid="fan-strategy-rare-event-alert"
+                className={`mb-2.5 p-2.5 rounded-xl border text-[11px] leading-snug ${
+                  state.activeRareStadiumEvent.tone === 'legend'
+                    ? 'bg-amber-50 border-amber-300 text-amber-950'
+                    : state.activeRareStadiumEvent.tone === 'vip'
+                    ? 'bg-indigo-50 border-indigo-300 text-indigo-950'
+                    : 'bg-rose-50 border-rose-300 text-rose-950'
+                }`}
+              >
+                <div className="font-extrabold flex items-center justify-between gap-2">
+                  <span>{state.activeRareStadiumEvent.title}</span>
+                  <span className="text-[9px] uppercase tracking-wider opacity-80 shrink-0">
+                    {state.activeRareStadiumEvent.badge}
+                  </span>
+                </div>
+                <p className="text-[10px] opacity-90 mt-0.5">{state.activeRareStadiumEvent.summary}</p>
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {policyChoices.map((pol) => {
                 const active = selectedPolicy === pol.id;
@@ -2476,6 +2537,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               scoreboardType={state.stadiumScoreboardType}
               stadiumColor={state.stadiumColor}
               stadiumSecondaryColor={state.stadiumSecondaryColor}
+              stadiumSeatPattern={state.stadiumSeatPattern}
+              ultrasStandingSection={state.ultrasStandingSection}
               stadiumPolicy={selectedPolicy}
               vipHospitalityActive={vipSuitesShown}
               attendance={0}
@@ -2500,6 +2563,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               scoreboardType={state.stadiumScoreboardType}
               stadiumColor={state.stadiumColor}
               stadiumSecondaryColor={state.stadiumSecondaryColor}
+              stadiumSeatPattern={state.stadiumSeatPattern}
+              ultrasStandingSection={state.ultrasStandingSection}
               infraPreviewCap={infraPreviewCap}
               pendingRemodelStyle={pendingRemodelStyle}
               onSelectStadiumStyle={onSelectStadiumStyle}
@@ -2507,6 +2572,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               onSelectStadiumFloodlight={onSelectStadiumFloodlight}
               onSelectStadiumScoreboard={onSelectStadiumScoreboard}
               onSelectStadiumColor={onSelectStadiumColor}
+              onSelectStadiumSeatPattern={onSelectStadiumSeatPattern}
+              onToggleUltrasStandingSection={onToggleUltrasStandingSection}
               onChangePreviewCap={setInfraPreviewCap}
               onChangePendingRemodel={setPendingRemodelStyle}
             />
@@ -2745,6 +2812,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             managerName={state.managerName || 'Director'}
             archetypeLabel={state.mode || 'Standard'}
             clubImpactScore={state.clubImpactScore ?? 50}
+            boardConfidence={state.clubImpactScore ?? 50}
+            hasUltimatum={Boolean(state.boardWarning)}
+            activeRareStadiumEvent={state.activeRareStadiumEvent}
             shieldsCount={shields}
             roadmapGoalsDone={roadmapDone}
             roadmapGoalsTotal={roadmapTotal}

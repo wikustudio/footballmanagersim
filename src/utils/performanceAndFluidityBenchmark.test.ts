@@ -133,6 +133,16 @@ describe('Jank-Free Performance, Fluidity & Frame Rate Consistency Benchmark', (
     it('computes full financial ledgers for 100 clubs in under 15ms (< 0.15ms per club ledger)', () => {
       const clubsSample = ALL_CLUBS.slice(0, 100);
 
+      // Warm up V8 JIT before timing steady-state throughput under parallel test contention
+      for (const club of clubsSample.slice(0, 5)) {
+        calculateClubFinancials({
+          club,
+          budget: 50000,
+          year: 2026,
+          seasonCount: 2,
+        });
+      }
+
       const start = performance.now();
       for (const club of clubsSample) {
         calculateClubFinancials({

@@ -8,6 +8,7 @@
  */
 
 import { SeatOccupancyProfile, StadiumArchitectureProfile } from './liveSimVisualEngine';
+import type { RareStadiumEventType } from '../types';
 
 /**
  * Calibrated 3D scale constants guaranteeing seated spectators in the stands
@@ -126,6 +127,7 @@ export interface StadiumSeatLayoutBuffers {
   section: Uint8Array;
   isWing: Uint8Array;
   seatBlock: Uint8Array;
+  rowFrac: Float32Array;
   colorBucket: Uint8Array;
   skinIndex: Uint8Array;
   /** Maps scarf instance index -> seat index */
@@ -228,8 +230,23 @@ export function computeStadiumDimensions3D(
 /**
  * Generates pre-allocated TypedArray seat coordinates, inward-facing orientations,
  * fill thresholds, and rally-towel/scarf slots across all stands and curved/mitered corners.
+ *
+ * When `clubTier` is supplied (1 = top flight, 11 = grassroots amateur), the active
+ * HomeCurva ultra section starts as a compact lower-central block behind the goal in
+ * lower tiers and expands smoothly outward & upward as the club climbs the pyramid.
+ * Defaults to Tier 1 (full-stand Curva) when omitted for backward compatibility.
  */
-export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLayoutBuffers {
+export function buildStadiumSeatLayout(
+  dims: StadiumDimensions3D,
+  clubTier?: number,
+  worldCupActive?: boolean,
+  stadiumPolicy?: string
+): StadiumSeatLayoutBuffers {
+  const ultrasTierProfile = computeUltrasSectionTierScale(
+    clubTier === undefined ? 1 : clubTier,
+    worldCupActive,
+    stadiumPolicy
+  );
   interface TempSeat {
     x: number;
     y: number;
@@ -239,6 +256,7 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
     section: CrowdSection;
     isWing: number;
     seatBlock: number;
+    rowFrac: number;
     colorBucket: number;
     skinIndex: number;
     hasScarf: boolean;
@@ -307,6 +325,7 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
       section,
       isWing: isWing ? 1 : 0,
       seatBlock: seatBlock & 1,
+      rowFrac,
       colorBucket,
       skinIndex,
       hasScarf: r1 < scarfProb,
@@ -416,8 +435,19 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
         let sec = CrowdSection.NorthMain;
         let scarfProb = 0.18;
         if (cosT < -0.62) {
-          sec = CrowdSection.HomeCurva;
-          scarfProb = 0.42;
+          // West curve behind the home goal: active Ultra Section grows from a compact
+          // lower-central pocket in lower tiers to the full curve in Tier 1.
+          const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
+          const maxUltraAng = 0.9 * ultrasTierProfile.spanFrac;
+          const isInsideUltraZone =
+            angFromWest <= maxUltraAng + 0.02 && rf <= ultrasTierProfile.depthFrac + 0.02;
+          if (isInsideUltraZone) {
+            sec = CrowdSection.HomeCurva;
+            scarfProb = 0.42;
+          } else {
+            sec = CrowdSection.CornerHome;
+            scarfProb = 0.2;
+          }
         } else if (sinT < -0.50 && cosT > 0.36 && cosT < 0.78) {
           // Compact dedicated Away Sector on the far-right North sideline (not behind the goal)
           sec = CrowdSection.AwayEnd;
@@ -426,7 +456,9 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
           sec = CrowdSection.SouthMain;
           scarfProb = 0.16;
         }
-        const isWing = Math.abs(cosT) > 0.35 && Math.abs(cosT) <= 0.62 && sec !== CrowdSection.AwayEnd;
+        const isWing =
+          (Math.abs(cosT) > 0.35 && Math.abs(cosT) <= 0.62 && sec !== CrowdSection.AwayEnd) ||
+          (cosT < -0.62 && sec === CrowdSection.CornerHome);
         pushSeat(cx, y, cz, rotY, rf, Math.abs(cosT) * 0.28, sec, isWing, scarfProb, blockIdx);
       }
     }
@@ -487,7 +519,8 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
     }
   }
 
-  // 3. HOME CURVA END (-X, facing +X -> rotY = Math.PI / 2) — High density & maximum fan section energy!
+  // 3. HOME CURVA END (-X, facing +X -> rotY = Math.PI / 2) — Ultra section starts compact behind
+  // the goal in lower tiers and expands outward/upward into a full-stand wall as the club climbs!
   if (dims.hasHomeEndStand) {
     const halfSpan = dims.isSemiProGround ? dims.straightHalfZ * 0.82 : dims.straightHalfZ - 0.4;
     for (let r = 0; r < rowsEnd; r++) {
@@ -500,7 +533,15 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
         const z = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = endBlockIndex(c, colsEnd);
-        pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.7, CrowdSection.HomeCurva, false, 0.42, blk);
+        const isInsideUltraZone =
+          edgeDist <= ultrasTierProfile.spanFrac + 0.02 &&
+          rf <= ultrasTierProfile.depthFrac + 0.02;
+        if (isInsideUltraZone) {
+          const localEdge = edgeDist / Math.max(0.18, ultrasTierProfile.spanFrac);
+          pushSeat(x, y, z, Math.PI / 2, rf, Math.min(1, localEdge) * 0.7, CrowdSection.HomeCurva, false, 0.42, blk);
+        } else {
+          pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerHome, true, 0.18, blk);
+        }
       }
     }
   } else if (dims.isAmateurGround) {
@@ -508,7 +549,20 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
     for (let c = 0; c < 18; c++) {
       const cf = c / 17;
       const z = -dims.pitchHalfZ * 0.8 + cf * dims.pitchHalfZ * 1.6;
-      pushSeat(-(dims.standInnerX + 0.8), 0.35, z, Math.PI / 2, 0.15, Math.abs(cf - 0.5), CrowdSection.HomeCurva, false, 0.24, 0);
+      const edgeDist = Math.abs(cf - 0.5) * 2;
+      const isUltraRail = edgeDist <= Math.max(0.32, ultrasTierProfile.spanFrac);
+      pushSeat(
+        -(dims.standInnerX + 0.8),
+        0.35,
+        z,
+        Math.PI / 2,
+        0.15,
+        Math.abs(cf - 0.5),
+        isUltraRail ? CrowdSection.HomeCurva : CrowdSection.CornerHome,
+        !isUltraRail,
+        isUltraRail ? 0.28 : 0.14,
+        0
+      );
     }
     for (let c = 0; c < 20; c++) {
       const cf = c / 19;
@@ -597,6 +651,7 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
   const section = new Uint8Array(count);
   const isWing = new Uint8Array(count);
   const seatBlock = new Uint8Array(count);
+  const rowFrac = new Float32Array(count);
   const colorBucket = new Uint8Array(count);
   const skinIndex = new Uint8Array(count);
   const seatToScarf = new Int32Array(count);
@@ -616,6 +671,7 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
     section[i] = s.section;
     isWing[i] = s.isWing;
     seatBlock[i] = s.seatBlock;
+    rowFrac[i] = s.rowFrac;
     colorBucket[i] = s.colorBucket;
     skinIndex[i] = s.skinIndex;
 
@@ -641,6 +697,7 @@ export function buildStadiumSeatLayout(dims: StadiumDimensions3D): StadiumSeatLa
     section,
     isWing,
     seatBlock,
+    rowFrac,
     colorBucket,
     skinIndex,
     scarfSeatIndex: Int32Array.from(scarfList),
@@ -669,13 +726,20 @@ export function isSeatOccupied(
   stadiumPolicy: string,
   emptyBowl: boolean,
   matchdaySpreadSeed: number = 0,
-  isWorldCup: boolean = false
+  isWorldCup: boolean = false,
+  rareEventType?: RareStadiumEventType | null
 ): boolean {
   if (emptyBowl) return false;
+  if (rareEventType === 'stadium_ban') return false;
+
+  const sec = layout.section[index] as CrowdSection;
+  if (rareEventType === 'ultra_strike' && sec === CrowdSection.HomeCurva) {
+    return false;
+  }
+
   const totalRatio = seatProfile.totalRatio;
   if (totalRatio <= 0) return false;
 
-  const sec = layout.section[index] as CrowdSection;
   const wing = layout.isWing[index] === 1;
 
   // Natural stadium-wide spread: lower prime rows fill densely while upper rows, outer wings,
@@ -718,6 +782,13 @@ export function isSeatOccupied(
     sectionFill = wing ? southWingFill : southMidFill;
   } else {
     sectionFill = cornerSpreadFill;
+  }
+
+  if (rareEventType === 'club_legend_testimonial') {
+    // Festive farewell surge scales proportionally with actual crowd turnout (never packing a 5%-full lower-tier bowl to 100%)
+    const legendBoost = sec === CrowdSection.AwayEnd ? 1.04 : 1.12;
+    const legendExtra = sec === CrowdSection.AwayEnd ? 0 : Math.min(0.06, totalRatio * 0.12);
+    sectionFill = Math.min(1, sectionFill * legendBoost + legendExtra);
   }
 
   // Per-matchday organic pocket & ring dispersion:
@@ -831,4 +902,163 @@ export function computePyroBurstEnvelope(
 
   return { flareIntensity, smokeIntensity };
 }
+
+/**
+ * Commercialized matchday goal light-show gimmicks (flickering floodlights, strobing
+ * goal beams, animated goal-flash LED sweeps) are restricted exclusively to top-flight
+ * and second-tier commercial football (Tiers 1–2) plus World Cup fixtures.
+ * Tiers 3–11 keep steady, authentic traditional stadium lighting on goals.
+ */
+export function isCommercializedGoalLightShowAllowed(
+  tier?: number,
+  worldCupActive?: boolean
+): boolean {
+  if (worldCupActive) return true;
+  const resolvedTier = typeof tier === 'number' && Number.isFinite(tier) ? tier : 3;
+  return resolvedTier <= 2;
+}
+
+export interface UltrasSectionTierProfile {
+  /** Resolved league tier (1 = top flight .. 11 = grassroots amateur) */
+  tier: number;
+  /** Fraction (0.24..1.00) of the Home End width occupied by the active Ultra Section */
+  spanFrac: number;
+  /** Fraction (0.38..1.00) of the Home End row depth occupied by the active Ultra Section */
+  depthFrac: number;
+  /** Maximum waving club flags in the Home Curva (1..7) */
+  maxHomeFlags: number;
+  /** Maximum blueprint back-rail flags when Ultras First is active (1..4) */
+  maxBackFlags: number;
+  /** Maximum European two-stick banners ("Doppelhalter") under Ultras First (2..10) */
+  maxTwoStickBanners: number;
+  /** Core matchday pyro points in the Home Curva (1..6) */
+  pyroCoreCount: number;
+  /** Extra Ultras First bengalo points in the Home Curva (1..4) */
+  pyroUltrasExtraCount: number;
+  /** Flanking touchline pyro rig boxes in Ultras First (0, 2, or 4) */
+  pyroRigBoxCount: 0 | 2 | 4;
+  /** Scale multiplier for the Capo megaphone/drum podium (0.62..1.0) */
+  capoScale: number;
+  /** Whether twin bass drums are installed (lower amateur tiers use a compact single drum) */
+  hasDualDrums: boolean;
+}
+
+/**
+ * Computes how large and elaborate the Home Curva Ultra Section is for a given league tier
+ * and Fan Strategy (`stadiumPolicy`).
+ * - In grassroots / lower divisions (Tiers 7–11), ultras start as an intimate central block
+ *   behind the goal and grow organically outward & upward as the club climbs toward Tier 1.
+ * - `ultras` (Ultras First) accelerates ultra-section growth significantly through the tiers
+ *   compared to `balanced` and `family` (Grassroots & Family), filling the full curva earlier.
+ * - `family` (Grassroots & Family) grows the ultra section more gradually while favoring general
+ *   and family seating.
+ * - `commercial` (Executive Hospitality) compresses the ultra section into a noticeably smaller
+ *   pocket across every tier as luxury boxes and corporate hospitality displace active terraces.
+ */
+export function computeUltrasSectionTierScale(
+  tier?: number,
+  worldCupActive?: boolean,
+  stadiumPolicy?: string
+): UltrasSectionTierProfile {
+  if (worldCupActive) {
+    return {
+      tier: 1,
+      spanFrac: 1.0,
+      depthFrac: 1.0,
+      maxHomeFlags: 7,
+      maxBackFlags: 4,
+      maxTwoStickBanners: 10,
+      pyroCoreCount: 6,
+      pyroUltrasExtraCount: 4,
+      pyroRigBoxCount: 4,
+      capoScale: 1.0,
+      hasDualDrums: true,
+    };
+  }
+
+  const resolvedTier = Math.max(
+    1,
+    Math.min(11, Math.round(typeof tier === 'number' && Number.isFinite(tier) ? tier : 3))
+  );
+
+  // Baseline ('balanced') strict monotonic table from Tier 1 (full Curva) down to Tier 11 (compact grassroots pocket)
+  const BALANCED_TABLE: Record<number, Omit<UltrasSectionTierProfile, 'tier'>> = {
+    1:  { spanFrac: 1.00, depthFrac: 1.00, maxHomeFlags: 7, maxBackFlags: 4, maxTwoStickBanners: 10, pyroCoreCount: 6, pyroUltrasExtraCount: 4, pyroRigBoxCount: 4, capoScale: 1.00, hasDualDrums: true },
+    2:  { spanFrac: 0.94, depthFrac: 0.96, maxHomeFlags: 6, maxBackFlags: 4, maxTwoStickBanners: 8,  pyroCoreCount: 5, pyroUltrasExtraCount: 4, pyroRigBoxCount: 4, capoScale: 0.96, hasDualDrums: true },
+    3:  { spanFrac: 0.84, depthFrac: 0.90, maxHomeFlags: 5, maxBackFlags: 3, maxTwoStickBanners: 7,  pyroCoreCount: 4, pyroUltrasExtraCount: 3, pyroRigBoxCount: 4, capoScale: 0.92, hasDualDrums: true },
+    4:  { spanFrac: 0.74, depthFrac: 0.82, maxHomeFlags: 5, maxBackFlags: 3, maxTwoStickBanners: 6,  pyroCoreCount: 4, pyroUltrasExtraCount: 2, pyroRigBoxCount: 4, capoScale: 0.88, hasDualDrums: true },
+    5:  { spanFrac: 0.65, depthFrac: 0.74, maxHomeFlags: 4, maxBackFlags: 2, maxTwoStickBanners: 5,  pyroCoreCount: 3, pyroUltrasExtraCount: 2, pyroRigBoxCount: 2, capoScale: 0.84, hasDualDrums: true },
+    6:  { spanFrac: 0.56, depthFrac: 0.67, maxHomeFlags: 3, maxBackFlags: 2, maxTwoStickBanners: 4,  pyroCoreCount: 3, pyroUltrasExtraCount: 2, pyroRigBoxCount: 2, capoScale: 0.80, hasDualDrums: true },
+    7:  { spanFrac: 0.48, depthFrac: 0.60, maxHomeFlags: 3, maxBackFlags: 2, maxTwoStickBanners: 4,  pyroCoreCount: 2, pyroUltrasExtraCount: 2, pyroRigBoxCount: 2, capoScale: 0.76, hasDualDrums: true },
+    8:  { spanFrac: 0.40, depthFrac: 0.54, maxHomeFlags: 2, maxBackFlags: 2, maxTwoStickBanners: 3,  pyroCoreCount: 2, pyroUltrasExtraCount: 1, pyroRigBoxCount: 2, capoScale: 0.72, hasDualDrums: false },
+    9:  { spanFrac: 0.34, depthFrac: 0.48, maxHomeFlags: 2, maxBackFlags: 1, maxTwoStickBanners: 3,  pyroCoreCount: 1, pyroUltrasExtraCount: 1, pyroRigBoxCount: 0, capoScale: 0.68, hasDualDrums: false },
+    10: { spanFrac: 0.29, depthFrac: 0.43, maxHomeFlags: 1, maxBackFlags: 1, maxTwoStickBanners: 2,  pyroCoreCount: 1, pyroUltrasExtraCount: 1, pyroRigBoxCount: 0, capoScale: 0.65, hasDualDrums: false },
+    11: { spanFrac: 0.24, depthFrac: 0.38, maxHomeFlags: 1, maxBackFlags: 1, maxTwoStickBanners: 2,  pyroCoreCount: 1, pyroUltrasExtraCount: 1, pyroRigBoxCount: 0, capoScale: 0.62, hasDualDrums: false },
+  };
+
+  // Ultras First ('ultras'): accelerated tier progression — grows ~2.5 tiers ahead of Balanced/Grassroots
+  const ULTRAS_FIRST_TABLE: Record<number, Omit<UltrasSectionTierProfile, 'tier'>> = {
+    1:  { spanFrac: 1.00, depthFrac: 1.00, maxHomeFlags: 7, maxBackFlags: 4, maxTwoStickBanners: 10, pyroCoreCount: 6, pyroUltrasExtraCount: 4, pyroRigBoxCount: 4, capoScale: 1.00, hasDualDrums: true },
+    2:  { spanFrac: 1.00, depthFrac: 1.00, maxHomeFlags: 7, maxBackFlags: 4, maxTwoStickBanners: 10, pyroCoreCount: 6, pyroUltrasExtraCount: 4, pyroRigBoxCount: 4, capoScale: 1.00, hasDualDrums: true },
+    3:  { spanFrac: 0.98, depthFrac: 0.98, maxHomeFlags: 7, maxBackFlags: 4, maxTwoStickBanners: 10, pyroCoreCount: 6, pyroUltrasExtraCount: 4, pyroRigBoxCount: 4, capoScale: 1.00, hasDualDrums: true },
+    4:  { spanFrac: 0.94, depthFrac: 0.96, maxHomeFlags: 6, maxBackFlags: 4, maxTwoStickBanners: 9,  pyroCoreCount: 5, pyroUltrasExtraCount: 4, pyroRigBoxCount: 4, capoScale: 0.98, hasDualDrums: true },
+    5:  { spanFrac: 0.88, depthFrac: 0.92, maxHomeFlags: 6, maxBackFlags: 4, maxTwoStickBanners: 9,  pyroCoreCount: 5, pyroUltrasExtraCount: 3, pyroRigBoxCount: 4, capoScale: 0.95, hasDualDrums: true },
+    6:  { spanFrac: 0.80, depthFrac: 0.86, maxHomeFlags: 5, maxBackFlags: 3, maxTwoStickBanners: 8,  pyroCoreCount: 4, pyroUltrasExtraCount: 3, pyroRigBoxCount: 4, capoScale: 0.92, hasDualDrums: true },
+    7:  { spanFrac: 0.71, depthFrac: 0.79, maxHomeFlags: 4, maxBackFlags: 3, maxTwoStickBanners: 7,  pyroCoreCount: 4, pyroUltrasExtraCount: 3, pyroRigBoxCount: 4, capoScale: 0.88, hasDualDrums: true },
+    8:  { spanFrac: 0.62, depthFrac: 0.72, maxHomeFlags: 4, maxBackFlags: 3, maxTwoStickBanners: 6,  pyroCoreCount: 3, pyroUltrasExtraCount: 2, pyroRigBoxCount: 2, capoScale: 0.84, hasDualDrums: true },
+    9:  { spanFrac: 0.53, depthFrac: 0.65, maxHomeFlags: 3, maxBackFlags: 2, maxTwoStickBanners: 5,  pyroCoreCount: 3, pyroUltrasExtraCount: 2, pyroRigBoxCount: 2, capoScale: 0.80, hasDualDrums: true },
+    10: { spanFrac: 0.45, depthFrac: 0.58, maxHomeFlags: 3, maxBackFlags: 2, maxTwoStickBanners: 4,  pyroCoreCount: 2, pyroUltrasExtraCount: 2, pyroRigBoxCount: 2, capoScale: 0.76, hasDualDrums: false },
+    11: { spanFrac: 0.38, depthFrac: 0.52, maxHomeFlags: 2, maxBackFlags: 2, maxTwoStickBanners: 4,  pyroCoreCount: 2, pyroUltrasExtraCount: 2, pyroRigBoxCount: 0, capoScale: 0.72, hasDualDrums: false },
+  };
+
+  if (stadiumPolicy === 'ultras') {
+    return {
+      tier: resolvedTier,
+      ...ULTRAS_FIRST_TABLE[resolvedTier],
+    };
+  }
+
+  const base = BALANCED_TABLE[resolvedTier];
+
+  if (stadiumPolicy === 'family') {
+    // Grassroots & Family: slower ultra-section expansion as affordable family stands lead growth
+    return {
+      tier: resolvedTier,
+      spanFrac: Number(Math.max(0.20, Math.min(0.86, base.spanFrac * 0.86)).toFixed(2)),
+      depthFrac: Number(Math.max(0.34, Math.min(0.88, base.depthFrac * 0.88)).toFixed(2)),
+      maxHomeFlags: Math.max(1, Math.round(base.maxHomeFlags * 0.82)),
+      maxBackFlags: Math.max(1, Math.round(base.maxBackFlags * 0.75)),
+      maxTwoStickBanners: Math.max(2, Math.round(base.maxTwoStickBanners * 0.8)),
+      pyroCoreCount: Math.max(1, Math.round(base.pyroCoreCount * 0.78)),
+      pyroUltrasExtraCount: Math.max(1, Math.round(base.pyroUltrasExtraCount * 0.75)),
+      pyroRigBoxCount: base.pyroRigBoxCount >= 4 ? 2 : 0,
+      capoScale: Number(Math.max(0.58, base.capoScale * 0.94).toFixed(2)),
+      hasDualDrums: resolvedTier <= 5,
+    };
+  }
+
+  if (stadiumPolicy === 'commercial') {
+    // Executive Hospitality: noticeably smaller, squeezed ultra terrace across every division
+    return {
+      tier: resolvedTier,
+      spanFrac: Number(Math.max(0.16, Math.min(0.58, base.spanFrac * 0.58)).toFixed(2)),
+      depthFrac: Number(Math.max(0.28, Math.min(0.64, base.depthFrac * 0.64)).toFixed(2)),
+      maxHomeFlags: Math.max(1, Math.round(base.maxHomeFlags * 0.5)),
+      maxBackFlags: Math.max(1, Math.round(base.maxBackFlags * 0.5)),
+      maxTwoStickBanners: Math.max(1, Math.round(base.maxTwoStickBanners * 0.5)),
+      pyroCoreCount: Math.max(1, Math.round(base.pyroCoreCount * 0.5)),
+      pyroUltrasExtraCount: 1,
+      pyroRigBoxCount: 0,
+      capoScale: Number(Math.max(0.52, base.capoScale * 0.86).toFixed(2)),
+      hasDualDrums: resolvedTier <= 2,
+    };
+  }
+
+  return {
+    tier: resolvedTier,
+    ...base,
+  };
+}
+
+
 

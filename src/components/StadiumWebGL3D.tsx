@@ -2,6 +2,7 @@ import React, { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
+  ActiveRareStadiumEvent,
   CameraAngle,
   Club,
   MatchdayOutcome,
@@ -11,6 +12,7 @@ import {
   StadiumFloodlightType,
   StadiumRoofType,
   StadiumScoreboardType,
+  StadiumSeatPattern,
 } from '../types';
 import {
   SeatOccupancyProfile,
@@ -28,9 +30,15 @@ import {
 import {
   Player3DRuntimeKinematics,
   createMatch3DSimState,
+  resolveTacticalPhilosophyProfile,
   stepMatch3DSimulation,
 } from '../engine/match3DSimEngine';
-import type { StadiumDimensions3D } from '../engine/stadiumWebGLCrowd';
+import type { MatchdayWeatherType } from '../engine/stadiumWeatherEngine';
+import {
+  type StadiumDimensions3D,
+  computeUltrasSectionTierScale,
+  isCommercializedGoalLightShowAllowed,
+} from '../engine/stadiumWebGLCrowd';
 
 export interface StadiumWebGLOrbitHudSnapshot {
   zoom: number;
@@ -62,6 +70,8 @@ export interface StadiumWebGL3DProps {
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
   stadiumSecondaryColor?: string;
+  stadiumSeatPattern?: StadiumSeatPattern;
+  ultrasStandingSection?: boolean;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
   // Dynamic live-match & atmosphere props (zero-teardown updates via refs)
@@ -86,6 +96,9 @@ export interface StadiumWebGL3DProps {
   allowPyro?: boolean;
   isDerby?: boolean;
   worldCupMode?: WorldCupAtmosphereConfig;
+  activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
+  showTacticalOverlay?: boolean;
+  matchdayWeather?: MatchdayWeatherType;
   onOrbitHudChange?: (snapshot: StadiumWebGLOrbitHudSnapshot) => void;
 }
 
@@ -280,6 +293,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       props.scoreboardType || 'auto',
       props.iconicStadium?.id || 'none',
       props.pitchDesignId || 'default',
+      props.stadiumPolicy || 'balanced',
       props.vipHospitalityActive ? 'vip' : 'std',
       props.activeSponsorName || '',
       props.worldCupMode?.active
@@ -360,6 +374,9 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             scoreboardType: initial.scoreboardType,
             stadiumColor: initial.stadiumColor,
             stadiumSecondaryColor: initial.stadiumSecondaryColor,
+            stadiumSeatPattern: initial.stadiumSeatPattern,
+            ultrasStandingSection: initial.ultrasStandingSection,
+            stadiumPolicy: initial.stadiumPolicy,
             vipHospitalityActive: initial.vipHospitalityActive,
             activeSponsorName: initial.activeSponsorName,
             worldCupMode: initial.worldCupMode,
@@ -385,19 +402,43 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         isDaytime: initial.isDaytime,
         matchdaySpreadSeed: initial.matchdaySpreadSeed,
         worldCupMode: initial.worldCupMode,
+        rareStadiumEvent: initial.activeRareStadiumEvent,
       });
       container.setAttribute('data-occupied-fans', String(rig.occupiedCount));
       container.setAttribute('data-stadium-policy', initial.stadiumPolicy);
+      container.setAttribute('data-rare-stadium-event', initial.activeRareStadiumEvent?.type || 'none');
       container.setAttribute('data-vip-suites', initial.vipHospitalityActive ? 'true' : 'false');
       container.setAttribute('data-pitch-design', initial.pitchDesignId || 'emerald_stripe');
       container.setAttribute('data-roof-type', initial.roofType || 'auto');
       container.setAttribute('data-floodlight-type', initial.floodlightType || 'auto');
       container.setAttribute('data-scoreboard-type', initial.scoreboardType || 'auto');
       container.setAttribute('data-stadium-color', initial.stadiumColor || 'club');
+      container.setAttribute('data-seat-pattern', initial.stadiumSeatPattern || 'classic');
+      container.setAttribute('data-ultras-standing', initial.ultrasStandingSection ? 'true' : 'false');
       container.setAttribute('data-world-cup-mode', initial.worldCupMode?.active ? 'true' : 'false');
       container.setAttribute('data-player-tunnel', 'true');
       container.setAttribute('data-media-tier', rig.mediaLevel);
+      container.setAttribute(
+        'data-goal-lightshow',
+        isCommercializedGoalLightShowAllowed(props.club.tier, props.worldCupMode?.active)
+          ? 'commercial'
+          : 'classic'
+      );
+      container.setAttribute(
+        'data-ultras-scale',
+        computeUltrasSectionTierScale(
+          props.club.tier,
+          props.worldCupMode?.active,
+          props.stadiumPolicy
+        ).spanFrac.toFixed(2)
+      );
       container.setAttribute('data-stand-depth', rig.dims.standDepth.toFixed(2));
+      container.setAttribute(
+        'data-tactical-philosophy',
+        resolveTacticalPhilosophyProfile(initial.tacticLabel).key
+      );
+      container.setAttribute('data-tactical-overlay', initial.showTacticalOverlay ? 'on' : 'off');
+      container.setAttribute('data-stadium-weather', initial.matchdayWeather || 'clear');
       const homeColors = getClubCampusColors(initial.club);
       rig.updateJumbotron({
         homeShort: initial.club.name.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'HOM',
@@ -720,7 +761,9 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             elapsedSec,
             cur.isLive,
             isGoal,
-            cur.stadiumPolicy === 'ultras'
+            cur.stadiumPolicy === 'ultras' &&
+              cur.activeRareStadiumEvent?.type !== 'ultra_strike' &&
+              cur.activeRareStadiumEvent?.type !== 'stadium_ban'
           );
         }
 
@@ -737,6 +780,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           isDerby: cur.isDerby,
           ballX: matchSim.ball.x,
           ballZ: matchSim.ball.z,
+          rareStadiumEvent: cur.activeRareStadiumEvent,
+          weather: cur.matchdayWeather,
         });
 
         // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee
@@ -856,6 +901,13 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             rig.homeGoalNet.scale.set(1, 1, 1);
             rig.awayGoalNet.scale.set(1, 1, 1);
           }
+
+          // 3D Tactical Turf Overlay (formation links, pressing engagement line & zone wash)
+          rig.updateTacticalOverlay(
+            Boolean(cur.showTacticalOverlay && !cur.emptyBowl && cur.isMatchdayActive),
+            resolveTacticalPhilosophyProfile(cur.tacticLabel),
+            matchSim.home
+          );
         }
 
         renderer.render(scene, isEndzone ? perspCam : orthoCam);
@@ -926,10 +978,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         isDaytime: props.isDaytime,
         matchdaySpreadSeed: props.matchdaySpreadSeed,
         worldCupMode: props.worldCupMode,
+        rareStadiumEvent: props.activeRareStadiumEvent,
       });
       if (mountRef.current) {
         mountRef.current.setAttribute('data-occupied-fans', String(rig.occupiedCount));
         mountRef.current.setAttribute('data-stadium-policy', props.stadiumPolicy);
+        mountRef.current.setAttribute('data-rare-stadium-event', props.activeRareStadiumEvent?.type || 'none');
         mountRef.current.setAttribute('data-world-cup-mode', props.worldCupMode?.active ? 'true' : 'false');
       }
     }, [
@@ -941,6 +995,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       props.worldCupMode?.active,
       props.worldCupMode?.isFinal,
       props.stadiumPolicy,
+      props.activeRareStadiumEvent?.id,
+      props.activeRareStadiumEvent?.type,
       props.emptyBowl,
       props.isMatchdayActive,
       props.opponentColor,
@@ -958,6 +1014,19 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       forceRenderRef.current?.();
     }, [props.isDaytime]);
 
+    // 2a. Tactical Philosophy, Overlay & Weather Telemetry Sync
+    useEffect(() => {
+      if (mountRef.current) {
+        mountRef.current.setAttribute(
+          'data-tactical-philosophy',
+          resolveTacticalPhilosophyProfile(props.tacticLabel).key
+        );
+        mountRef.current.setAttribute('data-tactical-overlay', props.showTacticalOverlay ? 'on' : 'off');
+        mountRef.current.setAttribute('data-stadium-weather', props.matchdayWeather || 'clear');
+      }
+      forceRenderRef.current?.();
+    }, [props.tacticLabel, props.showTacticalOverlay, props.matchdayWeather]);
+
     // 2b. Custom Stadium Paint Colors (Zero-teardown in-place material & seat color update)
     useEffect(() => {
       const rig = rigRef.current;
@@ -966,7 +1035,22 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       if (mountRef.current) {
         mountRef.current.setAttribute('data-stadium-color', props.stadiumColor || 'club');
       }
+      forceRenderRef.current?.();
     }, [props.stadiumColor, props.stadiumSecondaryColor]);
+
+    // 2c. Seat Layout Pattern (Classic / Pixelated / Confetti) & Ultras Safe-Standing Terrace (Zero-teardown)
+    useEffect(() => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      const pattern = props.stadiumSeatPattern || 'classic';
+      const standing = Boolean(props.ultrasStandingSection);
+      rig.updateSeatAppearance(pattern, standing);
+      if (mountRef.current) {
+        mountRef.current.setAttribute('data-seat-pattern', pattern);
+        mountRef.current.setAttribute('data-ultras-standing', standing ? 'true' : 'false');
+      }
+      forceRenderRef.current?.();
+    }, [props.stadiumSeatPattern, props.ultrasStandingSection]);
 
     // 3. Dynamic 3D Jumbotron Live Scoreboard (only repaints & uploads texture when scoreboard/goal actually changes)
     const isGoalForJumbo =

@@ -18,6 +18,10 @@ import {
   isFixtureAgainstRival,
   resolveDerbyName,
 } from './rivalryEngine';
+import {
+  getRareStadiumEventOvrModifier,
+  shouldSuppressUltrasHomeEdge,
+} from './rareStadiumEventEngine';
 
 export interface VeteranRingerProfile {
   name: string;
@@ -95,8 +99,10 @@ export function getVeteranRingerEconomics(state: GameState): {
   const tier = state.club.tier || 3;
   const country = state.club.country || 'GER';
   const league = getLeagueInfo(tier, country);
-  const signingFeeK = Math.max(25, Math.round(getLeagueScaledVal(tier, 28000, country)));
-  const annualWageBurdenK = Math.max(40, Math.round((league.wages || 200) * 0.30));
+  const feeFloorK = tier <= 4 ? 25 : tier <= 6 ? 8 : tier <= 8 ? 3 : 1;
+  const wageFloorK = tier <= 4 ? 40 : tier <= 6 ? 12 : tier <= 8 ? 4 : 1;
+  const signingFeeK = Math.max(feeFloorK, Math.round(getLeagueScaledVal(tier, 28000, country)));
+  const annualWageBurdenK = Math.max(wageFloorK, Math.round((league.wages || 200) * 0.30));
   const isEligibleTier = tier >= 3 && tier <= 11;
   const isBlockedByDebtVeto =
     (state.seasonsInDebt || 0) >= 2 ||
@@ -147,10 +153,15 @@ export function getManagerialDilemmas(state: GameState): ManagerialDilemma[] {
   const baseRehabK = getLeagueScaledVal(tier, [0, 800, 300, 100, 40], country);
   // Level 5 Medical Center: Preventative Screening (€0 cost, 0 OVR loss, +3 Morale)
   // Level 2+ Medical Center: Halves mid-season injury rehab costs
-  const strikerRehabCostK = medLvl >= 5 ? 0 : medLvl >= 2 ? Math.max(5, Math.round(baseRehabK * 0.5)) : Math.max(10, baseRehabK);
-  const playmakerBuyoutK = Math.max(25, getLeagueScaledVal(tier, [0, 3800, 1200, 350, 100], country));
-  const bonusPoolK = Math.max(10, getLeagueScaledVal(tier, [0, 600, 200, 75, 25], country));
-  const analystCostK = Math.max(5, getLeagueScaledVal(tier, [0, 400, 140, 50, 20], country));
+  const rehabMinDiscount = tier <= 5 ? 5 : 1;
+  const rehabMinFull = tier <= 5 ? 10 : tier <= 7 ? 3 : 1;
+  const buyoutMin = tier <= 5 ? 25 : tier <= 7 ? 6 : 2;
+  const bonusMin = tier <= 5 ? 10 : tier <= 7 ? 3 : 1;
+  const analystMin = tier <= 5 ? 5 : tier <= 7 ? 2 : 1;
+  const strikerRehabCostK = medLvl >= 5 ? 0 : medLvl >= 2 ? Math.max(rehabMinDiscount, Math.round(baseRehabK * 0.5)) : Math.max(rehabMinFull, baseRehabK);
+  const playmakerBuyoutK = Math.max(buyoutMin, getLeagueScaledVal(tier, [0, 3800, 1200, 350, 100], country));
+  const bonusPoolK = Math.max(bonusMin, getLeagueScaledVal(tier, [0, 600, 200, 75, 25], country));
+  const analystCostK = Math.max(analystMin, getLeagueScaledVal(tier, [0, 400, 140, 50, 20], country));
 
   const fmtRehab = formatMoney(strikerRehabCostK, country);
   const fmtBuyout = formatMoney(playmakerBuyoutK, country);
@@ -588,6 +599,9 @@ export function buildFluctuatingMatchdayAttendances(params: {
   } = params;
   const n = fixtures.length;
   if (n === 0) return [];
+  if (targetAvgAtt <= 0) {
+    return fixtures.map(() => 0);
+  }
 
   const maxCap = Math.max(25, Math.round(stadiumCapacity || 10000));
   const clampedTarget = Math.max(15, Math.min(maxCap, Math.round(targetAvgAtt || maxCap * 0.7)));
@@ -893,6 +907,7 @@ export function calculateProbabilisticSeason(
   const currentSkillsKey = (state.managerSkills || []).slice().sort().join(',');
   const currentStadium = state.club?.stadium || 0;
   const currentStadiumPolicy = state.stadiumPolicy || 'balanced';
+  const currentRareEventId = state.activeRareStadiumEvent?.id || 'none';
   const currentPressureBoost = state.pressureBoostOvr || 0;
   const currentMediaPressure = state.mediaPressure ?? 0;
   const predictedDeduction = options?.predictedPointsDeducted ?? 0;
@@ -918,6 +933,7 @@ export function calculateProbabilisticSeason(
     (existing._meta?.skillsKeyAtCalculation ?? currentSkillsKey) === currentSkillsKey &&
     (existing._meta?.stadiumAtCalculation ?? currentStadium) === currentStadium &&
     (existing._meta?.stadiumPolicyAtCalculation ?? currentStadiumPolicy) === currentStadiumPolicy &&
+    (existing._meta?.rareStadiumEventIdAtCalculation ?? 'none') === currentRareEventId &&
     (existing._meta?.pressureBoostAtCalculation ?? currentPressureBoost) === currentPressureBoost &&
     (existing._meta?.mediaPressureAtCalculation ?? currentMediaPressure) === currentMediaPressure &&
     (existing._meta?.predictedPointsDeducted ?? predictedDeduction) === predictedDeduction
@@ -1024,6 +1040,9 @@ export function calculateProbabilisticSeason(
     philosophyOvrBonus -= hasFacilityImmunity ? 2 : 4;
   }
 
+  // Rare 1-season stadium events: Ultra Strike neutralizes Ultras First +1 OVR; Legend Testimonial lifts +1 OVR
+  philosophyOvrBonus += getRareStadiumEventOvrModifier(state);
+
   const effectiveOvrForSim = Math.min(100, currentOvr + philosophyOvrBonus);
   const ovrDiff = effectiveOvrForSim - league.avgOvr;
 
@@ -1073,7 +1092,8 @@ export function calculateProbabilisticSeason(
   if (coachStrength === 'Cursed') coachPosModifier += 0.9;
   if (coachWeakness === 'Late Match Heartbreak') coachPosModifier += 1.2;
   if (coachWeakness === 'Fan Alienation') coachPosModifier += 0.6;
-  const stadiumPolicyModifier = state.stadiumPolicy === 'ultras' ? -0.35 : 0;
+  const stadiumPolicyModifier =
+    state.stadiumPolicy === 'ultras' && !shouldSuppressUltrasHomeEdge(state) ? -0.35 : 0;
 
   let rawPos =
     9.5 -
@@ -1511,6 +1531,7 @@ export function calculateProbabilisticSeason(
     year,
     ownership: state.ownership,
     stadiumPolicy: state.stadiumPolicy,
+    activeRareStadiumEvent: state.activeRareStadiumEvent,
   });
 
   const applyDerbyAnnotation = (m: MatchdayOutcome, rawAttendance: number): MatchdayOutcome => {
@@ -1526,6 +1547,15 @@ export function calculateProbabilisticSeason(
         clubCountry,
         state.currentRival?.derbyName
       );
+    if (rawAttendance <= 0 || state.activeRareStadiumEvent?.emptyAllStands) {
+      return {
+        ...m,
+        attendance: 0,
+        isDerby: true,
+        derbyName,
+        derbyAttendanceBoostPct: 0,
+      };
+    }
     const { boostedAttendance, boostPct } = computeDerbyAttendanceBoost({
       tier: seasonLeague,
       baseAttendance: rawAttendance,
@@ -1541,8 +1571,11 @@ export function calculateProbabilisticSeason(
   };
 
   if (lockedFirstHalf) {
-    // Preserve locked 1st-half matchday attendances (backfilling if absent on legacy saves)
-    const fhMissingAtt = lockedFirstHalf.some((m) => typeof m.attendance !== 'number' || m.attendance <= 0);
+    // Preserve locked 1st-half matchday attendances (backfilling if absent on legacy saves; preserve 0 during Stadium Ban)
+    const isClosedDoors = Boolean(state.activeRareStadiumEvent?.emptyAllStands);
+    const fhMissingAtt =
+      !isClosedDoors &&
+      lockedFirstHalf.some((m) => typeof m.attendance !== 'number' || m.attendance <= 0);
     const fhAttendances = fhMissingAtt
       ? buildFluctuatingMatchdayAttendances({
           fixtures: lockedFirstHalf,
@@ -1684,6 +1717,7 @@ export function calculateProbabilisticSeason(
       skillsKeyAtCalculation: currentSkillsKey,
       stadiumAtCalculation: currentStadium,
       stadiumPolicyAtCalculation: currentStadiumPolicy,
+      rareStadiumEventIdAtCalculation: currentRareEventId,
       pressureBoostAtCalculation: currentPressureBoost,
       mediaPressureAtCalculation: currentMediaPressure,
       predictedPointsDeducted: predictedDeduction,

@@ -121,6 +121,7 @@ export const OvrModal: React.FC<OvrModalProps> = ({ state, lang, onClose }) => {
     mediaPressurePenalty,
     leagueMetaMod,
     tacticBonus,
+    rareStadiumEventMod,
     tacticalNetMod,
     effectiveMatchdayOvr,
   } = matchday;
@@ -433,18 +434,71 @@ export const OvrModal: React.FC<OvrModalProps> = ({ state, lang, onClose }) => {
               <div className="flex items-center justify-between pt-3 border-t border-[#E6E3DC]">
                 <div>
                   <div className="text-[10px] uppercase font-semibold tracking-wider text-amber-700 mb-0.5">
-                    {t('Stadium Strategy Bonus', 'Stadion-Strategie-Bonus')}
+                    Stadium Strategy Bonus
                   </div>
                   <div className="text-sm font-semibold text-[#18191F] flex items-center gap-2">
                     <i className="fa-solid fa-fire text-amber-600 text-xs"></i>
                     <span>Ultras First</span>
                   </div>
-                  <div className="text-[10px] text-[#6B7280]">Included in Base OVR · Terrace roar & home advantage</div>
+                  <div className="text-[10px] text-[#6B7280]">
+                    {state.activeRareStadiumEvent?.type === 'ultra_strike'
+                      ? 'Suspended for 1 season by Ultra Strike boycott (-1 Matchday OVR offset)'
+                      : 'Included in Base OVR · Terrace roar & home advantage'}
+                  </div>
                 </div>
                 <div className="flex items-center gap-1.5">
-                  <div className="text-xs font-bold tabular-nums text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
-                    +1 In Base OVR
+                  {state.activeRareStadiumEvent?.type === 'ultra_strike' ? (
+                    <div className="text-xs font-bold tabular-nums text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-lg">
+                      Blocked (0)
+                    </div>
+                  ) : (
+                    <div className="text-xs font-bold tabular-nums text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg">
+                      +1 In Base OVR
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+
+            {state.activeRareStadiumEvent && rareStadiumEventMod !== 0 ? (
+              <div
+                className={`flex items-center justify-between p-3 rounded-xl border ${
+                  rareStadiumEventMod > 0
+                    ? 'bg-amber-50 border-amber-200'
+                    : 'bg-rose-50 border-rose-200'
+                }`}
+              >
+                <div>
+                  <div
+                    className={`text-[10px] uppercase font-bold tracking-wider mb-0.5 flex items-center gap-1.5 ${
+                      rareStadiumEventMod > 0 ? 'text-amber-800' : 'text-rose-700'
+                    }`}
+                  >
+                    <i
+                      className={`fa-solid ${
+                        rareStadiumEventMod > 0 ? 'fa-star' : 'fa-ban'
+                      } text-xs`}
+                    ></i>
+                    <span>{state.activeRareStadiumEvent.badge}</span>
                   </div>
+                  <div className="text-xs font-semibold text-[#18191F]">
+                    {state.activeRareStadiumEvent.title}
+                  </div>
+                  <div className="text-[10px] text-[#4B5563] mt-0.5">
+                    {rareStadiumEventMod > 0
+                      ? 'Farewell crowd surge (+35% up to sellout) & golden tribute atmosphere lifts squad on matchdays.'
+                      : 'Empty Home Curva neutralizes the Ultras First +1 Squad OVR bonus this season.'}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                  <div
+                    className={`text-xl font-black tabular-nums ${
+                      rareStadiumEventMod > 0 ? 'text-amber-700' : 'text-rose-700'
+                    }`}
+                  >
+                    {rareStadiumEventMod > 0 ? `+${rareStadiumEventMod}` : rareStadiumEventMod}
+                  </div>
+                  <div className="text-[10px] font-bold text-[#6B7280] uppercase">OVR</div>
                 </div>
               </div>
             ) : null}

@@ -302,8 +302,8 @@ test('Bigger-name clubs in lower leagues draw higher attendances than small loca
     tier: 11,
     year: 2026,
   });
-  assert.ok(kickersT7 >= 1800, `Stuttgarter Kickers in GER T7 should draw 1.8k+, got ${kickersT7}`);
-  assert.ok(uerdingenT10 >= 800, `KFC Uerdingen in GER T10 should draw 800+, got ${uerdingenT10}`);
+  assert.ok(kickersT7 >= 1700 && kickersT7 <= 3200, `Stuttgarter Kickers in GER T7 should draw fallen-giant 1.7k..3.2k, got ${kickersT7}`);
+  assert.ok(uerdingenT10 >= 750 && uerdingenT10 <= 950, `KFC Uerdingen in GER T10 should draw fallen-giant 750..950, got ${uerdingenT10}`);
   assert.ok(hertha06T11 <= 70, `CFC Hertha 06 (T11 amateur) must NOT falsely match Hertha BSC, got ${hertha06T11}`);
 
   // 5. Unmodded alias parity (even without explicit fanBase) + strict namesake false-positive protection

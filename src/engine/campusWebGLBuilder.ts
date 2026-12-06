@@ -11,13 +11,14 @@
  */
 
 import * as THREE from 'three';
-import { Club, PitchDesignId } from '../types';
+import { ActiveRareStadiumEvent, Club, PitchDesignId } from '../types';
 import {
   getClubCampusColors,
   getPitchDesign,
 } from './liveSimVisualEngine';
 import { HqScaleSpec } from './campusAndBowlGeometry';
 import { hashDeterministic } from './stadiumWebGLCrowd';
+import { resolveTacticalPhilosophyProfile } from './match3DSimEngine';
 
 export interface CampusTrainingWebGLConfig {
   club: Club;
@@ -25,6 +26,8 @@ export interface CampusTrainingWebGLConfig {
   academyLevel: number;
   medicalLevel: number;
   activeTactic: string;
+  youthCount?: number;
+  activeInjuryCount?: number;
 }
 
 export interface CampusHQWebGLConfig {
@@ -34,10 +37,13 @@ export interface CampusHQWebGLConfig {
   valuationLabel: string;
   revenueLabel: string;
   isPublic: boolean;
+  activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
+  financialDistress?: boolean;
+  isProsperous?: boolean;
 }
 
 export interface CampusWebGLSceneRig {
-  sceneKind: 'training' | 'hq';
+  sceneKind: 'training' | 'hq' | 'boardroom';
   updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
   animateFrame: (tSec: number, dt: number, isDaytime: boolean) => void;
   dispose: () => void;
@@ -818,12 +824,62 @@ export function buildTrainingPitchWebGLScene(
   }
   addInstancedTreeGrove(scene, trees, gradientMap, trackGeo, trackMat);
 
-  // 11. Live Animated 3D Squad Training Drills!
+  // 11. Live Animated 3D Squad Training Drills (Driven by Active Tactical Philosophy!)
+  const tacticProfile = resolveTacticalPhilosophyProfile(config.activeTactic);
   const playerScale = 0.96;
   const rondoCenter = new THREE.Vector3(-4.0, 0.02, -0.4);
-  const rondoRadius = 3.2;
+  const rondoRadius =
+    tacticProfile.key === 'tiki_taka'
+      ? 2.45
+      : tacticProfile.key === 'gegenpress'
+      ? 2.85
+      : tacticProfile.key === 'low_block'
+      ? 3.1
+      : 3.25;
 
-  // Group A: 6 Passing Rondo Circle Players (Club Kit) + 2 Pressers (Neon Yellow Bibs)
+  // Philosophy-tinted tactical training grid / drill ring on the grass (offset with polygonOffset)
+  const drillZoneMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: tacticProfile.accentHex,
+      transparent: true,
+      opacity: 0.16,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  const drillRingMesh = new THREE.Mesh(
+    trackGeo(new THREE.RingGeometry(rondoRadius - 0.16, rondoRadius + 0.16, 28)),
+    drillZoneMat
+  );
+  drillRingMesh.rotation.x = -Math.PI / 2;
+  drillRingMesh.position.set(rondoCenter.x, 0.042, rondoCenter.z);
+  scene.add(drillRingMesh);
+
+  // Philosophy-specific training apparatus (Counter sprint gates OR Low-Block defensive mannequins)
+  if (tacticProfile.key === 'direct_counter' || tacticProfile.key === 'gegenpress') {
+    const poleGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.055, 1.55, 6));
+    const poleMat = makeToon(tacticProfile.accentHex);
+    [-6.5, -1.5, 3.5].forEach((gx) => {
+      [-1.1, 1.1].forEach((gz) => {
+        const pole = new THREE.Mesh(poleGeo, poleMat);
+        pole.position.set(gx, 0.78, 5.2 + gz);
+        scene.add(pole);
+      });
+    });
+  } else if (tacticProfile.key === 'low_block') {
+    // 3 Compact defensive wall training mannequins in front of the West goal
+    const dummyGeo = trackGeo(new THREE.BoxGeometry(0.46, 1.5, 0.22));
+    const dummyMat = makeToon('#94A3B8');
+    [-1.4, 0, 1.4].forEach((dz) => {
+      const m = new THREE.Mesh(dummyGeo, dummyMat);
+      m.position.set(-9.2, 0.76, dz);
+      scene.add(m);
+    });
+  }
+
+  // Group A: 6 Passing/Positional Drill Players (Club Kit) + 1..3 Pressers (Neon Yellow Bibs)
   const rondoRing: ArticulatedPerson[] = [];
   for (let i = 0; i < 6; i++) {
     const p = buildArticulatedPerson(
@@ -845,8 +901,9 @@ export function buildTrainingPitchWebGLScene(
     scene.add(p.group);
     rondoRing.push(p);
   }
+  const presserCount = tacticProfile.pressersCount;
   const rondoPressers: ArticulatedPerson[] = [];
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < presserCount; i++) {
     const p = buildArticulatedPerson(
       '#BEF264',
       '#0F172A',
@@ -883,6 +940,43 @@ export function buildTrainingPitchWebGLScene(
   coach.group.position.set(5.4, 0.02, -4.4);
   coach.group.rotation.y = Math.PI * 0.25;
   scene.add(striker.group, coach.group, goalkeeper.group);
+
+  // Group D: Youth Academy Incubator Prospects (distinct Cyan Academy Bibs, scaling with youthCount!)
+  const youthTotal = Math.min(5, Math.max(0, Math.round(config.youthCount ?? 0)));
+  const youthPlayers: Array<{ person: ArticulatedPerson; baseX: number; baseZ: number; phase: number }> = [];
+  for (let i = 0; i < youthTotal; i++) {
+    const yp = buildArticulatedPerson(
+      '#38BDF8',
+      '#0F172A',
+      SKIN_TONES[(i + 1) % SKIN_TONES.length],
+      0.82,
+      gradientMap,
+      trackGeo,
+      trackMat
+    );
+    const bx = -10.8 + (i % 3) * 1.9;
+    const bz = -6.2 + Math.floor(i / 3) * 1.65;
+    yp.group.position.set(bx, 0.02, bz);
+    scene.add(yp.group);
+    youthPlayers.push({ person: yp, baseX: bx, baseZ: bz, phase: i * 1.3 });
+  }
+
+  // Group E: Medical Wing Rehab Joggers (distinct Orange Medical Recovery Vests when active injuries exist)
+  const rehabTotal = Math.min(3, Math.max(0, Math.round(config.activeInjuryCount ?? 0)));
+  const rehabJoggers: Array<{ person: ArticulatedPerson; laneZ: number; phase: number }> = [];
+  for (let i = 0; i < rehabTotal; i++) {
+    const rp = buildArticulatedPerson(
+      '#FB923C',
+      '#1E293B',
+      SKIN_TONES[(i + 3) % SKIN_TONES.length],
+      0.92,
+      gradientMap,
+      trackGeo,
+      trackMat
+    );
+    scene.add(rp.group);
+    rehabJoggers.push({ person: rp, laneZ: -9.8 + i * 0.65, phase: i * 1.9 });
+  }
 
   // Two Live 3D Footballs (Rondo ball + Finishing drill ball)
   const ballGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
@@ -926,17 +1020,32 @@ export function buildTrainingPitchWebGLScene(
   const animateFrame = (tSec: number, dt: number) => {
     boardTex.offset.x = (boardTex.offset.x + dt * 0.04) % 1;
 
-    // 1. Passing Rondo ball ping-ponging between the 6 circle players
-    const passDuration = 1.15;
+    // 1. Passing Rondo / Tactical Philosophy Drill
+    const passDuration = Math.max(0.62, 1.12 * tacticProfile.passTempoMult);
     const passIdx = Math.floor(tSec / passDuration);
     const passFrac = (tSec % passDuration) / passDuration;
     const fromIdx = (passIdx * 2) % 6;
     const toIdx = ((passIdx + 1) * 2 + (passIdx % 3 === 0 ? 1 : 0)) % 6;
+
+    // Total Football rotates ring positions smoothly; Tiki-Taka plays rapid flat ground passes
+    const ringRotOffset = tacticProfile.key === 'total_football' ? tSec * 0.22 : 0;
+    for (let i = 0; i < 6; i++) {
+      const ang = (i / 6) * Math.PI * 2 + ringRotOffset;
+      const p = rondoRing[i];
+      p.group.position.set(
+        rondoCenter.x + Math.cos(ang) * rondoRadius,
+        0.02,
+        rondoCenter.z + Math.sin(ang) * rondoRadius
+      );
+      p.group.rotation.y = Math.atan2(rondoCenter.x - p.group.position.x, rondoCenter.z - p.group.position.z);
+    }
+
     const fromP = rondoRing[fromIdx].group.position;
     const toP = rondoRing[toIdx].group.position;
     const bx = fromP.x + (toP.x - fromP.x) * passFrac;
     const bz = fromP.z + (toP.z - fromP.z) * passFrac;
-    const by = 0.24 + Math.sin(passFrac * Math.PI) * 0.34;
+    const passArc = tacticProfile.key === 'tiki_taka' ? 0.14 : tacticProfile.key === 'direct_counter' ? 0.56 : 0.34;
+    const by = 0.24 + Math.sin(passFrac * Math.PI) * passArc;
     rondoBall.position.set(bx, by, bz);
 
     rondoRing.forEach((p, idx) => {
@@ -944,26 +1053,54 @@ export function buildTrainingPitchWebGLScene(
       p.bodyPivot.position.y = Math.abs(Math.sin(tSec * 3.8 + idx)) * 0.06;
     });
 
-    // Two neon-bib pressers chasing the Rondo ball
+    // 1..3 neon-bib pressers chasing the Rondo ball (3-man swarm for Gegenpress!)
     rondoPressers.forEach((p, idx) => {
-      const targetX = rondoCenter.x + (bx - rondoCenter.x) * (idx === 0 ? 0.56 : -0.35) + Math.cos(tSec * 1.6 + idx * 3) * 0.65;
-      const targetZ = rondoCenter.z + (bz - rondoCenter.z) * (idx === 0 ? 0.56 : -0.35) + Math.sin(tSec * 1.6 + idx * 3) * 0.65;
+      const spread = idx === 0 ? 0.56 : idx === 1 ? -0.35 : 0.22;
+      const speedMult = tacticProfile.sprintMult;
+      const targetX =
+        rondoCenter.x +
+        (bx - rondoCenter.x) * spread +
+        Math.cos(tSec * 1.65 * speedMult + idx * 2.1) * 0.68;
+      const targetZ =
+        rondoCenter.z +
+        (bz - rondoCenter.z) * spread +
+        Math.sin(tSec * 1.65 * speedMult + idx * 2.1) * 0.68;
       p.group.position.set(targetX, 0.02, targetZ);
       p.group.rotation.y = Math.atan2(bx - targetX, bz - targetZ);
-      animateStride(p, tSec * 9.5 + idx * 2, 0.58);
+      animateStride(p, tSec * 9.5 * speedMult + idx * 2, 0.58);
     });
 
-    // 2. Touchline Cone Slalom & Shuttle Sprints
+    // 2. Touchline Cone Slalom & Shuttle Sprints (faster explosive bursts in Direct Counter / Gegenpress!)
+    const sprintSpeed = 0.34 * tacticProfile.sprintMult;
     sprinters.forEach((p, idx) => {
-      const cycle = ((tSec * 0.34 + idx * 0.33) % 1);
+      const cycle = ((tSec * sprintSpeed + idx * 0.33) % 1);
       const forward = cycle < 0.5;
       const u = forward ? cycle * 2 : (1 - cycle) * 2;
       const sx = -11.2 + u * 12.2;
       const sz = 5.6 + Math.sin(u * Math.PI * 5) * 0.72 + (idx - 1) * 0.95;
       p.group.position.set(sx, 0.02, sz);
       p.group.rotation.y = forward ? Math.PI / 2 : -Math.PI / 2;
-      animateStride(p, tSec * 12.0 + idx * 1.7, 0.72);
+      animateStride(p, tSec * 12.0 * tacticProfile.sprintMult + idx * 1.7, 0.72);
     });
+
+    // 2B. Youth Academy Prospects quick footwork drills near Academy Wing
+    for (let i = 0; i < youthPlayers.length; i++) {
+      const yp = youthPlayers[i];
+      const step = Math.sin(tSec * 2.2 + yp.phase) * 0.65;
+      yp.person.group.position.set(yp.baseX + step, 0.02, yp.baseZ + Math.cos(tSec * 1.8 + yp.phase) * 0.35);
+      yp.person.group.rotation.y = Math.cos(tSec * 2.2 + yp.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      animateStride(yp.person, tSec * 8.2 + yp.phase, 0.44);
+    }
+
+    // 2C. Medical Rehab Joggers doing steady recovery laps outside Medical Wing
+    for (let i = 0; i < rehabJoggers.length; i++) {
+      const rj = rehabJoggers[i];
+      const wave = Math.sin(tSec * 0.42 + rj.phase);
+      const dir = Math.cos(tSec * 0.42 + rj.phase);
+      rj.person.group.position.set(10.2 + wave * 3.1, 0.02, rj.laneZ);
+      rj.person.group.rotation.y = dir >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      animateStride(rj.person, tSec * 5.2 + rj.phase, 0.32);
+    }
 
     // 3. East Penalty Box Shooting & Goalkeeper Diving Drill
     const shotCycle = (tSec % 3.6) / 3.6;
@@ -1398,14 +1535,24 @@ export function buildCommercialHQWebGLScene(
   carGroup.position.set(16, 0.03, 12.65);
   scene.add(carGroup);
 
-  // 10. Strolling 3D Supporters & Club Executives on the Plaza
+  // 10. Strolling 3D Supporters & Club Executives on the Plaza (Reacts to Club Health, VIP Gala & Ultra Strike!)
+  const isUltraStrikeHQ = config.activeRareStadiumEvent?.type === 'ultra_strike';
+  const isVipGalaHQ =
+    config.activeRareStadiumEvent?.type === 'corporate_sponsor_summit' ||
+    Boolean(config.isProsperous && config.isPublic && !config.financialDistress && !isUltraStrikeHQ);
+  const isAusterityHQ = Boolean(config.financialDistress) && !isVipGalaHQ;
+
   const walkers: Array<{ person: ArticulatedPerson; pathX: number; pathZ: number; spanX: number; speed: number; phase: number }> = [];
-  const walkerCount = 4 + lvl;
+  const walkerCount = isAusterityHQ
+    ? Math.max(2, 2 + Math.floor(lvl / 2))
+    : isVipGalaHQ
+    ? 6 + lvl
+    : 4 + lvl;
   for (let i = 0; i < walkerCount; i++) {
-    const isFan = i % 2 === 0;
+    const isFan = isVipGalaHQ ? i % 3 === 0 : i % 2 === 0;
     const p = buildArticulatedPerson(
-      isFan ? primaryHex : '#1E293B',
-      isFan ? secondaryHex : '#0F172A',
+      isFan ? primaryHex : isVipGalaHQ ? '#0F172A' : '#1E293B',
+      isFan ? secondaryHex : isVipGalaHQ ? '#F59E0B' : '#0F172A',
       SKIN_TONES[i % SKIN_TONES.length],
       0.78,
       gradientMap,
@@ -1415,47 +1562,136 @@ export function buildCommercialHQWebGLScene(
     scene.add(p.group);
     walkers.push({
       person: p,
-      pathX: (i - walkerCount / 2) * 2.4,
+      pathX: (i - walkerCount / 2) * 2.2,
       pathZ: 2.3 + (i % 3) * 1.75,
-      spanX: 3.4 + (i % 3) * 1.4,
+      spanX: 3.2 + (i % 3) * 1.3,
       speed: 0.36 + (i % 4) * 0.09,
       phase: i * 1.45,
     });
   }
 
+  // 10B. Ultra Strike Supporter Protest Pickets Outside HQ Entrance!
+  const protesters: Array<{ person: ArticulatedPerson; baseX: number; baseZ: number; phase: number }> = [];
+  if (isUltraStrikeHQ) {
+    const signBoardMat = makeToon('#F8FAFC');
+    const signBarMat = makeToon('#DC2626');
+    const stickMat = makeToon('#78350F');
+    for (let i = 0; i < 6; i++) {
+      const pr = buildArticulatedPerson(
+        '#0F172A',
+        '#DC2626',
+        SKIN_TONES[i % SKIN_TONES.length],
+        0.82,
+        gradientMap,
+        trackGeo,
+        trackMat
+      );
+      // Raised protest placard held in right hand
+      const placardGroup = new THREE.Group();
+      const stick = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 5)), stickMat);
+      stick.position.y = 0.65;
+      const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.52, 0.06)), signBoardMat);
+      board.position.y = 1.25;
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.12, 0.08)), signBarMat);
+      bar.position.y = 1.25;
+      placardGroup.add(stick, board, bar);
+      placardGroup.position.set(0.32, 0.9, 0.14);
+      pr.group.add(placardGroup);
+
+      const px = -4.2 + i * 1.68;
+      const pz = plazaD / 2 + 1.55 + (i % 2) * 0.45;
+      pr.group.position.set(px, 0.02, pz);
+      pr.group.rotation.y = Math.PI; // Facing the HQ building!
+      scene.add(pr.group);
+      protesters.push({ person: pr, baseX: px, baseZ: pz, phase: i * 1.1 });
+    }
+  }
+
+  // 10C. VIP Sponsor Summit / Prosperity Gala Red Carpet + Animated Executive Helicopter!
+  let vipHeliGroup: THREE.Group | null = null;
+  let vipHeliRotor: THREE.Group | null = null;
+  const heliHoverY = mainH + (lvl >= 5 ? 5.6 : 4.2);
+  if (isVipGalaHQ) {
+    // Crimson & Gold VIP Carpet up the HQ entrance steps
+    const carpetMat = makeToon('#B91C1C');
+    const carpet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.06, 6.2)), carpetMat);
+    carpet.position.set(0, 0.41, plazaD / 2 - 2.3);
+    const goldEdgeL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.08, 6.2)), goldAccentMat);
+    goldEdgeL.position.set(-1.32, 0.41, plazaD / 2 - 2.3);
+    const goldEdgeR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.08, 6.2)), goldAccentMat);
+    goldEdgeR.position.set(1.32, 0.41, plazaD / 2 - 2.3);
+    scene.add(carpet, goldEdgeL, goldEdgeR);
+
+    // Composite Executive VIP Helicopter hovering smoothly above HQ skyline
+    vipHeliGroup = new THREE.Group();
+    const fuselage = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.95, 1.15)), slateMat);
+    const cockpit = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(1.05, 0.7, 1.06)),
+      makeToon('#38BDF8')
+    );
+    cockpit.position.set(0.95, 0.06, 0);
+    const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.66, 0.16, 1.2)), goldAccentMat);
+    const tailBoom = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.28, 0.26)), slateMat);
+    tailBoom.position.set(-2.1, 0.12, 0);
+    const tailFin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.85, 0.12)), goldAccentMat);
+    tailFin.position.set(-3.05, 0.38, 0);
+    const skidGeo = trackGeo(new THREE.BoxGeometry(2.2, 0.08, 0.08));
+    [-0.56, 0.56].forEach((sz) => {
+      const skid = new THREE.Mesh(skidGeo, goldAccentMat);
+      skid.position.set(0.1, -0.68, sz);
+      vipHeliGroup!.add(skid);
+    });
+    vipHeliRotor = new THREE.Group();
+    vipHeliRotor.position.set(0, 0.62, 0);
+    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 6)), slateMat);
+    const blade1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.05, 0.16)), makeToon('#E2E8F0'));
+    blade1.position.y = 0.12;
+    const blade2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.05, 4.4)), makeToon('#E2E8F0'));
+    blade2.position.y = 0.12;
+    vipHeliRotor.add(mast, blade1, blade2);
+
+    vipHeliGroup.add(fuselage, cockpit, stripe, tailBoom, tailFin, vipHeliRotor);
+    vipHeliGroup.position.set(4.5, heliHoverY, -1.5);
+    scene.add(vipHeliGroup);
+  }
+
   // Day / Night Switcher
-  const dayBg = new THREE.Color('#DCEAF6');
+  const dayBg = new THREE.Color(isAusterityHQ ? '#CBD5E1' : '#DCEAF6');
   const nightBg = new THREE.Color('#0B1424');
   const updateLightingForTimeOfDay = (targetScene: THREE.Scene, isDaytime: boolean) => {
     targetScene.background = isDaytime ? dayBg : nightBg;
-    targetScene.fog = new THREE.Fog(isDaytime ? '#DCEAF6' : '#0B1424', 54, 122);
-    ambientLight.intensity = isDaytime ? 0.72 : 0.32;
-    hemiLight.intensity = isDaytime ? 0.56 : 0.25;
-    sunLight.intensity = isDaytime ? 1.28 : 0.62;
-    sunLight.color.set(isDaytime ? '#FFF7ED' : '#93C5FD');
-    rimLight.intensity = isDaytime ? 0.45 : 0.65;
-    lawnMat.color.set(isDaytime ? '#76B25B' : '#1E3A2F');
+    targetScene.fog = new THREE.Fog(
+      isDaytime ? (isAusterityHQ ? '#CBD5E1' : '#DCEAF6') : '#0B1424',
+      54,
+      122
+    );
+    ambientLight.intensity = isDaytime ? (isAusterityHQ ? 0.56 : 0.72) : isAusterityHQ ? 0.22 : 0.32;
+    hemiLight.intensity = isDaytime ? (isAusterityHQ ? 0.44 : 0.56) : 0.25;
+    sunLight.intensity = isDaytime ? (isAusterityHQ ? 0.96 : 1.28) : isAusterityHQ ? 0.44 : 0.62;
+    sunLight.color.set(isDaytime ? (isVipGalaHQ ? '#FEF3C7' : '#FFF7ED') : '#93C5FD');
+    rimLight.intensity = isDaytime ? 0.45 : isVipGalaHQ ? 0.85 : 0.65;
+    lawnMat.color.set(isDaytime ? (isAusterityHQ ? '#648F58' : '#76B25B') : '#1E3A2F');
     towerGlassMat.map = isDaytime ? dayWinTex : nightWinTex;
     towerGlassMat.emissiveMap = isDaytime ? null : nightWinTex;
-    towerGlassMat.emissive.set(isDaytime ? '#000000' : '#FFFFFF');
-    towerGlassMat.emissiveIntensity = isDaytime ? 0 : 0.76;
+    towerGlassMat.emissive.set(isDaytime ? '#000000' : isVipGalaHQ ? '#FEF3C7' : '#FFFFFF');
+    towerGlassMat.emissiveIntensity = isDaytime ? 0 : isAusterityHQ ? 0.34 : isVipGalaHQ ? 0.94 : 0.76;
     towerGlassMat.needsUpdate = true;
     signMat.map = isDaytime ? daySignTex : nightSignTex;
     signMat.needsUpdate = true;
     if (waterMat) {
       waterMat.color.set(isDaytime ? '#0EA5E9' : '#0369A1');
-      waterMat.emissive.set(isDaytime ? '#000000' : '#38BDF8');
+      waterMat.emissive.set(isDaytime ? '#000000' : isVipGalaHQ ? '#FACC15' : '#38BDF8');
       waterMat.emissiveIntensity = isDaytime ? 0 : 0.28;
     }
     for (const m of bollardGlowMats) {
-      m.color.set(isDaytime ? '#E2E8F0' : '#FDE047');
+      m.color.set(isDaytime ? (isVipGalaHQ ? '#FDE047' : '#E2E8F0') : isAusterityHQ ? '#94A3B8' : '#FDE047');
     }
   };
 
   const animateFrame = (tSec: number, dt: number) => {
     // Scroll LED Valuation Ticker
     if (tickerTex) {
-      tickerTex.offset.x = (tickerTex.offset.x + dt * 0.14) % 1;
+      tickerTex.offset.x = (tickerTex.offset.x + dt * (isVipGalaHQ ? 0.2 : 0.14)) % 1;
     }
 
     // Waving 3D Cloth Club Flags
@@ -1496,6 +1732,27 @@ export function buildCommercialHQWebGLScene(
       w.person.leftArm.rotation.x = -stride * 0.8;
       w.person.rightArm.rotation.x = stride * 0.8;
     });
+
+    // Ultra Strike HQ Protest Pickets bobbing placards
+    for (let i = 0; i < protesters.length; i++) {
+      const pr = protesters[i];
+      const chant = Math.abs(Math.sin(tSec * 4.8 + pr.phase));
+      pr.person.bodyPivot.position.y = chant * 0.14;
+      pr.person.leftArm.rotation.x = -2.2 - chant * 0.35;
+      pr.person.rightArm.rotation.x = -2.4 - chant * 0.3;
+    }
+
+    // Executive VIP Helicopter gentle arrival hover + spinning rotor blades
+    if (vipHeliGroup && vipHeliRotor) {
+      vipHeliRotor.rotation.y += dt * 18;
+      const angle = tSec * 0.35;
+      vipHeliGroup.position.x = Math.cos(angle) * 4.8;
+      vipHeliGroup.position.z = -1.8 + Math.sin(angle) * 2.4;
+      vipHeliGroup.position.y = heliHoverY + Math.sin(tSec * 1.8) * 0.38;
+      const dx = -Math.sin(angle) * 4.8;
+      const dz = Math.cos(angle) * 2.4;
+      vipHeliGroup.rotation.y = Math.atan2(-dz, dx);
+    }
   };
 
   return {

@@ -87,9 +87,9 @@ export const STADIUM_POLICIES: StadiumPolicyInfo[] = [
     icon: 'fa-solid fa-fire',
     badgeEn: '+1 Squad OVR',
     badgeDe: '+1 Kader-GES',
-    effectEn: '+1 Squad OVR immediately & full curva fan culture with pyro, two-stick banners & club-crested flags. Note: Lacks corporate executive revenue, triggering significantly more money-issue & budget events.',
+    effectEn: '+1 Squad OVR immediately & accelerated ultra-section growth through the tiers with pyro, two-stick banners & club-crested flags. Note: Lacks corporate executive revenue, triggering significantly more money-issue & budget events.',
     effectDe: '+1 Kader-GES sofort & Heimvorteil-Hexenkessel. Hinweis: Ohne VIP-Logen fehlen Einnahmen – führt zu mehr Finanz- & Budget-Events.',
-    descEn: 'Expands safe standing and subsidizes terrace tickets. Unlocks +1 Squad OVR and transforms your ground into a vibrant wall of pyro, two-stick banners, and waving club flags, but tightens operating cash flow.',
+    descEn: 'Expands safe standing and grows the ultra section much faster as the club climbs the pyramid. Unlocks +1 Squad OVR and a vibrant curva of pyro, two-stick banners, and waving club flags, but tightens operating cash flow.',
     descDe: 'Fördert Stehplätze und bezahlbare Tickets. Bringt +1 Kader-GES und verwandelt das Heimstadion in einen Hexenkessel, drückt aber die Einnahmen.',
   },
   {
@@ -101,9 +101,9 @@ export const STADIUM_POLICIES: StadiumPolicyInfo[] = [
     icon: 'fa-solid fa-champagne-glasses',
     badgeEn: '+18% Matchday Cash',
     badgeDe: '+18% Einnahmen',
-    effectEn: '+18% Matchday & Hospitality Revenue boost every season. Note: Alienates active supporters, triggering significantly more Ultras protests & boycott events.',
+    effectEn: '+18% Matchday & Hospitality Revenue boost every season. Note: Shrinks the ultra section and triggers significantly more frequent supporter boycotts & protests.',
     effectDe: '+18% Spieltags- & Hospitality-Einnahmen pro Saison. Hinweis: Verärgert die Fanszene – führt zu deutlich mehr Ultras- & Protest-Events.',
-    descEn: 'Converts upper grandstand tiers into luxury suites, business lounges, and corporate fine dining for major sponsors and affluent clients.',
+    descEn: 'Converts prime stands into luxury suites, business lounges, and corporate dining for major sponsors—leaving a noticeably smaller ultra section and heightened risk of recurring boycotts.',
     descDe: 'Baut Oberränge zu Luxus-Logen und Business-Lounges für Sponsoren und Geschäftskunden aus.',
   },
   {
@@ -115,9 +115,9 @@ export const STADIUM_POLICIES: StadiumPolicyInfo[] = [
     icon: 'fa-solid fa-child-reaching',
     badgeEn: '+10% Youth & +25% Fans',
     badgeDe: '+10% Jugend & +25% Fans',
-    effectEn: '+10% Youth Academy Graduate Promotion Chance & +25% Accelerated Fanbase Growth per season. Normal event distribution.',
+    effectEn: '+10% Youth Academy Graduate Promotion Chance & +25% Accelerated Fanbase Growth per season, with steadier, slower ultra-section growth. Normal event distribution.',
     effectDe: '+10% Höhere Übernahmequote für Jugendtalente & +25% Schnelleres Fan-Wachstum. Normale Event-Verteilung.',
-    descEn: 'Subsidizes matchday entry for children and local families. Grants a +10% promotion boost to graduating prospects and accelerates fanbase expansion.',
+    descEn: 'Subsidizes matchday entry for children and local families. Grants a +10% promotion boost to graduating prospects and accelerates fanbase expansion while keeping ultra-section growth more gradual.',
     descDe: 'Sichert bezahlbare Eintrittspreise für Familien. Erhöht die Übernahmechancen von Nachwuchsspielern um +10% und vergrößert die Fanbasis.',
   },
 ];
@@ -141,27 +141,27 @@ export const getSupporterBreakdown = (
 
   // Modulate allocations according to the club's chosen grandstand policy
   if (policy === 'ultras') {
-    pUltras += 4;
+    pUltras += 6;
     pFanClubs += 2;
-    pGeneral -= 3;
-    pCasuals -= 2;
+    pGeneral -= 4;
+    pCasuals -= 3;
     pVip -= 1;
   } else if (policy === 'commercial') {
-    pVip += 4;
-    pCasuals += 2;
+    pVip += 6;
+    pCasuals += 3;
     pGeneral -= 3;
-    pUltras -= 2;
+    pUltras -= 5;
     pFanClubs -= 1;
   } else if (policy === 'family') {
     pGeneral += 5;
-    pCasuals += 2;
-    pUltras -= 3;
+    pCasuals += 1;
+    pUltras -= 2;
     pFanClubs -= 2;
     pVip -= 2;
   }
 
   // Bound minimum allocations
-  pUltras = Math.max(8, pUltras);
+  pUltras = Math.max(5, pUltras);
   pFanClubs = Math.max(20, pFanClubs);
   pGeneral = Math.max(25, pGeneral);
   pCasuals = Math.max(4, pCasuals);
