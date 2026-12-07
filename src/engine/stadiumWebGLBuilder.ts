@@ -34,6 +34,7 @@ import {
   ArenaMediaLevel,
   CrowdSection,
   FAN_3D_METRICS,
+  GoalCelebrationSide,
   PLAYER_3D_METRICS,
   StadiumDimensions3D,
   StadiumSeatLayoutBuffers,
@@ -43,6 +44,7 @@ import {
   computeUltrasSectionTierScale,
   evaluateInstancedFanWave,
   hashDeterministic,
+  isFanOnAwaySide,
   isSeatOccupied,
   isWorldCupAwayHalfSeat,
   isCommercializedGoalLightShowAllowed,
@@ -206,7 +208,8 @@ export interface StadiumWebGLSceneRig {
     tSec: number,
     isLive: boolean,
     isGoal: boolean,
-    isUltrasPolicy: boolean
+    isUltrasPolicy: boolean,
+    goalSide?: GoalCelebrationSide
   ) => void;
   animateAtmosphereFrame: (
     tSec: number,
@@ -217,6 +220,7 @@ export interface StadiumWebGLSceneRig {
       isDaytime: boolean;
       isLive: boolean;
       isGoal: boolean;
+      goalSide?: GoalCelebrationSide;
       occPct: number;
       stadiumPolicy: string;
       allowPyro?: boolean;
@@ -5291,10 +5295,37 @@ export function buildStadiumWebGLScene(
     new THREE.BoxGeometry(FAN_3D_METRICS.scarfWidth, FAN_3D_METRICS.scarfHeight, FAN_3D_METRICS.scarfDepth)
   );
 
+  // Subtle striped woven football scarf texture (white base tinted per-instance by club/away colors)
+  const scarfTexCanvas = document.createElement('canvas');
+  scarfTexCanvas.width = 64;
+  scarfTexCanvas.height = 16;
+  const sCtx = scarfTexCanvas.getContext('2d');
+  if (sCtx) {
+    sCtx.fillStyle = '#FFFFFF';
+    sCtx.fillRect(0, 0, 64, 16);
+    // Classic vertical bar stripes along the outstretched scarf length
+    sCtx.fillStyle = '#C8D0DC';
+    for (let sx = 6; sx < 58; sx += 10) {
+      sCtx.fillRect(sx, 0, 4, 16);
+    }
+    // Crisp top/bottom hem border
+    sCtx.fillStyle = '#E2E8F0';
+    sCtx.fillRect(0, 0, 64, 2);
+    sCtx.fillRect(0, 14, 64, 2);
+    // Short tasseled fringe ends on left and right
+    sCtx.fillStyle = '#94A3B8';
+    sCtx.fillRect(0, 0, 3, 16);
+    sCtx.fillRect(61, 0, 3, 16);
+  }
+  const scarfTex = trackTex(new THREE.CanvasTexture(scarfTexCanvas));
+  scarfTex.colorSpace = THREE.SRGBColorSpace;
+  scarfTex.magFilter = THREE.LinearFilter;
+  scarfTex.minFilter = THREE.LinearFilter;
+
   const seatMat = makeToon('#FFFFFF');
   const torsoMat = makeToon('#FFFFFF');
   const headMat = makeToon('#FFFFFF');
-  const scarfMat = makeToon('#FFFFFF');
+  const scarfMat = makeToon('#FFFFFF', { map: scarfTex });
 
   const seatMesh = new THREE.InstancedMesh(seatGeo, seatMat, Math.max(1, layout.count));
   const fanTorsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, Math.max(1, layout.count));
@@ -5671,13 +5702,21 @@ export function buildStadiumWebGLScene(
     tSec: number,
     isLive: boolean,
     isGoal: boolean,
-    isUltrasPolicy: boolean
+    isUltrasPolicy: boolean,
+    goalSide?: GoalCelebrationSide
   ) => {
     if (occupiedCount === 0) return;
+
+    const effectiveGoalSide: GoalCelebrationSide = isGoal
+      ? goalSide === undefined
+        ? 'home'
+        : goalSide
+      : null;
 
     for (let k = 0; k < occupiedCount; k++) {
       const i = occupiedIndices[k];
       const sec = layout.section[i] as CrowdSection;
+      const isAwayFan = isFanOnAwaySide(sec, layout.x[i], currentWorldCupActive);
       const { jumpY } = evaluateInstancedFanWave(
         layout.bowlAngle[i],
         layout.phase[i],
@@ -5686,7 +5725,10 @@ export function buildStadiumWebGLScene(
         tSec,
         isLive,
         isGoal,
-        isUltrasPolicy
+        isUltrasPolicy,
+        layout.rowFrac[i],
+        effectiveGoalSide,
+        isAwayFan
       );
       const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
       const bx = layout.x[i];
@@ -5694,14 +5736,18 @@ export function buildStadiumWebGLScene(
       const bz = layout.z[i];
       const rot = layout.rotY[i];
       const hop = jumpY * 0.92 * standMetrics.hopMultiplier;
+      // Subtle organic upper-body sway proportional to jump energy (wild cheerers lean slightly, bobbers stay steadier)
+      const bodySway =
+        Math.sin(tSec * 3.8 * layout.freq[i] + layout.phase[i]) * Math.min(0.075, hop * 0.18);
 
       dummy.position.set(bx, by + standMetrics.torsoOffsetY + hop, bz);
-      dummy.rotation.set(0, rot, 0);
+      dummy.rotation.set(0, rot, bodySway);
       dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
       dummy.updateMatrix();
       fanTorsoMesh.setMatrixAt(i, dummy.matrix);
 
       dummy.position.set(bx, by + standMetrics.headOffsetY + hop, bz);
+      dummy.rotation.set(0, rot, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       fanHeadMesh.setMatrixAt(i, dummy.matrix);
@@ -5711,6 +5757,7 @@ export function buildStadiumWebGLScene(
       const sIdx = occupiedScarfIndices[k];
       const i = layout.scarfSeatIndex[sIdx];
       const sec = layout.section[i] as CrowdSection;
+      const isAwayFan = isFanOnAwaySide(sec, layout.x[i], currentWorldCupActive);
       const { jumpY, scarfLift, scarfTilt } = evaluateInstancedFanWave(
         layout.bowlAngle[i],
         layout.phase[i],
@@ -5719,21 +5766,40 @@ export function buildStadiumWebGLScene(
         tSec,
         isLive,
         isGoal,
-        isUltrasPolicy
+        isUltrasPolicy,
+        layout.rowFrac[i],
+        effectiveGoalSide,
+        isAwayFan
       );
       const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
-      const visible = scarfLift > 0.22;
-      dummy.position.set(
-        layout.x[i],
-        layout.y[i] +
-          standMetrics.scarfOffsetY +
-          jumpY * 0.92 * standMetrics.hopMultiplier +
-          scarfLift * 0.16,
-        layout.z[i]
-      );
-      dummy.rotation.set(0, layout.rotY[i], scarfTilt * 1.15);
-      const s = visible ? 0.8 + scarfLift * 0.24 : 0;
-      dummy.scale.set(s, s, s);
+      // Smooth scarf-raise curve so scarves glide cleanly overhead without abrupt pop-in
+      const raiseNorm = Math.max(0, Math.min(1, (scarfLift - 0.14) / 0.86));
+      const smoothRaise = raiseNorm * raiseNorm * (3 - 2 * raiseNorm);
+      if (smoothRaise <= 0.01) {
+        dummy.position.set(layout.x[i], layout.y[i] + standMetrics.scarfOffsetY, layout.z[i]);
+        dummy.rotation.set(0, layout.rotY[i], 0);
+        dummy.scale.set(0, 0, 0);
+      } else {
+        const hop = jumpY * 0.92 * standMetrics.hopMultiplier;
+        const chantNod =
+          Math.sin(tSec * 4.6 * layout.freq[i] + layout.phase[i]) * 0.14 * smoothRaise;
+        dummy.position.set(
+          layout.x[i],
+          layout.y[i] + standMetrics.scarfOffsetY + hop + smoothRaise * 0.24,
+          layout.z[i]
+        );
+        dummy.rotation.set(
+          chantNod,
+          layout.rotY[i],
+          scarfTilt * (0.65 + smoothRaise * 0.65)
+        );
+        // Stretch open horizontally as the spectator lifts the scarf taut between both hands
+        dummy.scale.set(
+          0.45 + smoothRaise * 0.65,
+          0.55 + smoothRaise * 0.55,
+          0.8 + smoothRaise * 0.25
+        );
+      }
       dummy.updateMatrix();
       scarfMesh.setMatrixAt(sIdx, dummy.matrix);
     }
@@ -6214,6 +6280,7 @@ export function buildStadiumWebGLScene(
       isDaytime: boolean;
       isLive: boolean;
       isGoal: boolean;
+      goalSide?: GoalCelebrationSide;
       occPct: number;
       stadiumPolicy: string;
       allowPyro?: boolean;
@@ -6239,6 +6306,13 @@ export function buildStadiumWebGLScene(
     const isLegendMode = rareType === 'club_legend_testimonial';
 
     const isWC = currentWorldCupActive;
+    const effectiveGoalSide: GoalCelebrationSide = opts.isGoal
+      ? opts.goalSide === undefined
+        ? 'home'
+        : opts.goalSide
+      : null;
+    const isHomeGoal = effectiveGoalSide === 'home';
+    const isAwayGoal = effectiveGoalSide === 'away';
     const isUltrasPolicy = opts.stadiumPolicy === 'ultras' && !isUltraStrike && !isStadiumBan;
     const showCrowdFx =
       !opts.emptyBowl &&
@@ -6262,9 +6336,12 @@ export function buildStadiumWebGLScene(
     const animateTwoStickBanners = (policyGroups.ultras.userData as Record<string, unknown>)
       .animateTwoStickBanners as ((t: number, amp: number) => void) | undefined;
     if (isUltrasPolicy && animateTwoStickBanners) {
+      // Home curva banners surge only on home goals and fall still when conceding an away goal
       const bounceAmp = showCrowdFx
-        ? opts.isGoal
+        ? isHomeGoal
           ? 0.45
+          : isAwayGoal
+          ? 0.04
           : opts.isLive
           ? 0.28
           : 0.16
@@ -6272,7 +6349,7 @@ export function buildStadiumWebGLScene(
       animateTwoStickBanners(tSec, bounceAmp);
     }
 
-    // 1. Waving 3D Club-Logo Cloth Flags (vertex ripple + pole sway; away flag count scales with away turnout!)
+    // 1. Waving 3D Club-Logo Cloth Flags (side-aware: scoring end erupts while conceding end droops quietly)
     const allowedAwayFlags = isWC
       ? 99
       : currentAwayEndFill >= 0.62
@@ -6295,33 +6372,60 @@ export function buildStadiumWebGLScene(
       }
       fl.group.visible = visible;
       if (!visible) continue;
+      const flagIsAway = fl.section === 'away';
+      const flagCelebrating = (isHomeGoal && !flagIsAway) || (isAwayGoal && flagIsAway);
+      const flagConceding = (isHomeGoal && flagIsAway) || (isAwayGoal && !flagIsAway);
       // Subtle Home Curva club-logo flag presence boost under Ultras First or Legend Testimonial
       const flagScale = (isUltrasPolicy || isLegendMode) && fl.section === 'home' ? 1.12 : 1.0;
       fl.group.scale.setScalar(flagScale);
-      const swaySpeed = opts.isGoal ? 6.4 : isUltras || isLegendMode ? 5.4 : opts.isLive ? 4.4 : 2.9;
+      const swaySpeed = flagCelebrating
+        ? 6.6
+        : flagConceding
+        ? 1.1
+        : isUltras || isLegendMode
+        ? 5.4
+        : opts.isLive
+        ? 4.4
+        : 2.9;
       fl.group.rotation.z =
         Math.sin(tSec * swaySpeed + fl.phase) *
-        (opts.isGoal ? 0.25 : isUltras || isLegendMode ? 0.2 : 0.13);
+        (flagCelebrating ? 0.26 : flagConceding ? 0.03 : isUltras || isLegendMode ? 0.2 : 0.13);
       const posAttr = fl.cloth.geometry.attributes.position as THREE.BufferAttribute;
       const arr = posAttr.array as Float32Array;
       const base = fl.basePositions;
       for (let v = 0; v < posAttr.count; v++) {
         const bx = base[v * 3];
-        const amp = (bx / 1.45) * (opts.isGoal ? 0.27 : isUltras || isLegendMode ? 0.22 : 0.16);
+        const amp =
+          (bx / 1.45) *
+          (flagCelebrating ? 0.28 : flagConceding ? 0.04 : isUltras || isLegendMode ? 0.22 : 0.16);
         arr[v * 3 + 2] =
-          Math.sin(tSec * (opts.isGoal ? 11.8 : isUltras || isLegendMode ? 8.8 : 7.2) - bx * 3.6 + fl.phase) * amp;
+          Math.sin(
+            tSec *
+              (flagCelebrating
+                ? 12.0
+                : flagConceding
+                ? 2.4
+                : isUltras || isLegendMode
+                ? 8.8
+                : 7.2) -
+              bx * 3.6 +
+              fl.phase
+          ) * amp;
       }
       posAttr.needsUpdate = true;
     }
 
     // 2. Intermittent On-and-Off Glowing Pyro Flares + Rising 3D Smoke Plumes
-    // (Natural choreographed curva bursts with calm breathing windows; continuous full eruption on Goals!)
-    const awayPyroAllowed = isWC || opts.isGoal || currentAwayEndFill >= 0.56;
+    // (Side-aware: only the scoring team's supporters erupt in pyro; conceding supporters stay silent!)
+    const awayPyroAllowed = isWC || isAwayGoal || (!isHomeGoal && currentAwayEndFill >= 0.56);
     for (let i = 0; i < pyroEmitters.length; i++) {
       const em = pyroEmitters[i];
-      const env = computePyroBurstEnvelope(tSec, opts.isGoal, isUltras, (em.phase % 1.2) * 0.65);
+      const emCelebrating = (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway);
+      const emStunned = (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway);
+      const env = computePyroBurstEnvelope(tSec, emCelebrating, isUltras, (em.phase % 1.2) * 0.65);
       if (
         !pyroEnabled ||
+        emStunned ||
         env.flareIntensity <= 0.02 ||
         (isUltraStrike && !em.isAway) ||
         (em.isAway && !awayPyroAllowed) ||
@@ -6335,7 +6439,7 @@ export function buildStadiumWebGLScene(
       const pulse =
         (0.78 +
           Math.sin(tSec * 15 + em.phase) * 0.3 +
-          (opts.isGoal || isUltras ? 0.38 : 0)) *
+          (emCelebrating || isUltras ? 0.38 : 0)) *
         env.flareIntensity;
       dummy.position.set(em.x, em.y + 0.36, em.z);
       dummy.rotation.set(0, tSec * 3.4, 0);
@@ -6349,12 +6453,15 @@ export function buildStadiumWebGLScene(
 
     for (let i = 0; i < SMOKE_COUNT; i++) {
       const em = pyroEmitters.length > 0 ? pyroEmitters[i % pyroEmitters.length] : null;
+      const emCelebrating = em ? (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway) : false;
+      const emStunned = em ? (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway) : false;
       const env = em
-        ? computePyroBurstEnvelope(tSec, opts.isGoal, isUltras, (em.phase % 1.2) * 0.65)
+        ? computePyroBurstEnvelope(tSec, emCelebrating, isUltras, (em.phase % 1.2) * 0.65)
         : { flareIntensity: 0, smokeIntensity: 0 };
       if (
         !pyroEnabled ||
         !em ||
+        emStunned ||
         env.smokeIntensity <= 0.02 ||
         (isUltraStrike && !em.isAway) ||
         (em.isAway && !awayPyroAllowed) ||
@@ -6365,14 +6472,14 @@ export function buildStadiumWebGLScene(
         smokeMesh.setMatrixAt(i, dummy.matrix);
         continue;
       }
-      const life = ((tSec * (opts.isGoal ? 0.48 : isUltras ? 0.36 : 0.3) + (i / SMOKE_COUNT) * 3.7 + em.phase) % 1);
-      const rise = life * (opts.isGoal ? 6.8 : isUltras ? 5.4 : 4.5);
+      const life = ((tSec * (emCelebrating ? 0.48 : isUltras ? 0.36 : 0.3) + (i / SMOKE_COUNT) * 3.7 + em.phase) % 1);
+      const rise = life * (emCelebrating ? 6.8 : isUltras ? 5.4 : 4.5);
       const driftX = (em.isAway ? -1 : 1) * life * 1.9 + Math.sin(tSec * 1.4 + i) * 0.4;
       const driftZ = Math.cos(tSec * 1.1 + i * 0.7) * 0.58 * life;
       const puffScale =
         Math.sin(life * Math.PI) *
         (0.66 + life * 1.44) *
-        (opts.isGoal ? 1.28 : isUltras ? 1.18 : 0.85) *
+        (emCelebrating ? 1.28 : isUltras ? 1.18 : 0.85) *
         env.smokeIntensity;
       dummy.position.set(em.x + driftX, em.y + 0.52 + rise, em.z + driftZ);
       dummy.rotation.set(life * 2, life * 1.5, i);
@@ -6384,10 +6491,14 @@ export function buildStadiumWebGLScene(
     smokeMesh.instanceMatrix.needsUpdate = true;
     if (smokeMesh.instanceColor) smokeMesh.instanceColor.needsUpdate = true;
 
-    // 3. Tumbling Club Confetti Ribbons (or Full-Arena World Cup / Legend Testimonial Golden Showers!)
+    // 3. Tumbling Club Confetti Ribbons (Home Curva confetti only celebrates Home goals, not Away goals!)
     const fullArenaConfetti = isWC || isLegendMode;
+    const homeGoalConfetti = isHomeGoal || (isWC && isAwayGoal);
     const showConfetti =
-      showCrowdFx && !isUltraStrike && (opts.isGoal || isUltras || opts.isLive || fullArenaConfetti);
+      showCrowdFx &&
+      !isUltraStrike &&
+      (!isAwayGoal || isWC) &&
+      (homeGoalConfetti || isUltras || opts.isLive || fullArenaConfetti);
     for (let i = 0; i < CONFETTI_COUNT; i++) {
       if (!showConfetti) {
         dummy.scale.set(0, 0, 0);
@@ -6396,25 +6507,25 @@ export function buildStadiumWebGLScene(
         continue;
       }
       const seed = i * 11.7;
-      const fall = ((tSec * (opts.isGoal ? 0.58 : fullArenaConfetti ? 0.42 : 0.28) + hashDeterministic(seed)) % 1);
+      const fall = ((tSec * (homeGoalConfetti ? 0.58 : fullArenaConfetti ? 0.42 : 0.28) + hashDeterministic(seed)) % 1);
       const cx = fullArenaConfetti
         ? (hashDeterministic(seed + 1) - 0.5) * (dims.standInnerX * 2.35)
         : -(dims.standInnerX + 1.2) +
-          (hashDeterministic(seed + 1) - 0.35) * (opts.isGoal ? 12 : 6.5);
+          (hashDeterministic(seed + 1) - 0.35) * (homeGoalConfetti ? 12 : 6.5);
       const cz = fullArenaConfetti
         ? (hashDeterministic(seed + 2) - 0.5) * (dims.standInnerZ * 2.35)
         : (hashDeterministic(seed + 2) - 0.5) * dims.straightHalfZ * 2.1;
       const cy = 1.2 + (1 - fall) * (dims.standHeight + (fullArenaConfetti ? 6.5 : 4.2));
       dummy.position.set(cx + Math.sin(tSec * 3.2 + i) * 0.65, cy, cz);
       dummy.rotation.set(tSec * 4 + i, tSec * 3.1 + i * 0.7, tSec * 2.2);
-      const s = opts.isGoal ? 1.45 : currentWorldCupFinal || isLegendMode ? 1.28 : isWC ? 1.15 : 0.85;
+      const s = homeGoalConfetti ? 1.45 : currentWorldCupFinal || isLegendMode ? 1.28 : isWC ? 1.15 : 0.85;
       dummy.scale.set(s, s, s);
       dummy.updateMatrix();
       confettiMesh.setMatrixAt(i, dummy.matrix);
     }
     confettiMesh.instanceMatrix.needsUpdate = true;
 
-    // 4. Camera Flashes across all stands (amplified for World Cup & Club Legend Testimonial!)
+    // 4. Camera Flashes across stands (side-aware during goals: celebrating end flashes, conceding side dims)
     for (let i = 0; i < FLASH_COUNT; i++) {
       const sp = flashSpots[i];
       if (!showCrowdFx) {
@@ -6423,11 +6534,31 @@ export function buildStadiumWebGLScene(
         flashMesh.setMatrixAt(i, dummy.matrix);
         continue;
       }
+      const flashIsAway = isWC ? sp.x > 0 : sp.x > dims.standInnerX * 0.82;
+      const flashCelebrating = (isHomeGoal && !flashIsAway) || (isAwayGoal && flashIsAway);
+      const flashConceding = (isHomeGoal && flashIsAway) || (isAwayGoal && !flashIsAway);
       const v = Math.sin(tSec * sp.speed + sp.phase);
-      const threshold = opts.isGoal ? 0.70 : isWC || isLegendMode ? 0.76 : !opts.isDaytime ? 0.84 : 0.92;
+      const threshold = flashCelebrating
+        ? 0.68
+        : flashConceding
+        ? 0.97
+        : isWC || isLegendMode
+        ? 0.76
+        : !opts.isDaytime
+        ? 0.84
+        : 0.92;
       const active = v > threshold;
       const s = active
-        ? ((v - threshold) / (1 - threshold)) * (opts.isGoal ? 1.55 : isWC || isLegendMode ? 1.4 : !opts.isDaytime ? 1.25 : 0.9)
+        ? ((v - threshold) / (1 - threshold)) *
+          (flashCelebrating
+            ? 1.55
+            : flashConceding
+            ? 0.45
+            : isWC || isLegendMode
+            ? 1.4
+            : !opts.isDaytime
+            ? 1.25
+            : 0.9)
         : 0;
       dummy.position.set(sp.x, sp.y, sp.z);
       dummy.rotation.set(0, tSec * 4, 0);
@@ -6531,8 +6662,9 @@ export function buildStadiumWebGLScene(
       pitchMat.color.set('#FFFFFF');
     }
 
-    // Volumetric floodlight beams at night / haze / derby (goal strobe only in Tier 1-2 commercial football)
-    const goalAllowed = opts.isGoal && !isStadiumBan && !isUltraStrike && !opts.emptyBowl;
+    // Volumetric floodlight beams at night / haze / derby (home-stadium goal light-show triggers on Home goals, or any goal in neutral-venue World Cup)
+    const goalAllowed =
+      (isHomeGoal || (isAwayGoal && isWC)) && !isStadiumBan && !isUltraStrike && !opts.emptyBowl;
     const goalLightShowActive = goalAllowed && isCommercialLightShow;
     const showBeams = !opts.isDaytime && !opts.emptyBowl && (isHaze || opts.isDerby || goalLightShowActive);
     floodlightBeamGroup.visible = showBeams;

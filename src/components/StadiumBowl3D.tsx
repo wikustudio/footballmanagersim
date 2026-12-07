@@ -36,8 +36,10 @@ import { ClubLogo } from './ClubLogo';
 import { JumbotronOverlaySpec, NightFlashSpot, StadiumLivePitchLayer } from './StadiumLivePitchLayer';
 import { StadiumAtmosphereCanvas } from './StadiumAtmosphereCanvas';
 import {
+  type GoalCelebrationSide,
   computeUltrasSectionTierScale,
   isCommercializedGoalLightShowAllowed,
+  resolveLive3DGoalSide,
 } from '../engine/stadiumWebGLCrowd';
 import { buildStadiumAtmosphereScene } from '../engine/stadiumAtmosphereEngine';
 import type { WorldCupAtmosphereConfig } from '../engine/stadiumWebGLBuilder';
@@ -164,6 +166,7 @@ interface StadiumBowl3DProps {
   hideTopHud?: boolean;
   initialTimeOfDay?: MatchTimeOfDay | 'auto';
   forcedMatchPhase?: MatchPhase | null;
+  forcedGoalSide?: GoalCelebrationSide;
   shootoutState?: ShootoutChoreographyState | null;
   customTopBoardText?: string;
   customBottomBoardText?: string;
@@ -234,6 +237,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   hideTopHud = false,
   initialTimeOfDay = 'auto',
   forcedMatchPhase = null,
+  forcedGoalSide = null,
   shootoutState = null,
   customTopBoardText,
   customBottomBoardText,
@@ -3658,6 +3662,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             currentOutcome={currentOutcome}
             subTick={subTick}
             forcedMatchPhase={forcedMatchPhase}
+            forcedGoalSide={forcedGoalSide}
             shootoutState={shootoutState}
             tacticLabel={tacticLabel}
             userGoals={userGoals}
@@ -6330,6 +6335,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           scene={atmosphereScene}
           isLive={isLive}
           isGoal={matchPhase === 'goal'}
+          goalSide={resolveLive3DGoalSide({
+            isGoal: matchPhase === 'goal',
+            forcedGoalSide,
+            shootoutActive: shootoutState?.active,
+            shootoutScored: shootoutState?.scored,
+            shootoutTaker: shootoutState?.taker,
+            outcomeUserGoals: currentOutcome?.userGoals ?? userGoals,
+            outcomeOppGoals: currentOutcome?.oppGoals ?? oppGoals,
+            subTick,
+          })}
           isDaytime={isDaytime}
           commercialGoalLightShow={isCommercializedGoalLightShowAllowed(club.tier, worldCupMode?.active)}
           enabled={!emptyBowl && isMatchdayActive}
@@ -7117,6 +7132,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           scene={atmosphereScene}
           isLive={isLive}
           isGoal={matchPhase === 'goal'}
+          goalSide={resolveLive3DGoalSide({
+            isGoal: matchPhase === 'goal',
+            forcedGoalSide,
+            shootoutActive: shootoutState?.active,
+            shootoutScored: shootoutState?.scored,
+            shootoutTaker: shootoutState?.taker,
+            outcomeUserGoals: currentOutcome?.userGoals ?? userGoals,
+            outcomeOppGoals: currentOutcome?.oppGoals ?? oppGoals,
+            subTick,
+          })}
           isDaytime={isDaytime}
           commercialGoalLightShow={isCommercializedGoalLightShowAllowed(club.tier, worldCupMode?.active)}
           enabled={!emptyBowl && isMatchdayActive}

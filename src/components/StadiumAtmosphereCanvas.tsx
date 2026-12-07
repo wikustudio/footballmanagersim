@@ -8,11 +8,14 @@ import {
   evaluateSmokePuff,
 } from '../engine/stadiumAtmosphereEngine';
 
+import type { GoalCelebrationSide } from '../engine/stadiumWebGLCrowd';
+
 export interface StadiumAtmosphereCanvasProps {
   layer: 'back' | 'front';
   scene: StadiumAtmosphereScene;
   isLive: boolean;
   isGoal: boolean;
+  goalSide?: GoalCelebrationSide;
   isDaytime: boolean;
   /** Commercialized Tier 1-2 / World Cup goal light-show & animated LED perimeter gimmicks */
   commercialGoalLightShow?: boolean;
@@ -32,13 +35,14 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
   scene,
   isLive,
   isGoal,
+  goalSide = null,
   isDaytime,
   commercialGoalLightShow = false,
   enabled,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const stateRef = useRef({ scene, isLive, isGoal, isDaytime, commercialGoalLightShow, enabled });
-  stateRef.current = { scene, isLive, isGoal, isDaytime, commercialGoalLightShow, enabled };
+  const stateRef = useRef({ scene, isLive, isGoal, goalSide, isDaytime, commercialGoalLightShow, enabled });
+  stateRef.current = { scene, isLive, isGoal, goalSide, isDaytime, commercialGoalLightShow, enabled };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -88,7 +92,10 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         return;
       }
 
-      const { scene: sc, isLive: live, isGoal: goal, isDaytime: daytime, commercialGoalLightShow } = cur;
+      const { scene: sc, isLive: live, isGoal: goal, goalSide: activeGoalSide, isDaytime: daytime, commercialGoalLightShow } = cur;
+      const effectiveGoalSide: GoalCelebrationSide = goal ? (activeGoalSide ?? 'home') : null;
+      const isHomeGoal = effectiveGoalSide === 'home';
+      const isAwayGoal = effectiveGoalSide === 'away';
       const tSec = (nowMs - startMs) * 0.001;
 
       // Reset & clear full backing store
@@ -101,18 +108,18 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
 
       const fans = layer === 'back' ? sc.backFans : sc.frontFans;
 
-      // 1. PITCHSIDE ANIMATED LED PERIMETER SWEEP & GOAL FLASH (Back layer, strictly Tier 1-2 commercial football)
+      // 1. PITCHSIDE ANIMATED LED PERIMETER SWEEP & GOAL FLASH (Back layer, home goals only in Tier 1-2 commercial football)
       if (layer === 'back' && commercialGoalLightShow && sc.ledSegments.length > 0) {
         ctx.save();
         ctx.lineCap = 'round';
-        const sweepSpeed = goal ? 7.5 : live ? 4.4 : 2.6;
+        const sweepSpeed = isHomeGoal ? 7.5 : live ? 4.4 : 2.6;
         for (let i = 0; i < sc.ledSegments.length; i++) {
           const seg = sc.ledSegments[i];
           const pulse = 0.5 + 0.5 * Math.sin(tSec * sweepSpeed - seg.phase);
           if (pulse < 0.25) continue;
-          const alpha = (pulse - 0.25) * (goal ? 0.85 : daytime ? 0.48 : 0.72);
+          const alpha = (pulse - 0.25) * (isHomeGoal ? 0.85 : daytime ? 0.48 : 0.72);
           // Outer soft LED glow
-          ctx.strokeStyle = goal ? '#FEF08A' : seg.color;
+          ctx.strokeStyle = isHomeGoal ? '#FEF08A' : seg.color;
           ctx.globalAlpha = alpha * 0.65;
           ctx.lineWidth = 3.2;
           ctx.beginPath();
@@ -121,7 +128,7 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
           ctx.stroke();
 
           // Travelling bright broadcast highlight band along the board
-          const headT = ((tSec * (goal ? 1.4 : 0.75) + i * 0.21) % 1);
+          const headT = ((tSec * (isHomeGoal ? 1.4 : 0.75) + i * 0.21) % 1);
           const hx1 = seg.x1 + (seg.x2 - seg.x1) * Math.max(0, headT - 0.16);
           const hy1 = seg.y1 + (seg.y2 - seg.y1) * Math.max(0, headT - 0.16);
           const hx2 = seg.x1 + (seg.x2 - seg.x1) * Math.min(1, headT + 0.16);
@@ -137,13 +144,13 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         ctx.restore();
       }
 
-      // 2. ANIMATED BOUNCING & SCARF-WAVING SUPPORTERS (Mexican Wave + Chants + Goal Eruption)
+      // 2. ANIMATED BOUNCING & SCARF-WAVING SUPPORTERS (Mexican Wave + Chants + Side-Aware Goal Eruption)
       if (fans.length > 0) {
         ctx.save();
         ctx.lineCap = 'round';
         for (let i = 0; i < fans.length; i++) {
           const f = fans[i];
-          const motion = evaluateFanMotion(f, tSec, live, goal);
+          const motion = evaluateFanMotion(f, tSec, live, goal, effectiveGoalSide);
           const fx = f.x + motion.swayX;
           const fy = f.y + motion.dy;
           const s = f.scale;
@@ -216,7 +223,7 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         for (let i = 0; i < sc.flags.length; i++) {
           const fl = sc.flags[i];
           if (fl.layer !== layer) continue;
-          const wave = evaluateFlagWave(fl, tSec, live, goal);
+          const wave = evaluateFlagWave(fl, tSec, live, goal, effectiveGoalSide);
           const topY = fl.y - fl.poleHeight;
           const h = fl.flagHeight;
 
@@ -271,15 +278,19 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         ctx.restore();
       }
 
-      // 4. GLOWING ULTRAS PYRO FLARES & CONTINUOUS RISING CURLING SMOKE PLUMES (Back layer)
+      // 4. GLOWING ULTRAS PYRO FLARES & CONTINUOUS RISING CURLING SMOKE PLUMES (Back layer, side-aware on goals)
       if (layer === 'back' && sc.pyros.length > 0) {
         ctx.save();
         const puffsPerPyro = 6;
         for (let i = 0; i < sc.pyros.length; i++) {
           const py = sc.pyros[i];
+          const pyAway = Boolean(py.isAway);
+          const pyCelebrating = (isHomeGoal && !pyAway) || (isAwayGoal && pyAway);
+          const pyStunned = (isHomeGoal && pyAway) || (isAwayGoal && !pyAway);
+          if (pyStunned) continue;
           // Drifting translucent smoke puffs
           for (let p = 0; p < puffsPerPyro; p++) {
-            const puff = evaluateSmokePuff(py, p, puffsPerPyro, tSec, goal);
+            const puff = evaluateSmokePuff(py, p, puffsPerPyro, tSec, pyCelebrating);
             if (puff.opacity <= 0.01) continue;
             const grad = ctx.createRadialGradient(
               puff.x,
@@ -301,7 +312,7 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
 
           // Pulsing incandescent flare halo & white-hot core
           const flicker = 0.78 + 0.22 * Math.sin(tSec * 14.5 + py.phase * 3.1);
-          const haloR = (py.boost || goal ? 10.5 : 7.2) * flicker;
+          const haloR = (py.boost || pyCelebrating ? 10.5 : 7.2) * flicker;
           const flareGrad = ctx.createRadialGradient(py.x, py.y, 0.8, py.x, py.y, haloR);
           flareGrad.addColorStop(0, '#FEF9C3');
           flareGrad.addColorStop(0.35, py.glowColor);
@@ -315,22 +326,22 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
           ctx.globalAlpha = 0.95;
           ctx.fillStyle = '#FEF9C3';
           ctx.beginPath();
-          ctx.arc(py.x, py.y, py.boost || goal ? 2.4 : 1.85, 0, Math.PI * 2);
+          ctx.arc(py.x, py.y, py.boost || pyCelebrating ? 2.4 : 1.85, 0, Math.PI * 2);
           ctx.fill();
         }
         ctx.restore();
       }
 
-      // 5. FLUTTERING CLUB-COLOR TICKER-TAPE & GOAL CONFETTI (Back layer)
-      if (layer === 'back' && sc.confetti.length > 0) {
+      // 5. FLUTTERING CLUB-COLOR TICKER-TAPE & GOAL CONFETTI (Back layer — pauses on away goals)
+      if (layer === 'back' && sc.confetti.length > 0 && !isAwayGoal) {
         ctx.save();
-        const speedMul = goal ? 1.85 : live ? 1.3 : 0.9;
+        const speedMul = isHomeGoal ? 1.85 : live ? 1.3 : 0.9;
         for (let i = 0; i < sc.confetti.length; i++) {
           const cf = sc.confetti[i];
           const cycle = ((tSec * 0.26 * speedMul + cf.phase * 0.16) % 1);
           const cy = cf.y - cf.fallSpan * 0.4 + cycle * cf.fallSpan;
           const cx = cf.x + Math.sin(tSec * 2.2 + cf.phase) * 5.2 + cf.driftX * cycle;
-          const alpha = Math.sin(cycle * Math.PI) * (goal ? 0.94 : 0.74);
+          const alpha = Math.sin(cycle * Math.PI) * (isHomeGoal ? 0.94 : 0.74);
           if (alpha <= 0.04) continue;
 
           ctx.save();
@@ -351,7 +362,7 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         for (let i = 0; i < sc.flashes.length; i++) {
           const fl = sc.flashes[i];
           if (fl.layer !== layer) continue;
-          const intensity = evaluateCameraFlash(fl, tSec, daytime, live, goal);
+          const intensity = evaluateCameraFlash(fl, tSec, daytime, live, isHomeGoal);
           if (intensity <= 0.05) continue;
 
           const glowR = (daytime ? 4.2 : 6.4) * (0.65 + intensity * 0.55);

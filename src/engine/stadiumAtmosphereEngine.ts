@@ -8,6 +8,8 @@
  * unit-testable and runs at <0.6ms/frame on an HTML5 Canvas 2D layer.
  */
 
+import type { GoalCelebrationSide } from './stadiumWebGLCrowd';
+
 export type AtmosphereSection = 'home' | 'away' | 'side' | 'front';
 
 export interface ProjectedPoint {
@@ -67,6 +69,7 @@ export interface AnimatedPyroNode {
   smokeColor: string;
   phase: number;
   boost: boolean;
+  isAway?: boolean;
 }
 
 export interface AnimatedFlashNode {
@@ -500,8 +503,8 @@ export function buildStadiumAtmosphereScene(
     const a1 = project(standBaseU + 10, -50, 7);
     const a2 = project(standBaseU + 10, 50, 7);
     pyros.push(
-      { x: a1.x, y: a1.y, layer: 'back', glowColor: awayPrimary, smokeColor: awayPrimary, phase: 2.7, boost: false },
-      { x: a2.x, y: a2.y, layer: 'back', glowColor: awaySecondary, smokeColor: awaySecondary, phase: 4.5, boost: false }
+      { x: a1.x, y: a1.y, layer: 'back', glowColor: awayPrimary, smokeColor: awayPrimary, phase: 2.7, boost: false, isAway: true },
+      { x: a2.x, y: a2.y, layer: 'back', glowColor: awaySecondary, smokeColor: awaySecondary, phase: 4.5, boost: false, isAway: true }
     );
   }
 
@@ -630,28 +633,47 @@ export function evaluateFanMotion(
   fan: AnimatedFanNode,
   tSec: number,
   isLive: boolean,
-  isGoal: boolean
+  isGoal: boolean,
+  goalSide?: GoalCelebrationSide
 ): { dy: number; swayX: number; scarfLift: number; armsUp: boolean } {
-  const energy = isGoal ? 1.85 : isLive ? 1.35 : 1.0;
-  const sectionBoost = fan.section === 'home' ? 1.25 : fan.section === 'away' ? 1.1 : 0.92;
+  const effectiveGoalSide: GoalCelebrationSide = isGoal
+    ? goalSide === undefined
+      ? 'home'
+      : goalSide
+    : null;
+  const isAwayFan = fan.section === 'away';
+  const fanCelebrating =
+    (effectiveGoalSide === 'home' && !isAwayFan) ||
+    (effectiveGoalSide === 'away' && isAwayFan);
+  const fanConceding =
+    (effectiveGoalSide === 'home' && isAwayFan) ||
+    (effectiveGoalSide === 'away' && !isAwayFan);
+
+  if (fanConceding) {
+    const subtleBreath = Math.abs(Math.sin(tSec * 1.4 * fan.freq + fan.phase)) * 0.12;
+    return { dy: -subtleBreath, swayX: 0, scarfLift: 0, armsUp: false };
+  }
+
+  const energy = fanCelebrating ? 1.85 : isLive ? 1.35 : 1.0;
+  const sectionBoost = fan.section === 'home' ? 1.25 : fan.section === 'away' ? (fanCelebrating ? 1.3 : 1.1) : 0.92;
 
   // Travelling stadium Mexican wave sweeping around the entire bowl
-  const waveRaw = Math.sin(tSec * (isGoal ? 4.4 : isLive ? 2.8 : 1.9) - fan.bowlAngle * 2.4);
+  const waveRaw = Math.sin(tSec * (fanCelebrating ? 4.4 : isLive ? 2.8 : 1.9) - fan.bowlAngle * 2.4);
   const waveCrest = Math.max(0, waveRaw);
 
   // Per-fan rhythmic jumping & chanting bounce
-  const chantSpeed = (isGoal ? 9.2 : isLive ? 6.4 : 4.2) * fan.freq;
+  const chantSpeed = (fanCelebrating ? 9.2 : isLive ? 6.4 : 4.2) * fan.freq;
   const hop = Math.abs(Math.sin(tSec * chantSpeed + fan.phase));
 
   const amp = (1.6 + waveCrest * 2.1) * energy * sectionBoost * fan.scale;
   const dy = -(hop * amp);
   const swayX = Math.sin(tSec * (2.6 * fan.freq) + fan.phase) * (0.65 + waveCrest * 0.65) * energy;
 
-  // Scarf lifts smoothly during wave crests, chants, and continuously during goals
+  // Scarf lifts smoothly during wave crests, chants, and continuously during own-team goals
   const scarfLift = fan.hasScarf
-    ? Math.min(1, isGoal ? 0.72 + hop * 0.28 : waveCrest * 0.85 + (hop > 0.72 ? 0.38 : 0))
+    ? Math.min(1, fanCelebrating ? 0.72 + hop * 0.28 : waveCrest * 0.85 + (hop > 0.72 ? 0.38 : 0))
     : 0;
-  const armsUp = fan.hasArms && (isGoal || waveCrest > 0.52 || hop > 0.76);
+  const armsUp = fan.hasArms && (fanCelebrating || waveCrest > 0.52 || hop > 0.76);
 
   return { dy, swayX, scarfLift, armsUp };
 }
@@ -663,7 +685,8 @@ export function evaluateFlagWave(
   flag: AnimatedFlagNode,
   tSec: number,
   isLive: boolean,
-  isGoal: boolean
+  isGoal: boolean,
+  goalSide?: GoalCelebrationSide
 ): {
   midX: number;
   midY: number;
@@ -671,10 +694,24 @@ export function evaluateFlagWave(
   tipY: number;
   ripple: number;
 } {
-  const speedMul = isGoal ? 1.55 : isLive ? 1.25 : 1.0;
+  const effectiveGoalSide: GoalCelebrationSide = isGoal
+    ? goalSide === undefined
+      ? 'home'
+      : goalSide
+    : null;
+  const isAwayFlag = flag.dir === -1;
+  const flagCelebrating =
+    (effectiveGoalSide === 'home' && !isAwayFlag) ||
+    (effectiveGoalSide === 'away' && isAwayFlag);
+  const flagConceding =
+    (effectiveGoalSide === 'home' && isAwayFlag) ||
+    (effectiveGoalSide === 'away' && !isAwayFlag);
+
+  const speedMul = flagCelebrating ? 1.55 : flagConceding ? 0.35 : isLive ? 1.25 : 1.0;
+  const ampMul = flagConceding ? 0.25 : 1.0;
   const t = tSec * flag.speed * speedMul + flag.phase;
-  const w1 = Math.sin(t) * 2.4;
-  const w2 = Math.sin(t - 1.35) * 3.8;
+  const w1 = Math.sin(t) * 2.4 * ampMul;
+  const w2 = Math.sin(t - 1.35) * 3.8 * ampMul;
   const poleTopY = flag.y - flag.poleHeight;
 
   return {
@@ -682,7 +719,7 @@ export function evaluateFlagWave(
     midY: poleTopY + w1,
     tipX: flag.x + flag.dir * (flag.flagWidth - Math.abs(w2) * 0.28),
     tipY: poleTopY + 1.2 + w2,
-    ripple: Math.cos(t - 0.6),
+    ripple: Math.cos(t - 0.6) * ampMul,
   };
 }
 

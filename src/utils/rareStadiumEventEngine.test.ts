@@ -907,6 +907,71 @@ describe('Rare 1-Season Visual Stadium Events', () => {
       })
     ).toBe(0);
   });
+
+  it('NEVER triggers Ultra Strike after a promotion season across any Fan Strategy, even with heavy grievances', () => {
+    const allPolicies: StadiumPolicy[] = ['ultras', 'commercial', 'balanced', 'family'];
+    const TRIALS = 1000;
+
+    for (const policy of allPolicies) {
+      let strikesAfterPromotion = 0;
+      for (let i = 0; i < TRIALS; i++) {
+        const rolled = evaluateRareStadiumEventForNewSeason({
+          stadiumPolicy: policy,
+          year: 2033,
+          seasonCount: 5,
+          yearsAtCurrentClub: 4,
+          country: 'GER',
+          clubName: sampleClub.name,
+          clubId: sampleClub.id,
+          tier: 1,
+          finishedPos: 2,
+          boardTargetFinish: 6,
+          wasRelegated: false,
+          wasPromoted: true,
+          wonTrophy: false,
+          morale: 25,
+          mediaPressure: 95,
+          derbyLossesThisSeason: 2,
+          derbyMatchesThisSeason: 2,
+          hasNamingRightsSold: true,
+          isPublic: true,
+          fanCultureIncident: null,
+          rng: () => i / TRIALS,
+        });
+        if (rolled?.type === 'ultra_strike') {
+          strikesAfterPromotion++;
+        }
+      }
+      expect(strikesAfterPromotion).toBe(0);
+    }
+
+    // Positive celebrations (e.g., VIP Summit under commercial, Legend Testimonial under balanced) remain eligible after promotion
+    const postPromoSummit = evaluateRareStadiumEventForNewSeason({
+      stadiumPolicy: 'commercial',
+      year: 2033,
+      seasonCount: 5,
+      yearsAtCurrentClub: 4,
+      country: 'GER',
+      clubName: sampleClub.name,
+      clubId: sampleClub.id,
+      tier: 1,
+      finishedPos: 1,
+      boardTargetFinish: 4,
+      wasRelegated: false,
+      wasPromoted: true,
+      wonTrophy: true,
+      morale: 92,
+      mediaPressure: 15,
+      derbyLossesThisSeason: 0,
+      derbyMatchesThisSeason: 2,
+      hasNamingRightsSold: true,
+      isPublic: true,
+      fanCultureIncident: null,
+      rng: () => 0.01,
+    });
+    expect(postPromoSummit?.type).toBe('corporate_sponsor_summit');
+  });
 });
+
 
 

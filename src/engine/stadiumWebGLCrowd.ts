@@ -41,13 +41,13 @@ export const FAN_3D_METRICS = {
   torsoHeight: 0.30,
   torsoDepth: 0.16,
   headRadius: 0.10,
-  scarfWidth: 0.22,
-  scarfHeight: 0.15,
-  scarfDepth: 0.045,
+  scarfWidth: 0.42,
+  scarfHeight: 0.11,
+  scarfDepth: 0.04,
   seatOffsetY: -0.02,
   torsoOffsetY: 0.16,
   headOffsetY: 0.38,
-  scarfOffsetY: 0.55,
+  scarfOffsetY: 0.50,
   seatedHeight: 0.48, // headOffsetY + headRadius
 } as const;
 
@@ -433,7 +433,7 @@ export function buildStadiumSeatLayout(
         const blockIdx = Math.floor(s / aisleStride);
 
         let sec = CrowdSection.NorthMain;
-        let scarfProb = 0.18;
+        let scarfProb = 0.30;
         if (cosT < -0.62) {
           // West curve behind the home goal: active Ultra Section grows from a compact
           // lower-central pocket in lower tiers to the full curve in Tier 1.
@@ -443,18 +443,18 @@ export function buildStadiumSeatLayout(
             angFromWest <= maxUltraAng + 0.02 && rf <= ultrasTierProfile.depthFrac + 0.02;
           if (isInsideUltraZone) {
             sec = CrowdSection.HomeCurva;
-            scarfProb = 0.42;
+            scarfProb = 0.66;
           } else {
             sec = CrowdSection.CornerHome;
-            scarfProb = 0.2;
+            scarfProb = 0.32;
           }
         } else if (sinT < -0.50 && cosT > 0.36 && cosT < 0.78) {
           // Compact dedicated Away Sector on the far-right North sideline (not behind the goal)
           sec = CrowdSection.AwayEnd;
-          scarfProb = 0.32;
+          scarfProb = 0.48;
         } else if (sinT >= 0) {
           sec = CrowdSection.SouthMain;
-          scarfProb = 0.16;
+          scarfProb = 0.28;
         }
         const isWing =
           (Math.abs(cosT) > 0.35 && Math.abs(cosT) <= 0.62 && sec !== CrowdSection.AwayEnd) ||
@@ -494,7 +494,7 @@ export function buildStadiumSeatLayout(
           isAwaySidelineBlock ? Math.abs(cf - 0.9) * 1.5 : edgeDist,
           isAwaySidelineBlock ? CrowdSection.AwayEnd : CrowdSection.NorthMain,
           !isAwaySidelineBlock && edgeDist > 0.58,
-          isAwaySidelineBlock ? 0.32 : 0.18,
+          isAwaySidelineBlock ? 0.48 : 0.30,
           blk
         );
       }
@@ -514,7 +514,7 @@ export function buildStadiumSeatLayout(
         const x = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = sidelineBlockIndex(c, colsSideline) + 1;
-        pushSeat(x, y, z, Math.PI, rf, edgeDist, CrowdSection.SouthMain, edgeDist > 0.58, 0.18, blk);
+        pushSeat(x, y, z, Math.PI, rf, edgeDist, CrowdSection.SouthMain, edgeDist > 0.58, 0.28, blk);
       }
     }
   }
@@ -538,9 +538,9 @@ export function buildStadiumSeatLayout(
           rf <= ultrasTierProfile.depthFrac + 0.02;
         if (isInsideUltraZone) {
           const localEdge = edgeDist / Math.max(0.18, ultrasTierProfile.spanFrac);
-          pushSeat(x, y, z, Math.PI / 2, rf, Math.min(1, localEdge) * 0.7, CrowdSection.HomeCurva, false, 0.42, blk);
+          pushSeat(x, y, z, Math.PI / 2, rf, Math.min(1, localEdge) * 0.7, CrowdSection.HomeCurva, false, 0.66, blk);
         } else {
-          pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerHome, true, 0.18, blk);
+          pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerHome, true, 0.30, blk);
         }
       }
     }
@@ -560,14 +560,14 @@ export function buildStadiumSeatLayout(
         Math.abs(cf - 0.5),
         isUltraRail ? CrowdSection.HomeCurva : CrowdSection.CornerHome,
         !isUltraRail,
-        isUltraRail ? 0.28 : 0.14,
+        isUltraRail ? 0.48 : 0.24,
         0
       );
     }
     for (let c = 0; c < 20; c++) {
       const cf = c / 19;
       const x = -dims.pitchHalfX * 0.78 + cf * dims.pitchHalfX * 1.56;
-      pushSeat(x, 0.35, dims.standInnerZ + 0.9, Math.PI, 0.25, Math.abs(cf - 0.5), CrowdSection.SouthMain, false, 0.16, 1);
+      pushSeat(x, 0.35, dims.standInnerZ + 0.9, Math.PI, 0.25, Math.abs(cf - 0.5), CrowdSection.SouthMain, false, 0.26, 1);
     }
   }
 
@@ -584,7 +584,7 @@ export function buildStadiumSeatLayout(
         const z = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = endBlockIndex(c, colsEnd);
-        pushSeat(x, y, z, -Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerAway, true, 0.18, blk);
+        pushSeat(x, y, z, -Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerAway, true, 0.30, blk);
       }
     }
   }
@@ -630,7 +630,7 @@ export function buildStadiumSeatLayout(
             0.14 + Math.abs(theta - Math.PI * 0.25) * 0.24,
             q.sec,
             true,
-            q.sx === -1 ? 0.24 : 0.2,
+            q.sx === -1 ? 0.34 : 0.30,
             blk
           );
         }
@@ -666,7 +666,7 @@ export function buildStadiumSeatLayout(
     rotY[i] = s.rotY;
     bowlAngle[i] = Math.atan2(s.z, s.x);
     phase[i] = hashDeterministic(i * 19.7 + 3.1) * Math.PI * 2;
-    freq[i] = 0.86 + hashDeterministic(i * 31.3 + 7.7) * 0.42;
+    freq[i] = 0.72 + hashDeterministic(i * 31.3 + 7.7) * 0.66;
     fillThreshold[i] = s.fillThreshold;
     section[i] = s.section;
     isWing[i] = s.isWing;
@@ -705,6 +705,8 @@ export function buildStadiumSeatLayout(
   };
 }
 
+export type GoalCelebrationSide = 'home' | 'away' | null;
+
 /**
  * In World Cup tournament mode, splits the entire 3D stadium bowl 50/50 between
  * the two competing nations (West half x < 0 = Home Nation, East half x >= 0 = Opponent Nation).
@@ -713,6 +715,75 @@ export function isWorldCupAwayHalfSeat(x: number, section: CrowdSection): boolea
   if (section === CrowdSection.AwayEnd) return true;
   if (section === CrowdSection.HomeCurva) return false;
   return x >= 0;
+}
+
+/**
+ * Determines whether a spectator seat belongs to the visiting/away supporter base.
+ * - Regular club matches: only `CrowdSection.AwayEnd` represents away fans; all other stands support the home club.
+ * - World Cup neutral-venue matches: 50/50 dual-nation bowl split (`isWorldCupAwayHalfSeat`).
+ */
+export function isFanOnAwaySide(
+  section: CrowdSection,
+  seatX: number,
+  isWorldCup: boolean
+): boolean {
+  if (isWorldCup) return isWorldCupAwayHalfSeat(seatX, section);
+  return section === CrowdSection.AwayEnd;
+}
+
+/**
+ * Resolves a supporter's emotional reaction to an active goal celebration:
+ * - `'celebrate'`: their own team scored -> wild jumping, raised scarves, full eruption.
+ * - `'conceded'`: the opponent scored -> stunned silence, lowered scarves, no celebration.
+ * - `'none'`: no active goal celebration.
+ */
+export function resolveFanGoalReaction(
+  goalSide: GoalCelebrationSide,
+  isAwayFan: boolean
+): 'celebrate' | 'conceded' | 'none' {
+  if (!goalSide) return 'none';
+  if (goalSide === 'away') return isAwayFan ? 'celebrate' : 'conceded';
+  return isAwayFan ? 'conceded' : 'celebrate';
+}
+
+/**
+ * Resolves which team is currently celebrating a goal in the live 3D stadium scene.
+ * Returns `'home'`, `'away'`, or `null` when no goal celebration is active.
+ */
+export function resolveLive3DGoalSide(params: {
+  isGoal: boolean;
+  celebrationTimer?: number;
+  celebrationSide?: 'home' | 'away';
+  ballInFlight?: boolean;
+  ballIsGoalShot?: boolean;
+  possessionSide?: 'home' | 'away';
+  forcedGoalSide?: GoalCelebrationSide;
+  shootoutActive?: boolean;
+  shootoutScored?: boolean | null;
+  shootoutTaker?: 'home' | 'away';
+  outcomeUserGoals?: number;
+  outcomeOppGoals?: number;
+  subTick?: number;
+}): GoalCelebrationSide {
+  if (!params.isGoal) return null;
+  if (params.shootoutActive && params.shootoutScored === true && params.shootoutTaker) {
+    return params.shootoutTaker;
+  }
+  if ((params.celebrationTimer ?? 0) > 0 && params.celebrationSide) {
+    return params.celebrationSide;
+  }
+  if (params.ballInFlight && params.ballIsGoalShot && params.possessionSide) {
+    return params.possessionSide;
+  }
+  if (params.forcedGoalSide) {
+    return params.forcedGoalSide;
+  }
+  const uGoals = params.outcomeUserGoals ?? 0;
+  const oGoals = params.outcomeOppGoals ?? 0;
+  if (oGoals > 0 && uGoals === 0) return 'away';
+  if (oGoals > uGoals) return 'away';
+  if (oGoals > 0 && oGoals === uGoals && ((params.subTick ?? 0) % 2 === 1)) return 'away';
+  return 'home';
 }
 
 /**
@@ -822,8 +893,16 @@ export function isSeatOccupied(
 }
 
 /**
- * Computes per-fan vertical bounce and overhead scarf lift/wave for GPU InstancedMesh
+ * Computes per-fan vertical bounce and overhead scarf raise/sway for GPU InstancedMesh
  * animation ticks (~30 Hz idle, 60 Hz during live match simulation & goal frenzies).
+ *
+ * Uses staggered spatial-cluster & per-spectator phase offsets so the crowd moves in a
+ * continuous, organic rippling wave rather than a rigid synchronized jump. Individual
+ * spectators vary noticeably in jump height and bounce tempo—from wild cheerers leaping
+ * high with scarves raised overhead to calmer fans bobbing gently in place.
+ *
+ * Goal celebrations are strictly side-aware: when home scores, away fans stay subdued
+ * with lowered scarves; when away scores, away fans erupt while home fans fall silent.
  */
 export function evaluateInstancedFanWave(
   bowlAngle: number,
@@ -833,29 +912,156 @@ export function evaluateInstancedFanWave(
   tSec: number,
   isLive: boolean,
   isGoal: boolean,
-  isUltrasPolicy: boolean
+  isUltrasPolicy: boolean,
+  rowFrac: number = 0.5,
+  goalSide?: GoalCelebrationSide,
+  isAwayFanOverride?: boolean
 ): { jumpY: number; scarfLift: number; scarfTilt: number } {
-  const energy = isGoal ? 2.0 : isLive ? 1.42 : 1.0;
-  const secBoost =
-    section === CrowdSection.HomeCurva
-      ? isUltrasPolicy
-        ? 1.45
-        : 1.28
-      : section === CrowdSection.AwayEnd
-      ? 1.15
-      : 0.92;
+  const clampedRow = Math.max(0, Math.min(1, rowFrac));
+  const clampedFreq = Math.max(0.55, Math.min(1.65, freq));
 
-  // Continuous 360-degree travelling Mexican wave around the stadium bowl
-  const waveSpeed = isGoal ? 4.8 : isLive ? 3.1 : 2.1;
-  const waveCrest = Math.max(0, Math.sin(tSec * waveSpeed - bowlAngle * 2.2));
+  const isAwayFan =
+    typeof isAwayFanOverride === 'boolean'
+      ? isAwayFanOverride
+      : section === CrowdSection.AwayEnd;
+  const effectiveGoalSide: GoalCelebrationSide = isGoal
+    ? goalSide === undefined
+      ? 'home'
+      : goalSide
+    : null;
+  const goalReaction = resolveFanGoalReaction(effectiveGoalSide, isAwayFan);
 
-  // Individual supporter chant bounce
-  const chantSpeed = (isGoal ? 9.6 : isLive ? 6.6 : 4.4) * freq;
-  const hop = Math.abs(Math.sin(tSec * chantSpeed + phase));
+  // Conceding side reaction: stunned quiet stands, virtually no jumping, scarves lowered
+  if (goalReaction === 'conceded') {
+    const subtleBreath = Math.abs(Math.sin(tSec * 1.4 * clampedFreq + phase)) * 0.012;
+    return { jumpY: subtleBreath, scarfLift: 0, scarfTilt: 0 };
+  }
 
-  const jumpY = hop * (0.14 + waveCrest * 0.24) * energy * secBoost;
-  const scarfLift = Math.min(1, isGoal ? 0.8 + hop * 0.2 : waveCrest * 0.85 + (hop > 0.72 ? 0.35 : 0));
-  const scarfTilt = Math.sin(tSec * (isGoal ? 11 : 6.4) + phase) * 0.28;
+  const celebratingGoal = goalReaction === 'celebrate';
+
+  // Deterministic individual enthusiasm personality (0..1):
+  // separates wild cheerers from active bouncers and relaxed bobbers-in-place
+  const personalitySeed = 0.5 + 0.5 * Math.sin(phase * 3.17 + clampedFreq * 7.43);
+
+  // Small spatial cluster phase gradient across stand angle & row depth + individual phase stagger
+  // produces a continuous, rolling rippling wave rather than uniform lockstep jumping.
+  const clusterPhase = bowlAngle * 5.6 + clampedRow * 3.4;
+
+  if (section === CrowdSection.HomeCurva) {
+    // Passionate terrace energy: continuous rippling chant wave with individual speed & height variance
+    const baseAngSpeed = celebratingGoal ? 9.8 : isLive ? 7.2 : 5.4;
+    // Neighbors bounce slightly faster or slower around the terrace rhythm
+    const personalSpeed = baseAngSpeed * (0.64 + clampedFreq * 0.36);
+
+    // Staggered phase offset per cluster & spectator -> continuous rippling wave
+    const staggeredOffset = clusterPhase * 0.85 + phase * 0.72;
+    const bounceAngle = tSec * personalSpeed + staggeredOffset;
+    const rawHop = Math.abs(Math.sin(bounceAngle));
+    // Snappy organic bounce profile with slight hang-time at apex
+    const hop = Math.pow(rawHop, 1.15);
+
+    // Continuous travelling terrace crest rolling smoothly through the curva
+    const waveSpeed = celebratingGoal ? 5.2 : isLive ? 3.5 : 2.4;
+    const terraceWave = 0.5 + 0.5 * Math.sin(tSec * waveSpeed - bowlAngle * 4.4 - clampedRow * 2.5);
+
+    // Individual excitement tiers in the ultra section:
+    // ~18% bobbing in place (0.40..0.56), ~47% active bouncing (0.76..1.10), ~35% cheering wildly (1.24..1.64)
+    let ampMult: number;
+    if (personalitySeed < 0.18) {
+      ampMult = 0.40 + (personalitySeed / 0.18) * 0.16;
+    } else if (personalitySeed < 0.65) {
+      ampMult = 0.76 + ((personalitySeed - 0.18) / 0.47) * 0.34;
+    } else {
+      ampMult = 1.24 + ((personalitySeed - 0.65) / 0.35) * 0.40;
+    }
+
+    const energy = celebratingGoal ? 2.05 : isLive ? 1.42 : 1.0;
+    const policyMult = isUltrasPolicy ? 1.2 : 1.0;
+    const waveMod = 0.72 + terraceWave * 0.48;
+
+    const jumpY = hop * 0.21 * energy * policyMult * ampMult * waveMod;
+
+    // Expressive rippling scarf raises sweeping across the Home Curva
+    const scarfWave =
+      0.5 +
+      0.5 *
+        Math.sin(
+          tSec * (celebratingGoal ? 4.4 : isLive ? 2.1 : 1.45) -
+            bowlAngle * 3.2 -
+            clampedRow * 1.8 +
+            phase * 0.38
+        );
+    const wildScarfBoost = personalitySeed > 0.62 ? 0.34 : personalitySeed > 0.28 ? 0.14 : 0;
+    const scarfLift = Math.min(
+      1,
+      celebratingGoal
+        ? 0.68 + hop * 0.22 + scarfWave * 0.14
+        : scarfWave * 0.72 + hop * 0.26 + wildScarfBoost
+    );
+    const scarfTilt =
+      Math.sin(tSec * (celebratingGoal ? 9.5 : 5.4) * (0.78 + clampedFreq * 0.22) + staggeredOffset) *
+      (celebratingGoal ? 0.36 : 0.28);
+
+    return { jumpY, scarfLift, scarfTilt };
+  }
+
+  const energy = celebratingGoal ? (isAwayFan ? 2.25 : 2.0) : isLive ? 1.42 : 1.0;
+  const secBoost = section === CrowdSection.AwayEnd ? 1.18 : 0.90;
+
+  // Individual enthusiasm diversity across Away End & general stands:
+  // ~32% bobbing gently in place, ~44% medium bounce, ~24% cheering wildly
+  const wildThreshold = section === CrowdSection.AwayEnd ? 0.68 : 0.76;
+  const bobThreshold = section === CrowdSection.AwayEnd ? 0.22 : 0.32;
+  let ampMult: number;
+  let speedBias: number;
+  if (personalitySeed < bobThreshold) {
+    // Calm spectator gently bobbing in place (or jumping enthusiastically when their team scores!)
+    ampMult = celebratingGoal
+      ? 0.62 + (personalitySeed / bobThreshold) * 0.22
+      : 0.22 + (personalitySeed / bobThreshold) * 0.18;
+    speedBias = 0.80 + (personalitySeed / bobThreshold) * 0.10;
+  } else if (personalitySeed < wildThreshold) {
+    // Standard engaged supporter
+    const t = (personalitySeed - bobThreshold) / (wildThreshold - bobThreshold);
+    ampMult = celebratingGoal ? 0.92 + t * 0.38 : 0.56 + t * 0.42;
+    speedBias = 0.94 + t * 0.14;
+  } else {
+    // Cheering wildly — higher jumps, faster tempo, eager scarf raises
+    const t = (personalitySeed - wildThreshold) / (1 - wildThreshold);
+    ampMult = 1.18 + t * 0.46;
+    speedBias = 1.10 + t * 0.18;
+  }
+
+  // Continuous 360-degree travelling wave rippling smoothly across bowl angle & rows
+  const waveSpeed = celebratingGoal ? 4.8 : isLive ? 3.1 : 2.1;
+  const waveCrest = Math.max(0, Math.sin(tSec * waveSpeed - bowlAngle * 2.4 - clampedRow * 1.15));
+
+  // Staggered phase offset per spectator & local cluster -> rippling wave rather than synchronized jump
+  const chantSpeed = (celebratingGoal ? 9.4 : isLive ? 6.4 : 4.2) * clampedFreq * speedBias;
+  const staggeredPhase = phase + clusterPhase * 0.42;
+  const hop = Math.abs(Math.sin(tSec * chantSpeed + staggeredPhase));
+
+  // Bobbers still rise slightly when the big stadium wave crest rolls right over their row
+  const waveFloorLift = waveCrest * (0.16 + ampMult * 0.14);
+  const jumpY = (hop * 0.13 * ampMult + hop * waveFloorLift) * energy * secBoost;
+
+  // Rippling scarf raises: wave crests + wild cheerers + goal eruptions
+  const scarfRipple =
+    0.5 +
+    0.5 *
+      Math.sin(
+        tSec * (celebratingGoal ? 4.2 : isLive ? 2.2 : 1.5) - bowlAngle * 2.6 - clampedRow * 1.4 + phase * 0.4
+      );
+  const wildScarfBoost = personalitySeed >= wildThreshold ? 0.34 : personalitySeed >= bobThreshold ? 0.10 : 0;
+  const scarfLift = Math.min(
+    1,
+    celebratingGoal
+      ? 0.68 + hop * 0.22 + scarfRipple * 0.14
+      : waveCrest * 0.68 + scarfRipple * 0.24 + (hop > 0.68 ? 0.22 : 0) + wildScarfBoost
+  );
+  const scarfTilt =
+    Math.sin(tSec * (celebratingGoal ? 10.5 : 5.8) * clampedFreq + staggeredPhase) *
+    (celebratingGoal ? 0.36 : 0.30);
 
   return { jumpY, scarfLift, scarfTilt };
 }

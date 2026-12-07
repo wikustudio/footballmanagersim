@@ -618,6 +618,21 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
                 : 'setpiece'
               : matchTelemetry.stadiumPhase
           }
+          forcedGoalSide={
+            phase === 'shootout'
+              ? shootoutViewState.currentKick?.scored
+                ? shootoutViewState.currentKick.taker
+                : null
+              : goalBanner
+              ? goalBanner.forUser
+                ? 'home'
+                : 'away'
+              : matchTelemetry.activeGoal
+              ? matchTelemetry.activeGoal.forUser
+                ? 'home'
+                : 'away'
+              : null
+          }
           shootoutState={shootoutChoreoState}
           customTopBoardText={
             phase === 'shootout'

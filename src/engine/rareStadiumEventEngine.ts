@@ -310,48 +310,51 @@ export function evaluateRareStadiumEventForNewSeason(
       });
     }
 
-    // 1B. Ultra Strike (Requires at least one concrete supporter grievance / tension catalyst)
-    const strikeReasons: string[] = [];
-    let strikeChance = 0;
+    // 1B. Ultra Strike (Requires at least one concrete supporter grievance / tension catalyst;
+    // NEVER triggers immediately after a promotion triumph!)
+    if (!params.wasPromoted) {
+      const strikeReasons: string[] = [];
+      let strikeChance = 0;
 
-    if (params.wasRelegated) {
-      strikeChance += 0.095;
-      strikeReasons.push('anger over relegation and board direction');
-    } else if (params.finishedPos >= params.boardTargetFinish + 3) {
-      strikeChance += 0.055;
-      strikeReasons.push(`finishing #${params.finishedPos} far below board expectations`);
-    }
-    if (params.derbyLossesThisSeason > 0) {
-      strikeChance += 0.045;
-      strikeReasons.push('humiliating derby defeat to arch rivals');
-    }
-    if (params.hasNamingRightsSold || params.isPublic) {
-      strikeChance += 0.045;
-      strikeReasons.push(
-        params.isPublic
-          ? 'furor over commercial IPO and modern-football sellout'
-          : 'backlash against selling historic stadium naming rights'
-      );
-    }
-    if (params.morale < 60) {
-      strikeChance += 0.04;
-      strikeReasons.push('fractured dressing-room and supporter morale');
-    }
-    if (params.mediaPressure >= 65) {
-      strikeChance += 0.03;
-      strikeReasons.push('relentless press heat targeting your leadership');
-    }
+      if (params.wasRelegated) {
+        strikeChance += 0.095;
+        strikeReasons.push('anger over relegation and board direction');
+      } else if (params.finishedPos >= params.boardTargetFinish + 3) {
+        strikeChance += 0.055;
+        strikeReasons.push(`finishing #${params.finishedPos} far below board expectations`);
+      }
+      if (params.derbyLossesThisSeason > 0) {
+        strikeChance += 0.045;
+        strikeReasons.push('humiliating derby defeat to arch rivals');
+      }
+      if (params.hasNamingRightsSold || params.isPublic) {
+        strikeChance += 0.045;
+        strikeReasons.push(
+          params.isPublic
+            ? 'furor over commercial IPO and modern-football sellout'
+            : 'backlash against selling historic stadium naming rights'
+        );
+      }
+      if (params.morale < 60) {
+        strikeChance += 0.04;
+        strikeReasons.push('fractured dressing-room and supporter morale');
+      }
+      if (params.mediaPressure >= 65) {
+        strikeChance += 0.03;
+        strikeReasons.push('relentless press heat targeting your leadership');
+      }
 
-    if (strikeReasons.length > 0) {
-      strikeChance = Math.min(0.15, strikeChance);
-      if (rng() < strikeChance) {
-        return buildRareStadiumEvent('ultra_strike', {
-          year: params.year,
-          clubName: params.clubName,
-          clubId: params.clubId,
-          country: params.country,
-          triggerReason: `Sparked by ${strikeReasons[0]}.`,
-        });
+      if (strikeReasons.length > 0) {
+        strikeChance = Math.min(0.15, strikeChance);
+        if (rng() < strikeChance) {
+          return buildRareStadiumEvent('ultra_strike', {
+            year: params.year,
+            clubName: params.clubName,
+            clubId: params.clubId,
+            country: params.country,
+            triggerReason: `Sparked by ${strikeReasons[0]}.`,
+          });
+        }
       }
     }
 
@@ -415,40 +418,43 @@ export function evaluateRareStadiumEventForNewSeason(
   //    - Exclusive Global Sponsor Summit — VIP Gala ('corporate_sponsor_summit') in stable/thriving seasons.
   if (policy === 'commercial') {
     const boycottCatalysts: string[] = [];
-    let commercialBoycottChance = 0.09; // Persistent baseline friction under Executive Hospitality
+    // Never launch an Ultra Strike / Curva Boycott immediately after winning promotion!
+    let commercialBoycottChance = params.wasPromoted ? 0 : 0.09; // Persistent baseline friction under Executive Hospitality
 
-    if (params.hasNamingRightsSold) {
-      commercialBoycottChance += 0.03;
-      boycottCatalysts.push('stadium naming-rights commercialization angering active terraces');
+    if (!params.wasPromoted) {
+      if (params.hasNamingRightsSold) {
+        commercialBoycottChance += 0.03;
+        boycottCatalysts.push('stadium naming-rights commercialization angering active terraces');
+      }
+      if (params.isPublic) {
+        commercialBoycottChance += 0.03;
+        boycottCatalysts.push('investor-first PLC governance clashing with supporter traditions');
+      }
+      if (params.wasRelegated) {
+        commercialBoycottChance += 0.07;
+        boycottCatalysts.push('relegation paired with steep corporate ticket pricing');
+      }
+      if (params.morale < 45) {
+        commercialBoycottChance += 0.05;
+        boycottCatalysts.push('collapsing terrace morale under hospitality-first policies');
+      } else if (params.morale < 60) {
+        commercialBoycottChance += 0.04;
+        boycottCatalysts.push('simmering supporter frustration over VIP box expansion');
+      }
+      if (params.finishedPos > params.boardTargetFinish + 2) {
+        commercialBoycottChance += 0.04;
+        boycottCatalysts.push('a disappointing league finish fueling anti-commercialization protests');
+      }
+      if (params.derbyLossesThisSeason >= 1) {
+        commercialBoycottChance += 0.03;
+        boycottCatalysts.push('a bitter derby loss amid a shrunk corporate-era terrace');
+      }
+      if (params.fanCultureIncident) {
+        commercialBoycottChance += 0.05;
+        boycottCatalysts.push('unresolved terrace flashpoints over corporate seating conversions');
+      }
+      commercialBoycottChance = Math.min(0.26, commercialBoycottChance);
     }
-    if (params.isPublic) {
-      commercialBoycottChance += 0.03;
-      boycottCatalysts.push('investor-first PLC governance clashing with supporter traditions');
-    }
-    if (params.wasRelegated) {
-      commercialBoycottChance += 0.07;
-      boycottCatalysts.push('relegation paired with steep corporate ticket pricing');
-    }
-    if (params.morale < 45) {
-      commercialBoycottChance += 0.05;
-      boycottCatalysts.push('collapsing terrace morale under hospitality-first policies');
-    } else if (params.morale < 60) {
-      commercialBoycottChance += 0.04;
-      boycottCatalysts.push('simmering supporter frustration over VIP box expansion');
-    }
-    if (params.finishedPos > params.boardTargetFinish + 2) {
-      commercialBoycottChance += 0.04;
-      boycottCatalysts.push('a disappointing league finish fueling anti-commercialization protests');
-    }
-    if (params.derbyLossesThisSeason >= 1) {
-      commercialBoycottChance += 0.03;
-      boycottCatalysts.push('a bitter derby loss amid a shrunk corporate-era terrace');
-    }
-    if (params.fanCultureIncident) {
-      commercialBoycottChance += 0.05;
-      boycottCatalysts.push('unresolved terrace flashpoints over corporate seating conversions');
-    }
-    commercialBoycottChance = Math.min(0.26, commercialBoycottChance);
 
     const canHostSummit = !params.wasRelegated && params.morale >= 45;
     const commercialCatalysts: string[] = [];
@@ -515,11 +521,11 @@ export function evaluateRareStadiumEventForNewSeason(
       if (roll < summitChance) {
         return makeSummitEvent();
       }
-      if (roll < summitChance + commercialBoycottChance) {
+      if (!params.wasPromoted && roll < summitChance + commercialBoycottChance) {
         return makeBoycottEvent();
       }
     } else {
-      if (roll < commercialBoycottChance) {
+      if (!params.wasPromoted && roll < commercialBoycottChance) {
         return makeBoycottEvent();
       }
       if (canHostSummit && roll < commercialBoycottChance + summitChance) {

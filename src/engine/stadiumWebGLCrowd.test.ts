@@ -8,10 +8,13 @@ import {
   CrowdSection,
   evaluateInstancedFanWave,
   FAN_3D_METRICS,
+  isFanOnAwaySide,
   isSeatOccupied,
   PLAYER_3D_METRICS,
   PLAYER_TUNNEL_CLEARANCE,
   resolveArenaMediaLevel,
+  resolveFanGoalReaction,
+  resolveLive3DGoalSide,
 } from './stadiumWebGLCrowd';
 import {
   computeSeatOccupancyProfile,
@@ -93,6 +96,127 @@ test('crowd wave kinematics amplify jump height and scarf lift during live sim a
   assert.ok(idleMax > 0.12, 'Idle crowd should visibly bounce');
   assert.ok(liveMax > idleMax * 1.25, 'Live match should boost crowd energy');
   assert.ok(goalMax > liveMax * 1.35, 'Goal celebrations should erupt dramatically');
+});
+
+test('crowd uses staggered phase offsets to create a continuous rippling wave rather than a rigid synchronized jump', () => {
+  // Sample 24 spectators across both HomeCurva and NorthMain at several instants:
+  // at every instant, neighbors should be staggered across the wave cycle (never all peaking or all grounded together)
+  for (const section of [CrowdSection.HomeCurva, CrowdSection.NorthMain]) {
+    for (const t of [0.35, 1.12, 2.48]) {
+      const jumps: number[] = [];
+      for (let k = 0; k < 24; k++) {
+        const angle = -0.6 + k * 0.05;
+        const phase = (k * 1.618) % (Math.PI * 2);
+        const freq = 0.72 + ((k * 7) % 11) * 0.06;
+        const rowFrac = (k % 6) / 5;
+        jumps.push(
+          evaluateInstancedFanWave(angle, phase, freq, section, t, true, false, true, rowFrac).jumpY
+        );
+      }
+      const minJ = Math.min(...jumps);
+      const maxJ = Math.max(...jumps);
+      const avgJ = jumps.reduce((a, b) => a + b, 0) / jumps.length;
+
+      assert.ok(maxJ > 0.18, `[sec=${section}, t=${t}] Active spectators should visibly jump (max=${maxJ.toFixed(3)})`);
+      assert.ok(
+        (maxJ - minJ) / Math.max(0.001, maxJ) > 0.55,
+        `[sec=${section}, t=${t}] Spectators must be staggered across the bounce cycle rather than locked in sync (min=${minJ.toFixed(3)}, max=${maxJ.toFixed(3)})`
+      );
+      assert.ok(
+        avgJ > minJ && avgJ < maxJ,
+        `[sec=${section}, t=${t}] Continuous rippling wave should keep a smooth spread between troughs and crests`
+      );
+    }
+  }
+});
+
+test('different spectators jump higher, lower, faster, or slower (wild cheerers vs. bobbing in place) and raise scarves', () => {
+  // Verify stretched horizontal scarf geometry and rich scarf pool
+  assert.ok(
+    FAN_3D_METRICS.scarfWidth >= FAN_3D_METRICS.scarfHeight * 3,
+    'Raised scarves should be wide stretched horizontal banners rather than small squares'
+  );
+
+  const arch = computeStadiumArchitecture(53400, 'continental_bowl');
+  const layout = buildStadiumSeatLayout(computeStadiumDimensions3D(arch, false), 1, false, 'ultras');
+
+  let curvaTotal = 0;
+  let curvaScarves = 0;
+  let minFreq = Infinity;
+  let maxFreq = 0;
+  for (let i = 0; i < layout.count; i++) {
+    minFreq = Math.min(minFreq, layout.freq[i]);
+    maxFreq = Math.max(maxFreq, layout.freq[i]);
+    if (layout.section[i] === CrowdSection.HomeCurva) {
+      curvaTotal++;
+      if (layout.seatToScarf[i] >= 0) curvaScarves++;
+    }
+  }
+  assert.ok(
+    maxFreq - minFreq >= 0.55,
+    `Spectator bounce speeds must span a clear faster/slower range (got ${minFreq.toFixed(2)}..${maxFreq.toFixed(2)})`
+  );
+  assert.ok(
+    curvaScarves / Math.max(1, curvaTotal) >= 0.55,
+    `Home Curva should feature dense club scarves for scarf raises (${curvaScarves}/${curvaTotal})`
+  );
+
+  // Measure individual peak jump height & bounce cycle count over 4s across 30 spectators per section
+  for (const section of [CrowdSection.HomeCurva, CrowdSection.NorthMain]) {
+    const peaks: number[] = [];
+    const peakScarfLifts: number[] = [];
+    const cycleCounts: number[] = [];
+
+    for (let k = 0; k < 30; k++) {
+      const angle = -0.3 + k * 0.04;
+      const phase = (k * 2.13) % (Math.PI * 2);
+      const freq = 0.72 + (k / 29) * 0.66;
+      const rowFrac = (k % 5) / 4;
+
+      let maxJump = 0;
+      let maxScarf = 0;
+      let prev = 0;
+      let rising = false;
+      let crests = 0;
+
+      for (let step = 0; step < 160; step++) {
+        const t = step * 0.025; // 4.0 seconds at 40 Hz
+        const res = evaluateInstancedFanWave(angle, phase, freq, section, t, true, false, false, rowFrac);
+        if (res.jumpY > maxJump) maxJump = res.jumpY;
+        if (res.scarfLift > maxScarf) maxScarf = res.scarfLift;
+        if (res.jumpY > prev) {
+          rising = true;
+        } else if (rising && res.jumpY < prev) {
+          crests++;
+          rising = false;
+        }
+        prev = res.jumpY;
+      }
+
+      peaks.push(maxJump);
+      peakScarfLifts.push(maxScarf);
+      cycleCounts.push(crests);
+    }
+
+    const lowestBobber = Math.min(...peaks);
+    const wildestCheerer = Math.max(...peaks);
+    const slowestCrests = Math.min(...cycleCounts);
+    const fastestCrests = Math.max(...cycleCounts);
+    const maxScarfSeen = Math.max(...peakScarfLifts);
+
+    assert.ok(
+      wildestCheerer >= lowestBobber * 1.9,
+      `[sec=${section}] Wild cheerers (${wildestCheerer.toFixed(3)}) must jump substantially higher than calm bobbers (${lowestBobber.toFixed(3)})`
+    );
+    assert.ok(
+      fastestCrests > slowestCrests + 2,
+      `[sec=${section}] Faster spectators (${fastestCrests} bounces/4s) must visibly outpace slower neighbors (${slowestCrests} bounces/4s)`
+    );
+    assert.ok(
+      maxScarfSeen >= 0.85,
+      `[sec=${section}] Scarf raises must lift prominently overhead during waves/cheers (maxScarf=${maxScarfSeen.toFixed(2)})`
+    );
+  }
 });
 
 test('curved corners are densely populated matching straight stand density', () => {
@@ -607,6 +731,126 @@ test('Fan Strategy modulates ultra-section growth: Ultras First grows quicker th
     assert.ok(cCommercial > 0, `Tier ${tier}: Commercial still retains a small core ultra pocket`);
   }
 });
+
+test('side-aware goal celebrations: home goals excite home fans while away fans stay subdued, and vice versa', () => {
+  const samplePeak = (
+    section: CrowdSection,
+    goalSide: 'home' | 'away' | null,
+    isAwayOverride?: boolean
+  ) => {
+    let maxJump = 0;
+    let maxScarf = 0;
+    let maxTilt = 0;
+    for (let k = 0; k < 8; k++) {
+      const phase = (k * 1.37) % (Math.PI * 2);
+      const freq = 0.8 + k * 0.07;
+      for (let step = 0; step < 60; step++) {
+        const t = step * 0.04;
+        const res = evaluateInstancedFanWave(
+          0.35 + k * 0.08,
+          phase,
+          freq,
+          section,
+          t,
+          true,
+          goalSide !== null,
+          true,
+          (k % 4) / 3,
+          goalSide,
+          isAwayOverride
+        );
+        maxJump = Math.max(maxJump, res.jumpY);
+        maxScarf = Math.max(maxScarf, res.scarfLift);
+        maxTilt = Math.max(maxTilt, Math.abs(res.scarfTilt));
+      }
+    }
+    return { maxJump, maxScarf, maxTilt };
+  };
+
+  // 1. Home goal: HomeCurva & NorthMain erupt; AwayEnd stays quiet with lowered scarves
+  const homeGoalHomeCurva = samplePeak(CrowdSection.HomeCurva, 'home');
+  const homeGoalNorth = samplePeak(CrowdSection.NorthMain, 'home');
+  const homeGoalAwayEnd = samplePeak(CrowdSection.AwayEnd, 'home');
+
+  assert.ok(homeGoalHomeCurva.maxJump > 0.35, `HomeCurva must leap high on home goal (${homeGoalHomeCurva.maxJump.toFixed(3)})`);
+  assert.ok(homeGoalHomeCurva.maxScarf >= 0.72, `HomeCurva must raise scarves on home goal (${homeGoalHomeCurva.maxScarf.toFixed(2)})`);
+  assert.ok(homeGoalNorth.maxJump > 0.22, `Home sideline fans must celebrate home goal (${homeGoalNorth.maxJump.toFixed(3)})`);
+  assert.ok(homeGoalAwayEnd.maxJump <= 0.015, `AwayEnd must NOT celebrate home goals (got jump=${homeGoalAwayEnd.maxJump.toFixed(4)})`);
+  assert.equal(homeGoalAwayEnd.maxScarf, 0, 'AwayEnd scarves must remain lowered on home goals');
+  assert.equal(homeGoalAwayEnd.maxTilt, 0, 'AwayEnd scarf tilt must remain zero on home goals');
+
+  // 2. Away goal: AwayEnd erupts wildly; HomeCurva & NorthMain fall silent with lowered scarves
+  const awayGoalAwayEnd = samplePeak(CrowdSection.AwayEnd, 'away');
+  const awayGoalHomeCurva = samplePeak(CrowdSection.HomeCurva, 'away');
+  const awayGoalNorth = samplePeak(CrowdSection.NorthMain, 'away');
+
+  assert.ok(awayGoalAwayEnd.maxJump > 0.30, `AwayEnd must erupt wildly on away goal (${awayGoalAwayEnd.maxJump.toFixed(3)})`);
+  assert.ok(awayGoalAwayEnd.maxScarf >= 0.68, `AwayEnd must raise scarves on away goal (${awayGoalAwayEnd.maxScarf.toFixed(2)})`);
+  assert.ok(awayGoalHomeCurva.maxJump <= 0.015, `HomeCurva must NOT celebrate away goals (got jump=${awayGoalHomeCurva.maxJump.toFixed(4)})`);
+  assert.equal(awayGoalHomeCurva.maxScarf, 0, 'HomeCurva scarves must stay lowered on away goals');
+  assert.ok(awayGoalNorth.maxJump <= 0.015, `Home sideline fans must NOT celebrate away goals (got jump=${awayGoalNorth.maxJump.toFixed(4)})`);
+  assert.equal(awayGoalNorth.maxScarf, 0, 'Home sideline scarves must stay lowered on away goals');
+
+  // 3. World Cup 50/50 split: East half fans (x > 0) celebrate away goals while West half (x < 0) stay quiet
+  assert.equal(isFanOnAwaySide(CrowdSection.NorthMain, 12, false), false);
+  assert.equal(isFanOnAwaySide(CrowdSection.AwayEnd, 12, false), true);
+  assert.equal(isFanOnAwaySide(CrowdSection.NorthMain, 12, true), true);
+  assert.equal(isFanOnAwaySide(CrowdSection.NorthMain, -12, true), false);
+
+  const wcEastOnAwayGoal = samplePeak(CrowdSection.NorthMain, 'away', true);
+  const wcWestOnAwayGoal = samplePeak(CrowdSection.NorthMain, 'away', false);
+  assert.ok(wcEastOnAwayGoal.maxJump > 0.25, 'World Cup away-half sideline must celebrate away goals');
+  assert.ok(wcWestOnAwayGoal.maxJump <= 0.015, 'World Cup home-half sideline must not celebrate away goals');
+
+  // 4. Helper contracts: resolveFanGoalReaction & resolveLive3DGoalSide
+  assert.equal(resolveFanGoalReaction('home', false), 'celebrate');
+  assert.equal(resolveFanGoalReaction('home', true), 'conceded');
+  assert.equal(resolveFanGoalReaction('away', true), 'celebrate');
+  assert.equal(resolveFanGoalReaction('away', false), 'conceded');
+  assert.equal(resolveFanGoalReaction(null, false), 'none');
+
+  assert.equal(resolveLive3DGoalSide({ isGoal: false, celebrationSide: 'away', celebrationTimer: 2 }), null);
+  assert.equal(
+    resolveLive3DGoalSide({
+      isGoal: true,
+      shootoutActive: true,
+      shootoutScored: true,
+      shootoutTaker: 'away',
+      celebrationSide: 'home',
+      celebrationTimer: 2,
+    }),
+    'away'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, celebrationTimer: 1.2, celebrationSide: 'away' }),
+    'away'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, ballInFlight: true, ballIsGoalShot: true, possessionSide: 'away' }),
+    'away'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, outcomeUserGoals: 0, outcomeOppGoals: 2 }),
+    'away'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, outcomeUserGoals: 1, outcomeOppGoals: 2, subTick: 0 }),
+    'away'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, outcomeUserGoals: 2, outcomeOppGoals: 2, subTick: 1 }),
+    'away'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, outcomeUserGoals: 2, outcomeOppGoals: 2, subTick: 2 }),
+    'home'
+  );
+  assert.equal(
+    resolveLive3DGoalSide({ isGoal: true, forcedGoalSide: 'away' }),
+    'away'
+  );
+});
+
 
 
 

@@ -35,9 +35,11 @@ import {
 } from '../engine/match3DSimEngine';
 import type { MatchdayWeatherType } from '../engine/stadiumWeatherEngine';
 import {
+  type GoalCelebrationSide,
   type StadiumDimensions3D,
   computeUltrasSectionTierScale,
   isCommercializedGoalLightShowAllowed,
+  resolveLive3DGoalSide,
 } from '../engine/stadiumWebGLCrowd';
 
 export interface StadiumWebGLOrbitHudSnapshot {
@@ -85,6 +87,7 @@ export interface StadiumWebGL3DProps {
   currentOutcome?: MatchdayOutcome;
   subTick: number;
   forcedMatchPhase?: MatchPhase | null;
+  forcedGoalSide?: GoalCelebrationSide;
   shootoutState?: ShootoutChoreographyState | null;
   tacticLabel: string;
   userGoals: number;
@@ -699,6 +702,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
 
       const upAxis = new THREE.Vector3(0, 1, 0);
       const spinOffset = new THREE.Vector3();
+      let lastGoalSideAttr = 'none';
 
       const tick = () => {
         if (disposed || !isInViewport || !isTabVisible) return;
@@ -749,58 +753,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         const matchPhase: MatchPhase =
           cur.forcedMatchPhase ??
           getMatchPhaseForOutcome(cur.currentOutcome, Math.floor(cur.subTick / 3), cur.isLive);
-        const isGoal =
-          matchPhase === 'goal' ||
-          matchSim.celebrationTimer > 0 ||
-          (matchSim.ball.inFlight && matchSim.ball.isGoalShot);
 
-        // 1. Throttled GPU-Instanced Crowd Wave Animation (~30Hz idle & live play, full 60Hz during goals)
-        const shouldStepCrowd = isGoal || frameIndex % 2 === 0 || frameIndex <= 2;
-        if (shouldStepCrowd) {
-          rig.animateCrowdFrame(
-            elapsedSec,
-            cur.isLive,
-            isGoal,
-            cur.stadiumPolicy === 'ultras' &&
-              cur.activeRareStadiumEvent?.type !== 'ultra_strike' &&
-              cur.activeRareStadiumEvent?.type !== 'stadium_ban'
-          );
-        }
-
-        // 2. Living 3D Stadium Atmosphere (Flags, Pyro, Confetti, Flashes, LEDs, Tier 1 Spidercam & Jib Cranes)
-        rig.animateAtmosphereFrame(elapsedSec, dt, {
-          emptyBowl: cur.emptyBowl,
-          isMatchdayActive: cur.isMatchdayActive,
-          isDaytime: cur.isDaytime,
-          isLive: cur.isLive,
-          isGoal,
-          occPct: cur.occPct,
-          stadiumPolicy: cur.stadiumPolicy,
-          allowPyro: cur.allowPyro,
-          isDerby: cur.isDerby,
-          ballX: matchSim.ball.x,
-          ballZ: matchSim.ball.z,
-          rareStadiumEvent: cur.activeRareStadiumEvent,
-          weather: cur.matchdayWeather,
-        });
-
-        // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee
-        if (cur.emptyBowl || !cur.isMatchdayActive) {
-          rig.playersGroup.visible = false;
-          rig.mowerGroup.visible = cur.emptyBowl;
-          if (cur.emptyBowl) {
-            const laneProgress = (elapsedSec * 0.22) % 2;
-            const forward = laneProgress < 1;
-            const frac = forward ? laneProgress : 2 - laneProgress;
-            const mx = -rig.dims.pitchHalfX * 0.78 + frac * rig.dims.pitchHalfX * 1.56;
-            const mz = Math.sin(elapsedSec * 0.14) * rig.dims.pitchHalfZ * 0.6;
-            rig.mowerGroup.position.set(mx, 0.04, mz);
-            rig.mowerGroup.rotation.y = forward ? 0 : Math.PI;
-          }
-        } else {
-          rig.mowerGroup.visible = false;
-          rig.playersGroup.visible = true;
-
+        // Advance pitch simulation FIRST so goalSide, celebrationSide, and ball coordinates are current-frame accurate
+        const isMatchPitchActive = !cur.emptyBowl && cur.isMatchdayActive;
+        if (isMatchPitchActive) {
           stepMatch3DSimulation(matchSim, {
             dt,
             elapsedSec,
@@ -818,6 +774,81 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             lastActionAttr = matchSim.actionKind;
             container.setAttribute('data-match-action', lastActionAttr);
           }
+        }
+
+        const isGoal =
+          matchPhase === 'goal' ||
+          matchSim.celebrationTimer > 0 ||
+          (matchSim.ball.inFlight && matchSim.ball.isGoalShot);
+        const goalSide = resolveLive3DGoalSide({
+          isGoal,
+          celebrationTimer: matchSim.celebrationTimer,
+          celebrationSide: matchSim.celebrationSide,
+          ballInFlight: matchSim.ball.inFlight,
+          ballIsGoalShot: matchSim.ball.isGoalShot,
+          possessionSide: matchSim.possessionSide,
+          forcedGoalSide: cur.forcedGoalSide,
+          shootoutActive: cur.shootoutState?.active,
+          shootoutScored: cur.shootoutState?.scored,
+          shootoutTaker: cur.shootoutState?.taker,
+          outcomeUserGoals: cur.currentOutcome?.userGoals ?? cur.userGoals,
+          outcomeOppGoals: cur.currentOutcome?.oppGoals ?? cur.oppGoals,
+          subTick: cur.subTick,
+        });
+        const goalSideAttr = goalSide ?? 'none';
+        if (goalSideAttr !== lastGoalSideAttr) {
+          lastGoalSideAttr = goalSideAttr;
+          container.setAttribute('data-goal-side', goalSideAttr);
+        }
+
+        // 1. Throttled GPU-Instanced Crowd Wave Animation (~30Hz idle & live play, full 60Hz during goals)
+        const shouldStepCrowd = isGoal || frameIndex % 2 === 0 || frameIndex <= 2;
+        if (shouldStepCrowd) {
+          rig.animateCrowdFrame(
+            elapsedSec,
+            cur.isLive,
+            isGoal,
+            cur.stadiumPolicy === 'ultras' &&
+              cur.activeRareStadiumEvent?.type !== 'ultra_strike' &&
+              cur.activeRareStadiumEvent?.type !== 'stadium_ban',
+            goalSide
+          );
+        }
+
+        // 2. Living 3D Stadium Atmosphere (Flags, Pyro, Confetti, Flashes, LEDs, Tier 1 Spidercam & Jib Cranes)
+        rig.animateAtmosphereFrame(elapsedSec, dt, {
+          emptyBowl: cur.emptyBowl,
+          isMatchdayActive: cur.isMatchdayActive,
+          isDaytime: cur.isDaytime,
+          isLive: cur.isLive,
+          isGoal,
+          goalSide,
+          occPct: cur.occPct,
+          stadiumPolicy: cur.stadiumPolicy,
+          allowPyro: cur.allowPyro,
+          isDerby: cur.isDerby,
+          ballX: matchSim.ball.x,
+          ballZ: matchSim.ball.z,
+          rareStadiumEvent: cur.activeRareStadiumEvent,
+          weather: cur.matchdayWeather,
+        });
+
+        // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee
+        if (!isMatchPitchActive) {
+          rig.playersGroup.visible = false;
+          rig.mowerGroup.visible = cur.emptyBowl;
+          if (cur.emptyBowl) {
+            const laneProgress = (elapsedSec * 0.22) % 2;
+            const forward = laneProgress < 1;
+            const frac = forward ? laneProgress : 2 - laneProgress;
+            const mx = -rig.dims.pitchHalfX * 0.78 + frac * rig.dims.pitchHalfX * 1.56;
+            const mz = Math.sin(elapsedSec * 0.14) * rig.dims.pitchHalfZ * 0.6;
+            rig.mowerGroup.position.set(mx, 0.04, mz);
+            rig.mowerGroup.rotation.y = forward ? 0 : Math.PI;
+          }
+        } else {
+          rig.mowerGroup.visible = false;
+          rig.playersGroup.visible = true;
 
           const applyPlayerPose = (
             handle: (typeof rig.homePlayers)[number],

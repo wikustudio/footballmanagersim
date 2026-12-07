@@ -787,6 +787,11 @@ export function stepMatch3DSimulation(
     const scoringSide: 'home' | 'away' =
       params.outcome && params.outcome.userGoals === 0 && params.outcome.oppGoals > 0
         ? 'away'
+        : params.outcome &&
+          params.outcome.oppGoals > 0 &&
+          (params.outcome.oppGoals > params.outcome.userGoals ||
+            (params.outcome.oppGoals === params.outcome.userGoals && sim.seqCounter % 2 === 1))
+        ? 'away'
         : 'home';
     sim.possessionSide = scoringSide;
     const shooterIdx = SHOOTER_POOL[sim.seqCounter % SHOOTER_POOL.length];
