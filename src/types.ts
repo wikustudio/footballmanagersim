@@ -8,6 +8,41 @@ export type StadiumFloodlightType = 'auto' | 'classic_pylons' | 'modern_ring' | 
 export type StadiumScoreboardType = 'auto' | 'classic_corner' | 'dual_jumbotron' | 'center_halo' | 'retro_clock' | 'ribbon_wall';
 export type StadiumSeatPattern = 'classic' | 'pixelated' | 'confetti';
 
+export type KitPatternId =
+  | 'solid'
+  | 'vertical_stripes'
+  | 'hoops'
+  | 'sash'
+  | 'half_and_half'
+  | 'chevron'
+  | 'pinstripes'
+  | 'center_band';
+
+export type KitCollarStyle = 'crew' | 'v_neck' | 'polo';
+export type KitSponsorMode = 'none' | 'club_sponsor' | 'preset' | 'custom';
+export type KitSponsorStyle = 'clean' | 'boxed' | 'italic' | 'minimal';
+
+export interface ClubKitVariant {
+  pattern: KitPatternId;
+  collar: KitCollarStyle;
+  primaryColor: string;
+  secondaryColor: string;
+  trimColor: string;
+  shortsColor: string;
+  socksColor: string;
+  showCrest: boolean;
+  showSponsor: boolean;
+  sponsorMode?: KitSponsorMode;
+  sponsorText?: string;
+  sponsorStyle?: KitSponsorStyle;
+}
+
+export interface ClubKitConfig {
+  home: ClubKitVariant;
+  away: ClubKitVariant;
+  updatedAt?: number;
+}
+
 export interface SponsorSlot {
   id: string;
   brandName: string;
@@ -51,6 +86,7 @@ export interface Club {
   ovr?: number;
   stadiumName?: string;
   stadiumStyle?: StadiumArchitectureStyle;
+  customKit?: ClubKitConfig;
 }
 
 export interface ClubSeasonRecord {

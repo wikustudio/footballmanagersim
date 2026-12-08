@@ -60,7 +60,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <i className="fa-solid fa-compass text-sky-700"></i>
           <span>{isDe ? 'Kompendium & Spielmechaniken' : 'Rulebook & Game Mechanics'}</span>
           <span className="text-[#9A9890]">·</span>
-          <span className="text-[#6B7280] tabular-nums">v3.1</span>
+          <span className="text-[#6B7280] tabular-nums">v3.3</span>
         </div>
 
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-[#18191F] tracking-tight leading-[1.1] mb-5">
@@ -118,21 +118,119 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
       {/* Main Bento Grid */}
       <div className="space-y-6">
-        {/* v3.1 Spotlight Bento Box */}
+        {/* v3.3 Spotlight Bento Box */}
         {(activeSection === 'all' || activeSection === 'updates') && (
-          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden">
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden" data-testid="about-v33-spotlight">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
               <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
                 <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
-                  v3.1 Spotlight
+                  v3.3 Spotlight
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight leading-snug">
-                  3D World Cup Arenas, Live Campus Grounds &amp; Dynamic Matchdays
+                  Club Kit Designer, Living 3D Ultras &amp; Matchday Atmosphere
                 </h2>
               </div>
               <span className="shrink-0 whitespace-nowrap text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5">
                 <i className="fa-solid fa-sparkles text-amber-600"></i>
                 <span>Latest Release</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* 1. Club Kit Designer & Sponsor Studio */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm mb-3 border border-emerald-200">
+                    <i className="fa-solid fa-shirt"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Club Kit Designer &amp; Sponsor Studio
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Design optional Home &amp; Away kits inside the new Board Club Studio with 8 classic patterns, 3 collar cuts, full kit palettes, 4 chest sponsor modes (Club Deal, 8 curated brands, Custom text, or clean), 4 print styles, clash warnings, and live 3D pitch rendering.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-emerald-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Live 3D Pitch &amp; Away Clash Guard</span>
+                </div>
+              </div>
+
+              {/* 2. Living 3D Ultras & Staggered Wave Crowds */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-sm mb-3 border border-amber-200">
+                    <i className="fa-solid fa-fire-flame-curved"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Living 3D Ultras &amp; Wave Crowds
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Staggered-phase spectator jumping, individual scarf raises, and organic tier-scaled ultra sections that start compact in lower divisions and grow as you rise—accelerated by Ultras First and compressed by Executive Hospitality.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-amber-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Scarf Raises &amp; Tier-Scaled Ultras</span>
+                </div>
+              </div>
+
+              {/* 3. Side-Aware Goal Celebrations & Promotion Guard */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-sm mb-3 border border-sky-200">
+                    <i className="fa-solid fa-futbol"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Side-Aware Celebrations &amp; Fan Logic
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Home goals ignite the Home Curva while away fans stay subdued—and away goals trigger traveling away eruptions across both club arenas and 50/50 World Cup bowls. Supporter strikes are also strictly blocked after promotion campaigns.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-sky-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Home/Away Split &amp; Promotion Guard</span>
+                </div>
+              </div>
+
+              {/* 4. Iconic Stadiums, Terraces & Flush Workspace */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center text-sm mb-3 border border-purple-200">
+                    <i className="fa-solid fa-building-columns"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Stadium Customization &amp; UI Polish
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Custom stadium paint palettes, Classic/Pixelated/Confetti seating patterns, safe-standing Ultras terraces, zero-teardown live WebGL updates, and flush-aligned Venue and Board desktop layouts.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-purple-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Terraces, Seat Patterns &amp; Grid Polish</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* v3.1 Historical Archive Bento Box */}
+        {activeSection === 'updates' && (
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm transition-all relative overflow-hidden">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+              <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-[#4B5563] bg-[#F5F4F0] border border-[#E6E3DC] px-2.5 py-1 rounded-xl">
+                  v3.1 Archive
+                </span>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#18191F] tracking-tight leading-snug">
+                  3D World Cup Arenas, Live Campus Grounds &amp; Dynamic Matchdays
+                </h2>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-xs text-[#6B7280] font-semibold flex items-center gap-1.5">
+                <i className="fa-solid fa-clock-rotate-left text-[#9A9890]"></i>
+                <span>Archived Milestone</span>
               </span>
             </div>
 

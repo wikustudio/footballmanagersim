@@ -666,16 +666,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <button 
               onClick={() => onShowAbout && onShowAbout()} 
               className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
-              title="Explore v3.1 3D World Cup Arenas, Live Campus Grounds, Venue Customization & Patch Notes"
+              title="Explore v3.3 Club Kit Designer, Living 3D Ultras, Side-Aware Celebrations & Patch Notes"
             >
               <span 
                 className="bg-[#18191F] text-white font-mono font-bold text-[10px] px-2 py-0.5 rounded-full tracking-wider shadow-2xs whitespace-nowrap shrink-0"
               >
-                v 3.1
+                v 3.3
               </span>
               <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-[11px] sm:text-xs font-semibold pr-0.5 sm:pr-1 tracking-tight flex items-center gap-1">
-                <span className="sm:hidden">3D Arenas &amp; Campus</span>
-                <span className="hidden sm:inline">3D World Cup Arenas &amp; Live Campus</span>
+                <span className="sm:hidden">Kit Designer &amp; 3D Ultras</span>
+                <span className="hidden sm:inline">Club Kit Designer &amp; Living 3D Ultras</span>
                 <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
               </span>
             </button>

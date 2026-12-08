@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import {
   ActiveRareStadiumEvent,
   Club,
+  ClubKitVariant,
   MatchPhase,
   PitchDesignId,
   StadiumArchitectureStyle,
@@ -19,6 +20,7 @@ import {
   StadiumScoreboardType,
   StadiumSeatPattern,
 } from '../types';
+import { renderKitPatternToCanvas, sanitizeKitHex } from './clubKitEngine';
 import {
   PitchDesignConfig,
   SeatOccupancyProfile,
@@ -146,7 +148,9 @@ export interface Player3DHandle {
   isGk: boolean;
   side: 'home' | 'away' | 'referee';
   jerseyMat: THREE.MeshToonMaterial;
+  sleeveMat: THREE.MeshToonMaterial;
   shortsMat: THREE.MeshToonMaterial;
+  sockMat: THREE.MeshToonMaterial;
 }
 
 export interface StadiumWebGLSceneRig {
@@ -249,6 +253,7 @@ export interface StadiumWebGLSceneRig {
   }) => void;
   updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
   updateAwayTeamColors: (awayHex: string) => void;
+  updateHomeKit: (kit?: ClubKitVariant | null) => void;
   updateStadiumColors: (primary?: string, secondary?: string) => void;
   updateSeatAppearance: (pattern: StadiumSeatPattern, ultrasStanding: boolean) => void;
   dispose: () => void;
@@ -1264,13 +1269,22 @@ function buildCompositePlayer3D(
   const jerseyMat = trackMat(
     new THREE.MeshToonMaterial({ color: jerseyCol, gradientMap: toonGrad })
   );
+  const sleeveMat =
+    side === 'home' && !isGk
+      ? trackMat(new THREE.MeshToonMaterial({ color: jerseyCol, gradientMap: toonGrad }))
+      : jerseyMat;
   const shortsMat = trackMat(
     new THREE.MeshToonMaterial({ color: shortsCol, gradientMap: toonGrad })
   );
   const skinMat = trackMat(
     new THREE.MeshToonMaterial({ color: skinHex, gradientMap: toonGrad })
   );
-  const sockMat = side === 'referee' ? shortsMat : jerseyMat;
+  const sockMat =
+    side === 'referee'
+      ? shortsMat
+      : side === 'home' && !isGk
+      ? trackMat(new THREE.MeshToonMaterial({ color: jerseyCol, gradientMap: toonGrad }))
+      : jerseyMat;
 
   // Ground contact shadow + crisp high-contrast broadcast ground ring flush on turf
   const shadow = new THREE.Mesh(sharedGeos.shadow, shadowMat);
@@ -1312,13 +1326,13 @@ function buildCompositePlayer3D(
   // Articulated Left & Right Arms (pivoted at shoulders y = 0.88)
   const leftArmPivot = new THREE.Group();
   leftArmPivot.position.set(-0.265, 0.88, 0);
-  const leftArm = new THREE.Mesh(sharedGeos.arm, jerseyMat);
+  const leftArm = new THREE.Mesh(sharedGeos.arm, sleeveMat);
   leftArm.position.y = -0.15;
   leftArmPivot.add(leftArm);
 
   const rightArmPivot = new THREE.Group();
   rightArmPivot.position.set(0.265, 0.88, 0);
-  const rightArm = new THREE.Mesh(sharedGeos.arm, jerseyMat);
+  const rightArm = new THREE.Mesh(sharedGeos.arm, sleeveMat);
   rightArm.position.y = -0.15;
   rightArmPivot.add(rightArm);
 
@@ -1353,7 +1367,9 @@ function buildCompositePlayer3D(
     isGk,
     side,
     jerseyMat,
+    sleeveMat,
     shortsMat,
+    sockMat,
   };
 }
 
@@ -7157,6 +7173,70 @@ export function buildStadiumWebGLScene(
     }
   };
 
+  let homeKitCanvas: HTMLCanvasElement | null = null;
+  let homeKitCtx: CanvasRenderingContext2D | null = null;
+  let homeKitTexture: THREE.CanvasTexture | null = null;
+
+  const updateHomeKit = (kit?: ClubKitVariant | null) => {
+    if (!kit) {
+      const defaultShorts =
+        bannerTheme.secondary === bannerTheme.primary ? '#FFFFFF' : bannerTheme.secondary;
+      for (const p of homePlayers) {
+        if (p.isGk) continue;
+        if (p.jerseyMat.map) {
+          p.jerseyMat.map = null;
+          p.jerseyMat.needsUpdate = true;
+        }
+        p.jerseyMat.color.set(bannerTheme.primary);
+        p.sleeveMat.color.set(bannerTheme.primary);
+        p.shortsMat.color.set(defaultShorts);
+        p.sockMat.color.set(bannerTheme.primary);
+      }
+      return;
+    }
+
+    const primaryHex = sanitizeKitHex(kit.primaryColor, bannerTheme.primary);
+    const shortsHex = sanitizeKitHex(kit.shortsColor, '#FFFFFF');
+    const socksHex = sanitizeKitHex(kit.socksColor, primaryHex);
+
+    if (typeof document !== 'undefined') {
+      if (!homeKitCanvas) {
+        homeKitCanvas = document.createElement('canvas');
+        homeKitCanvas.width = 128;
+        homeKitCanvas.height = 128;
+        homeKitCtx = homeKitCanvas.getContext('2d');
+        homeKitTexture = trackTex(new THREE.CanvasTexture(homeKitCanvas));
+        homeKitTexture.colorSpace = THREE.SRGBColorSpace;
+        homeKitTexture.magFilter = THREE.LinearFilter;
+        homeKitTexture.minFilter = THREE.LinearMipmapLinearFilter;
+      }
+      if (homeKitCtx && homeKitTexture) {
+        renderKitPatternToCanvas(homeKitCtx, 128, 128, kit);
+        homeKitTexture.needsUpdate = true;
+      }
+    }
+
+    for (const p of homePlayers) {
+      if (p.isGk) continue;
+      if (homeKitTexture) {
+        if (p.jerseyMat.map !== homeKitTexture) {
+          p.jerseyMat.map = homeKitTexture;
+          p.jerseyMat.needsUpdate = true;
+        }
+        p.jerseyMat.color.set('#FFFFFF');
+      } else {
+        p.jerseyMat.color.set(primaryHex);
+      }
+      p.sleeveMat.color.set(primaryHex);
+      p.shortsMat.color.set(shortsHex);
+      p.sockMat.color.set(socksHex);
+    }
+  };
+
+  if (config.club.customKit?.home) {
+    updateHomeKit(config.club.customKit.home);
+  }
+
   const updateJumbotron = (params: {
     homeShort: string;
     awayShort: string;
@@ -7261,6 +7341,7 @@ export function buildStadiumWebGLScene(
     updateJumbotron,
     updateLightingForTimeOfDay,
     updateAwayTeamColors,
+    updateHomeKit,
     updateStadiumColors,
     updateSeatAppearance,
     dispose,

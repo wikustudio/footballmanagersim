@@ -6365,6 +6365,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           shootoutState={shootoutState}
           homePrimary={palette.primary}
           homeSecondary={palette.secondary}
+          homeKit={club.customKit?.home || null}
           awayPrimary={oppPalette.primary}
           awaySecondary={oppPalette.secondary}
           project={project}

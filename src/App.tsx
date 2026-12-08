@@ -237,7 +237,8 @@ import { FacilityModal } from './components/FacilityModal';
 import { ManagerSkillsModal } from './components/ManagerSkillsModal';
 import { StadiumModal } from './components/StadiumModal';
 import { NewBuildModal } from './components/NewBuildModal';
-import { ClubCustomizationModal } from './components/ClubCustomizationModal';
+import { ClubCustomizationModal, ClubCustomizationTab } from './components/ClubCustomizationModal';
+import type { ClubKitConfig } from './types';
 import { ClubIntroModal } from './components/ClubIntroModal';
 import { SquadRegistrationModal } from './components/SquadRegistrationModal';
 import { TransferSagaModal } from './components/TransferSagaModal';
@@ -1777,6 +1778,7 @@ export default function App() {
     returnToTransferMarket?: boolean;
   } | null>(null);
   const [showCustomizationModal, setShowCustomizationModal] = useState<boolean>(false);
+  const [customizationModalTab, setCustomizationModalTab] = useState<ClubCustomizationTab>('identity');
   const [showPrestigeModal, setShowPrestigeModal] = useState<boolean>(false);
   const [showMarketingModal, setShowMarketingModal] = useState<boolean>(false);
   const [showIpoModal, setShowIpoModal] = useState<boolean>(false);
@@ -7110,7 +7112,13 @@ export default function App() {
 
   };
 
-  const handleSaveCustomization = (name: string, color: string, logo: string, narrative: string) => {
+  const handleSaveCustomization = (
+    name: string,
+    color: string,
+    logo: string,
+    narrative: string,
+    customKit?: ClubKitConfig
+  ) => {
     setGameState(prev => prev ? {
       ...prev,
       club: {
@@ -7118,7 +7126,8 @@ export default function App() {
         name,
         color,
         logo,
-        narrative
+        narrative,
+        ...(customKit !== undefined ? { customKit } : {}),
       }
     } : prev);
   };
@@ -16622,7 +16631,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onOpenYouthChampionship={handleOpenYouthChampionship}
               onOpenStadiumModal={() => setShowStadiumModal(true)}
               onOpenNewBuildModal={() => setShowNewBuildModal(true)}
-              onOpenCustomizeClub={() => setShowCustomizationModal(true)}
+              onOpenCustomizeClub={() => {
+                setCustomizationModalTab('identity');
+                setShowCustomizationModal(true);
+              }}
+              onOpenKitDesigner={() => {
+                setCustomizationModalTab('kit');
+                setShowCustomizationModal(true);
+              }}
               onOpenManagerProfile={() => setShowProfileModal(true)}
               onOpenClubImpact={() => setShowImpactModal(true)}
               onOpenBoardMandate={() => setShowImpactModal(true)}
@@ -17471,10 +17487,12 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       <AnimatePresence>
       {showCustomizationModal && gameState && (
         <ClubCustomizationModal
-          key={`ClubCustomizationModal-${gameState?.year || Date.now()}`}
+          key={`ClubCustomizationModal-${gameState?.year || Date.now()}-${customizationModalTab}`}
           state={gameState}
           lang={lang}
           isModActive={isModActive}
+          initialTab={customizationModalTab}
+          sponsorName={recentSponsorName || gameState.stadiumNamingRights?.partnerName}
           onSave={handleSaveCustomization}
           onClose={() => setShowCustomizationModal(false)}
         />

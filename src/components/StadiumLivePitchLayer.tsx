@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { MatchdayOutcome, MatchPhase } from '../types';
+import { ClubKitVariant, MatchdayOutcome, MatchPhase } from '../types';
 import {
   PitchPlayerNode,
   ShootoutChoreographyState,
@@ -38,6 +38,7 @@ export interface StadiumLivePitchLayerProps {
   shootoutState?: ShootoutChoreographyState | null;
   homePrimary: string;
   homeSecondary: string;
+  homeKit?: ClubKitVariant | null;
   awayPrimary: string;
   awaySecondary: string;
   project: (u: number, v: number, z?: number) => { x: number; y: number };
@@ -59,6 +60,7 @@ export const StadiumLivePitchLayer: React.FC<StadiumLivePitchLayerProps> = React
   shootoutState,
   homePrimary,
   homeSecondary,
+  homeKit,
   awayPrimary,
   awaySecondary,
   project,
@@ -114,16 +116,22 @@ export const StadiumLivePitchLayer: React.FC<StadiumLivePitchLayerProps> = React
         ? '#F59E0B'
         : '#38BDF8'
       : isHome
-      ? homePrimary
+      ? homeKit?.primaryColor || homePrimary
       : awayPrimary;
     const trimCol = p.gk
       ? isHome
         ? '#FEF3C7'
         : '#E0F2FE'
       : isHome
-      ? homeSecondary
+      ? homeKit?.secondaryColor || homeSecondary
       : awaySecondary;
-    const shortsCol = p.gk ? '#1E293B' : trimCol === jerseyCol ? '#FFFFFF' : trimCol;
+    const shortsCol = p.gk
+      ? '#1E293B'
+      : isHome && homeKit?.shortsColor
+      ? homeKit.shortsColor
+      : trimCol === jerseyCol
+      ? '#FFFFFF'
+      : trimCol;
     const skinCol = SKIN_TONES[(idx * (isHome ? 3 : 5) + (isHome ? 0 : 1)) % SKIN_TONES.length];
     const showRaisedArms = p.pose === 'arms_up' || p.pose === 'shooting' || p.pose === 'diving';
     const stridePhase = (effectiveTick + idx) % 2 === 0 ? 1 : -1;

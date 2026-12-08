@@ -1083,6 +1083,32 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       forceRenderRef.current?.();
     }, [props.stadiumSeatPattern, props.ultrasStandingSection]);
 
+    // 2d. Custom Home Matchday Kit (Zero-teardown CanvasTexture & material update on 3D players)
+    const homeKitKey = props.club.customKit?.home
+      ? [
+          props.club.customKit.home.pattern,
+          props.club.customKit.home.collar,
+          props.club.customKit.home.primaryColor,
+          props.club.customKit.home.secondaryColor,
+          props.club.customKit.home.trimColor,
+          props.club.customKit.home.shortsColor,
+          props.club.customKit.home.socksColor,
+        ].join('|')
+      : 'default';
+
+    useEffect(() => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      rig.updateHomeKit(props.club.customKit?.home || null);
+      if (mountRef.current) {
+        mountRef.current.setAttribute(
+          'data-home-kit-pattern',
+          props.club.customKit?.home?.pattern || 'default'
+        );
+      }
+      forceRenderRef.current?.();
+    }, [homeKitKey]);
+
     // 3. Dynamic 3D Jumbotron Live Scoreboard (only repaints & uploads texture when scoreboard/goal actually changes)
     const isGoalForJumbo =
       props.forcedMatchPhase === 'goal' ||

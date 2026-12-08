@@ -205,7 +205,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(errorBoundarySrc).toContain('Boolean(navigator.webdriver)');
   }, 40000);
 
-  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.1', () => {
+  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.3', () => {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
     const indexHtml = fs.readFileSync('index.html', 'utf-8');
     const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
@@ -215,22 +215,23 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     const serverSrc = fs.readFileSync('server.ts', 'utf-8');
     const netlifyFeedbackSrc = fs.readFileSync('netlify/functions/feedback.ts', 'utf-8');
 
-    expect(pkg.version).toBe('3.1.0');
-    expect(indexHtml).toContain('"softwareVersion": "3.1"');
-    expect(onboardingSrc).toContain('v 3.1');
-    expect(onboardingSrc).not.toContain('v 3.0');
-    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.1</span>');
-    expect(aboutSrc).toContain('v3.1 Spotlight');
+    expect(pkg.version).toBe('3.3.0');
+    expect(indexHtml).toContain('"softwareVersion": "3.3"');
+    expect(onboardingSrc).toContain('v 3.3');
+    expect(onboardingSrc).not.toContain('v 3.1');
+    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.3</span>');
+    expect(aboutSrc).toContain('v3.3 Spotlight');
+    expect(aboutSrc).toContain('v3.1 Archive');
     expect(aboutSrc).toContain('v3.0 Archive');
     expect(aboutSrc).toContain('v2.6 Archive');
     expect(aboutSrc).toContain('v2.3 Archive');
     expect(aboutSrc).toContain('v2.2 Archive');
-    expect(feedbackSrc).toContain('[FMS v3.1');
-    expect(errorBoundarySrc).toContain('[FMS v3.1 Auto Crash Report]');
-    expect(serverSrc).toContain('[FMS v3.1');
-    expect(serverSrc).toContain('FootballManagerSim/3.1');
-    expect(netlifyFeedbackSrc).toContain('[FMS v3.1');
-    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.1');
+    expect(feedbackSrc).toContain('[FMS v3.3');
+    expect(errorBoundarySrc).toContain('[FMS v3.3 Auto Crash Report]');
+    expect(serverSrc).toContain('[FMS v3.3');
+    expect(serverSrc).toContain('FootballManagerSim/3.3');
+    expect(netlifyFeedbackSrc).toContain('[FMS v3.3');
+    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.3');
 
     // Verify handleAcceptJobOffer strips temporary coach/loan/ringer boosts from departing club,
     // aligns lastOvr with boostedNewClubOvr, and saves state immediately

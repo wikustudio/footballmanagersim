@@ -48,6 +48,12 @@ import { ClubCampus3D } from './ClubCampus3D';
 import { computeCommercialLevelFromFacilities } from '../engine/campusAndBowlGeometry';
 import { ShotEfficiencyCard } from './ShotEfficiencyCard';
 import { SeasonHistoryTable } from './SeasonHistoryTable';
+import { ClubKitPreview } from './ClubKitPreview';
+import {
+  KIT_PATTERN_PRESETS,
+  normalizeClubKit,
+  resolveKitSponsorDisplay,
+} from '../engine/clubKitEngine';
 import { ClubLogo } from './ClubLogo';
 import { NamingRightsOffer } from '../engine/liveSimVisualEngine';
 import { getStadiumOptions } from './StadiumModal';
@@ -146,6 +152,7 @@ interface WorkspaceTabsProps {
   onOpenStadiumModal: () => void;
   onOpenNewBuildModal: () => void;
   onOpenCustomizeClub: () => void;
+  onOpenKitDesigner?: () => void;
   onOpenManagerProfile: () => void;
   onOpenClubImpact: () => void;
   onOpenBoardMandate: () => void;
@@ -215,6 +222,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onOpenStadiumModal,
   onOpenNewBuildModal,
   onOpenCustomizeClub,
+  onOpenKitDesigner,
   onOpenManagerProfile,
   onOpenClubImpact,
   onOpenBoardMandate,
@@ -235,6 +243,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   const effectiveStadiumName = useMemo(
     () => getEffectiveStadiumName(state.club, state.stadiumNamingRights),
     [state.club, state.stadiumNamingRights]
+  );
+  const clubKit = useMemo(
+    () => normalizeClubKit(state.club.customKit, state.club.color),
+    [state.club.customKit, state.club.color]
   );
 
   // Active live match telemetry during simulation, Mid-Season Dilemma, post-MD34 wrap-up, or Winter Break pause
@@ -2238,9 +2250,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     const vipSuitesShown = Boolean(state.vipHospitality || selectedPolicy === 'commercial');
 
     return (
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start" data-testid="infrastructure-grid">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="infrastructure-grid">
         {/* Left Column (5 cols on desktop; dissolves on <lg so 3D Stadium Studio leads on mobile) */}
-        <div className="contents lg:flex lg:col-span-5 lg:flex-col lg:gap-4">
+        <div className="contents lg:flex lg:col-span-5 lg:flex-col lg:gap-4 lg:h-full">
           {/* Stadium & Matchday Venue + Pitch Design Picker */}
           <div className="editorial-card p-4 sm:p-5 order-2 lg:order-none">
             <div className="flex items-start justify-between gap-2 mb-3">
@@ -2307,20 +2319,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+            <div className="mt-3">
               <button
                 type="button"
                 onClick={onOpenAttendanceAnalytics}
-                className="sm:col-span-2 py-2.5 px-3 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-xs font-bold transition cursor-pointer"
+                className="w-full py-2.5 px-3 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-xs font-bold transition cursor-pointer"
               >
                 5-Year Attendance Analytics
-              </button>
-              <button
-                type="button"
-                onClick={onOpenCustomizeClub}
-                className="py-2.5 px-3 rounded-2xl bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#18191F] text-xs font-bold transition cursor-pointer"
-              >
-                Customize Club
               </button>
             </div>
           </div>
@@ -2404,9 +2409,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
           </div>
 
-          {/* Club Facilities (Compact natural height — no blank vertical gap) */}
+          {/* Club Facilities (Stretches cleanly to keep left & right columns bottom-flush on desktop) */}
           <div
-            className="editorial-card p-4 sm:p-5 space-y-3 order-5 lg:order-none"
+            className="editorial-card p-4 sm:p-5 flex flex-col justify-between gap-3 lg:flex-1 order-5 lg:order-none"
             data-testid="club-facilities-card"
           >
             <div className="flex items-center justify-between">
@@ -2466,7 +2471,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* Right / Main Empty 3D Stadium + VIP Hospitality & Capacity Expansion (7 cols, leads first on mobile) */}
-        <div className="contents lg:flex lg:col-span-7 lg:flex-col lg:gap-4">
+        <div className="contents lg:flex lg:col-span-7 lg:flex-col lg:gap-4 lg:h-full">
           <div className="editorial-card p-3.5 sm:p-4 space-y-3 order-1 lg:order-none">
             {/* Clean 1-line Studio Header: Title + Unboxed Capacity + Primary Venue Actions */}
             <div
@@ -2579,7 +2584,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch order-4 lg:order-none">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch lg:flex-1 order-4 lg:order-none">
             {/* Increase Stadium Size & VIP Hospitality Suites */}
             <div className="editorial-card p-5 flex flex-col justify-between h-full">
               <div>
@@ -2660,10 +2665,26 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   }
 
   // =========================================================================
-  // 5. BOARD & MANAGER TAB (3-Column Flush Aligned: Left Manager/Impact | Center 3D Boardroom | Right Media/Job Market)
+  // 5. BOARD & MANAGER TAB (3-Column Flush Aligned + Dedicated Club Identity & Kit Studio Section)
   // =========================================================================
+  const homePatternLabel =
+    KIT_PATTERN_PRESETS.find((p) => p.id === clubKit.home.pattern)?.label || 'Classic Solid';
+  const awayPatternLabel =
+    KIT_PATTERN_PRESETS.find((p) => p.id === clubKit.away.pattern)?.label || 'Center Stripe';
+  const homeSponsorSummary = resolveKitSponsorDisplay(
+    clubKit.home,
+    recentSponsorName,
+    state.club.name
+  );
+  const awaySponsorSummary = resolveKitSponsorDisplay(
+    clubKit.away,
+    recentSponsorName,
+    state.club.name
+  );
+
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="board-3col-grid">
+    <div className="space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="board-3col-grid">
       {/* Left Column */}
       <div className="contents lg:flex lg:col-span-3 lg:flex-col lg:gap-4 lg:h-full">
         <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none">
@@ -2991,6 +3012,142 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           </button>
         </div>
       </div>
+      </div>
+
+      {/* Dedicated Optional Club Studio & Identity Section (Cleanly Aligned Full-Width Row Under Board) */}
+      <section
+        className="editorial-card p-5 sm:p-6"
+        data-testid="board-club-studio-section"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          {/* Left: Club Identity Overview & Studio Actions */}
+          <div className="lg:col-span-5 flex flex-col justify-between gap-4">
+            <div className="flex items-start gap-3.5 min-w-0">
+              <ClubLogo
+                club={state.club}
+                size={48}
+                isModActive={isModActive}
+                className="w-12 h-12 shrink-0 drop-shadow-xs"
+              />
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  Club Studio · Optional
+                </div>
+                <h3 className="text-base sm:text-lg font-black text-[#18191F] leading-tight truncate mt-0.5">
+                  Club Identity &amp; Kit Designer
+                </h3>
+                <p className="text-xs text-[#6B7280] mt-1 leading-relaxed line-clamp-2">
+                  {state.club.narrative?.trim()
+                    ? state.club.narrative
+                    : 'Personalize your club name, primary colors, crest, narrative vision, and live Home & Away matchday strips.'}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                data-testid="board-customize-club-btn"
+                onClick={onOpenCustomizeClub}
+                className="py-2.5 px-3.5 rounded-2xl bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#18191F] text-xs font-extrabold transition cursor-pointer"
+              >
+                Customize Club
+              </button>
+              <button
+                type="button"
+                data-testid="board-kit-designer-btn"
+                onClick={onOpenKitDesigner || onOpenCustomizeClub}
+                className="py-2.5 px-3.5 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-xs font-extrabold transition cursor-pointer"
+              >
+                Open Kit Designer
+              </button>
+            </div>
+          </div>
+
+          {/* Right: Live Home & Away Kit Showcase */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={onOpenKitDesigner || onOpenCustomizeClub}
+              className="editorial-well p-3.5 text-left hover:border-[#18191F] transition cursor-pointer flex items-center gap-3.5"
+            >
+              <ClubKitPreview
+                kit={clubKit.home}
+                clubName={state.club.name}
+                clubLogo={state.club.logo || undefined}
+                sponsorName={recentSponsorName}
+                className="w-16 h-24 shrink-0"
+                showShadow={false}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  Home Strip
+                </div>
+                <div className="text-sm font-black text-[#18191F] truncate mt-0.5">
+                  {homePatternLabel}
+                </div>
+                <div className="text-[11px] text-[#6B7280] mt-1 truncate">
+                  Sponsor: {homeSponsorSummary.visible ? homeSponsorSummary.label : 'None'}
+                </div>
+                <div className="flex items-center gap-1.5 mt-2">
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: clubKit.home.primaryColor }}
+                  />
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: clubKit.home.secondaryColor }}
+                  />
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: clubKit.home.shortsColor }}
+                  />
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenKitDesigner || onOpenCustomizeClub}
+              className="editorial-well p-3.5 text-left hover:border-[#18191F] transition cursor-pointer flex items-center gap-3.5"
+            >
+              <ClubKitPreview
+                kit={clubKit.away}
+                clubName={state.club.name}
+                clubLogo={state.club.logo || undefined}
+                sponsorName={recentSponsorName}
+                className="w-16 h-24 shrink-0"
+                showShadow={false}
+              />
+              <div className="min-w-0 flex-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  Away Strip
+                </div>
+                <div className="text-sm font-black text-[#18191F] truncate mt-0.5">
+                  {awayPatternLabel}
+                </div>
+                <div className="text-[11px] text-[#6B7280] mt-1 truncate">
+                  Sponsor: {awaySponsorSummary.visible ? awaySponsorSummary.label : 'None'}
+                </div>
+                <div className="flex items-center gap-1.5 mt-2">
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: clubKit.away.primaryColor }}
+                  />
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: clubKit.away.secondaryColor }}
+                  />
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-black/20"
+                    style={{ backgroundColor: clubKit.away.shortsColor }}
+                  />
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      </section>
     </div>
   );
 };
