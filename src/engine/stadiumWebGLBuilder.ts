@@ -29,6 +29,7 @@ import {
   getPitchDesign,
 } from './liveSimVisualEngine';
 import { IconicClubStadiumBlueprint } from './iconicClubStadiums';
+import { buildEllipticalArcRibbonData } from './campusAndBowlGeometry';
 import {
   RegionalFacadeStyle,
   RegionalRoofLandmark,
@@ -2474,6 +2475,25 @@ export function buildStadiumWebGLScene(
   // Outer roof lip accent matches the stadium's custom or club palette (never hardcoded cyan)
   const rimEdgeMat = makeToon(initialPalette.rimEdgeHex);
 
+  // Helper to build a curved vertical banner ribbon hugging the elliptical oval inner parapet
+  const buildOvalArcBannerGeo = (
+    rx: number,
+    rz: number,
+    thetaStart: number,
+    thetaEnd: number,
+    yBottom: number,
+    yTop: number,
+    segments = 12
+  ): THREE.BufferGeometry => {
+    const data = buildEllipticalArcRibbonData(rx, rz, thetaStart, thetaEnd, yBottom, yTop, segments);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(data.positions, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
+    geo.setIndex(data.indices);
+    return trackGeo(geo);
+  };
+
   // Helper to build a smooth lofted curved/elliptical 3D surface from (uSegs+1) x (vCount) rings
   const buildLoftedRingMesh = (
     uSegs: number,
@@ -2779,13 +2799,19 @@ export function buildStadiumWebGLScene(
     const curvaBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: defaultCurvaBannerTex }));
     curvaBannerMaterials.push(curvaBannerMat);
     const ovalBannerW = Math.max(3.2, 11.0 * ultrasTierProfile.spanFrac);
-    const ovalBannerH = 0.78 + 0.27 * ultrasTierProfile.spanFrac;
+    const ovalCurvaHalfArc = Math.min(0.42, (ovalBannerW * 0.5) / Math.max(8, dims.ovalInnerRz));
     const curvaBanner = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(ovalBannerW, ovalBannerH)),
+      buildOvalArcBannerGeo(
+        dims.ovalInnerRx - 0.24,
+        dims.ovalInnerRz - 0.24,
+        Math.PI - ovalCurvaHalfArc,
+        Math.PI + ovalCurvaHalfArc,
+        0.06,
+        0.6,
+        14
+      ),
       curvaBannerMat
     );
-    curvaBanner.rotation.y = Math.PI / 2;
-    curvaBanner.position.set(-(dims.ovalInnerRx - 0.16), ovalBannerH * 0.5 + 0.22, 0);
     scene.add(curvaBanner);
 
     const drumMat = makeToon(bannerTheme.secondary);
@@ -3703,13 +3729,33 @@ export function buildStadiumWebGLScene(
       1.18,
       Math.max(0.68, dims.standHeight * 0.23 * (0.76 + 0.24 * ultrasTierProfile.spanFrac))
     );
-    const ultrasBanner = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(ultrasBannerWidth, ultrasBannerHeight)),
-      trackMat(new THREE.MeshBasicMaterial({ map: ultrasBannerTex, side: THREE.DoubleSide }))
+    const ultrasBannerMat = trackMat(
+      new THREE.MeshBasicMaterial({ map: ultrasBannerTex, side: THREE.DoubleSide })
     );
-    ultrasBanner.rotation.y = Math.PI / 2;
-    ultrasBanner.position.set(-(homeEdgeX - 0.14), ultrasBannerHeight * 0.5 + 0.36, 0);
-    policyGroups.ultras.add(ultrasBanner);
+    if (dims.isOvalTrackBowl) {
+      const ultrasHalfArc = Math.min(0.38, (ultrasBannerWidth * 0.5) / Math.max(8, dims.ovalInnerRz));
+      const ultrasBanner = new THREE.Mesh(
+        buildOvalArcBannerGeo(
+          dims.ovalInnerRx - 0.26,
+          dims.ovalInnerRz - 0.26,
+          Math.PI - ultrasHalfArc,
+          Math.PI + ultrasHalfArc,
+          0.06,
+          0.6,
+          14
+        ),
+        ultrasBannerMat
+      );
+      policyGroups.ultras.add(ultrasBanner);
+    } else {
+      const ultrasBanner = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(ultrasBannerWidth, ultrasBannerHeight)),
+        ultrasBannerMat
+      );
+      ultrasBanner.rotation.y = Math.PI / 2;
+      ultrasBanner.position.set(-(homeEdgeX - 0.14), ultrasBannerHeight * 0.5 + 0.36, 0);
+      policyGroups.ultras.add(ultrasBanner);
+    }
 
     // Safe-standing metallic crush barrier rails tiered up the active Home Curva (ellipse-aligned on oval bowls!)
     // Grouped separately so they hide automatically when the dedicated Safe-Standing Terrace is installed.
@@ -4089,23 +4135,45 @@ export function buildStadiumWebGLScene(
       createCurvaBannerTexture('FAMILY ZONE · ALL AGES', '#0284C7', '#FBBF24', '#FFFFFF')
     );
     const familyBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: familyBannerTex }));
-    const familyBannerGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 1.18));
-    for (const sx of [-1, 1]) {
-      const fb = new THREE.Mesh(familyBannerGeo, familyBannerMat);
-      fb.position.set(sx * northWingCenterX, 1.28, -(northEdgeZ - 0.24));
-      policyGroups.family.add(fb);
-    }
-
     const familyEndTex = trackTex(
       createCurvaBannerTexture(`${config.club.name.split(' ')[0]} FANS`, '#0EA5E9', '#34D399', '#FFFFFF')
     );
-    const familyEndBanner = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(endSpan * 0.78, 1.2)),
-      trackMat(new THREE.MeshBasicMaterial({ map: familyEndTex }))
-    );
-    familyEndBanner.rotation.y = Math.PI / 2;
-    familyEndBanner.position.set(-(homeEdgeX - 0.26), 1.02, 0);
-    policyGroups.family.add(familyEndBanner);
+    const familyEndMat = trackMat(new THREE.MeshBasicMaterial({ map: familyEndTex }));
+    if (dims.isOvalTrackBowl) {
+      const ovalNorthWingArcs: Array<[number, number]> = [
+        [-Math.PI * 0.5 - 0.44, -Math.PI * 0.5 - 0.12],
+        [-Math.PI * 0.5 + 0.12, -Math.PI * 0.5 + 0.36],
+      ];
+      for (const [aStart, aEnd] of ovalNorthWingArcs) {
+        policyGroups.family.add(
+          new THREE.Mesh(
+            buildOvalArcBannerGeo(dims.ovalInnerRx - 0.26, dims.ovalInnerRz - 0.26, aStart, aEnd, 0.06, 0.6, 12),
+            familyBannerMat
+          )
+        );
+      }
+      policyGroups.family.add(
+        new THREE.Mesh(
+          buildOvalArcBannerGeo(dims.ovalInnerRx - 0.26, dims.ovalInnerRz - 0.26, Math.PI - 0.34, Math.PI + 0.34, 0.06, 0.6, 14),
+          familyEndMat
+        )
+      );
+    } else {
+      const familyBannerGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 1.18));
+      for (const sx of [-1, 1]) {
+        const fb = new THREE.Mesh(familyBannerGeo, familyBannerMat);
+        fb.position.set(sx * northWingCenterX, 1.28, -(northEdgeZ - 0.24));
+        policyGroups.family.add(fb);
+      }
+
+      const familyEndBanner = new THREE.Mesh(
+        trackGeo(new THREE.PlaneGeometry(endSpan * 0.78, 1.2)),
+        familyEndMat
+      );
+      familyEndBanner.rotation.y = Math.PI / 2;
+      familyEndBanner.position.set(-(homeEdgeX - 0.26), 1.02, 0);
+      policyGroups.family.add(familyEndBanner);
+    }
 
     // Cheerful striped Family Fun-Zone Pavilion Tents on the outer stadium plaza!
     const tentColors = ['#38BDF8', '#34D399', '#FBBF24'];
@@ -4129,21 +4197,44 @@ export function buildStadiumWebGLScene(
       createCurvaBannerTexture('EXECUTIVE CLUB · HOSPITALITY', '#0F172A', '#F59E0B', '#FDE047')
     );
     const commBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: commBannerTex }));
-    const commNorthGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 1.18));
-    for (const sx of [-1, 1]) {
-      const cb = new THREE.Mesh(commNorthGeo, commBannerMat);
-      cb.position.set(sx * northWingCenterX, 1.28, -(northEdgeZ - 0.24));
-      policyGroups.commercial.add(cb);
-    }
+    if (dims.isOvalTrackBowl) {
+      const ovalNorthWingArcs: Array<[number, number]> = [
+        [-Math.PI * 0.5 - 0.44, -Math.PI * 0.5 - 0.12],
+        [-Math.PI * 0.5 + 0.12, -Math.PI * 0.5 + 0.36],
+      ];
+      for (const [aStart, aEnd] of ovalNorthWingArcs) {
+        policyGroups.commercial.add(
+          new THREE.Mesh(
+            buildOvalArcBannerGeo(dims.ovalInnerRx - 0.26, dims.ovalInnerRz - 0.26, aStart, aEnd, 0.06, 0.6, 12),
+            commBannerMat
+          )
+        );
+      }
+      if (dims.hasBottomStand && !isBombonera) {
+        policyGroups.commercial.add(
+          new THREE.Mesh(
+            buildOvalArcBannerGeo(dims.ovalInnerRx - 0.26, dims.ovalInnerRz - 0.26, Math.PI * 0.5 - 0.44, Math.PI * 0.5 + 0.44, 0.06, 0.6, 14),
+            commBannerMat
+          )
+        );
+      }
+    } else {
+      const commNorthGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 1.18));
+      for (const sx of [-1, 1]) {
+        const cb = new THREE.Mesh(commNorthGeo, commBannerMat);
+        cb.position.set(sx * northWingCenterX, 1.28, -(northEdgeZ - 0.24));
+        policyGroups.commercial.add(cb);
+      }
 
-    if (dims.hasBottomStand && !isBombonera) {
-      const commBannerS = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(sideSpan * 0.82, 1.2)),
-        commBannerMat
-      );
-      commBannerS.rotation.y = Math.PI;
-      commBannerS.position.set(0, 1.24, northEdgeZ - 0.24);
-      policyGroups.commercial.add(commBannerS);
+      if (dims.hasBottomStand && !isBombonera) {
+        const commBannerS = new THREE.Mesh(
+          trackGeo(new THREE.PlaneGeometry(sideSpan * 0.82, 1.2)),
+          commBannerMat
+        );
+        commBannerS.rotation.y = Math.PI;
+        commBannerS.position.set(0, 1.24, northEdgeZ - 0.24);
+        policyGroups.commercial.add(commBannerS);
+      }
     }
 
     // Twin golden-trimmed Corporate Hospitality Welcome Lounges on outer stadium plaza
@@ -6857,13 +6948,21 @@ export function buildStadiumWebGLScene(
       const fy = deckProfileY(rf, dims.standHeight) + 0.35;
       addWavingFlag(fx, fy, fz, Math.atan2(-fx, -fz) - Math.PI * 0.25, sharedAwayFlagMat, 'away', i * 1.1 + 2.0);
     }
-    for (const bTheta of [-1.07, -0.81]) {
-      const bx = Math.cos(bTheta) * (dims.ovalInnerRx - 0.08);
-      const bz = Math.sin(bTheta) * (dims.ovalInnerRz - 0.08);
-      const bannerGeo = trackGeo(new THREE.PlaneGeometry(5.6, 0.92));
+    const ovalAwayBannerArcs: Array<[number, number]> = [
+      [-1.18, -0.96],
+      [-0.92, -0.7],
+    ];
+    for (const [arcStart, arcEnd] of ovalAwayBannerArcs) {
+      const bannerGeo = buildOvalArcBannerGeo(
+        dims.ovalInnerRx - 0.24,
+        dims.ovalInnerRz - 0.24,
+        arcStart,
+        arcEnd,
+        0.06,
+        0.6,
+        12
+      );
       const bannerMesh = new THREE.Mesh(bannerGeo, sharedAwayBannerMat);
-      bannerMesh.position.set(bx, 0.76, bz);
-      bannerMesh.rotation.y = Math.atan2(-bx, -bz);
       scene.add(bannerMesh);
       awayBannerMeshes.push(bannerMesh);
     }

@@ -430,3 +430,89 @@ export function resolveClubStatureLabel(
   return 'Grassroots Heritage';
 }
 
+export interface EllipticalArcRibbonData {
+  positions: Float32Array;
+  normals: Float32Array;
+  uvs: Float32Array;
+  indices: number[];
+}
+
+/**
+ * Generates vertex positions, inward unit normals, UVs, and triangle indices for a curved
+ * vertical banner ribbon hugging an elliptical oval parapet `(rx * cos(theta), y, rz * sin(theta))`.
+ * With `thetaStart < thetaEnd`, front faces and normals point strictly inward toward the pitch
+ * and UV `u: 0 -> 1` reads left-to-right from the pitch at every quadrant of the oval.
+ */
+export function buildEllipticalArcRibbonData(
+  rx: number,
+  rz: number,
+  thetaStart: number,
+  thetaEnd: number,
+  yBottom: number,
+  yTop: number,
+  segments = 12
+): EllipticalArcRibbonData {
+  const segs = Math.max(2, Math.round(segments));
+  const vertCount = (segs + 1) * 2;
+  const positions = new Float32Array(vertCount * 3);
+  const normals = new Float32Array(vertCount * 3);
+  const uvs = new Float32Array(vertCount * 2);
+  const indices: number[] = [];
+
+  const t0 = Math.min(thetaStart, thetaEnd);
+  const t1 = Math.max(thetaStart, thetaEnd);
+
+  for (let i = 0; i <= segs; i++) {
+    const frac = i / segs;
+    const theta = t0 + (t1 - t0) * frac;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+
+    const x = rx * cosT;
+    const z = rz * sinT;
+
+    // Exact inward normal of ellipse (rx cos t, rz sin t): (-rz cos t, 0, -rx sin t)
+    const rawNx = -rz * cosT;
+    const rawNz = -rx * sinT;
+    const nLen = Math.hypot(rawNx, rawNz) || 1;
+    const nx = rawNx / nLen;
+    const nz = rawNz / nLen;
+
+    const botIdx = i * 2;
+    const topIdx = botIdx + 1;
+
+    positions[botIdx * 3] = x;
+    positions[botIdx * 3 + 1] = yBottom;
+    positions[botIdx * 3 + 2] = z;
+
+    positions[topIdx * 3] = x;
+    positions[topIdx * 3 + 1] = yTop;
+    positions[topIdx * 3 + 2] = z;
+
+    normals[botIdx * 3] = nx;
+    normals[botIdx * 3 + 1] = 0;
+    normals[botIdx * 3 + 2] = nz;
+
+    normals[topIdx * 3] = nx;
+    normals[topIdx * 3 + 1] = 0;
+    normals[topIdx * 3 + 2] = nz;
+
+    uvs[botIdx * 2] = frac;
+    uvs[botIdx * 2 + 1] = 0;
+
+    uvs[topIdx * 2] = frac;
+    uvs[topIdx * 2 + 1] = 1;
+
+    if (i < segs) {
+      const bl = botIdx;
+      const tl = topIdx;
+      const br = (i + 1) * 2;
+      const tr = br + 1;
+      indices.push(bl, br, tr, bl, tr, tl);
+    }
+  }
+
+  return { positions, normals, uvs, indices };
+}
+
+

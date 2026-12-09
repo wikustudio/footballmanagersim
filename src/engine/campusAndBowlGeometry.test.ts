@@ -11,6 +11,7 @@ import {
   getStadiumArchitectureRemodelCostK,
   isStadiumStyleOwned,
   resolveClubStatureLabel,
+  buildEllipticalArcRibbonData,
 } from './campusAndBowlGeometry';
 
 test('Commercial HQ scales cleanly from L1 to L5 as Academy and Medical Center grow', () => {
@@ -131,4 +132,70 @@ test('Club stature label reflects tier, OVR, and silverware prestige', () => {
   assert.equal(resolveClubStatureLabel(2, 70, 0), 'Promotion Challenger');
   assert.equal(resolveClubStatureLabel(7, 49, 0), 'Grassroots Heritage');
 });
+
+test('Oval elliptical arc banner ribbon hugs the inner parapet wall cleanly with inward normals', () => {
+  const ovalInnerRx = 26.2;
+  const ovalInnerRz = 15.2;
+  const parapetInnerRx = ovalInnerRx - 0.18;
+  const parapetInnerRz = ovalInnerRz - 0.18;
+  const bannerRx = ovalInnerRx - 0.24;
+  const bannerRz = ovalInnerRz - 0.24;
+
+  const arcs: Array<[number, number]> = [
+    [-1.18, -0.96], // Away sector ribbon 1 (NE curve)
+    [-0.92, -0.7], // Away sector ribbon 2 (NE curve)
+    [Math.PI - 0.36, Math.PI + 0.36], // Home Curva (West curve)
+    [-Math.PI * 0.5 - 0.44, -Math.PI * 0.5 - 0.12], // North wing
+    [Math.PI * 0.5 - 0.44, Math.PI * 0.5 + 0.44], // South curve
+  ];
+
+  for (const [thetaStart, thetaEnd] of arcs) {
+    const ribbon = buildEllipticalArcRibbonData(bannerRx, bannerRz, thetaStart, thetaEnd, 0.06, 0.6, 12);
+    const vertCount = ribbon.positions.length / 3;
+    assert.equal(vertCount, 26);
+    assert.equal(ribbon.indices.length, 12 * 6);
+
+    for (let i = 0; i < vertCount; i++) {
+      const x = ribbon.positions[i * 3];
+      const y = ribbon.positions[i * 3 + 1];
+      const z = ribbon.positions[i * 3 + 2];
+      const nx = ribbon.normals[i * 3];
+      const ny = ribbon.normals[i * 3 + 1];
+      const nz = ribbon.normals[i * 3 + 2];
+
+      // Strictly on banner ellipse and strictly inside parapet inner face (never clips wall or seats)
+      const onBannerEllipse = (x / bannerRx) ** 2 + (z / bannerRz) ** 2;
+      const parapetNormalized = (x / parapetInnerRx) ** 2 + (z / parapetInnerRz) ** 2;
+      assert.ok(Math.abs(onBannerEllipse - 1) < 1e-5, `Vertex ${i} drifted off banner ellipse`);
+      assert.ok(parapetNormalized < 0.996, `Vertex ${i} penetrated oval parapet wall`);
+
+      // Flush within the 0..0.62 parapet wall height
+      assert.ok(y >= 0.05 && y <= 0.61, `Vertex ${i} y=${y} out of parapet height bounds`);
+
+      // True unit inward normal
+      assert.ok(Math.abs(Math.hypot(nx, ny, nz) - 1) < 1e-5);
+      assert.equal(ny, 0);
+      assert.ok(nx * x + nz * z < 0, `Vertex ${i} normal must point inward toward pitch`);
+    }
+
+    // Verify triangle winding produces inward-facing geometric normals
+    for (let t = 0; t < ribbon.indices.length; t += 3) {
+      const a = ribbon.indices[t] * 3;
+      const b = ribbon.indices[t + 1] * 3;
+      const c = ribbon.indices[t + 2] * 3;
+      const e1x = ribbon.positions[b] - ribbon.positions[a];
+      const e1y = ribbon.positions[b + 1] - ribbon.positions[a + 1];
+      const e1z = ribbon.positions[b + 2] - ribbon.positions[a + 2];
+      const e2x = ribbon.positions[c] - ribbon.positions[a];
+      const e2y = ribbon.positions[c + 1] - ribbon.positions[a + 1];
+      const e2z = ribbon.positions[c + 2] - ribbon.positions[a + 2];
+      const fx = e1y * e2z - e1z * e2y;
+      const fy = e1z * e2x - e1x * e2z;
+      const fz = e1x * e2y - e1y * e2x;
+      const dot = fx * ribbon.normals[a] + fy * ribbon.normals[a + 1] + fz * ribbon.normals[a + 2];
+      assert.ok(dot > 0, `Triangle ${t / 3} has inverted winding`);
+    }
+  }
+});
+
 
