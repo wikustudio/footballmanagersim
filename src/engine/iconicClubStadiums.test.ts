@@ -105,11 +105,11 @@ test('1. FC Magdeburg and major German clubs resolve to authentic real-world 3D 
   const fcmMod = resolveIconicClubStadium({ name: '1. FC Magdeburg', stadium: 30098, tier: 2 });
   assert.equal(fcmMod?.id, 'avnet_arena_magdeburg');
 
-  // Reserve & Tier-11 Magdeburg clubs must NEVER inherit Avnet Arena
-  assert.equal(
-    resolveIconicClubStadium({ id: 91, country: 'GER', name: 'FC Elbe Magdeburg II', stadium: 1500, tier: 6 }),
-    null
-  );
+  // Magdeburg II shares the first team's 30,098-seat Avnet Arena, while Tier-11 Prussia Magdeburg stays excluded
+  const fcmIIBase = resolveIconicClubStadium({ id: 91, country: 'GER', name: 'FC Elbe Magdeburg II', stadium: 30098, tier: 6 });
+  assert.equal(fcmIIBase?.id, 'avnet_arena_magdeburg');
+  const fcmIIMod = resolveIconicClubStadium({ id: 91, country: 'GER', name: '1. FC Magdeburg II', stadium: 30098, tier: 6 });
+  assert.equal(fcmIIMod?.id, 'avnet_arena_magdeburg');
   assert.equal(
     resolveIconicClubStadium({ id: 1095, country: 'GER', name: 'Prussia Magdeburg', stadium: 2000, tier: 11 }),
     null

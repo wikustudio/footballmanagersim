@@ -16,6 +16,7 @@ import { ChampionsAlmanacView, TrophyLeadersChartView } from './HistoryAndAlmana
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
 import { buildDeterministicDivisionTable, resolveDivisionClubs } from '../engine/standingsEngine';
 import { computeRivalryStory } from '../engine/rivalryEngine';
+import { shouldAllowWrapupDismiss } from '../engine/seasonWrapupLifecycle';
 import { safeVibrate } from '../utils/haptics';
 
 interface SeasonFinishModalProps {
@@ -281,15 +282,47 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
   }, [isChamp, isPromoted, isRelegated]);
 
 
-  // Keyboard shortcut: Press Enter to proceed (with 600ms mount grace period so stray Enter from a prior modal never auto-dismisses Season Wrap-Up)
+  // Unified close handler & keyboard shortcut: guards against accidental bleed-through double-taps
+  // from a preceding modal (450ms click grace) and stray Enter keys (1200ms mount grace).
+  // Uses refs so parent re-renders never reset mountedAtRef or churn window keydown listeners.
   const hasClosedRef = useRef(false);
   const mountedAtRef = useRef<number>(typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  const isDownloadingRef = useRef(isDownloading);
+  isDownloadingRef.current = isDownloading;
+
+  const handleConfirmClose = (source: 'click' | 'enter') => {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const elapsedMs = now - mountedAtRef.current;
+    if (
+      !shouldAllowWrapupDismiss({
+        source,
+        elapsedMs,
+        isDownloading: isDownloadingRef.current,
+        hasAlreadyClosed: hasClosedRef.current,
+      })
+    ) {
+      return;
+    }
+    hasClosedRef.current = true;
+    onCloseRef.current();
+  };
+
   useEffect(() => {
+    hasClosedRef.current = false;
     mountedAtRef.current = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const handleKeyDown = (e: KeyboardEvent) => {
-      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-      if (now - mountedAtRef.current < 600) return;
-      if (e.key === 'Enter' && !e.repeat && !isDownloading && !hasClosedRef.current) {
+      if (
+        e.defaultPrevented ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.altKey ||
+        e.shiftKey
+      ) {
+        return;
+      }
+      if (e.key === 'Enter' && !e.repeat) {
         if (
           typeof document !== 'undefined' &&
           (document.querySelector('[data-wc-modal="true"]') ||
@@ -311,13 +344,12 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
         ) {
           return;
         }
-        hasClosedRef.current = true;
-        onClose();
+        handleConfirmClose('enter');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, isDownloading]);
+  }, []);
 
   // Pundit commentary (100% English)
   const pundit = useMemo(() => {
@@ -2944,7 +2976,9 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
           </div>
 
           <button
-            onClick={onClose}
+            type="button"
+            onClick={() => handleConfirmClose('click')}
+            data-testid="season-finish-continue-btn"
             className="w-full sm:w-auto sm:min-w-[280px] py-2.5 sm:py-3.5 px-6 rounded-xl sm:rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-[0.98] text-white font-semibold text-sm tracking-wide transition-all shadow-xs flex items-center justify-center gap-3 cursor-pointer group"
           >
             <span>Continue to Next Season <span className="hidden sm:inline font-normal text-xs text-white/75">(Press Enter)</span></span>
@@ -2956,3 +2990,91 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
     </motion.div>
   );
 });
+
+interface SeasonFinishErrorBoundaryProps {
+  key?: string | number;
+  seasonData: SeasonFinishModalProps['seasonData'];
+  onClose: () => void;
+  children: React.ReactNode;
+}
+
+interface SeasonFinishErrorBoundaryState {
+  hasError: boolean;
+}
+
+/**
+ * Guarantees that even an unexpected runtime error inside the rich SeasonFinishModal
+ * can never blank out or bypass the Season Wrap-Up reset gate.
+ */
+export class SeasonFinishErrorBoundary extends React.Component<
+  SeasonFinishErrorBoundaryProps,
+  SeasonFinishErrorBoundaryState
+> {
+  props: SeasonFinishErrorBoundaryProps;
+  state: SeasonFinishErrorBoundaryState = { hasError: false };
+
+  constructor(props: SeasonFinishErrorBoundaryProps) {
+    super(props);
+    this.props = props;
+  }
+
+  static getDerivedStateFromError(): SeasonFinishErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error) {
+    console.error('SeasonFinishModal render fallback triggered:', error);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      const s = this.props.seasonData;
+      const completedYear = typeof s?.year === 'number' ? s.year : new Date().getFullYear();
+      return (
+        <div
+          data-season-finish-modal="true"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Season Wrap-Up"
+          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/65"
+        >
+          <div className="w-full max-w-md rounded-2xl bg-[#FAF8F4] border border-[#E6E3DC] shadow-2xl p-6 text-[#18191F]">
+            <div className="text-[11px] font-bold uppercase tracking-widest text-[#6B6A64] mb-1">
+              Season {completedYear} Wrap-Up
+            </div>
+            <h2 className="text-xl font-black tracking-tight mb-4">
+              {s?.clubName || 'Club'} · Finished #{s?.pos ?? '-'}
+            </h2>
+            <div className="grid grid-cols-3 gap-2 mb-5 text-center">
+              <div className="rounded-xl bg-white border border-[#E6E3DC] p-3">
+                <div className="text-[10px] font-bold uppercase text-[#6B6A64]">Record</div>
+                <div className="text-sm font-black tabular-nums">
+                  {s?.wins ?? 0}-{s?.draws ?? 0}-{s?.losses ?? 0}
+                </div>
+              </div>
+              <div className="rounded-xl bg-white border border-[#E6E3DC] p-3">
+                <div className="text-[10px] font-bold uppercase text-[#6B6A64]">Points</div>
+                <div className="text-sm font-black tabular-nums">{s?.pts ?? 0}</div>
+              </div>
+              <div className="rounded-xl bg-white border border-[#E6E3DC] p-3">
+                <div className="text-[10px] font-bold uppercase text-[#6B6A64]">Goals</div>
+                <div className="text-sm font-black tabular-nums">
+                  {s?.gf ?? 0}:{s?.ga ?? 0}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              data-testid="season-finish-continue-btn"
+              onClick={this.props.onClose}
+              className="w-full py-3 px-5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white font-semibold text-sm cursor-pointer transition"
+            >
+              Continue to {completedYear + 1} Season
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}

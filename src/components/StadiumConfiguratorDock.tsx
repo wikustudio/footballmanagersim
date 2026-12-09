@@ -13,6 +13,7 @@ import {
   buildPixelatedClubPalette,
   getStadiumSeatPatternMeta,
   normalizeStadiumSeatPattern,
+  shouldDefaultUltrasStanding,
 } from '../engine/stadiumSeatPatternEngine';
 import {
   STADIUM_COLOR_PRESETS,
@@ -37,6 +38,18 @@ import {
   getCountryMult,
   getCreditLimit,
 } from '../data/gameConstants';
+import {
+  STADIUM_SIZE_BAND_META,
+  getCuratedRegionalRemodelOptions,
+  getRegionDisplayMeta,
+  getRegionalBiomePalette,
+  getRegionalStadiumById,
+  isRegionalBlueprintOwned,
+  resolveClubRegionalStadium,
+  resolveClubStadiumRegion,
+  resolveStadiumSizeBand,
+} from '../engine/regionalStadiums';
+import { resolveIconicClubStadium } from '../engine/iconicClubStadiums';
 
 export type StudioSectionId = 'architecture' | 'color' | 'roof' | 'lights' | 'scoreboard' | 'scale';
 
@@ -45,7 +58,9 @@ interface StadiumConfiguratorDockProps {
   budget: number;
   maxAtt: number;
   stadiumStyle?: StadiumArchitectureStyle;
+  stadiumBlueprintId?: string;
   unlockedStadiumStyles?: StadiumArchitectureStyle[];
+  unlockedStadiumBlueprints?: string[];
   roofType?: StadiumRoofType;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
@@ -55,7 +70,9 @@ interface StadiumConfiguratorDockProps {
   ultrasStandingSection?: boolean;
   infraPreviewCap: number | null;
   pendingRemodelStyle: StadiumArchitectureStyle | null;
+  pendingRemodelBlueprintId?: string | null;
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
+  onSelectStadiumBlueprint?: (blueprintId: string | 'auto', costK?: number) => void;
   onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
@@ -64,6 +81,7 @@ interface StadiumConfiguratorDockProps {
   onToggleUltrasStandingSection?: (enabled: boolean) => void;
   onChangePreviewCap: (cap: number | null) => void;
   onChangePendingRemodel: (style: StadiumArchitectureStyle | null) => void;
+  onChangePendingBlueprint?: (blueprintId: string | null) => void;
 }
 
 const SCALE_PRESETS: Array<{ cap: number | null; label: string; tierHint: string }> = [
@@ -79,7 +97,9 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   budget,
   maxAtt,
   stadiumStyle,
+  stadiumBlueprintId,
   unlockedStadiumStyles = [],
+  unlockedStadiumBlueprints = [],
   roofType = 'auto' as StadiumRoofType,
   floodlightType = 'auto' as StadiumFloodlightType,
   scoreboardType = 'auto' as StadiumScoreboardType,
@@ -89,7 +109,9 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   ultrasStandingSection = false,
   infraPreviewCap,
   pendingRemodelStyle,
+  pendingRemodelBlueprintId = null,
   onSelectStadiumStyle,
+  onSelectStadiumBlueprint,
   onSelectStadiumRoof,
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
@@ -98,8 +120,37 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   onToggleUltrasStandingSection,
   onChangePreviewCap,
   onChangePendingRemodel,
+  onChangePendingBlueprint,
 }) => {
   const [activeSection, setActiveSection] = useState<StudioSectionId>('architecture');
+
+  const clubRegion = resolveClubStadiumRegion(club.country);
+  const regionMeta = getRegionDisplayMeta(clubRegion);
+  const effectiveCapForCurated = infraPreviewCap ?? maxAtt;
+  const currentSizeBand = resolveStadiumSizeBand(effectiveCapForCurated);
+  const currentSizeMeta = STADIUM_SIZE_BAND_META[currentSizeBand];
+  const defaultRegionalBlueprint = resolveClubRegionalStadium(
+    { ...club, stadiumBlueprintId: undefined },
+    effectiveCapForCurated,
+    null
+  );
+  const iconicDefault = resolveIconicClubStadium(
+    { ...club, stadiumStyle: undefined },
+    null,
+    effectiveCapForCurated
+  );
+  const explicitBlueprintId = stadiumBlueprintId ?? club.stadiumBlueprintId;
+  const activeRegionalBlueprint =
+    (explicitBlueprintId && getRegionalStadiumById(explicitBlueprintId)) ||
+    defaultRegionalBlueprint;
+  const pendingBlueprintMeta = pendingRemodelBlueprintId
+    ? getRegionalStadiumById(pendingRemodelBlueprintId)
+    : null;
+  const curatedRemodelOptions = getCuratedRegionalRemodelOptions(
+    club,
+    effectiveCapForCurated,
+    explicitBlueprintId
+  );
 
   const resolvedAuto = resolveClubStadiumStyle({ ...club, stadiumStyle: undefined }, null);
   const explicitStyle = stadiumStyle ?? club.stadiumStyle;
@@ -124,10 +175,11 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     ? STADIUM_STYLE_OPTIONS.find((s) => s.id === pendingRemodelStyle)
     : null;
 
+  const defaultUltrasStanding = shouldDefaultUltrasStanding(club.country);
   const hasCustomHardwareOrScale =
     Boolean(stadiumColor) ||
     normalizedSeatPattern !== 'classic' ||
-    Boolean(ultrasStandingSection) ||
+    Boolean(ultrasStandingSection) !== defaultUltrasStanding ||
     roofType !== 'auto' ||
     floodlightType !== 'auto' ||
     scoreboardType !== 'auto' ||
@@ -136,12 +188,15 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   const handleResetAll = () => {
     if (stadiumColor) onSelectStadiumColor?.(null, null);
     if (normalizedSeatPattern !== 'classic') onSelectStadiumSeatPattern?.('classic');
-    if (ultrasStandingSection) onToggleUltrasStandingSection?.(false);
+    if (Boolean(ultrasStandingSection) !== defaultUltrasStanding) {
+      onToggleUltrasStandingSection?.(defaultUltrasStanding);
+    }
     if (roofType !== 'auto') onSelectStadiumRoof?.('auto');
     if (floodlightType !== 'auto') onSelectStadiumFloodlight?.('auto');
     if (scoreboardType !== 'auto') onSelectStadiumScoreboard?.('auto');
     if (infraPreviewCap !== null) onChangePreviewCap(null);
     if (pendingRemodelStyle !== null) onChangePendingRemodel(null);
+    if (pendingRemodelBlueprintId !== null) onChangePendingBlueprint?.(null);
   };
 
   const colorTabSummary =
@@ -151,11 +206,19 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
       ? 'Standing'
       : activeColorMeta.shortName;
 
+  const bowlTabValue = pendingBlueprintMeta
+    ? pendingBlueprintMeta.shortName
+    : explicitBlueprintId
+    ? activeRegionalBlueprint.shortName
+    : iconicDefault
+    ? 'Authentic'
+    : defaultRegionalBlueprint.shortName;
+
   const tabs: Array<{ id: StudioSectionId; label: string; value: string }> = [
     {
       id: 'architecture',
       label: 'Bowl',
-      value: activeStyleMeta?.shortName || 'Auto',
+      value: bowlTabValue,
     },
     {
       id: 'color',
@@ -285,65 +348,116 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
 
       {/* Active Category Panel — Progressive Disclosure (1 clean grid at a time) */}
       {activeSection === 'architecture' && (
-        <div className="space-y-2.5" data-testid="infra-style-preview-bar">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
-            {/* Heritage Auto Card */}
+        <div
+          className="space-y-3"
+          data-testid="infra-style-preview-bar"
+          data-region-catalog={clubRegion}
+          data-region-catalog-count={String(curatedRemodelOptions.length + 1)}
+          data-size-band={currentSizeBand}
+        >
+          {/* Pre-defined Real-Life Ground Header */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                data-testid="infra-region-badge"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#18191F] text-white text-[10px] font-extrabold tracking-wide uppercase shrink-0"
+              >
+                <i className="fa-solid fa-earth-americas text-[9px] opacity-80" />
+                <span>
+                  {regionMeta.shortName} · {currentSizeMeta.label}
+                </span>
+              </span>
+              <span className="text-[11px] font-semibold text-[#6B7280] truncate">
+                {iconicDefault
+                  ? `Pre-defined real-life venue (${iconicDefault.displayLandmarkName}) · Optional remodels`
+                  : `Pre-defined ${regionMeta.shortName} club ground (${currentSizeMeta.rangeLabel}) · Optional remodels`}
+              </span>
+            </div>
+          </div>
+
+          {/* Streamlined Single-Row Blueprint Grid (1 Real-Life Ground + 4 Curated Tier-Matched Remodels) */}
+          <div
+            className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2"
+            data-testid="infra-regional-blueprint-grid"
+          >
+            {/* Pre-Defined Real-Life Ground Card */}
             <button
               type="button"
               data-testid="infra-style-btn-auto"
-              data-active={!explicitStyle ? 'true' : 'false'}
+              data-active={!explicitBlueprintId && !explicitStyle ? 'true' : 'false'}
               onClick={() => {
                 onChangePendingRemodel(null);
-                onSelectStadiumStyle?.('auto', 0);
+                onChangePendingBlueprint?.(null);
+                if (onSelectStadiumBlueprint) {
+                  onSelectStadiumBlueprint('auto', 0);
+                } else {
+                  onSelectStadiumStyle?.('auto', 0);
+                }
               }}
-              className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[66px] ${
-                !explicitStyle
+              className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[70px] ${
+                !explicitBlueprintId && !explicitStyle
                   ? 'bg-[#18191F] border-[#18191F] text-white'
                   : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
               }`}
             >
               <div className="flex items-center justify-between gap-1">
-                <span className="text-[11px] font-extrabold leading-tight">Heritage Auto</span>
-                {!explicitStyle && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                <span className="text-[11px] font-extrabold leading-tight truncate">
+                  Real-Life Ground
+                </span>
+                {!explicitBlueprintId && !explicitStyle && (
+                  <i className="fa-solid fa-check text-[9px] shrink-0" />
+                )}
               </div>
-              <span
-                className={`text-[10px] leading-snug mt-1 ${
-                  !explicitStyle ? 'text-white/75' : 'text-[#6B7280]'
+              <div
+                className={`text-[9.5px] leading-snug mt-1 flex items-center justify-between gap-1 ${
+                  !explicitBlueprintId && !explicitStyle ? 'text-white/75' : 'text-[#6B7280]'
                 }`}
               >
-                {STADIUM_STYLE_OPTIONS.find((s) => s.id === resolvedAuto)?.shortName} default
-              </span>
+                <span className="truncate">
+                  {iconicDefault
+                    ? iconicDefault.displayLandmarkName
+                    : defaultRegionalBlueprint.shortName}
+                </span>
+                <span className="shrink-0 font-semibold">Authentic</span>
+              </div>
             </button>
 
-            {STADIUM_STYLE_OPTIONS.map((opt) => {
-              const isActive = explicitStyle === opt.id;
-              const owned = isStadiumStyleOwned(
-                opt.id,
-                resolvedAuto,
-                explicitStyle,
-                unlockedStadiumStyles
+            {curatedRemodelOptions.map((bp) => {
+              const isActive = explicitBlueprintId === bp.id;
+              const owned = isRegionalBlueprintOwned(
+                bp.id,
+                defaultRegionalBlueprint.id,
+                explicitBlueprintId,
+                unlockedStadiumBlueprints
               );
-              const isPending = pendingRemodelStyle === opt.id;
+              const isPending = pendingRemodelBlueprintId === bp.id;
+              const sizeMeta = STADIUM_SIZE_BAND_META[bp.sizeBand];
+              const biomePal = getRegionalBiomePalette(bp.biome);
+              const swatchHex = bp.wallHex || biomePal.plazaHex;
+
               return (
                 <button
-                  key={opt.id}
+                  key={bp.id}
                   type="button"
-                  data-testid={`infra-style-btn-${opt.id}`}
+                  data-testid={`infra-regional-btn-${bp.id}`}
+                  data-region={bp.region}
+                  data-size-band={bp.sizeBand}
                   data-active={isActive ? 'true' : 'false'}
                   data-owned={owned ? 'true' : 'false'}
                   onClick={() => {
+                    onChangePendingRemodel(null);
                     if (isActive) {
-                      onChangePendingRemodel(null);
+                      onChangePendingBlueprint?.(null);
                       return;
                     }
                     if (owned) {
-                      onChangePendingRemodel(null);
-                      onSelectStadiumStyle?.(opt.id, 0);
+                      onChangePendingBlueprint?.(null);
+                      onSelectStadiumBlueprint?.(bp.id, 0);
                     } else {
-                      onChangePendingRemodel(isPending ? null : opt.id);
+                      onChangePendingBlueprint?.(isPending ? null : bp.id);
                     }
                   }}
-                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[66px] ${
+                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[70px] ${
                     isActive
                       ? 'bg-[#18191F] border-[#18191F] text-white'
                       : isPending
@@ -352,8 +466,15 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="text-[11px] font-extrabold leading-tight">
-                      {opt.shortName}
+                    <span className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0 border border-black/15"
+                        style={{ backgroundColor: swatchHex }}
+                        aria-hidden="true"
+                      />
+                      <span className="text-[11px] font-extrabold leading-tight truncate">
+                        {bp.shortName}
+                      </span>
                     </span>
                     {isActive ? (
                       <i className="fa-solid fa-check text-[9px] shrink-0" />
@@ -363,8 +484,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                       <i className="fa-solid fa-lock text-[9px] text-[#9CA3AF] shrink-0" />
                     ) : null}
                   </div>
-                  <span
-                    className={`text-[10px] leading-snug mt-1 tabular-nums ${
+                  <div
+                    className={`text-[9.5px] leading-snug mt-1 flex items-center justify-between gap-1 tabular-nums ${
                       isActive
                         ? 'text-white/75'
                         : isPending
@@ -372,18 +493,65 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                         : 'text-[#6B7280]'
                     }`}
                   >
-                    {isPending
-                      ? `Preview · ${formatMoney(remodelCostK)}`
-                      : owned
-                      ? 'Owned · Free switch'
-                      : `Remodel · ${formatMoney(remodelCostK)}`}
-                  </span>
+                    <span className="truncate">{sizeMeta.label}</span>
+                    <span className="shrink-0 font-semibold">
+                      {isPending
+                        ? formatMoney(remodelCostK)
+                        : owned
+                        ? 'Owned'
+                        : formatMoney(remodelCostK)}
+                    </span>
+                  </div>
                 </button>
               );
             })}
           </div>
 
-          {pendingRemodelStyle && pendingMeta && (
+          {pendingRemodelBlueprintId && pendingBlueprintMeta && (
+            <div
+              data-testid="infra-style-remodel-confirm"
+              className="px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-wrap items-center justify-between gap-2.5"
+            >
+              <div className="min-w-0">
+                <div className="text-[11px] font-extrabold text-[#18191F]">
+                  Live 3D Preview · {pendingBlueprintMeta.name} ({regionMeta.shortName}{' '}
+                  {STADIUM_SIZE_BAND_META[pendingBlueprintMeta.sizeBand].label})
+                </div>
+                <div className="text-[10px] text-[#4B5563] mt-0.5">
+                  {pendingBlueprintMeta.tagline} · Remodel fee:{' '}
+                  <span className="font-bold text-rose-700 tabular-nums">
+                    -{formatMoney(remodelCostK)}
+                  </span>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  data-testid="infra-style-remodel-cancel-btn"
+                  onClick={() => onChangePendingBlueprint?.(null)}
+                  className="px-3 py-1.5 rounded-lg bg-white hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#4B5563] text-[11px] font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  data-testid="infra-style-remodel-pay-btn"
+                  disabled={!canAffordRemodel}
+                  onClick={() => {
+                    onSelectStadiumBlueprint?.(pendingRemodelBlueprintId, remodelCostK);
+                    onChangePendingBlueprint?.(null);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#18191F] hover:bg-[#2A2C35] disabled:bg-rose-50 disabled:text-rose-700 disabled:border disabled:border-rose-200 disabled:cursor-not-allowed text-white text-[11px] font-extrabold transition cursor-pointer tabular-nums whitespace-nowrap"
+                >
+                  {canAffordRemodel
+                    ? `Pay ${formatMoney(remodelCostK)} & Remodel`
+                    : 'Insufficient Liquidity'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {pendingRemodelStyle && pendingMeta && !pendingRemodelBlueprintId && (
             <div
               data-testid="infra-style-remodel-confirm"
               className="px-3.5 py-2.5 rounded-xl bg-amber-50/80 border border-amber-200 flex flex-wrap items-center justify-between gap-2.5"
@@ -425,6 +593,11 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
               </div>
             </div>
           )}
+
+          <p className="text-[10px] text-[#6B7280] leading-snug">
+            Every club uses its real-life country &amp; capacity ground by default. Expanding your stadium unlocks higher-tier{' '}
+            <span className="font-bold text-[#18191F]">{regionMeta.shortName}</span> remodel blueprints.
+          </p>
         </div>
       )}
 

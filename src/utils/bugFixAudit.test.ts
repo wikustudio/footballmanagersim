@@ -340,7 +340,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
     const transferModalSrc = fs.readFileSync('src/components/TransferModal.tsx', 'utf-8');
 
     // Galactico clamping logic
-    expect(appSrc).toContain('gameState.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3)');
+    expect(appSrc).toContain('latest.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3)');
 
     // TransferModal displays diminishing returns notice
     expect(transferModalSrc).toContain('Elite squad diminishing returns: Guaranteed +1 OVR');

@@ -296,7 +296,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       } catch {
         // Ignore storage error
       }
-      const pool = generateCoachMarket(defaultClub.tier || 1, defaultClub.country || 'GER', 50, 0);
+      const pool = generateCoachMarket(defaultClub.tier || 1, defaultClub.country || 'GER', 50, 0, undefined, undefined, {
+        excludeClubId: defaultClub.id,
+        excludeClubName: defaultClub.name,
+      });
       onStartGame({
         club: defaultClub,
         managerName: 'ALEX',
@@ -317,7 +320,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       let initRep = 50;
       if (archetype === 'legend') initRep += 50;
       if (archetype === 'scout') initRep -= 30;
-      const pool = generateCoachMarket(tier, country, initRep, 0);
+      const pool = generateCoachMarket(tier, country, initRep, 0, undefined, undefined, {
+        excludeClubId: selectedClubForArchetype.id,
+        excludeClubName: selectedClubForArchetype.name,
+      });
       // Guarantee at least one coach matches the selected director tactic
       if (!pool.some(c => isTacticalSynergy(c.style, tactic))) {
         if (pool[0]) pool[0].style = tactic;

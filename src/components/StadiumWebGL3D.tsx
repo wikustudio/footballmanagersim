@@ -5,6 +5,7 @@ import {
   ActiveRareStadiumEvent,
   CameraAngle,
   Club,
+  ClubKitVariant,
   MatchdayOutcome,
   MatchPhase,
   PitchDesignId,
@@ -14,6 +15,7 @@ import {
   StadiumScoreboardType,
   StadiumSeatPattern,
 } from '../types';
+import { resolveEffectiveHomeKitVariant } from '../engine/clubKitEngine';
 import {
   SeatOccupancyProfile,
   ShootoutChoreographyState,
@@ -22,6 +24,7 @@ import {
   getMatchPhaseForOutcome,
 } from '../engine/liveSimVisualEngine';
 import { IconicClubStadiumBlueprint } from '../engine/iconicClubStadiums';
+import type { RegionalStadiumArchetype } from '../engine/regionalStadiums';
 import {
   StadiumWebGLSceneRig,
   WorldCupAtmosphereConfig,
@@ -65,6 +68,7 @@ export interface StadiumWebGL3DProps {
   stadiumName: string;
   arch: StadiumArchitectureProfile;
   iconicStadium: IconicClubStadiumBlueprint | null;
+  regionalStadium?: RegionalStadiumArchetype | null;
   pitchDesignId?: PitchDesignId;
   stadiumStyle: StadiumArchitectureStyle;
   roofType?: StadiumRoofType;
@@ -76,6 +80,9 @@ export interface StadiumWebGL3DProps {
   ultrasStandingSection?: boolean;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
+  isModActive?: boolean;
+  homeKit?: ClubKitVariant | null;
+  awayKit?: ClubKitVariant | null;
   // Dynamic live-match & atmosphere props (zero-teardown updates via refs)
   seatProfile: SeatOccupancyProfile;
   occPct: number;
@@ -180,13 +187,17 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
   (props, ref) => {
     const mountRef = useRef<HTMLDivElement | null>(null);
     const buildCountRef = useRef(0);
+    const sceneSwapCountRef = useRef(0);
     const [contextRestoreSeq, setContextRestoreSeq] = useState(0);
 
     // Live mutable state ref so requestAnimationFrame / fenceSync never triggers React re-renders or scene teardown
     const liveRef = useRef(props);
     liveRef.current = props;
 
-    // Imperative references populated by the WebGL setup effect
+    // Imperative references populated by the mount-only WebGL setup effect
+    const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
+    const maxAnisoRef = useRef<number>(1);
+    const frustumHalfRef = useRef<number>(27);
     const rigRef = useRef<StadiumWebGLSceneRig | null>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
     const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
@@ -250,9 +261,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         resetView: () => {
           autoSpinRef.current = false;
           const isAmateur = liveRef.current.arch.isAmateurGround;
-          const frustumScale = rigRef.current
-            ? computeStadiumFrustumHalf(rigRef.current.dims) / 27
-            : 1;
+          const frustumScale = frustumHalfRef.current / 27;
           if (liveRef.current.cameraAngle === 'endzone') {
             const p = getEndzonePerspectivePreset(isAmateur, frustumScale);
             if (perspCamRef.current && perspControlsRef.current) {
@@ -291,10 +300,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       props.capacity,
       props.stadiumName,
       props.stadiumStyle,
+      props.arch.hasCorners ? 'corners' : 'open',
       props.roofType || 'auto',
       props.floodlightType || 'auto',
       props.scoreboardType || 'auto',
       props.iconicStadium?.id || 'none',
+      props.regionalStadium?.id || 'none',
       props.pitchDesignId || 'default',
       props.stadiumPolicy || 'balanced',
       props.vipHospitalityActive ? 'vip' : 'std',
@@ -304,6 +315,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         : 'club',
     ].join('|');
 
+    // =========================================================================
+    // MOUNT-ONLY PERSISTENT WEBGL2 RENDERER, CAMERAS, CONTROLS & RENDER LOOP
+    // Never destroys or recreates the WebGL context across Home <-> Away swaps!
+    // =========================================================================
     useEffect(() => {
       const container = mountRef.current;
       if (!container) return;
@@ -311,12 +326,11 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       buildCountRef.current += 1;
       container.setAttribute('data-webgl-builds', String(buildCountRef.current));
 
-      // Create WebGL2 renderer with automatic SwiftShader / software-GL protection
+      // Create WebGL2 renderer once with automatic SwiftShader / software-GL protection
       const testCanvas = document.createElement('canvas');
       const probeGl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
       if (!probeGl) return;
       const isSoftwareGl = detectSoftwareWebGL(probeGl);
-      // Release probe context cleanly
       probeGl.getExtension('WEBGL_lose_context')?.loseContext();
 
       let renderer: THREE.WebGLRenderer;
@@ -355,122 +369,27 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       container.appendChild(renderer.domElement);
 
       const scene = new THREE.Scene();
+      rendererRef.current = renderer;
       sceneRef.current = scene;
-
-      // Build procedural stadium scene + 4 GPU-instanced crowd meshes + landmarks + 11v11 players
-      const initial = liveRef.current;
-      const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
-      let rig: StadiumWebGLSceneRig;
-      try {
-        rig = buildStadiumWebGLScene(
-          scene,
-          {
-            club: initial.club,
-            capacity: initial.capacity,
-            stadiumName: initial.stadiumName,
-            arch: initial.arch,
-            iconicStadium: initial.iconicStadium,
-            pitchDesignId: initial.pitchDesignId,
-            stadiumStyle: initial.stadiumStyle,
-            roofType: initial.roofType,
-            floodlightType: initial.floodlightType,
-            scoreboardType: initial.scoreboardType,
-            stadiumColor: initial.stadiumColor,
-            stadiumSecondaryColor: initial.stadiumSecondaryColor,
-            stadiumSeatPattern: initial.stadiumSeatPattern,
-            ultrasStandingSection: initial.ultrasStandingSection,
-            stadiumPolicy: initial.stadiumPolicy,
-            vipHospitalityActive: initial.vipHospitalityActive,
-            activeSponsorName: initial.activeSponsorName,
-            worldCupMode: initial.worldCupMode,
-          },
-          maxAniso
-        );
-      } catch (err) {
-        console.warn('[StadiumWebGL3D] Scene build failed:', err);
-        renderer.dispose();
-        return;
-      }
-      rigRef.current = rig;
-
-      // Apply initial live crowd, lighting, opponent colors, and jumbotron state in place
-      rig.updateLightingForTimeOfDay(scene, initial.isDaytime);
-      rig.updateAwayTeamColors(initial.opponentColor);
-      rig.updateCrowdInPlace({
-        seatProfile: initial.seatProfile,
-        stadiumPolicy: initial.stadiumPolicy,
-        emptyBowl: initial.emptyBowl,
-        isMatchdayActive: initial.isMatchdayActive,
-        opponentColor: initial.opponentColor,
-        isDaytime: initial.isDaytime,
-        matchdaySpreadSeed: initial.matchdaySpreadSeed,
-        worldCupMode: initial.worldCupMode,
-        rareStadiumEvent: initial.activeRareStadiumEvent,
-      });
-      container.setAttribute('data-occupied-fans', String(rig.occupiedCount));
-      container.setAttribute('data-stadium-policy', initial.stadiumPolicy);
-      container.setAttribute('data-rare-stadium-event', initial.activeRareStadiumEvent?.type || 'none');
-      container.setAttribute('data-vip-suites', initial.vipHospitalityActive ? 'true' : 'false');
-      container.setAttribute('data-pitch-design', initial.pitchDesignId || 'emerald_stripe');
-      container.setAttribute('data-roof-type', initial.roofType || 'auto');
-      container.setAttribute('data-floodlight-type', initial.floodlightType || 'auto');
-      container.setAttribute('data-scoreboard-type', initial.scoreboardType || 'auto');
-      container.setAttribute('data-stadium-color', initial.stadiumColor || 'club');
-      container.setAttribute('data-seat-pattern', initial.stadiumSeatPattern || 'classic');
-      container.setAttribute('data-ultras-standing', initial.ultrasStandingSection ? 'true' : 'false');
-      container.setAttribute('data-world-cup-mode', initial.worldCupMode?.active ? 'true' : 'false');
-      container.setAttribute('data-player-tunnel', 'true');
-      container.setAttribute('data-media-tier', rig.mediaLevel);
-      container.setAttribute(
-        'data-goal-lightshow',
-        isCommercializedGoalLightShowAllowed(props.club.tier, props.worldCupMode?.active)
-          ? 'commercial'
-          : 'classic'
-      );
-      container.setAttribute(
-        'data-ultras-scale',
-        computeUltrasSectionTierScale(
-          props.club.tier,
-          props.worldCupMode?.active,
-          props.stadiumPolicy
-        ).spanFrac.toFixed(2)
-      );
-      container.setAttribute('data-stand-depth', rig.dims.standDepth.toFixed(2));
-      container.setAttribute(
-        'data-tactical-philosophy',
-        resolveTacticalPhilosophyProfile(initial.tacticLabel).key
-      );
-      container.setAttribute('data-tactical-overlay', initial.showTacticalOverlay ? 'on' : 'off');
-      container.setAttribute('data-stadium-weather', initial.matchdayWeather || 'clear');
-      const homeColors = getClubCampusColors(initial.club);
-      rig.updateJumbotron({
-        homeShort: initial.club.name.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'HOM',
-        awayShort: initial.opponentName.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'AWY',
-        userGoals: initial.userGoals,
-        oppGoals: initial.oppGoals,
-        homeColor: homeColors.primary,
-        awayColor: initial.opponentColor,
-        isLive: initial.isLive,
-        isGoal: false,
-        emptyBowl: initial.emptyBowl,
-      });
+      maxAnisoRef.current = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
       // Dual Cameras: Orthographic (Broadcast/Top-Down/Inspect) + Perspective (Endzone Pitchside)
-      const frustumHalf = computeStadiumFrustumHalf(rig.dims);
-      const frustumScale = frustumHalf / 27;
+      const initial = liveRef.current;
+      const initFrustumHalf = frustumHalfRef.current;
+      const initFrustumScale = initFrustumHalf / 27;
       const aspect = initW / initH;
       const orthoCam = new THREE.OrthographicCamera(
-        -frustumHalf * aspect,
-        frustumHalf * aspect,
-        frustumHalf,
-        -frustumHalf,
+        -initFrustumHalf * aspect,
+        initFrustumHalf * aspect,
+        initFrustumHalf,
+        -initFrustumHalf,
         -160,
         340
       );
       const orthoPreset = getOrthoCameraPreset(
         initial.cameraAngle,
         initial.arch.isAmateurGround,
-        frustumScale
+        initFrustumScale
       );
       orthoCam.position.copy(orthoPreset.pos);
       orthoCam.zoom = orthoPreset.zoom;
@@ -478,7 +397,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       orthoCamRef.current = orthoCam;
 
       const perspCam = new THREE.PerspectiveCamera(52, aspect, 0.5, 360);
-      const endPreset = getEndzonePerspectivePreset(initial.arch.isAmateurGround, frustumScale);
+      const endPreset = getEndzonePerspectivePreset(initial.arch.isAmateurGround, initFrustumScale);
       perspCam.position.copy(endPreset.pos);
       perspCamRef.current = perspCam;
 
@@ -500,7 +419,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       perspControls.dampingFactor = 0.08;
       perspControls.enablePan = false;
       perspControls.minDistance = 12;
-      perspControls.maxDistance = Math.max(68, frustumHalf * 2.4);
+      perspControls.maxDistance = Math.max(68, initFrustumHalf * 2.4);
       perspControls.minPolarAngle = 0.16;
       perspControls.maxPolarAngle = Math.PI * 0.46;
       perspControls.target.copy(endPreset.target);
@@ -522,10 +441,11 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         const isEndzone = liveRef.current.cameraAngle === 'endzone';
         const cam = isEndzone ? perspCam : orthoCam;
         const ctrl = isEndzone ? perspControls : orthoControls;
+        const liveFrustumScale = frustumHalfRef.current / 27;
         const baseOrtho = getOrthoCameraPreset(
           liveRef.current.cameraAngle,
           liveRef.current.arch.isAmateurGround,
-          frustumScale
+          liveFrustumScale
         );
         const rawYaw = (Math.atan2(cam.position.x - ctrl.target.x, cam.position.z - ctrl.target.z) * 180) / Math.PI;
         const yawDeg = ((rawYaw % 360) + 360) % 360;
@@ -575,21 +495,26 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       perspControls.addEventListener('end', handleControlEnd);
       perspControls.addEventListener('change', handleControlChange);
 
-      // Resize observer for crisp aspect/frustum sync
+      // Resize observer for crisp aspect/frustum sync using the active stadium's frustumHalfRef
       const resizeObserver = new ResizeObserver((entries) => {
         const entry = entries[0];
         if (!entry) return;
         const w = Math.max(1, Math.round(entry.contentRect.width));
         const h = Math.max(1, Math.round(entry.contentRect.height));
         const asp = w / h;
-        orthoCam.left = -frustumHalf * asp;
-        orthoCam.right = frustumHalf * asp;
-        orthoCam.top = frustumHalf;
-        orthoCam.bottom = -frustumHalf;
+        const fh = frustumHalfRef.current;
+        orthoCam.left = -fh * asp;
+        orthoCam.right = fh * asp;
+        orthoCam.top = fh;
+        orthoCam.bottom = -fh;
         orthoCam.updateProjectionMatrix();
         perspCam.aspect = asp;
         perspCam.updateProjectionMatrix();
         renderer.setSize(w, h, false);
+        if (rigRef.current) {
+          const isEndzone = liveRef.current.cameraAngle === 'endzone';
+          renderer.render(scene, isEndzone ? perspCam : orthoCam);
+        }
       });
       resizeObserver.observe(container);
 
@@ -706,6 +631,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
 
       const tick = () => {
         if (disposed || !isInViewport || !isTabVisible) return;
+
+        const rig = rigRef.current;
+        if (!rig) {
+          afterDraw(tick);
+          return;
+        }
 
         const now = performance.now();
         const dt = Math.min(0.05, Math.max(0.004, (now - lastFrameMs) / 1000));
@@ -946,13 +877,13 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       };
 
       forceRenderRef.current = () => {
-        if (disposed) return;
+        if (disposed || !rigRef.current) return;
         const isEndzone = liveRef.current.cameraAngle === 'endzone';
         renderer.render(scene, isEndzone ? perspCam : orthoCam);
       };
 
-      // Render frame 0 synchronously so first paint is immediate & crisp
-      tick();
+      // Start the animation loop (structural scene swap effect below builds rig & paints frame 0 synchronously)
+      scheduleLoop();
 
       return () => {
         disposed = true;
@@ -971,9 +902,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
         orthoControls.dispose();
         perspControls.dispose();
-        rig.dispose();
-        renderer.dispose();
+        rigRef.current?.dispose();
         rigRef.current = null;
+        renderer.dispose();
+        rendererRef.current = null;
         sceneRef.current = null;
         orthoCamRef.current = null;
         perspCamRef.current = null;
@@ -983,6 +915,182 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           container.removeChild(renderer.domElement);
         }
       };
+    }, [contextRestoreSeq]);
+
+    // =========================================================================
+    // ZERO-FLICKER IN-PLACE STADIUM SCENE SWAP (Home <-> Away, Size & Design)
+    // Reuses the persistent WebGLRenderer & <canvas> with zero context churn!
+    // =========================================================================
+    useEffect(() => {
+      const container = mountRef.current;
+      const scene = sceneRef.current;
+      const renderer = rendererRef.current;
+      const orthoCam = orthoCamRef.current;
+      const perspCam = perspCamRef.current;
+      const orthoControls = orthoControlsRef.current;
+      const perspControls = perspControlsRef.current;
+      if (!container || !scene || !renderer || !orthoCam || !perspCam || !orthoControls || !perspControls) {
+        return;
+      }
+
+      // Cleanly dispose previous stadium meshes, geometries, materials, and textures in-place
+      if (rigRef.current) {
+        rigRef.current.dispose();
+        rigRef.current = null;
+      }
+
+      const cur = liveRef.current;
+      let rig: StadiumWebGLSceneRig;
+      try {
+        rig = buildStadiumWebGLScene(
+          scene,
+          {
+            club: cur.club,
+            capacity: cur.capacity,
+            stadiumName: cur.stadiumName,
+            arch: cur.arch,
+            iconicStadium: cur.iconicStadium,
+            regionalStadium: cur.regionalStadium ?? null,
+            pitchDesignId: cur.pitchDesignId,
+            stadiumStyle: cur.stadiumStyle,
+            roofType: cur.roofType,
+            floodlightType: cur.floodlightType,
+            scoreboardType: cur.scoreboardType,
+            stadiumColor: cur.stadiumColor,
+            stadiumSecondaryColor: cur.stadiumSecondaryColor,
+            stadiumSeatPattern: cur.stadiumSeatPattern,
+            ultrasStandingSection: cur.ultrasStandingSection,
+            stadiumPolicy: cur.stadiumPolicy,
+            vipHospitalityActive: cur.vipHospitalityActive,
+            activeSponsorName: cur.activeSponsorName,
+            homeKit:
+              cur.homeKit !== undefined
+                ? cur.homeKit
+                : resolveEffectiveHomeKitVariant(cur.club, Boolean(cur.isModActive)),
+            awayKit: cur.awayKit ?? null,
+            worldCupMode: cur.worldCupMode,
+          },
+          maxAnisoRef.current
+        );
+      } catch (err) {
+        console.warn('[StadiumWebGL3D] In-place stadium scene swap failed:', err);
+        return;
+      }
+
+      rigRef.current = rig;
+      sceneSwapCountRef.current += 1;
+      container.setAttribute('data-scene-swaps', String(sceneSwapCountRef.current));
+
+      // Re-apply lighting, opponent colors, crowd occupancy, and jumbotron immediately on the new stadium
+      rig.updateLightingForTimeOfDay(scene, cur.isDaytime);
+      rig.updateAwayTeamColors(cur.opponentColor);
+      rig.updateCrowdInPlace({
+        seatProfile: cur.seatProfile,
+        stadiumPolicy: cur.stadiumPolicy,
+        emptyBowl: cur.emptyBowl,
+        isMatchdayActive: cur.isMatchdayActive,
+        opponentColor: cur.opponentColor,
+        isDaytime: cur.isDaytime,
+        matchdaySpreadSeed: cur.matchdaySpreadSeed,
+        worldCupMode: cur.worldCupMode,
+        rareStadiumEvent: cur.activeRareStadiumEvent,
+      });
+
+      const curHomeKit =
+        cur.homeKit !== undefined
+          ? cur.homeKit
+          : resolveEffectiveHomeKitVariant(cur.club, Boolean(cur.isModActive));
+      container.setAttribute('data-occupied-fans', String(rig.occupiedCount));
+      container.setAttribute('data-home-kit-pattern', curHomeKit?.pattern || 'default');
+      container.setAttribute('data-away-kit-pattern', cur.awayKit?.pattern || 'default');
+      container.setAttribute('data-stadium-policy', cur.stadiumPolicy);
+      container.setAttribute('data-rare-stadium-event', cur.activeRareStadiumEvent?.type || 'none');
+      container.setAttribute('data-vip-suites', cur.vipHospitalityActive ? 'true' : 'false');
+      container.setAttribute('data-pitch-design', cur.pitchDesignId || 'emerald_stripe');
+      container.setAttribute('data-roof-type', cur.roofType || 'auto');
+      container.setAttribute('data-floodlight-type', cur.floodlightType || 'auto');
+      container.setAttribute('data-scoreboard-type', cur.scoreboardType || 'auto');
+      container.setAttribute('data-stadium-color', cur.stadiumColor || 'club');
+      container.setAttribute('data-seat-pattern', cur.stadiumSeatPattern || 'classic');
+      container.setAttribute('data-ultras-standing', cur.ultrasStandingSection ? 'true' : 'false');
+      container.setAttribute('data-stadium-region', cur.regionalStadium?.region || 'europe');
+      container.setAttribute('data-regional-stadium', cur.regionalStadium?.id || 'none');
+      container.setAttribute('data-world-cup-mode', cur.worldCupMode?.active ? 'true' : 'false');
+      container.setAttribute('data-player-tunnel', 'true');
+      container.setAttribute('data-media-tier', rig.mediaLevel);
+      container.setAttribute(
+        'data-goal-lightshow',
+        isCommercializedGoalLightShowAllowed(cur.club.tier, cur.worldCupMode?.active)
+          ? 'commercial'
+          : 'classic'
+      );
+      container.setAttribute(
+        'data-ultras-scale',
+        computeUltrasSectionTierScale(
+          cur.club.tier,
+          cur.worldCupMode?.active,
+          cur.stadiumPolicy
+        ).spanFrac.toFixed(2)
+      );
+      container.setAttribute('data-stand-depth', rig.dims.standDepth.toFixed(2));
+      container.setAttribute(
+        'data-tactical-philosophy',
+        resolveTacticalPhilosophyProfile(cur.tacticLabel).key
+      );
+      container.setAttribute('data-tactical-overlay', cur.showTacticalOverlay ? 'on' : 'off');
+      container.setAttribute('data-stadium-weather', cur.matchdayWeather || 'clear');
+
+      const homeColors = getClubCampusColors(cur.club);
+      container.setAttribute('data-home-fan-color', homeColors.primary);
+      container.setAttribute('data-away-fan-color', cur.opponentColor);
+      rig.updateJumbotron({
+        homeShort: cur.club.name.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'HOM',
+        awayShort: cur.opponentName.replace(/[^A-Za-z]/g, '').slice(0, 3) || 'AWY',
+        userGoals: cur.userGoals,
+        oppGoals: cur.oppGoals,
+        homeColor: homeColors.primary,
+        awayColor: cur.opponentColor,
+        isLive: cur.isLive,
+        isGoal: false,
+        emptyBowl: cur.emptyBowl,
+      });
+
+      // Dynamically re-frame camera frustum to match the new stadium's real capacity & footprint (1k -> 150k)
+      const frustumHalf = computeStadiumFrustumHalf(rig.dims);
+      frustumHalfRef.current = frustumHalf;
+      const frustumScale = frustumHalf / 27;
+      const w = Math.max(container.clientWidth || 640, 320);
+      const h = Math.max(container.clientHeight || 400, 240);
+      const asp = w / h;
+      orthoCam.left = -frustumHalf * asp;
+      orthoCam.right = frustumHalf * asp;
+      orthoCam.top = frustumHalf;
+      orthoCam.bottom = -frustumHalf;
+
+      transitionRef.current.active = false;
+      const orthoPreset = getOrthoCameraPreset(
+        cur.cameraAngle,
+        cur.arch.isAmateurGround,
+        frustumScale
+      );
+      orthoCam.position.copy(orthoPreset.pos);
+      orthoCam.zoom = orthoPreset.zoom;
+      orthoCam.updateProjectionMatrix();
+      orthoControls.target.copy(orthoPreset.target);
+      orthoControls.update();
+
+      const endPreset = getEndzonePerspectivePreset(cur.arch.isAmateurGround, frustumScale);
+      perspCam.aspect = asp;
+      perspCam.position.copy(endPreset.pos);
+      perspCam.updateProjectionMatrix();
+      perspControls.maxDistance = Math.max(68, frustumHalf * 2.4);
+      perspControls.target.copy(endPreset.target);
+      perspControls.update();
+
+      // Render immediately so Home <-> Away swaps paint synchronously in 1 frame with zero blank flicker
+      const isEndzone = cur.cameraAngle === 'endzone';
+      renderer.render(scene, isEndzone ? perspCam : orthoCam);
+      emitHudRef.current?.();
     }, [structuralKey, contextRestoreSeq]);
 
     // =========================================================================
@@ -1016,6 +1124,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         mountRef.current.setAttribute('data-stadium-policy', props.stadiumPolicy);
         mountRef.current.setAttribute('data-rare-stadium-event', props.activeRareStadiumEvent?.type || 'none');
         mountRef.current.setAttribute('data-world-cup-mode', props.worldCupMode?.active ? 'true' : 'false');
+        mountRef.current.setAttribute('data-home-fan-color', getClubCampusColors(props.club).primary);
+        mountRef.current.setAttribute('data-away-fan-color', props.opponentColor);
       }
     }, [
       occTotalKey,
@@ -1083,31 +1193,66 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       forceRenderRef.current?.();
     }, [props.stadiumSeatPattern, props.ultrasStandingSection]);
 
-    // 2d. Custom Home Matchday Kit (Zero-teardown CanvasTexture & material update on 3D players)
-    const homeKitKey = props.club.customKit?.home
+    // 2d. Home Matchday Kit (Custom or Official Mod Kit — zero-teardown CanvasTexture & material update)
+    const effectiveHomeKit =
+      props.homeKit !== undefined
+        ? props.homeKit
+        : resolveEffectiveHomeKitVariant(props.club, Boolean(props.isModActive));
+    const homeKitKey = effectiveHomeKit
       ? [
-          props.club.customKit.home.pattern,
-          props.club.customKit.home.collar,
-          props.club.customKit.home.primaryColor,
-          props.club.customKit.home.secondaryColor,
-          props.club.customKit.home.trimColor,
-          props.club.customKit.home.shortsColor,
-          props.club.customKit.home.socksColor,
+          effectiveHomeKit.pattern,
+          effectiveHomeKit.collar,
+          effectiveHomeKit.primaryColor,
+          effectiveHomeKit.secondaryColor,
+          effectiveHomeKit.trimColor,
+          effectiveHomeKit.shortsColor,
+          effectiveHomeKit.socksColor,
+          effectiveHomeKit.sponsorText || '',
         ].join('|')
       : 'default';
 
     useEffect(() => {
       const rig = rigRef.current;
       if (!rig) return;
-      rig.updateHomeKit(props.club.customKit?.home || null);
+      rig.updateHomeKit(effectiveHomeKit || null);
       if (mountRef.current) {
         mountRef.current.setAttribute(
           'data-home-kit-pattern',
-          props.club.customKit?.home?.pattern || 'default'
+          effectiveHomeKit?.pattern || 'default'
+        );
+        mountRef.current.setAttribute(
+          'data-home-kit-sponsor',
+          effectiveHomeKit?.sponsorText || props.activeSponsorName || ''
         );
       }
       forceRenderRef.current?.();
-    }, [homeKitKey]);
+    }, [homeKitKey, props.activeSponsorName]);
+
+    // 2e. Away Opponent Official Mod Kit (Zero-teardown CanvasTexture & material update)
+    const awayKitKey = props.awayKit
+      ? [
+          props.awayKit.pattern,
+          props.awayKit.collar,
+          props.awayKit.primaryColor,
+          props.awayKit.secondaryColor,
+          props.awayKit.trimColor,
+          props.awayKit.shortsColor,
+          props.awayKit.socksColor,
+        ].join('|')
+      : `solid:${props.opponentColor}`;
+
+    useEffect(() => {
+      const rig = rigRef.current;
+      if (!rig) return;
+      rig.updateAwayKit(props.awayKit || null, props.opponentColor);
+      if (mountRef.current) {
+        mountRef.current.setAttribute(
+          'data-away-kit-pattern',
+          props.awayKit?.pattern || 'default'
+        );
+      }
+      forceRenderRef.current?.();
+    }, [awayKitKey]);
 
     // 3. Dynamic 3D Jumbotron Live Scoreboard (only repaints & uploads texture when scoreboard/goal actually changes)
     const isGoalForJumbo =
@@ -1144,10 +1289,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
     // 4. Camera Angle Preset Transitions (Smooth Ortho lerp / Endzone Perspective swap)
     useEffect(() => {
       autoSpinRef.current = false;
-      const isAmateur = props.arch.isAmateurGround;
-      const frustumScale = rigRef.current
-        ? computeStadiumFrustumHalf(rigRef.current.dims) / 27
-        : 1;
+      const isAmateur = liveRef.current.arch.isAmateurGround;
+      const frustumScale = frustumHalfRef.current / 27;
       if (props.cameraAngle === 'endzone') {
         transitionRef.current.active = false;
         const p = getEndzonePerspectivePreset(isAmateur, frustumScale);
@@ -1166,13 +1309,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         };
       }
       emitHudRef.current?.();
-    }, [props.cameraAngle, props.arch.isAmateurGround, props.capacity]);
+    }, [props.cameraAngle]);
 
     return (
       <div
         ref={mountRef}
         className="w-full h-full relative"
         data-testid="stadium-webgl-mount"
+        data-has-corners={String(Boolean(props.arch.hasCorners))}
       />
     );
   }

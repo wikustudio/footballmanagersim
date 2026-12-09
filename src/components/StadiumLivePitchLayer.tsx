@@ -41,6 +41,7 @@ export interface StadiumLivePitchLayerProps {
   homeKit?: ClubKitVariant | null;
   awayPrimary: string;
   awaySecondary: string;
+  awayKit?: ClubKitVariant | null;
   project: (u: number, v: number, z?: number) => { x: number; y: number };
   orbitRef: React.RefObject<StadiumOrbitState>;
   nightFlashSpots: NightFlashSpot[];
@@ -63,6 +64,7 @@ export const StadiumLivePitchLayer: React.FC<StadiumLivePitchLayerProps> = React
   homeKit,
   awayPrimary,
   awaySecondary,
+  awayKit,
   project,
   orbitRef,
   nightFlashSpots,
@@ -117,18 +119,20 @@ export const StadiumLivePitchLayer: React.FC<StadiumLivePitchLayerProps> = React
         : '#38BDF8'
       : isHome
       ? homeKit?.primaryColor || homePrimary
-      : awayPrimary;
+      : awayKit?.primaryColor || awayPrimary;
     const trimCol = p.gk
       ? isHome
         ? '#FEF3C7'
         : '#E0F2FE'
       : isHome
       ? homeKit?.secondaryColor || homeSecondary
-      : awaySecondary;
+      : awayKit?.secondaryColor || awaySecondary;
     const shortsCol = p.gk
       ? '#1E293B'
       : isHome && homeKit?.shortsColor
       ? homeKit.shortsColor
+      : !isHome && awayKit?.shortsColor
+      ? awayKit.shortsColor
       : trimCol === jerseyCol
       ? '#FFFFFF'
       : trimCol;

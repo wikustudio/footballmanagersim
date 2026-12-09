@@ -780,7 +780,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                     Perks, Identities &amp; Tactics
                   </h3>
                   <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
-                    Every promised perk and tactical ethos is wired end-to-end: Board Darling sacking immunity, Board Favorite +15 trust floor, Defensive -40% negative GD &amp; 4-year insolvency grace period, and persistent Macro Club Identities.
+                    Every promised perk and tactical ethos is wired end-to-end: Board Darling sacking immunity, Board Favorite +15 trust floor, Defensive -40% negative GD protection, and persistent Macro Club Identities.
                   </p>
                 </div>
                 <div className="text-[11px] font-bold text-amber-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
@@ -1185,7 +1185,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                   <i className="fa-solid fa-shield-halved"></i> Defensive (Catenaccio / Park the Bus)
                 </div>
                 <p className="text-[#4B5563] leading-relaxed">
-                  -38% Goals Scored, -48% Goals Conceded. -40% Goal Difference damage &amp; +1 year insolvency grace.
+                  -38% Goals Scored, -48% Goals Conceded. -40% Goal Difference damage protection.
                 </p>
               </div>
 
@@ -1462,8 +1462,8 @@ export const AboutPage: React.FC<AboutPageProps> = ({
                 </p>
                 <div className="text-[11px] text-rose-800 font-bold">
                   {isDe
-                    ? 'Nach 3 aufeinanderfolgenden Schuldenjahren droht die Insolvenz: Notverkäufe oder Zwangsabstieg! (Defensive / Catenaccio-Taktiken verlängern diese Frist auf 4 Jahre).'
-                    : 'Finishing 3 consecutive years in the red forces an Insolvency Crisis: emergency fire sale or total demotion! (Defensive / Catenaccio tactics extend the 3-year insolvency grace period to 4 years).'}
+                    ? 'Nach 3 aufeinanderfolgenden Schuldenjahren droht die Insolvenz: Notverkäufe oder Zwangsabstieg!'
+                    : 'Finishing 3 consecutive years in the red forces an Insolvency Crisis: emergency fire sale or total demotion!'}
                 </div>
               </div>
             </div>

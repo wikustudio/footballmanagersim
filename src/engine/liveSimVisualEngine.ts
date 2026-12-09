@@ -27,6 +27,10 @@ import {
   resolveDivisionClubs,
 } from './standingsEngine';
 import { resolveCuratedTier1StadiumStyle } from './tier1StadiumDesigns';
+import {
+  resolveAuthenticFallbackStadiumStyle,
+  resolveCuratedExtendedStadiumStyle,
+} from './clubStadiumDesigns';
 import { resolveIconicClubStadium } from './iconicClubStadiums';
 import {
   computeCupTieOdds,
@@ -185,6 +189,8 @@ const KNOWN_RESERVE_GROUNDS: Record<string, string> = {
   'jong ajax': 'Sportpark De Toekomst',
   'psv ii': 'De Herdgang',
   'jong psv': 'De Herdgang',
+  '1. fc magdeburg ii': 'Avnet Arena',
+  'fc elbe magdeburg ii': 'Avnet Arena',
   'benfica b': 'Benfica Campus',
   'porto b': 'Estádio Luís Filipe Menezes',
 };
@@ -547,61 +553,27 @@ export const resolveClubStadiumStyle = (
     return curatedTier1Style;
   }
 
+  const curatedExtendedStyle = resolveCuratedExtendedStadiumStyle(club);
+  if (curatedExtendedStyle) {
+    return curatedExtendedStyle;
+  }
+
   const nameLower = (club?.name || '').toLowerCase();
   const stadLower = (club?.stadiumName || '').toLowerCase();
-  const country = (club?.country || 'GER').toUpperCase();
-  const cap = club?.stadium || 15000;
-  const tier = club?.tier || 3;
 
-  // Explicit heritage cues (Olympic bowls, Athletics parks, tight UK grounds)
+  // Explicit heritage cues (Olympic bowls, Athletics parks, tight UK/German football cauldrons)
   if (
-    /olymp|olimpico|stade de france|vogtland|rosenau|sportpark|karlsruhe|hertha|nürnberg|nuremberg|plauen|chemnitz|lazio|roma|napoli|bari|stahl brandenburg|fc brandenburg|quenz/i.test(
+    /olymp|olimpico|stade de france|vogtland|rosenau|hertha|nürnberg|nuremberg|plauen|lazio|roma|napoli|bari|stahl brandenburg|fc brandenburg|quenz|rote erde|marschweg|donaustadion|am zoo/i.test(
       `${nameLower} ${stadLower}`
     )
   ) {
     return 'olympic_track';
   }
-  if (/dortmund|anfield|trafford|stamford|highbury|goodison|villa park|celtic|rangers|ibrox|st\. pauli|millerntor|union berlin|alte försterei/i.test(`${nameLower} ${stadLower}`)) {
+  if (/dortmund|anfield|trafford|stamford|highbury|goodison|villa park|celtic|rangers|ibrox|st\. pauli|millerntor|union berlin|alte försterei|magdeburg|wildpark|bieberer berg|gellertstra/i.test(`${nameLower} ${stadLower}`)) {
     return 'english_box';
   }
 
-  // Deterministic seed hash based on club identity
-  const seedStr = `${club?.id ?? 0}-${nameLower}-${country}`;
-  let h = 2166136261;
-  for (let i = 0; i < seedStr.length; i++) {
-    h ^= seedStr.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  const bucket = (h >>> 0) % 100;
-
-  if (country === 'ENG' || country === 'SCO' || country === 'WAL' || country === 'IRL') {
-    if (cap < 5500 && tier >= 5 && bucket < 35) return 'open_terrace';
-    if (cap >= 55000 && bucket >= 72) return 'continental_bowl';
-    return 'english_box';
-  }
-
-  if (cap < 7000) {
-    if (bucket < 44) return 'olympic_track';
-    if (bucket < 78) return 'open_terrace';
-    return 'english_box';
-  }
-
-  if (cap < 36000) {
-    if (country === 'ITA' || country === 'POL' || country === 'AUT' || country === 'SUI' || country === 'CZE') {
-      if (bucket < 46) return 'olympic_track';
-      if (bucket < 78) return 'continental_bowl';
-      return 'english_box';
-    }
-    if (bucket < 34) return 'olympic_track';
-    if (bucket < 68) return 'continental_bowl';
-    return 'english_box';
-  }
-
-  // Large & Colossus grounds (36k - 150k)
-  if ((country === 'ITA' || country === 'FRA') && bucket < 34) return 'olympic_track';
-  if (bucket < 22) return 'olympic_track';
-  if (bucket < 74) return 'continental_bowl';
-  return 'english_box';
+  return resolveAuthenticFallbackStadiumStyle(club);
 };
 
 export type StadiumStandLayout =
@@ -661,9 +633,14 @@ export interface StadiumArchitectureProfile {
  * progressing authentically from 1-stand amateur pitches (<5k) and 2-stand semi-pro grounds (5k-10k)
  * up to monumental 60,000+ multi-deck mega-arenas and 100,000+ world colossi.
  */
+export interface StadiumArchitectureOptions {
+  filledCorners?: boolean;
+}
+
 export const computeStadiumArchitecture = (
   capacity: number,
-  style: StadiumArchitectureStyle = 'continental_bowl'
+  style: StadiumArchitectureStyle = 'continental_bowl',
+  options?: StadiumArchitectureOptions
 ): StadiumArchitectureProfile => {
   const clampedCapacity = Math.max(1000, Math.min(150000, Math.round(capacity || 5000)));
   const scaleT = Math.max(
@@ -795,10 +772,12 @@ export const computeStadiumArchitecture = (
   const hasCorners =
     hasBottomStand &&
     hasAwayEndStand &&
-    (isRoundedBowl
+    (typeof options?.filledCorners === 'boolean'
+      ? options.filledCorners
+      : isRoundedBowl
       ? true
       : style === 'english_box'
-      ? clampedCapacity >= 12000
+      ? clampedCapacity >= 55000
       : clampedCapacity >= 24000);
   const hasUpperRing = clampedCapacity >= 15000;
   const hasThirdTier = clampedCapacity >= 45000;
@@ -1003,7 +982,7 @@ export const computeSeatOccupancyProfile = (
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const isWorldCup = Boolean(options?.isWorldCup);
   const homeEndFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.90 + totalRatio * 0.10 : 0.14 + Math.pow(totalRatio, 0.88) * 0.86)
+    ? clamp01(isWorldCup ? 0.90 + totalRatio * 0.10 : 0.06 + Math.pow(totalRatio, 0.85) * 0.94)
     : 0;
   const mainMidfieldFill = isMatchday && totalRatio > 0
     ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.05 + Math.pow(totalRatio, 0.96) * 0.95)
@@ -1057,6 +1036,42 @@ export const computeSeatOccupancyProfile = (
     tierCount,
     vipBoxesCount,
   };
+};
+
+/**
+ * Estimates realistic matchday attendance at an opponent's home ground when the user
+ * toggles the 3D simulation camera to the Away Stadium view.
+ */
+export const estimateAwayVenueAttendance = (
+  hostClub: Partial<Club> | null | undefined,
+  hostCapacity: number,
+  options?: { isDerby?: boolean; matchdaySeed?: number; emptyBowl?: boolean }
+): number => {
+  if (options?.emptyBowl) return 0;
+  const safeCap = Math.max(500, Math.round(hostCapacity || hostClub?.stadium || 15000));
+  const tier = Math.max(1, Math.min(11, hostClub?.tier ?? 2));
+  const tierBaseFill =
+    tier === 1
+      ? 0.86
+      : tier === 2
+      ? 0.76
+      : tier === 3
+      ? 0.62
+      : tier === 4
+      ? 0.44
+      : tier === 5
+      ? 0.30
+      : 0.18;
+  const seed = (options?.matchdaySeed ?? 1) * 31 + (Number(hostClub?.id) || 7) * 17;
+  const wave = Math.sin(seed * 1.37) * 0.08;
+  const isRes = Boolean(hostClub?.isReserve) || isReserveClub(hostClub?.name || '');
+  const reserveFactor = isRes ? 0.35 : 1.0;
+  const derbyFloor = options?.isDerby ? 0.94 : 0;
+  const fillRatio = Math.max(
+    0.05,
+    Math.min(0.99, Math.max(derbyFloor, (tierBaseFill + wave) * reserveFactor))
+  );
+  return Math.max(150, Math.min(safeCap, Math.round(safeCap * fillRatio)));
 };
 
 export interface SeatOccupancyEvalParams {
@@ -3585,4 +3600,73 @@ export const buildActiveNotifications = (
   }
   return list;
 };
+
+export type StadiumVenueMode = 'auto' | 'home' | 'away';
+
+/**
+ * Resolves whether the 3D stadium viewport should render the user's Home venue
+ * or the opponent's Away venue.
+ * - In `'auto'` mode (default), active simulated fixtures automatically switch back and forth
+ *   between Home (`isHome: true`) and Away (`isHome: false`) stadiums on every matchday.
+ * - Pre-kickoff / non-matchday views default to `'home'` unless manually toggled to `'away'`.
+ * - Empty showcase bowls, World Cup neutral arenas, and missing opponents always lock to `'home'`.
+ */
+export function resolveActiveStadiumVenueView(params: {
+  venueMode: StadiumVenueMode;
+  canToggleAwayVenue: boolean;
+  currentOutcome?: Pick<MatchdayOutcome, 'isHome'> | null;
+}): 'home' | 'away' {
+  const { venueMode, canToggleAwayVenue, currentOutcome } = params;
+  if (!canToggleAwayVenue) return 'home';
+  if (venueMode === 'home') return 'home';
+  if (venueMode === 'away') return 'away';
+  if (currentOutcome && currentOutcome.isHome === false) {
+    return 'away';
+  }
+  return 'home';
+}
+
+export interface MatchdayFanColorAssignment {
+  userHomeColor: string;
+  opponentHomeColor: string;
+  homeFanColor: string;
+  awayFanColor: string;
+}
+
+/**
+ * Guarantees exact 1:1 Home <-> Away fan section color symmetry whenever the stadium switches:
+ * - At Home (`isViewingAwayStadium === false`):
+ *     Home stands = user's club home color, Away fan section = opponent's club home color.
+ * - At Away (`isViewingAwayStadium === true`):
+ *     Home stands = opponent's club home color, Away fan section = user's club home color.
+ * Honors custom club kit primary color when the user customized their club kit.
+ */
+export function resolveMatchdayHomeAndAwayFanColors(params: {
+  userClub: Partial<Club>;
+  opponentClub?: Partial<Club> | { name?: string; color?: string } | null;
+  fallbackOpponentColor?: string;
+  isViewingAwayStadium: boolean;
+}): MatchdayFanColorAssignment {
+  const { userClub, opponentClub, fallbackOpponentColor, isViewingAwayStadium } = params;
+  const customKitPrimary = userClub.customKit?.home?.primaryColor;
+  const baseUserHex = getClubCampusColors(userClub).primary;
+  const userHomeColor = (
+    customKitPrimary && /^#?[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$/.test(customKitPrimary.trim())
+      ? normalizeHex(customKitPrimary, baseUserHex)
+      : baseUserHex
+  ).toUpperCase();
+  const opponentHomeColor = getClubCampusColors({
+    name: opponentClub?.name,
+    color: opponentClub?.color || fallbackOpponentColor || '#DC2626',
+  }).primary.toUpperCase();
+
+  return {
+    userHomeColor,
+    opponentHomeColor,
+    homeFanColor: isViewingAwayStadium ? opponentHomeColor : userHomeColor,
+    awayFanColor: isViewingAwayStadium ? userHomeColor : opponentHomeColor,
+  };
+}
+
+
 

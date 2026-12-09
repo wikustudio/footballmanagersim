@@ -179,12 +179,13 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
       expect(healed2?.club.medicalLevel).toBe(1);
     }, 30000);
 
-    it('verifies handleSimulateSeason blocks simulation when forced job offers are pending', async () => {
+    it('verifies handleSimulateSeason blocks simulation when forced job offers or bankruptcy decisions are pending', async () => {
       const fs = await import('fs');
       const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
 
-      expect(appSrc).toContain('if (gameState.pendingForcedEvent || (eventQueue || []).some(e => e.isForced))');
+      expect(appSrc).toContain('if (activeSimState.pendingForcedEvent || (eventQueue || []).some(e => e.isForced))');
       expect(appSrc).toContain('You must resolve your mandatory contract vacancy before simulating!');
+      expect(appSrc).toContain('isMandatoryBlockingEventType(forcedEvt.type)');
     });
   });
 

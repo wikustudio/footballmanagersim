@@ -50,8 +50,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
   const creditLimit = getCreditLimit(state.club.tier, clubCountry);
   const luxuryThresholds = getLuxuryTaxThresholds(clubCountry);
   const seasonsInDebt = state.seasonsInDebt || 0;
-  const isDefensiveTactic = state.tactic === 'Defensive' || state.tactic === 'Catenaccio' || state.tactic === 'Park the Bus';
-  const maxDebtYears = isDefensiveTactic ? 4 : 3;
+  const maxDebtYears = 3;
 
   const currentBudget = typeof state.budget === 'number' ? state.budget : 100000;
   const projectedEndBalance = currentBudget + operatingMargin;
@@ -448,17 +447,44 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 <strong className="text-[#18191F]">Tiered Overdraft APR:</strong> 10% mild (≤35% limit) · 16% heavy (35–70%) · 24% distressed (&gt;70%).
               </div>
               <div>
+                <strong className="text-[#18191F]">Structured Debt:</strong> When treasury is negative but operating net is positive (and deficit stays ≤65% of credit ceiling), the insolvency timer pauses with 0 FFP point deductions.
+              </div>
+              <div>
                 <strong className="text-[#18191F]">FFP Discipline:</strong> Debt beyond 65% of credit ceiling triggers automatic point deductions even with operating profit. Staying debt-free & profitable earns 4% reserve yield, +3 Morale & +1 Reputation.
               </div>
             </div>
 
             {(currentBudget < 0 || seasonsInDebt > 0) && (
-              <div className="pt-2 border-t border-[#E6E3DC] text-[11px] text-rose-800 leading-relaxed flex items-start gap-2">
-                <i className="fa-solid fa-triangle-exclamation text-rose-600 text-xs mt-0.5 shrink-0"></i>
-                <span>
-                  {`Finishing in debt triggers tier-scaled FFP point deductions & ${debtInterestRatePct}% overdraft interest. After ${maxDebtYears} red seasons: Emergency Fire Sale (-40% to -50% squad OVR) or administrative demotion!`}
-                </span>
-              </div>
+              finHealth.isStructuredEligible ? (
+                <div
+                  data-testid="ledger-structured-debt-status"
+                  className="pt-2 border-t border-[#E6E3DC] text-[11px] text-amber-900 leading-relaxed flex items-start gap-2"
+                >
+                  <i className="fa-solid fa-building-columns text-amber-700 text-xs mt-0.5 shrink-0"></i>
+                  <span>
+                    <strong>Structured Debt Active:</strong> Positive projected net (+{fmt(operatingMargin)}) pauses your insolvency timer with 0 FFP point deductions while your deficit stays under 65% of the credit ceiling ({debtInterestRatePct}% overdraft APR still applies).
+                  </span>
+                </div>
+              ) : currentBudget >= 0 && seasonsInDebt > 0 ? (
+                <div
+                  data-testid="ledger-debt-recovery-status"
+                  className="pt-2 border-t border-[#E6E3DC] text-[11px] text-emerald-800 leading-relaxed flex items-start gap-2"
+                >
+                  <i className="fa-solid fa-shield-check text-emerald-600 text-xs mt-0.5 shrink-0"></i>
+                  <span>
+                    <strong>Debt Recovery On Track:</strong> Treasury is back in the black ({fmt(currentBudget)}). Finishing the season solvent resets your {seasonsInDebt}/{maxDebtYears} insolvency counter.
+                  </span>
+                </div>
+              ) : (
+                <div className="pt-2 border-t border-[#E6E3DC] text-[11px] text-rose-800 leading-relaxed flex items-start gap-2">
+                  <i className="fa-solid fa-triangle-exclamation text-rose-600 text-xs mt-0.5 shrink-0"></i>
+                  <span>
+                    {finHealth.isExtremeLeverage
+                      ? `Extreme Leverage (>65% ceiling): Automatic FFP point deductions & ${debtInterestRatePct}% distressed APR apply even with positive operating net.`
+                      : `Finishing in debt with an operating loss triggers tier-scaled FFP point deductions & ${debtInterestRatePct}% overdraft interest. After ${maxDebtYears} red seasons: Emergency Fire Sale (-40% to -50% squad OVR) or administrative demotion!`}
+                  </span>
+                </div>
+              )
             )}
 
             {state.bankLoan && state.bankLoan.yearsLeft > 0 && (

@@ -10,6 +10,7 @@ import {
   FAN_3D_METRICS,
   isFanOnAwaySide,
   isSeatOccupied,
+  isStandingExtraOccupied,
   PLAYER_3D_METRICS,
   PLAYER_TUNNEL_CLEARANCE,
   resolveArenaMediaLevel,
@@ -851,9 +852,350 @@ test('side-aware goal celebrations: home goals excite home fans while away fans 
   );
 });
 
+test('safe-standing terrace packs HomeCurva >= 2.4x denser shoulder-to-shoulder when enabled, stays off in seated mode, and clears on bans/strikes', () => {
+  for (const style of ['continental_bowl', 'english_box', 'olympic_track'] as const) {
+    const arch = computeStadiumArchitecture(32000, style);
+    const dims = computeStadiumDimensions3D(arch, false);
+    const layout = buildStadiumSeatLayout(dims, 1, false, 'ultras');
+    const fullProf = computeSeatOccupancyProfile(32000, 32000, true);
+    const emptyProf = computeSeatOccupancyProfile(0, 32000, false);
 
+    assert.ok(
+      layout.standingExtra.count > 400,
+      `[${style}] Expected rich standingExtra pool (>400), got ${layout.standingExtra.count}`
+    );
 
+    let baseCurvaSeated = 0;
+    for (let i = 0; i < layout.count; i++) {
+      if (
+        layout.section[i] === CrowdSection.HomeCurva &&
+        isSeatOccupied(layout, i, fullProf, 'ultras', false)
+      ) {
+        baseCurvaSeated++;
+      }
+    }
 
+    let extraWhenSeated = 0;
+    let extraWhenStanding = 0;
+    let extraOnEmpty = 0;
+    let extraOnStrike = 0;
+    let extraOnBan = 0;
 
+    for (let e = 0; e < layout.standingExtra.count; e++) {
+      if (isStandingExtraOccupied(layout, e, fullProf, 'ultras', false, false)) extraWhenSeated++;
+      if (isStandingExtraOccupied(layout, e, fullProf, 'ultras', false, true)) extraWhenStanding++;
+      if (isStandingExtraOccupied(layout, e, emptyProf, 'ultras', true, true)) extraOnEmpty++;
+      if (isStandingExtraOccupied(layout, e, fullProf, 'ultras', false, true, 0, false, 'ultra_strike')) {
+        extraOnStrike++;
+      }
+      if (isStandingExtraOccupied(layout, e, fullProf, 'ultras', false, true, 0, false, 'stadium_ban')) {
+        extraOnBan++;
+      }
+    }
 
+    assert.equal(extraWhenSeated, 0, `[${style}] Standing-only supporters must NEVER appear in seated mode`);
+    assert.equal(extraOnEmpty, 0, `[${style}] Empty bowl must clear 100% of standing-only supporters`);
+    assert.equal(extraOnStrike, 0, `[${style}] Ultra strike must clear 100% of standing-only supporters`);
+    assert.equal(extraOnBan, 0, `[${style}] Stadium ban must clear 100% of standing-only supporters`);
 
+    const totalStandingCurva = baseCurvaSeated + extraWhenStanding;
+    assert.ok(
+      totalStandingCurva >= baseCurvaSeated * 2.4,
+      `[${style}] Standing terrace (${totalStandingCurva}) must be >= 2.4x denser than seated curva (${baseCurvaSeated})`
+    );
+  }
+
+  // Monotonic tier growth of standingExtra on the exact same physical ground while layout.count stays invariant
+  const arch = computeStadiumArchitecture(28000, 'continental_bowl');
+  const dims = computeStadiumDimensions3D(arch, false);
+  const l11 = buildStadiumSeatLayout(dims, 11, false, 'balanced');
+  const l6 = buildStadiumSeatLayout(dims, 6, false, 'balanced');
+  const l1 = buildStadiumSeatLayout(dims, 1, false, 'balanced');
+
+  assert.equal(l11.count, l1.count, 'Molded stadium seat count must remain identical across tiers');
+  assert.ok(l11.standingExtra.count > 0 && l11.standingExtra.count < l6.standingExtra.count);
+  assert.ok(l6.standingExtra.count < l1.standingExtra.count);
+
+  // Verify straight-stand standing supporters respect the crisp yellow stair gangways (±standingSpan * 0.17)
+  const fullStandingSpan = Math.max(7.6, dims.straightHalfZ * 1.84);
+  const gangwayZ = fullStandingSpan * 0.17;
+  let onGangway = 0;
+  for (let e = 0; e < l1.standingExtra.count; e++) {
+    const z = l1.standingExtra.z[e];
+    if (Math.abs(z - -gangwayZ) < 0.30 || Math.abs(z - gangwayZ) < 0.30) {
+      onGangway++;
+    }
+  }
+  assert.equal(onGangway, 0, 'Standing supporters must stay clear of the yellow stair gangways');
+});
+
+test('standing terrace crowd density scales realistically with attendance numbers (sparse reserve crowd vs mid vs sellout)', () => {
+  const arch = computeStadiumArchitecture(30098, 'english_box');
+  const dims = computeStadiumDimensions3D(arch, false);
+  const layout = buildStadiumSeatLayout(dims, 2, false, 'balanced');
+
+  const countStandingAt = (att: number) => {
+    const prof = computeSeatOccupancyProfile(att, 30098, true);
+    let extra = 0;
+    let avgRow = 0;
+    for (let e = 0; e < layout.standingExtra.count; e++) {
+      if (isStandingExtraOccupied(layout, e, prof, 'balanced', false, true)) {
+        extra++;
+        avgRow += layout.standingExtra.rowFrac[e];
+      }
+    }
+    return {
+      extra,
+      frac: extra / Math.max(1, layout.standingExtra.count),
+      avgRow: extra > 0 ? avgRow / extra : 0,
+    };
+  };
+
+  const sparse5Pct = countStandingAt(1500);   // ~5% (e.g. reserve match in 30k arena)
+  const low20Pct = countStandingAt(6000);     // ~20%
+  const mid50Pct = countStandingAt(15000);    // ~50%
+  const sellout98Pct = countStandingAt(29600); // ~98%
+
+  assert.ok(
+    sparse5Pct.frac < 0.14,
+    `At 5% attendance (1,500/30,098), standingExtra must stay realistically sparse (<14%), got ${(sparse5Pct.frac * 100).toFixed(1)}%`
+  );
+  assert.ok(
+    sparse5Pct.avgRow < 0.30,
+    `Sparse 5% standing fans should cluster in lower front rows behind the goal (avgRow=${sparse5Pct.avgRow.toFixed(2)})`
+  );
+  assert.ok(sparse5Pct.extra < low20Pct.extra, `20% (${low20Pct.extra}) > 5% (${sparse5Pct.extra})`);
+  assert.ok(low20Pct.extra < mid50Pct.extra, `50% (${mid50Pct.extra}) > 20% (${low20Pct.extra})`);
+  assert.ok(mid50Pct.extra < sellout98Pct.extra, `98% (${sellout98Pct.extra}) > 50% (${mid50Pct.extra})`);
+  assert.ok(
+    sellout98Pct.frac >= 0.94,
+    `Near-sellout (98%) must pack >= 94% of the dense standing terrace, got ${(sellout98Pct.frac * 100).toFixed(1)}%`
+  );
+});
+
+test('all clubs across Tier 1-11 receive authentic stadium styles and Magdeburg II shares Avnet Arena', async () => {
+  const { ALL_CLUBS } = await import('../data/clubsData');
+  const {
+    estimateAwayVenueAttendance,
+    getEffectiveStadiumName,
+    resolveClubStadiumStyle,
+  } = await import('./liveSimVisualEngine');
+
+  const validStyles = new Set(['english_box', 'continental_bowl', 'olympic_track', 'open_terrace']);
+
+  // Every single club in the database resolves to a valid stadium style
+  for (const club of ALL_CLUBS) {
+    const style = resolveClubStadiumStyle(club);
+    assert.ok(validStyles.has(style), `Invalid stadium style '${style}' for ${club.country}:${club.id}`);
+  }
+
+  // English lower-league clubs (except West Ham London Stadium ENG:710) must never get random Olympic tracks
+  const engRandomTracks = ALL_CLUBS.filter(
+    (c) => c.country === 'ENG' && c.id !== 710 && resolveClubStadiumStyle(c) === 'olympic_track'
+  );
+  assert.equal(
+    engRandomTracks.length,
+    0,
+    `Expected 0 non-West-Ham English clubs with olympic_track, found: ${engRandomTracks.map((c) => `${c.id}:${c.name}`).join(', ')}`
+  );
+
+  // Authentic Tier 2-4 real-world German stadium spot checks
+  assert.equal(resolveClubStadiumStyle({ id: 23, country: 'GER', name: 'Karlsruher SC', stadium: 34302, tier: 2 }), 'english_box');
+  assert.equal(resolveClubStadiumStyle({ id: 16, country: 'GER', name: 'VfL Bochum', stadium: 26000, tier: 2 }), 'english_box');
+  assert.equal(resolveClubStadiumStyle({ id: 30, country: 'GER', name: '1. FC Nürnberg', stadium: 50000, tier: 2 }), 'olympic_track');
+  assert.equal(resolveClubStadiumStyle({ id: 33, country: 'GER', name: 'Eintracht Braunschweig', stadium: 23325, tier: 2 }), 'olympic_track');
+  assert.equal(resolveClubStadiumStyle({ id: 37, country: 'GER', name: 'Borussia Dortmund II', stadium: 9999, tier: 3 }), 'olympic_track');
+  assert.equal(resolveClubStadiumStyle({ id: 92, country: 'GER', name: 'MSV Duisburg', stadium: 31500, tier: 4 }), 'english_box');
+
+  // Magdeburg II shares the 30,098-seat Avnet Arena with the first team
+  const magdeburgII = ALL_CLUBS.find((c) => c.country === 'GER' && c.id === 91);
+  assert.ok(magdeburgII, 'Expected GER:91 Magdeburg II in ALL_CLUBS');
+  assert.equal(magdeburgII.stadium, 30098);
+  assert.equal(resolveClubStadiumStyle(magdeburgII), 'english_box');
+  assert.equal(getEffectiveStadiumName({ ...magdeburgII, name: '1. FC Magdeburg II' }), 'Avnet Arena');
+
+  // Away venue attendance estimator scales realistically and respects emptyBowl & derby boosts
+  const normalAway = estimateAwayVenueAttendance({ id: 28, name: 'FC Schalke 04', tier: 2, stadium: 62271 }, 62271, { isDerby: false });
+  const derbyAway = estimateAwayVenueAttendance({ id: 28, name: 'FC Schalke 04', tier: 2, stadium: 62271 }, 62271, { isDerby: true });
+  assert.ok(normalAway > 35000 && normalAway <= 62271, `Expected realistic Tier 2 away crowd, got ${normalAway}`);
+  assert.ok(derbyAway >= Math.round(62271 * 0.94), `Expected packed away derby crowd, got ${derbyAway}`);
+  assert.equal(estimateAwayVenueAttendance({ id: 28, name: 'FC Schalke 04', tier: 2, stadium: 62271 }, 62271, { emptyBowl: true }), 0);
+});
+
+test('resolveActiveStadiumVenueView alternates Home and Away automatically on fixtures and honors manual overrides', async () => {
+  const { resolveActiveStadiumVenueView } = await import('./liveSimVisualEngine');
+
+  // Pre-kickoff (no active outcome): defaults to home in auto mode, switches to away on manual toggle
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'auto', canToggleAwayVenue: true, currentOutcome: undefined }),
+    'home'
+  );
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'away', canToggleAwayVenue: true, currentOutcome: undefined }),
+    'away'
+  );
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'home', canToggleAwayVenue: true, currentOutcome: undefined }),
+    'home'
+  );
+
+  // Live simulation schedule alternating Home -> Away -> Home -> Away automatically switches back and forth
+  const simulatedSequence = [true, false, true, false, true, false].map((isHome) =>
+    resolveActiveStadiumVenueView({
+      venueMode: 'auto',
+      canToggleAwayVenue: true,
+      currentOutcome: { isHome },
+    })
+  );
+  assert.deepEqual(simulatedSequence, ['home', 'away', 'home', 'away', 'home', 'away']);
+
+  // Manual override locks to requested venue until reset
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'home', canToggleAwayVenue: true, currentOutcome: { isHome: false } }),
+    'home'
+  );
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'away', canToggleAwayVenue: true, currentOutcome: { isHome: true } }),
+    'away'
+  );
+
+  // Empty bowl / World Cup / missing opponent always locks to home
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'away', canToggleAwayVenue: false, currentOutcome: { isHome: false } }),
+    'home'
+  );
+  assert.equal(
+    resolveActiveStadiumVenueView({ venueMode: 'auto', canToggleAwayVenue: false, currentOutcome: { isHome: false } }),
+    'home'
+  );
+});
+
+test('StadiumWebGL3D keeps a persistent WebGLRenderer across Home/Away swaps and updates stadium size/design cleanly', async () => {
+  const fs = await import('node:fs');
+  const webglSrc = fs.readFileSync('src/components/StadiumWebGL3D.tsx', 'utf-8');
+
+  // WebGLRenderer mount effect must depend only on [contextRestoreSeq], never structuralKey
+  assert.ok(
+    webglSrc.includes('}, [contextRestoreSeq]);'),
+    'WebGLRenderer lifecycle effect must stay mounted across Home <-> Away structural swaps'
+  );
+  assert.ok(
+    webglSrc.includes('data-scene-swaps'),
+    'StadiumWebGL3D must track in-place scene swaps separately from WebGL context builds'
+  );
+  assert.ok(
+    webglSrc.includes('frustumHalfRef.current = frustumHalf'),
+    'StadiumWebGL3D must dynamically re-sync orthographic/perspective camera frustum on stadium size changes'
+  );
+
+  // Verify small Tier-6 open terrace, mid 30k English box, and giant 74k Olympic bowl produce distinct 3D footprints
+  const smallDims = computeStadiumDimensions3D(computeStadiumArchitecture(3500, 'open_terrace'), false);
+  const midDims = computeStadiumDimensions3D(computeStadiumArchitecture(30098, 'english_box'), false);
+  const giantDims = computeStadiumDimensions3D(computeStadiumArchitecture(74475, 'olympic_track'), false);
+
+  assert.ok(smallDims.standDepth < midDims.standDepth, 'Mid 30k stadium must have deeper stands than 3.5k ground');
+  assert.ok(midDims.standDepth < giantDims.standDepth, 'Giant 74k bowl must have deeper stands than 30k ground');
+  assert.equal(smallDims.isOvalTrackBowl, false);
+  assert.equal(midDims.isOvalTrackBowl, false);
+  assert.equal(giantDims.isOvalTrackBowl, true);
+});
+
+test('Home and Away stadium switches strictly invert Home stands and Away fan section colors (including custom club kits and amateur grounds)', async () => {
+  const { resolveMatchdayHomeAndAwayFanColors } = await import('./liveSimVisualEngine');
+  const fs = await import('node:fs');
+
+  // 1. Standard clubs with hex values missing leading '#' (as stored in clubsData.ts)
+  const magdeburg = { id: 91, name: '1. FC Magdeburg II', color: '005ca9' };
+  const fulda = { id: 95, name: 'SG Barockstadt Fulda', color: 'e2001a' };
+
+  const atHome = resolveMatchdayHomeAndAwayFanColors({
+    userClub: magdeburg,
+    opponentClub: fulda,
+    isViewingAwayStadium: false,
+  });
+  const atAway = resolveMatchdayHomeAndAwayFanColors({
+    userClub: magdeburg,
+    opponentClub: fulda,
+    isViewingAwayStadium: true,
+  });
+
+  assert.equal(atHome.homeFanColor, '#005CA9', 'At Home: Home stands must use user home color');
+  assert.equal(atHome.awayFanColor, '#E2001A', 'At Home: Away fan section must use opponent home color');
+  assert.equal(atAway.homeFanColor, '#E2001A', 'At Away: Home stands must use opponent home color');
+  assert.equal(atAway.awayFanColor, '#005CA9', 'At Away: Away fan section must use user home color');
+  assert.equal(atHome.homeFanColor, atAway.awayFanColor, 'Home color at Home must strictly equal Away fan color at Away');
+  assert.equal(atHome.awayFanColor, atAway.homeFanColor, 'Away fan color at Home must strictly equal Home color at Away');
+
+  // 2. Custom kit primary color override must follow user fans to the Away section when away
+  const customizedUser = {
+    id: 24,
+    name: '1. FC Magdeburg',
+    color: '005ca9',
+    customKit: {
+      home: {
+        pattern: 'solid' as const,
+        collar: 'crew' as const,
+        primaryColor: '#10b981',
+        secondaryColor: '#ffffff',
+        trimColor: '#065f46',
+        shortsColor: '#ffffff',
+        socksColor: '#10b981',
+        showCrest: true,
+        showSponsor: true,
+      },
+      away: {
+        pattern: 'solid' as const,
+        collar: 'crew' as const,
+        primaryColor: '#ffffff',
+        secondaryColor: '#10b981',
+        trimColor: '#065f46',
+        shortsColor: '#10b981',
+        socksColor: '#ffffff',
+        showCrest: true,
+        showSponsor: true,
+      },
+    },
+  };
+  const stPauli = { id: 12, name: 'FC St. Pauli', color: '61432d' };
+  const customHome = resolveMatchdayHomeAndAwayFanColors({
+    userClub: customizedUser,
+    opponentClub: stPauli,
+    isViewingAwayStadium: false,
+  });
+  const customAway = resolveMatchdayHomeAndAwayFanColors({
+    userClub: customizedUser,
+    opponentClub: stPauli,
+    isViewingAwayStadium: true,
+  });
+  assert.equal(customHome.homeFanColor, '#10B981');
+  assert.equal(customHome.awayFanColor, '#61432D');
+  assert.equal(customAway.homeFanColor, '#61432D');
+  assert.equal(customAway.awayFanColor, '#10B981');
+
+  // 3. Even compact Tier 5-11 amateur grounds (<4,500 seats) must include a dedicated AwayEnd fan section
+  const amateurArch = computeStadiumArchitecture(3500, 'open_terrace');
+  const amateurDims = computeStadiumDimensions3D(amateurArch, false);
+  assert.equal(amateurDims.isAmateurGround, true);
+  const amateurLayout = buildStadiumSeatLayout(amateurDims);
+  let amateurAwaySeats = 0;
+  for (let i = 0; i < amateurLayout.count; i++) {
+    if (amateurLayout.section[i] === CrowdSection.AwayEnd) amateurAwaySeats++;
+  }
+  assert.ok(amateurAwaySeats >= 12, `Expected >= 12 dedicated AwayEnd seats on compact amateur ground, got ${amateurAwaySeats}`);
+
+  // 4. Builder must tint away banners and flags from opponentColor, while NEVER painting AwayEnd physical stadium seats in guest colors
+  const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
+  assert.ok(builderSrc.includes('createAwayBannerTexture'), 'Builder must create tintable away front-rail banner texture');
+  assert.equal(
+    builderSrc.includes('paintAwayEndSeatsInPlace'),
+    false,
+    'AwayEnd physical stadium seats must NEVER be painted in the guest club color'
+  );
+  assert.equal(
+    builderSrc.includes('PIXELATED_AWAY_PALETTE'),
+    false,
+    'AwayEnd physical stadium seats must always stay in the host stadium seat palette'
+  );
+  assert.ok(builderSrc.includes('awayBannerMaterials'), 'updateAwayTeamColors must tint away banners in-place');
+  assert.ok(!builderSrc.includes('if (dims.hasTopStand && !dims.isAmateurGround) {\n      const awayFlagCount'), 'Away waving flags must render on amateur grounds too');
+});

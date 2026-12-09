@@ -3,7 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { GameState, Coach } from '../types';
 const t = (lang: string, en: string, de?: string) => en;
 import { formatMoney, TACTICS, getCreditLimit, PHILOSOPHIES, isTacticalSynergy, normalizeTactic } from '../data/gameConstants';
-import { generateCoachMarket, getCoachTraitInfo, getCoachWeaknessInfo, getCoachArchetypeConfig } from '../engine/coachEngine';
+import { generateCoachMarket, pickCoachLastClub, getCoachTraitInfo, getCoachWeaknessInfo, getCoachArchetypeConfig } from '../engine/coachEngine';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { evaluateCoachHireGuard, evaluateCoachScoutGuard } from '../engine/actionGuards';
 import { CoachDossierModal } from './CoachDossierModal';
 
@@ -88,30 +89,78 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
   }, [onClose, dossierCoach, pendingMismatchCoach]);
 
   useEffect(() => {
+    const tier = state.club.tier;
+    const country = state.club.country || 'GER';
+    const isModActive = isRealModActiveFlag();
+    const scoutedSet = new Set(state.scoutedCoachIds || []);
+
+    const hydrateLastClubs = (coaches: Coach[]): Coach[] => {
+      const used = new Set<string>(
+        coaches.map((c) => c.lastClub).filter((name): name is string => Boolean(name))
+      );
+      return coaches.map((c) => {
+        if (c.lastClub) return c;
+        if (c.isReserveCoach) {
+          return { ...c, lastClub: 'Club Reserve Team', lastClubTier: tier + 1, lastClubCountry: country };
+        }
+        const matched = pickCoachLastClub({
+          tier,
+          country,
+          nationality: c.nationality,
+          excludeClubId: state.club.id,
+          excludeClubName: state.club.name,
+          isModActive,
+          usedClubNames: used,
+        });
+        if (matched) used.add(matched.name);
+        return matched
+          ? {
+              ...c,
+              lastClub: matched.name,
+              lastClubTier: matched.tier,
+              lastClubCountry: matched.country,
+            }
+          : c;
+      });
+    };
+
     // If game state already has an established candidate pool for this season, use it!
     if (state.coachMarketPool && state.coachMarketPool.length > 0) {
-      const scoutedSet = new Set(state.scoutedCoachIds || []);
-      setMarket(state.coachMarketPool.map(c => ({
-        ...c,
-        isScouted: Boolean(c.isScouted || scoutedSet.has(c.id))
-      })));
+      const hydrated = hydrateLastClubs(
+        state.coachMarketPool.map((c) => ({
+          ...c,
+          isScouted: Boolean(c.isScouted || scoutedSet.has(c.id)),
+        }))
+      );
+      setMarket(hydrated);
       return;
     }
 
     const rep = state.reputation || 50;
-    const tier = state.club.tier;
-    const country = state.club.country || 'GER';
-    const rawMarket = generateCoachMarket(tier, country, rep, state.firedCoachesCount || 0, state.seasonPhase, state.clubIdentity);
-    const scoutedSet = new Set(state.scoutedCoachIds || []);
-    const initialPool = rawMarket.map(c => ({
-      ...c,
-      isScouted: Boolean(c.isScouted || scoutedSet.has(c.id))
-    }));
+    const rawMarket = generateCoachMarket(
+      tier,
+      country,
+      rep,
+      state.firedCoachesCount || 0,
+      state.seasonPhase,
+      state.clubIdentity,
+      {
+        excludeClubId: state.club.id,
+        excludeClubName: state.club.name,
+        isModActive,
+      }
+    );
+    const initialPool = hydrateLastClubs(
+      rawMarket.map((c) => ({
+        ...c,
+        isScouted: Boolean(c.isScouted || scoutedSet.has(c.id)),
+      }))
+    );
     setMarket(initialPool);
     if (onInitMarket) {
       onInitMarket(initialPool);
     }
-  }, [state.club.tier, state.club.country, state.seasonPhase, state.coachMarketPool, state.scoutedCoachIds, state.clubIdentity]);
+  }, [state.club.id, state.club.name, state.club.tier, state.club.country, state.seasonPhase, state.coachMarketPool, state.scoutedCoachIds, state.clubIdentity]);
 
   const handleTabChange = (tab: 'staff' | 'market' | 'philosophy') => {
     setActiveTab(tab);
@@ -451,6 +500,15 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                             <>
                               <span className="text-[#C7C4BC]">·</span>
                               <span className="text-[#6B7280]">{state.currentCoach.nationality}</span>
+                            </>
+                          )}
+                          {state.currentCoach.lastClub && (
+                            <>
+                              <span className="text-[#C7C4BC]">·</span>
+                              <span className="text-[#4B5563] font-medium">
+                                Prev: {state.currentCoach.lastClub}
+                                {state.currentCoach.lastClubTier ? ` (T${state.currentCoach.lastClubTier})` : ''}
+                              </span>
                             </>
                           )}
                         </div>
@@ -1026,12 +1084,12 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                   /* CONDENSED SHORTLIST TABLE VIEW (Default) */
                   <div className="space-y-2">
                     {/* Header Row on Tablet & Desktop */}
-                    <div className="hidden md:grid grid-cols-12 gap-3 px-4 py-2.5 text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider bg-[#FAF9F6] rounded-2xl border border-[#E6E3DC]">
-                      <div className="col-span-4">{t(lang, 'Coach / Profile', 'Trainer / Profil')}</div>
-                      <div className="col-span-2">{t(lang, 'Tactical Style', 'Taktikstil')}</div>
-                      <div className="col-span-2 text-center">{t(lang, 'OVR Impact', 'OVR-Einfluss')}</div>
-                      <div className="col-span-2 text-right">{t(lang, 'Contract & Wage', 'Vertrag & Gehalt')}</div>
-                      <div className="col-span-2 text-right">{t(lang, 'Actions', 'Aktionen')}</div>
+                    <div className="hidden md:grid md:grid-cols-[minmax(0,1.65fr)_minmax(0,0.95fr)_minmax(0,0.85fr)_minmax(0,0.75fr)_196px] gap-3 px-4 py-2.5 text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider bg-[#FAF9F6] rounded-2xl border border-[#E6E3DC]">
+                      <div>{t(lang, 'Coach / Profile', 'Trainer / Profil')}</div>
+                      <div>{t(lang, 'Tactical Style', 'Taktikstil')}</div>
+                      <div className="text-center">{t(lang, 'OVR Impact', 'OVR-Einfluss')}</div>
+                      <div className="text-right">{t(lang, 'Contract & Wage', 'Vertrag & Gehalt')}</div>
+                      <div className="text-right">{t(lang, 'Actions', 'Aktionen')}</div>
                     </div>
 
                     {filteredAndSortedMarket.map((coach) => {
@@ -1059,9 +1117,9 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                           }`}
                         >
                           {/* Main Condensed Row */}
-                          <div className="p-3 sm:px-4 sm:py-3 flex flex-col md:grid md:grid-cols-12 gap-3 items-center">
-                            {/* Col 1: Coach Name & Profile Badges (col-span-4) */}
-                            <div className="w-full md:col-span-4 flex items-center gap-3 min-w-0">
+                          <div className="p-3 sm:px-4 sm:py-3 flex flex-col md:grid md:grid-cols-[minmax(0,1.65fr)_minmax(0,0.95fr)_minmax(0,0.85fr)_minmax(0,0.75fr)_196px] gap-3 items-center">
+                            {/* Col 1: Coach Name & Profile Badges */}
+                            <div className="w-full flex items-center gap-3 min-w-0">
                               <button
                                 type="button"
                                 onClick={() => toggleExpand(coach.id)}
@@ -1115,11 +1173,26 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                                     </>
                                   )}
                                 </div>
+                                {coach.lastClub && (
+                                  <div
+                                    data-testid="coach-last-club"
+                                    className="flex items-center gap-1 text-[10px] text-[#4B5563] mt-0.5 truncate"
+                                  >
+                                    <i className="fa-solid fa-clock-rotate-left text-[9px] text-[#6B7280] shrink-0"></i>
+                                    <span className="text-[#6B7280] shrink-0">Last club:</span>
+                                    <span className="font-semibold text-[#18191F] truncate">{coach.lastClub}</span>
+                                    {coach.lastClubTier && (
+                                      <span className="text-[#6B7280] tabular-nums shrink-0">
+                                        (Tier {coach.lastClubTier}{coach.lastClubCountry && coach.lastClubCountry !== state.club.country ? ` · ${coach.lastClubCountry}` : ''})
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </div>
 
-                            {/* Col 2: Tactical Style & Synergy (col-span-2) */}
-                            <div className="w-full md:col-span-2 flex md:flex-col items-center md:items-start justify-between md:justify-center gap-1 min-w-0">
+                            {/* Col 2: Tactical Style & Synergy */}
+                            <div className="w-full flex md:flex-col items-center md:items-start justify-between md:justify-center gap-1 min-w-0">
                               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#18191F] truncate">
                                 <i className={`fas ${TACTICS[coach.style]?.icon || 'fa-chess-board'} text-sky-700 text-xs shrink-0`}></i>
                                 <span className="truncate">{coach.style}</span>
@@ -1136,8 +1209,8 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                               )}
                             </div>
 
-                            {/* Col 3: OVR Impact (col-span-2) */}
-                            <div className="w-full md:col-span-2 flex items-center justify-between md:justify-center">
+                            {/* Col 3: OVR Impact */}
+                            <div className="w-full flex items-center justify-between md:justify-center min-w-0">
                               <span className="text-[11px] text-[#6B7280] md:hidden font-medium">{t(lang, 'OVR Impact:', 'OVR-Einfluss:')}</span>
                               {isScouted ? (
                                 <div className="flex flex-col items-center">
@@ -1180,8 +1253,8 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                               )}
                             </div>
 
-                            {/* Col 4: Contract & Wage (col-span-2) */}
-                            <div className="w-full md:col-span-2 flex md:flex-col items-center md:items-end justify-between md:justify-center min-w-0 pr-1">
+                            {/* Col 4: Contract & Wage */}
+                            <div className="w-full flex md:flex-col items-center md:items-end justify-between md:justify-center min-w-0 pr-1">
                               <span className="text-[11px] text-[#6B7280] md:hidden font-medium">{t(lang, 'Contract & Wage:', 'Vertrag & Gehalt:')}</span>
                               <div className="text-right">
                                 <div className={`text-xs font-bold tabular-nums ${canAfford ? 'text-[#18191F]' : 'text-rose-700'}`}>
@@ -1193,8 +1266,8 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                               </div>
                             </div>
 
-                            {/* Col 5: Actions (col-span-2) */}
-                            <div className="w-full md:col-span-2 flex items-center justify-end gap-1.5 pt-2 md:pt-0 border-t md:border-t-0 border-[#E6E3DC] shrink-0">
+                            {/* Col 5: Actions */}
+                            <div className="w-full flex items-center justify-end gap-1.5 pt-2 md:pt-0 border-t md:border-t-0 border-[#E6E3DC] shrink-0">
                               {/* Hire / Contract Button */}
                               <button
                                 type="button"
@@ -1314,12 +1387,23 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                                   </div>
                                 </div>
 
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-3">
                                   <div className="p-2.5 rounded-xl bg-white border border-[#E6E3DC]">
                                     <div className="text-[10px] font-semibold text-[#6B7280]">{t(lang, 'Preferred System', 'Bevorzugtes System')}</div>
                                     <div className="text-xs font-bold text-[#18191F] mt-0.5 flex items-center gap-1.5">
                                       <i className={`fas ${TACTICS[coach.style]?.icon || 'fa-chess-board'} text-sky-700 text-xs`}></i>
                                       <span>{coach.style} ({coach.preferredFormation || '4-3-3'})</span>
+                                    </div>
+                                  </div>
+
+                                  <div className="p-2.5 rounded-xl bg-white border border-[#E6E3DC]">
+                                    <div className="text-[10px] font-semibold text-[#6B7280]">Last Club</div>
+                                    <div className="text-xs font-bold text-[#18191F] mt-0.5 flex items-center gap-1.5 truncate">
+                                      <i className="fa-solid fa-clock-rotate-left text-sky-700 text-xs shrink-0"></i>
+                                      <span className="truncate">
+                                        {coach.lastClub || 'Free Agent'}
+                                        {coach.lastClubTier ? ` · Tier ${coach.lastClubTier}` : ''}
+                                      </span>
                                     </div>
                                   </div>
 
@@ -1580,6 +1664,22 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                                   )}
                                 </div>
                               </div>
+
+                              {coach.lastClub && (
+                                <div
+                                  data-testid="coach-last-club"
+                                  className="mt-1.5 flex items-center gap-1.5 text-[11px] text-[#4B5563]"
+                                >
+                                  <i className="fa-solid fa-clock-rotate-left text-[10px] text-[#6B7280] shrink-0"></i>
+                                  <span className="text-[#6B7280]">Last club:</span>
+                                  <span className="font-semibold text-[#18191F] truncate">{coach.lastClub}</span>
+                                  {coach.lastClubTier && (
+                                    <span className="text-[#6B7280] tabular-nums shrink-0">
+                                      (Tier {coach.lastClubTier}{coach.lastClubCountry && coach.lastClubCountry !== state.club.country ? ` · ${coach.lastClubCountry}` : ''})
+                                    </span>
+                                  )}
+                                </div>
+                              )}
                             </div>
 
                             {/* Traits & Downsides */}

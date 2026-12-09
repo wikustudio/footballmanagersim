@@ -4,6 +4,7 @@ import {
   CURATED_SPONSOR_PRESETS,
   KIT_COLLAR_PRESETS,
   KIT_PATTERN_PRESETS,
+  KIT_PROVIDER_PRESETS,
   computeColorContrastRatio,
   createDefaultClubKit,
   hasKitClash,
@@ -11,6 +12,8 @@ import {
   pickContrastingTone,
   randomizeClubKitVariant,
   renderKitPatternToCanvas,
+  resolveKitProviderDisplay,
+  resolveKitProviderId,
   resolveKitSponsorDisplay,
   sanitizeKitHex,
   suggestNonClashingAwayKit,
@@ -166,4 +169,38 @@ test('renderKitPatternToCanvas draws every supported kit pattern without throwin
 
   assert.ok(fillRectCalls >= KIT_PATTERN_PRESETS.length * 2, 'Expected base and trim fillRect calls');
   assert.ok(fillCalls >= 3, 'Expected vector path fills for sash, chevron, and v-neck collar');
+});
+
+test('KIT_PROVIDER_PRESETS exposes 15 distinct equipment providers plus none with mod-gated real names', () => {
+  const realProviders = KIT_PROVIDER_PRESETS.filter((p) => p.id !== 'none');
+  assert.ok(realProviders.length >= 15, `Expected at least 15 equipment providers, got ${realProviders.length}`);
+  assert.ok(KIT_PROVIDER_PRESETS.some((p) => p.id === 'none'), 'Expected a clean none provider option');
+
+  const ids = new Set(KIT_PROVIDER_PRESETS.map((p) => p.id));
+  assert.equal(ids.size, KIT_PROVIDER_PRESETS.length, 'Provider IDs must be unique');
+
+  // Licensing safeguard: base mode uses brand-safe names, mod mode unlocks real equipment brand names
+  assert.equal(resolveKitProviderDisplay('dreistreifen', false).name, 'DreiStreifen');
+  assert.equal(resolveKitProviderDisplay('dreistreifen', true).name, 'Adidas');
+  assert.equal(resolveKitProviderDisplay('apex', false).name, 'Apex');
+  assert.equal(resolveKitProviderDisplay('apex', true).name, 'Nike');
+  assert.equal(resolveKitProviderDisplay('valkyr', false).name, 'Valkyr');
+  assert.equal(resolveKitProviderDisplay('valkyr', true).name, 'Hummel');
+  assert.equal(resolveKitProviderDisplay('none', true).name, 'None');
+
+  // Legacy / invalid providers normalize cleanly while valid selections persist
+  assert.equal(resolveKitProviderId(undefined), 'apex');
+  assert.equal(resolveKitProviderId('bogus_brand' as never), 'apex');
+  const hydrated = normalizeClubKit(
+    {
+      home: { ...createDefaultClubKit('#DC2626').home, provider: 'diamante' },
+      away: { ...createDefaultClubKit('#DC2626').away, provider: 'invalid_maker' as never },
+    },
+    '#DC2626'
+  );
+  assert.equal(hydrated.home.provider, 'diamante');
+  assert.equal(hydrated.away.provider, 'apex');
+
+  const awaySuggested = suggestNonClashingAwayKit(hydrated.home);
+  assert.equal(awaySuggested.provider, 'diamante');
 });

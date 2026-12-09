@@ -1,6 +1,7 @@
 import { GameState, GameEvent } from '../types';
 import { formatMoney, getLeagueScaledFans, getLeagueScaledVal, getDomesticCupInfo, isCanadianMLSClub, calculateClubFinancials, getLeagueInfo, isReserveClub } from './gameConstants';
 import { getContinentalCupNames } from '../utils/regionHelpers';
+import { isLicensedRealClubEventType } from '../engine/realismAndFlowRules';
 
 
 
@@ -84,7 +85,7 @@ export const generateSemifinalEvent = (cupId: string, state: GameState): GameEve
     };
 };
 
-export const generateRandomEvent = (currentState: GameState): GameEvent | null => {
+export const generateRandomEvent = (currentState: GameState, isModActive: boolean = false): GameEvent | null => {
     
     const tier = currentState.club.tier;
     const clubCountry = currentState.club.country || 'GER';
@@ -5396,7 +5397,7 @@ export const generateRandomEvent = (currentState: GameState): GameEvent | null =
 
     
     const isLeipzig = !isReserve && (cName.includes('leipzig rasen') || cName.includes('leipzig red') || cName.includes('rb leipzig') || cName.includes('rasenballsport leipzig'));
-    if (isLeipzig && Math.random() < 0.10) {
+    if (isModActive && isLeipzig && Math.random() < 0.10) {
       const rbEvent = events.find((e) => e.type === 'red_bull_collapse');
       if (rbEvent) {
         return rbEvent;
@@ -5406,6 +5407,8 @@ export const generateRandomEvent = (currentState: GameState): GameEvent | null =
     const allEvents = [...events, ...extraEvents];
     const filteredEvents = allEvents.filter((ev) => {
       if (ev.type === 'red_bull_collapse') return false;
+      // Mod licensing safeguard: never fire events containing real trademarked club/brand/stadium names when Real Name Mod is off
+      if (!isModActive && isLicensedRealClubEventType(ev.type)) return false;
       // Squad size check: transfer_bid only triggers if squadSize > 18
       if (ev.type === 'transfer_bid' && (currentState.club.squadSize || 24) <= 18) return false;
       // Ecuador specific filtering

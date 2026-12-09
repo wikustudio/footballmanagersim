@@ -21,6 +21,23 @@ export type KitPatternId =
 export type KitCollarStyle = 'crew' | 'v_neck' | 'polo';
 export type KitSponsorMode = 'none' | 'club_sponsor' | 'preset' | 'custom';
 export type KitSponsorStyle = 'clean' | 'boxed' | 'italic' | 'minimal';
+export type KitProviderId =
+  | 'none'
+  | 'apex'
+  | 'dreistreifen'
+  | 'pantera'
+  | 'valkyr'
+  | 'corona'
+  | 'diamante'
+  | 'castello'
+  | 'solsport'
+  | 'gemelli'
+  | 'stride'
+  | 'kaze'
+  | 'triad'
+  | 'alpen'
+  | 'gallia'
+  | 'rheinsport';
 
 export interface ClubKitVariant {
   pattern: KitPatternId;
@@ -35,6 +52,7 @@ export interface ClubKitVariant {
   sponsorMode?: KitSponsorMode;
   sponsorText?: string;
   sponsorStyle?: KitSponsorStyle;
+  provider?: KitProviderId;
 }
 
 export interface ClubKitConfig {
@@ -86,6 +104,7 @@ export interface Club {
   ovr?: number;
   stadiumName?: string;
   stadiumStyle?: StadiumArchitectureStyle;
+  stadiumBlueprintId?: string;
   customKit?: ClubKitConfig;
 }
 
@@ -291,6 +310,9 @@ export interface Coach {
   isDeceiving?: boolean;
   isScouted?: boolean;
   appliedOvrBoost?: number;
+  lastClub?: string;
+  lastClubTier?: number;
+  lastClubCountry?: string;
 }
 
 export interface BankLoan {
@@ -410,7 +432,9 @@ export interface GameState {
   careerScore?: number;
   stadiumPolicy?: StadiumPolicy;
   vipHospitality?: boolean;
+  stadiumBlueprintId?: string;
   unlockedStadiumStyles?: StadiumArchitectureStyle[];
+  unlockedStadiumBlueprints?: string[];
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   lastRareStadiumEventYear?: number;
   rareStadiumEventHistory?: Array<{

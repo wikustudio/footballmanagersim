@@ -97,7 +97,7 @@ test('StadiumBowl3D gates foreground stands and renders amateur surround & mega-
     path.resolve(process.cwd(), 'src/components/StadiumBowl3D.tsx'),
     'utf-8'
   );
-  assert.ok(src.includes('data-stand-layout={standGeom.standLayout}'));
+  assert.ok(src.includes('data-stand-layout={displayStandGeom.standLayout}'));
   assert.ok(src.includes('data-testid="amateur-ground-surround"'));
   assert.ok(src.includes('data-testid="amateur-clubhouse"'));
   assert.ok(src.includes('data-testid="foreground-bottom-stand"'));
@@ -119,9 +119,31 @@ test('StadiumBowl3D gates foreground stands and renders amateur surround & mega-
   assert.ok(src.includes('data-testid="german-floodlight-masts"'));
   assert.ok(src.includes('data-testid="german-facade-portals"'));
   assert.ok(src.includes('data-testid="german-crush-barriers"'));
-  assert.ok(src.includes('data-iconic-stadium={iconicStadium?.id || \'none\'}'));
+  assert.ok(src.includes('data-iconic-stadium={displayIconicStadium?.id || \'none\'}'));
   assert.ok(src.includes('<IconicRoofLandmarkLayer'));
   assert.ok(src.includes('<IconicFacadeDetailLayer'));
+});
+
+test('Rectangular english_box stadiums keep authentic open corners below 55,000 seats and enclose corners at mega scale', () => {
+  for (const cap of [12000, 18000, 28000, 42000, 52305, 54999]) {
+    const arch = computeStadiumArchitecture(cap, 'english_box');
+    assert.equal(
+      arch.hasCorners,
+      false,
+      `Expected english_box at ${cap} seats to have authentic open corners (hasCorners=false)`
+    );
+    assert.equal(arch.isRoundedBowl, false);
+  }
+
+  for (const cap of [55000, 62000, 75000]) {
+    const arch = computeStadiumArchitecture(cap, 'english_box');
+    assert.equal(
+      arch.hasCorners,
+      true,
+      `Expected english_box mega fortress at ${cap} seats to enclose corners`
+    );
+    assert.equal(arch.isRoundedBowl, false);
+  }
 });
 
 

@@ -6,24 +6,32 @@ import {
   GameState,
   KitCollarStyle,
   KitPatternId,
+  KitProviderId,
   KitSponsorMode,
   KitSponsorStyle,
   Language,
 } from '../types';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { ClubLogo } from './ClubLogo';
-import { ClubKitPreview } from './ClubKitPreview';
+import { ClubKitPreview, KitProviderEmblem } from './ClubKitPreview';
 import { TEAMS } from '../mod-data/teams';
 import {
   CURATED_KIT_SWATCHES,
   CURATED_SPONSOR_PRESETS,
   KIT_COLLAR_PRESETS,
   KIT_PATTERN_PRESETS,
+  KIT_PROVIDER_PRESETS,
   KIT_SPONSOR_STYLES,
   createDefaultClubKit,
+  getDefaultOrOfficialClubKit,
+  getOfficialModClubSponsor,
+  hasOfficialModClubKit,
   hasKitClash,
-  normalizeClubKit,
+  normalizeClubKitVariant,
   randomizeClubKitVariant,
+  resolveEffectiveClubKit,
+  resolveKitProviderDisplay,
+  resolveKitProviderId,
   sanitizeKitHex,
   suggestNonClashingAwayKit,
 } from '../engine/clubKitEngine';
@@ -84,8 +92,11 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
   });
   const [narrative, setNarrative] = useState(state.club.narrative || '');
 
+  const hasOfficialKit = hasOfficialModClubKit(state.club, isModActive);
+  const officialSponsor = getOfficialModClubSponsor(state.club, isModActive);
+
   const [kitConfig, setKitConfig] = useState<ClubKitConfig>(() =>
-    normalizeClubKit(state.club.customKit, state.club.color)
+    resolveEffectiveClubKit(state.club, isModActive)
   );
   const [kitSlot, setKitSlot] = useState<'home' | 'away'>('home');
   const [activeColorSlot, setActiveColorSlot] = useState<KitColorSlot>('primaryColor');
@@ -117,10 +128,20 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
     }));
   };
 
+  const handleProviderChange = (provider: KitProviderId) => {
+    setKitEdited(true);
+    setKitConfig((prev) => ({
+      ...prev,
+      home: { ...prev.home, provider },
+      away: { ...prev.away, provider },
+      updatedAt: Date.now(),
+    }));
+  };
+
   const handleClubColorChange = (nextColor: string) => {
     setColor(nextColor);
-    // Keep default home shirt in sync if the user has not customized kits yet
-    if (!kitEdited && /^#?[0-9A-Fa-f]{6}$/.test(nextColor.trim())) {
+    // Keep default home shirt in sync if the user has not customized kits yet (and no official mod kit is active)
+    if (!kitEdited && !hasOfficialKit && /^#?[0-9A-Fa-f]{6}$/.test(nextColor.trim())) {
       setKitConfig(createDefaultClubKit(nextColor));
     }
   };
@@ -142,7 +163,16 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
 
   const handleResetKitDefaults = () => {
     setKitEdited(true);
-    const defaults = createDefaultClubKit(color);
+    const defaults = getDefaultOrOfficialClubKit(
+      {
+        id: state.club.id,
+        name: state.club.name,
+        color,
+        country: state.club.country,
+        tier: state.club.tier,
+      },
+      isModActive
+    );
     setKitConfig((prev) => ({
       ...prev,
       [kitSlot]: defaults[kitSlot],
@@ -161,10 +191,20 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
 
   const handleSave = () => {
     const cleanColor = sanitizeKitHex(color, state.club.color || '#1D4ED8');
+    const baseDefaults = getDefaultOrOfficialClubKit(
+      {
+        id: state.club.id,
+        name: state.club.name,
+        color: cleanColor,
+        country: state.club.country,
+        tier: state.club.tier,
+      },
+      isModActive
+    );
     const finalKit: ClubKitConfig | undefined = kitEdited
       ? {
-          home: normalizeClubKit(kitConfig, cleanColor).home,
-          away: normalizeClubKit(kitConfig, cleanColor).away,
+          home: normalizeClubKitVariant(kitConfig.home, baseDefaults.home),
+          away: normalizeClubKitVariant(kitConfig.away, baseDefaults.away),
           updatedAt: Date.now(),
         }
       : state.club.customKit;
@@ -173,7 +213,7 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
   };
 
   const resolvedSponsor =
-    sponsorName || state.stadiumNamingRights?.partnerName || undefined;
+    sponsorName || officialSponsor || state.stadiumNamingRights?.partnerName || undefined;
 
   return (
     <motion.div
@@ -418,8 +458,14 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
                 {/* Kit Preview Stage */}
                 <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4 flex flex-col items-center justify-center relative">
                   <div className="w-full flex items-center justify-between text-[11px] font-bold text-[#6B7280] mb-1">
-                    <span>{kitSlot === 'home' ? 'Home Strip' : 'Away Strip'}</span>
-                    <span className="truncate max-w-[140px] text-[#18191F]">
+                    <span className="truncate">
+                      {kitSlot === 'home' ? 'Home Strip' : 'Away Strip'}
+                      {resolveKitProviderId(activeVariant.provider) !== 'none'
+                        ? ` · ${resolveKitProviderDisplay(activeVariant.provider, isModActive).name}`
+                        : ''}
+                      {hasOfficialKit && !kitEdited ? ' · Official' : ''}
+                    </span>
+                    <span className="truncate max-w-[140px] text-[#18191F] shrink-0">
                       {KIT_PATTERN_PRESETS.find((p) => p.id === activeVariant.pattern)?.label}
                     </span>
                   </div>
@@ -643,7 +689,59 @@ export const ClubCustomizationModal: React.FC<ClubCustomizationModalProps> = ({
                   </div>
                 </div>
 
-                {/* 4. Shirt Details: Club Crest + Rich Sponsor Mark Studio */}
+                {/* 4. Equipment Provider (Kit Manufacturer) */}
+                <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5">
+                  <div className="flex items-center justify-between gap-2 mb-2.5">
+                    <span className="text-[11px] font-bold text-[#6B7280] uppercase tracking-wider">
+                      Equipment Provider
+                    </span>
+                    <span className="text-[11px] font-bold text-[#18191F]">
+                      {resolveKitProviderDisplay(activeVariant.provider, isModActive).name}
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-3 sm:grid-cols-4 gap-1.5"
+                    data-testid="kit-provider-grid"
+                  >
+                    {KIT_PROVIDER_PRESETS.map((provider) => {
+                      const activeProviderId = resolveKitProviderId(activeVariant.provider);
+                      const isSelected = activeProviderId === provider.id;
+                      const display = resolveKitProviderDisplay(provider.id, isModActive);
+                      return (
+                        <button
+                          key={provider.id}
+                          type="button"
+                          data-testid={`kit-provider-${provider.id}`}
+                          aria-pressed={isSelected}
+                          onClick={() => handleProviderChange(provider.id)}
+                          className={`flex flex-col items-center justify-center gap-0.5 py-1.5 px-1.5 rounded-xl border text-center transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#18191F] text-white border-[#18191F] shadow-sm'
+                              : 'bg-white text-[#18191F] border-[#E6E3DC] hover:bg-[#F5F4F0]'
+                          }`}
+                        >
+                          <KitProviderEmblem
+                            provider={provider.id}
+                            color={isSelected ? '#FFFFFF' : '#18191F'}
+                            className="w-6 h-4 shrink-0"
+                          />
+                          <span className="text-[10px] font-extrabold leading-tight truncate w-full">
+                            {display.name}
+                          </span>
+                          <span
+                            className={`text-[9px] leading-none truncate w-full ${
+                              isSelected ? 'text-zinc-300' : 'text-[#6B7280]'
+                            }`}
+                          >
+                            {display.origin}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* 5. Shirt Details: Club Crest + Rich Sponsor Mark Studio */}
                 <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-bold text-[#6B7280] uppercase tracking-wider">

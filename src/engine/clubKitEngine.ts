@@ -3,9 +3,23 @@ import type {
   ClubKitVariant,
   KitCollarStyle,
   KitPatternId,
+  KitProviderId,
   KitSponsorMode,
   KitSponsorStyle,
 } from '../types';
+import {
+  buildOfficialClubKitConfig,
+  resolveOfficialModClubKitSpec,
+} from '../mod-data/officialClubKits';
+
+export interface ClubKitIdentity {
+  id?: number;
+  name?: string;
+  color?: string;
+  country?: string;
+  tier?: number;
+  customKit?: Partial<ClubKitConfig> | null;
+}
 
 export interface KitPatternPreset {
   id: KitPatternId;
@@ -79,10 +93,55 @@ export const KIT_SPONSOR_STYLES: readonly KitSponsorStylePreset[] = [
   { id: 'minimal', label: 'Minimal' },
 ] as const;
 
+export interface KitProviderPreset {
+  id: KitProviderId;
+  label: string;
+  modLabel?: string;
+  origin: string;
+}
+
+export const KIT_PROVIDER_PRESETS: readonly KitProviderPreset[] = [
+  { id: 'apex', label: 'Apex', modLabel: 'Nike', origin: 'USA' },
+  { id: 'dreistreifen', label: 'DreiStreifen', modLabel: 'Adidas', origin: 'Germany' },
+  { id: 'pantera', label: 'Pantera', modLabel: 'Puma', origin: 'Germany' },
+  { id: 'valkyr', label: 'Valkyr', modLabel: 'Hummel', origin: 'Denmark' },
+  { id: 'corona', label: 'Corona', modLabel: 'Macron', origin: 'Italy' },
+  { id: 'diamante', label: 'Diamante', modLabel: 'Umbro', origin: 'UK' },
+  { id: 'castello', label: 'Castello', modLabel: 'Castore', origin: 'UK' },
+  { id: 'solsport', label: 'SolSport', modLabel: 'Joma', origin: 'Spain' },
+  { id: 'gemelli', label: 'Gemelli', modLabel: 'Kappa', origin: 'Italy' },
+  { id: 'stride', label: 'Stride', modLabel: 'New Balance', origin: 'USA' },
+  { id: 'kaze', label: 'Kaze', modLabel: 'Mizuno', origin: 'Japan' },
+  { id: 'triad', label: 'Triad', modLabel: 'Erreà', origin: 'Italy' },
+  { id: 'alpen', label: 'Alpen', modLabel: 'Jako', origin: 'Germany' },
+  { id: 'gallia', label: 'Gallia', modLabel: 'Le Coq Sportif', origin: 'France' },
+  { id: 'rheinsport', label: 'RheinSport', modLabel: 'Uhlsport', origin: 'Germany' },
+  { id: 'none', label: 'None', origin: 'No Logo' },
+] as const;
+
 const VALID_PATTERNS = new Set<KitPatternId>(KIT_PATTERN_PRESETS.map((p) => p.id));
 const VALID_COLLARS = new Set<KitCollarStyle>(KIT_COLLAR_PRESETS.map((c) => c.id));
 const VALID_SPONSOR_MODES = new Set<KitSponsorMode>(['none', 'club_sponsor', 'preset', 'custom']);
 const VALID_SPONSOR_STYLES = new Set<KitSponsorStyle>(KIT_SPONSOR_STYLES.map((s) => s.id));
+const VALID_PROVIDERS = new Set<KitProviderId>(KIT_PROVIDER_PRESETS.map((p) => p.id));
+
+export function resolveKitProviderId(provider?: KitProviderId | null): KitProviderId {
+  if (provider && VALID_PROVIDERS.has(provider)) return provider;
+  return 'apex';
+}
+
+export function resolveKitProviderDisplay(
+  provider: KitProviderId | undefined | null,
+  isModActive = false
+): { id: KitProviderId; name: string; origin: string } {
+  const id = resolveKitProviderId(provider);
+  const preset = KIT_PROVIDER_PRESETS.find((p) => p.id === id) || KIT_PROVIDER_PRESETS[0];
+  return {
+    id: preset.id,
+    name: isModActive && preset.modLabel ? preset.modLabel : preset.label,
+    origin: preset.origin,
+  };
+}
 
 export function sanitizeSponsorText(input: string | undefined | null): string {
   if (!input || typeof input !== 'string') return '';
@@ -256,6 +315,7 @@ export function createDefaultClubKit(clubColor?: string): ClubKitConfig {
       sponsorMode: 'club_sponsor',
       sponsorText: '',
       sponsorStyle: 'clean',
+      provider: 'apex',
     },
     away: {
       pattern: 'center_band',
@@ -270,6 +330,7 @@ export function createDefaultClubKit(clubColor?: string): ClubKitConfig {
       sponsorMode: 'club_sponsor',
       sponsorText: '',
       sponsorStyle: 'clean',
+      provider: 'apex',
     },
   };
 }
@@ -302,6 +363,12 @@ export function normalizeClubKitVariant(
     typeof variant.sponsorText === 'string'
       ? sanitizeSponsorText(variant.sponsorText)
       : fallback.sponsorText || '';
+  const provider: KitProviderId =
+    variant.provider && VALID_PROVIDERS.has(variant.provider)
+      ? variant.provider
+      : fallback.provider && VALID_PROVIDERS.has(fallback.provider)
+      ? fallback.provider
+      : 'apex';
   return {
     pattern,
     collar,
@@ -315,6 +382,7 @@ export function normalizeClubKitVariant(
     sponsorMode,
     sponsorText,
     sponsorStyle,
+    provider,
   };
 }
 
@@ -329,6 +397,111 @@ export function normalizeClubKit(
     away: normalizeClubKitVariant(kit.away, defaults.away),
     updatedAt: typeof kit.updatedAt === 'number' ? kit.updatedAt : undefined,
   };
+}
+
+/**
+ * Returns true strictly when the CR27 Real Name Mod is active AND the club resolves
+ * an official licensed jersey & sponsor preset (all 1,584 playable mod clubs).
+ */
+export function hasOfficialModClubKit(
+  club: ClubKitIdentity | null | undefined,
+  isModActive: boolean
+): boolean {
+  if (!isModActive || !club) return false;
+  return Boolean(resolveOfficialModClubKitSpec(club));
+}
+
+/**
+ * Returns the club's official real-world front-of-shirt sponsor strictly when
+ * `isModActive === true`. Always returns `undefined` when the mod is OFF.
+ */
+export function getOfficialModClubSponsor(
+  club: ClubKitIdentity | null | undefined,
+  isModActive: boolean
+): string | undefined {
+  if (!isModActive || !club) return undefined;
+  return resolveOfficialModClubKitSpec(club)?.sponsor;
+}
+
+/**
+ * Returns the club's official mod Home & Away kit when `isModActive === true` and
+ * the club is covered; otherwise returns the generic unlicensed color-derived default kit.
+ */
+export function getDefaultOrOfficialClubKit(
+  club: ClubKitIdentity | null | undefined,
+  isModActive: boolean
+): ClubKitConfig {
+  if (isModActive && club) {
+    const spec = resolveOfficialModClubKitSpec(club);
+    if (spec) {
+      return buildOfficialClubKitConfig(spec);
+    }
+  }
+  return createDefaultClubKit(club?.color);
+}
+
+/**
+ * Resolves the effective Home & Away kit for UI previews & the Kit Designer:
+ * - User-saved `club.customKit` always takes precedence (normalized against default/official base)
+ * - Else, when `isModActive === true`, uses the official mod jersey & sponsor if available
+ * - Else falls back to generic unlicensed defaults.
+ */
+export function resolveEffectiveClubKit(
+  club: ClubKitIdentity | null | undefined,
+  isModActive: boolean
+): ClubKitConfig {
+  const base = getDefaultOrOfficialClubKit(club, isModActive);
+  if (!club?.customKit || typeof club.customKit !== 'object') {
+    return base;
+  }
+  return {
+    home: normalizeClubKitVariant(club.customKit.home, base.home),
+    away: normalizeClubKitVariant(club.customKit.away, base.away),
+    updatedAt: typeof club.customKit.updatedAt === 'number' ? club.customKit.updatedAt : undefined,
+  };
+}
+
+/**
+ * Resolves the Home matchday strip for the 3D/2D live pitch:
+ * returns user custom home kit if saved, else official mod home kit when `isModActive`,
+ * else `null` (default solid club-color pitch jerseys).
+ */
+export function resolveEffectiveHomeKitVariant(
+  club: ClubKitIdentity | null | undefined,
+  isModActive: boolean
+): ClubKitVariant | null {
+  if (!club) return null;
+  if (club.customKit?.home) {
+    const base = getDefaultOrOfficialClubKit(club, isModActive);
+    return normalizeClubKitVariant(club.customKit.home, base.home);
+  }
+  if (isModActive) {
+    const spec = resolveOfficialModClubKitSpec(club);
+    if (spec) {
+      return buildOfficialClubKitConfig(spec).home;
+    }
+  }
+  return null;
+}
+
+/**
+ * Resolves the Away opponent's official matchday kit on the 3D/2D pitch when `isModActive === true`.
+ * Automatically switches the opponent to its official Away strip if its Home strip clashes with
+ * the user's active Home kit. Always returns `null` when the mod is OFF.
+ */
+export function resolveOpponentMatchKitVariant(
+  opponentClub: ClubKitIdentity | null | undefined,
+  homeKit: ClubKitVariant | null | undefined,
+  isModActive: boolean
+): ClubKitVariant | null {
+  if (!isModActive || !opponentClub) return null;
+  const spec = resolveOfficialModClubKitSpec(opponentClub);
+  if (!spec) return null;
+  const oppConfig = buildOfficialClubKitConfig(spec);
+  if (homeKit && hasKitClash(homeKit, oppConfig.home)) {
+    return oppConfig.away;
+  }
+  return oppConfig.home;
 }
 
 /**
@@ -363,6 +536,7 @@ export function suggestNonClashingAwayKit(home: ClubKitVariant): ClubKitVariant 
     sponsorMode: home.sponsorMode || (home.showSponsor ? 'club_sponsor' : 'none'),
     sponsorText: home.sponsorText || '',
     sponsorStyle: home.sponsorStyle || 'clean',
+    provider: resolveKitProviderId(home.provider),
   };
 }
 
@@ -381,6 +555,8 @@ export function randomizeClubKitVariant(
   const basePrimary = sanitizeKitHex(clubColor, '#1D4ED8');
   const pattern = pick(KIT_PATTERN_PRESETS, 1).id;
   const collar = pick(KIT_COLLAR_PRESETS, 2).id;
+  const activeProviders = KIT_PROVIDER_PRESETS.filter((p) => p.id !== 'none');
+  const provider = pick(activeProviders, 8).id;
 
   if (slot === 'home') {
     const contrast = pickContrastingTone(basePrimary);
@@ -398,6 +574,7 @@ export function randomizeClubKitVariant(
       socksColor: pick([basePrimary, shorts], 5),
       showCrest: true,
       showSponsor: true,
+      provider,
     };
   }
 
@@ -423,6 +600,7 @@ export function randomizeClubKitVariant(
     socksColor: awayPrimary,
     showCrest: true,
     showSponsor: true,
+    provider,
   };
 }
 

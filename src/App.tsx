@@ -62,8 +62,23 @@ import {
 import {
   getStadiumSeatPatternMeta,
   normalizeStadiumSeatPattern,
+  resolveUltrasStandingPreference,
+  shouldDefaultUltrasStanding,
 } from './engine/stadiumSeatPatternEngine';
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import {
+  applySeasonWrapupResetState,
+  buildFallbackSeasonFinishPayload,
+  evaluateSeasonSimulationGate,
+  shouldPersistGameStateImmediately,
+} from './engine/seasonWrapupLifecycle';
+import {
+  getRegionalStadiumById,
+  isRegionalBlueprintOwned,
+  isRegionalStadiumAllowedForRegion,
+  resolveClubRegionalStadium,
+  resolveClubStadiumRegion,
+} from './engine/regionalStadiums';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
   ActiveRareStadiumEvent,
@@ -200,6 +215,17 @@ import {
   resolveCapitalVenture,
   CapitalVentureId,
 } from './engine/financialHealthEngine';
+import {
+  INSOLVENCY_MAX_DEBT_SEASONS,
+  calculateInitialBoardTarget,
+  calculateNextSeasonBoardTarget,
+  isMandatoryBlockingEventType,
+  findTierSwapCandidateIndex,
+  evaluateStarPlayerSaleEligibility,
+  getNextSeasonsInDebtAfterBankLoan,
+  getWonderkidBuyerName,
+  getGlobalTourOpponents,
+} from './engine/realismAndFlowRules';
 import { OvrModal } from './components/OvrModal';
 import { GlobalTourModal } from './components/GlobalTourModal';
 import { PrestigeModal } from './components/PrestigeModal';
@@ -238,6 +264,7 @@ import { ManagerSkillsModal } from './components/ManagerSkillsModal';
 import { StadiumModal } from './components/StadiumModal';
 import { NewBuildModal } from './components/NewBuildModal';
 import { ClubCustomizationModal, ClubCustomizationTab } from './components/ClubCustomizationModal';
+import { getOfficialModClubSponsor } from './engine/clubKitEngine';
 import type { ClubKitConfig } from './types';
 import { ClubIntroModal } from './components/ClubIntroModal';
 import { SquadRegistrationModal } from './components/SquadRegistrationModal';
@@ -253,6 +280,7 @@ import { CareerSummary } from './components/CareerSummary';
 import { AboutPage } from './components/AboutPage';
 import { LeaderboardPage } from './components/LeaderboardPage';
 import { SeasonFinishModal } from './components/SeasonFinishModal';
+import { SeasonFinishErrorBoundary } from './components/SeasonFinishModal';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from './utils/safeStoragePolyfill';
 
 const safeReadLocalStorage = (key: string): string | null => safeStorageGet('local', key);
@@ -1000,6 +1028,13 @@ export const sanitizeGameState = (state: any): GameState | null => {
       : undefined,
     pitchDesign: state.pitchDesign || 'emerald_stripe',
     stadiumStyle: state.stadiumStyle || undefined,
+    stadiumBlueprintId:
+      typeof state.stadiumBlueprintId === 'string' && state.stadiumBlueprintId.trim()
+        ? state.stadiumBlueprintId.trim()
+        : undefined,
+    unlockedStadiumBlueprints: Array.isArray(state.unlockedStadiumBlueprints)
+      ? state.unlockedStadiumBlueprints.filter((id): id is string => typeof id === 'string')
+      : undefined,
     stadiumRoofType: state.stadiumRoofType || 'auto',
     stadiumFloodlightType: state.stadiumFloodlightType || 'auto',
     stadiumScoreboardType: state.stadiumScoreboardType || 'auto',
@@ -1013,7 +1048,7 @@ export const sanitizeGameState = (state: any): GameState | null => {
         ? state.stadiumSecondaryColor.trim()
         : undefined,
     stadiumSeatPattern: normalizeStadiumSeatPattern(state.stadiumSeatPattern),
-    ultrasStandingSection: Boolean(state.ultrasStandingSection),
+    ultrasStandingSection: resolveUltrasStandingPreference(state.ultrasStandingSection, cleanClub?.country),
     stadiumNamingRights: state.stadiumNamingRights && typeof state.stadiumNamingRights === 'object' && (state.stadiumNamingRights.yearsLeft ?? 0) > 0
       ? state.stadiumNamingRights
       : null,
@@ -1860,13 +1895,14 @@ export default function App() {
   const [seasonFinishData, setSeasonFinishData] = useState<any | null>(() => {
     return gameState?.pendingSeasonFinishData || null;
   });
+  const seasonFinishClosingRef = useRef<boolean>(false);
 
-  // Always hydrate Season Wrap-Up modal if gameState carries a pendingSeasonFinishData payload (e.g. IndexedDB recovery or save load)
+  // Always hydrate Season Wrap-Up modal if gameState carries a pendingSeasonFinishData payload (e.g. IndexedDB recovery, save load, or accidental unmount)
   useEffect(() => {
-    if (gameState?.pendingSeasonFinishData && !gameState?.isCareerOver) {
+    if (gameState?.pendingSeasonFinishData && !gameState?.isCareerOver && !seasonFinishClosingRef.current) {
       setSeasonFinishData((prev: any) => prev || gameState.pendingSeasonFinishData);
     }
-  }, [gameState?.pendingSeasonFinishData, gameState?.isCareerOver]);
+  }, [gameState?.pendingSeasonFinishData, gameState?.isCareerOver, seasonFinishData]);
 
   // Surgical auto-heal if user is currently viewing SeasonFinishModal after SGV Freiberg 7-1 Decision Day win
   useEffect(() => {
@@ -2245,6 +2281,88 @@ export default function App() {
     }
   };
 
+  const handleSelectStadiumBlueprint = (blueprintId: string | 'auto', explicitCostK?: number) => {
+    const cur = latestGameStateRef.current || gameState;
+    if (!cur) return;
+
+    const clubRegion = resolveClubStadiumRegion(cur.club.country);
+    if (blueprintId !== 'auto' && !isRegionalStadiumAllowedForRegion(blueprintId, clubRegion)) {
+      showToast('This stadium blueprint is exclusive to another world region.', 'error');
+      return;
+    }
+
+    const defaultBlueprint = resolveClubRegionalStadium(
+      { ...cur.club, stadiumBlueprintId: undefined },
+      cur.club.stadium || 10000,
+      null
+    );
+    const unlocked = cur.unlockedStadiumBlueprints || [];
+    const currentExplicit = cur.stadiumBlueprintId ?? cur.club.stadiumBlueprintId;
+    const owned = isRegionalBlueprintOwned(
+      blueprintId,
+      defaultBlueprint.id,
+      currentExplicit,
+      unlocked
+    );
+    const remodelCostK =
+      blueprintId === 'auto' || owned
+        ? 0
+        : explicitCostK ??
+          getStadiumArchitectureRemodelCostK(
+            cur.club.stadium || 10000,
+            cur.club.tier || 1,
+            getCountryMult(cur.club.country || 'GER')
+          );
+
+    const blueprintMeta = blueprintId === 'auto' ? null : getRegionalStadiumById(blueprintId);
+    if (remodelCostK > 0 && blueprintMeta) {
+      const creditLim = getCreditLimitConst(cur.club.tier || 1, cur.club.country || 'GER');
+      if (cur.budget + creditLim < remodelCostK) {
+        showToast(
+          `Insufficient liquidity for ${blueprintMeta.name} remodel (Cost: ${formatMoney(remodelCostK)})`,
+          'error'
+        );
+        return;
+      }
+    }
+
+    const nextBlueprintId = blueprintId === 'auto' ? undefined : blueprintId;
+    const nextStyle = blueprintId === 'auto' ? undefined : blueprintMeta?.baseStyle;
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const prevUnlocked = prev.unlockedStadiumBlueprints || [];
+      const nextUnlocked =
+        nextBlueprintId && !prevUnlocked.includes(nextBlueprintId)
+          ? [...prevUnlocked, nextBlueprintId]
+          : prevUnlocked;
+      const updated: GameState = {
+        ...prev,
+        budget: remodelCostK > 0 ? adjustBudget(prev.budget, -remodelCostK) : prev.budget,
+        stadiumBlueprintId: nextBlueprintId,
+        stadiumStyle: nextStyle,
+        unlockedStadiumBlueprints: nextUnlocked,
+        club: {
+          ...prev.club,
+          stadiumBlueprintId: nextBlueprintId,
+          stadiumStyle: nextStyle,
+        },
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+
+    if (blueprintId === 'auto') {
+      showToast('Stadium architecture restored to Club Heritage Auto', 'info');
+    } else if (blueprintMeta) {
+      showToast(
+        remodelCostK > 0
+          ? `Stadium remodeled to ${blueprintMeta.name} (-${formatMoney(remodelCostK)})`
+          : `Stadium blueprint updated: ${blueprintMeta.name}`,
+        remodelCostK > 0 ? 'success' : 'info'
+      );
+    }
+  };
+
   const handleSelectStadiumRoof = (roofType: StadiumRoofType) => {
     setGameState((prev) => {
       if (!prev) return prev;
@@ -2369,34 +2487,26 @@ export default function App() {
       return;
     }
 
-    let signed = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const guard = evaluateNamingRightsSignGuard(prev, offer);
-      if (!guard.allowed) return prev;
-      signed = true;
-      const updated: GameState = {
-        ...prev,
-        budget: adjustBudget(prev.budget, offer.signingBonusK),
-        sponsorIncome: (prev.sponsorIncome || 0) + offer.signingBonusK,
-        namingRightsSignedYear: prev.year,
-        stadiumNamingRights: {
-          partnerName: offer.partnerName,
-          stadiumDisplayName: offer.stadiumDisplayName,
-          tagline: offer.tagline,
-          tier: offer.tier,
-          annualPayoutK: offer.annualPayoutK,
-          signingBonusK: offer.signingBonusK,
-          totalYears: offer.totalYears,
-          yearsLeft: offer.totalYears,
-          signedYear: prev.year,
-          accentColor: offer.accentColor,
-        },
-      };
-      latestGameStateRef.current = updated;
-      return updated;
-    });
-    if (!signed) return;
+    const updated: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, offer.signingBonusK),
+      sponsorIncome: (latest.sponsorIncome || 0) + offer.signingBonusK,
+      namingRightsSignedYear: latest.year,
+      stadiumNamingRights: {
+        partnerName: offer.partnerName,
+        stadiumDisplayName: offer.stadiumDisplayName,
+        tagline: offer.tagline,
+        tier: offer.tier,
+        annualPayoutK: offer.annualPayoutK,
+        signingBonusK: offer.signingBonusK,
+        totalYears: offer.totalYears,
+        yearsLeft: offer.totalYears,
+        signedYear: latest.year,
+        accentColor: offer.accentColor,
+      },
+    };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
     setRecentSponsorName(offer.partnerName);
     setShowNamingRightsModal(false);
     showToast(
@@ -2406,70 +2516,62 @@ export default function App() {
   };
 
   const handleTerminateNamingRights = () => {
-    let terminated = false;
-    setGameState((prev) => {
-      if (!prev || !prev.stadiumNamingRights) return prev;
-      terminated = true;
-      const updated: GameState = {
-        ...prev,
-        stadiumNamingRights: null,
-        namingRightsSignedYear: prev.namingRightsSignedYear ?? prev.year,
-      };
-      latestGameStateRef.current = updated;
-      return updated;
-    });
-    if (terminated) {
-      showToast('Stadium naming rights contract concluded. New offers open next season.', 'info');
-    }
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || !latest.stadiumNamingRights) return;
+    const updated: GameState = {
+      ...latest,
+      stadiumNamingRights: null,
+      namingRightsSignedYear: latest.namingRightsSignedYear ?? latest.year,
+    };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
+    showToast('Stadium naming rights contract concluded. New offers open next season.', 'info');
   };
 
   const handleCompleteSupercup = (result: SupercupResult) => {
     setShowSupercupModal(false);
-    let completed = false;
-    setGameState((prev) => {
-      if (!prev || prev.supercupPlayedYear === prev.year) return prev;
-      completed = true;
-      const nextTrophyHistory = result.won
-        ? [
-            {
-              year: prev.year,
-              clubName: prev.club.name,
-              name: result.cupName,
-              logo: prev.club.logo,
-              color: prev.club.color,
-            },
-            ...(prev.trophyHistory || []),
-          ]
-        : prev.trophyHistory;
-      const recordedSupercup: SupercupResult = {
-        ...result,
-        clubId: result.clubId ?? prev.club.id,
-        clubName: result.clubName ?? prev.club.name,
-      };
-      const updated: GameState = {
-        ...prev,
-        supercupPlayedYear: prev.year,
-        supercupHistory: [recordedSupercup, ...(prev.supercupHistory || [])].slice(0, 30),
-        budget: adjustBudget(prev.budget, result.prizeK),
-        reputation: result.won ? Math.min(100, (prev.reputation || 50) + 2) : prev.reputation,
-        club: {
-          ...prev.club,
-          morale: Math.max(0, Math.min(100, (prev.club.morale ?? 80) + (result.won ? 5 : -2))),
-        },
-        totals: {
-          ...prev.totals,
-          trophies: (prev.totals?.trophies || 0) + (result.won ? 1 : 0),
-          domTrophies: (prev.totals?.domTrophies || 0) + (result.won ? 1 : 0),
-        },
-        trophies: result.won && !(prev.trophies || []).includes(result.cupName)
-          ? [...(prev.trophies || []), result.cupName]
-          : prev.trophies,
-        trophyHistory: nextTrophyHistory,
-      };
-      latestGameStateRef.current = updated;
-      return updated;
-    });
-    if (!completed) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || latest.supercupPlayedYear === latest.year) return;
+
+    const nextTrophyHistory = result.won
+      ? [
+          {
+            year: latest.year,
+            clubName: latest.club.name,
+            name: result.cupName,
+            logo: latest.club.logo,
+            color: latest.club.color,
+          },
+          ...(latest.trophyHistory || []),
+        ]
+      : latest.trophyHistory;
+    const recordedSupercup: SupercupResult = {
+      ...result,
+      clubId: result.clubId ?? latest.club.id,
+      clubName: result.clubName ?? latest.club.name,
+    };
+    const updated: GameState = {
+      ...latest,
+      supercupPlayedYear: latest.year,
+      supercupHistory: [recordedSupercup, ...(latest.supercupHistory || [])].slice(0, 30),
+      budget: adjustBudget(latest.budget, result.prizeK),
+      reputation: result.won ? Math.min(100, (latest.reputation || 50) + 2) : latest.reputation,
+      club: {
+        ...latest.club,
+        morale: Math.max(0, Math.min(100, (latest.club.morale ?? 80) + (result.won ? 5 : -2))),
+      },
+      totals: {
+        ...latest.totals,
+        trophies: (latest.totals?.trophies || 0) + (result.won ? 1 : 0),
+        domTrophies: (latest.totals?.domTrophies || 0) + (result.won ? 1 : 0),
+      },
+      trophies: result.won && !(latest.trophies || []).includes(result.cupName)
+        ? [...(latest.trophies || []), result.cupName]
+        : latest.trophies,
+      trophyHistory: nextTrophyHistory,
+    };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
     showToast(
       result.won
         ? `${result.cupName} Champions! (${result.ourScore}–${result.oppScore}) +${formatMoney(result.prizeK)}`
@@ -2573,29 +2675,39 @@ export default function App() {
   };
 
   const handleCompleteInternationalTournament = (wonTrophy: boolean, teamName?: string, stats?: WorldCupCampaignStats) => {
-    if (!gameState) return;
-    let completed = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const rawTournamentYear =
-        internationalTournament?.year ||
-        prev.pendingInternationalTournament?.year ||
-        prev.year;
-      const tournamentYear =
-        !isWorldCupYear(rawTournamentYear) && isWorldCupYear(rawTournamentYear - 1)
-          ? rawTournamentYear - 1
-          : rawTournamentYear;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
 
-      // Idempotency guard: prevent double-counting trophies, matches, or career points on duplicate completion
-      if ((prev.worldCupCampaigns || []).some((c) => c.year === tournamentYear)) {
-        if (!prev.pendingInternationalTournament) return prev;
-        const cleared = { ...prev, pendingInternationalTournament: null };
+    const rawTournamentYear =
+      internationalTournament?.year ||
+      latest.pendingInternationalTournament?.year ||
+      latest.year;
+    const tournamentYear =
+      !isWorldCupYear(rawTournamentYear) && isWorldCupYear(rawTournamentYear - 1)
+        ? rawTournamentYear - 1
+        : rawTournamentYear;
+
+    // Idempotency guard: prevent double-counting trophies, matches, or career points on duplicate completion
+    const alreadyRecorded = (latest.worldCupCampaigns || []).some((c) => c.year === tournamentYear);
+    if (alreadyRecorded) {
+      if (latest.pendingInternationalTournament) {
+        const cleared: GameState = { ...latest, pendingInternationalTournament: null };
         latestGameStateRef.current = cleared;
-        return cleared;
+        setGameState(cleared);
       }
-
-      completed = true;
-      const updated = { ...prev };
+    } else {
+      const updated: GameState = {
+        ...latest,
+        totals: latest.totals
+          ? { ...latest.totals }
+          : { matches: 0, wins: 0, att: 0, trophies: 0, domTrophies: 0, intTrophies: 0 },
+        trophies: [...(latest.trophies || [])],
+        trophyHistory: [...(latest.trophyHistory || [])],
+        history: (latest.history || []).map((h) => ({
+          ...h,
+          trophiesThisYear: h.trophiesThisYear ? { ...h.trophiesThisYear } : undefined,
+        })),
+      };
       updated.hasBeenWorldCupInvited = true;
       updated.internationalTournamentsPlayed = (updated.internationalTournamentsPlayed || 0) + 1;
       updated.worldCupTournamentsPlayed = (updated.worldCupTournamentsPlayed || 0) + 1;
@@ -2634,26 +2746,19 @@ export default function App() {
       }
 
       if (wonTrophy) {
-        // Officially increment all trophy tracking metrics
         updated.internationalTrophies = (updated.internationalTrophies || 0) + 1;
         updated.worldCupTrophies = (updated.worldCupTrophies || 0) + 1;
-        if (!updated.totals) {
-          updated.totals = { matches: 0, wins: 0, att: 0, trophies: 0, domTrophies: 0, intTrophies: 0 };
-        }
         updated.totals.trophies = (updated.totals.trophies || 0) + 1;
         updated.totals.intTrophies = (updated.totals.intTrophies || 0) + 1;
 
-        // Extra heavy career points & reputation boost
         updated.reputation = Math.min(100, (updated.reputation || 50) + 25);
         updated.careerScore = (updated.careerScore || 0) + 5000;
 
         const trophyTitle = `🏆 World Cup Champion (${teamName || 'National Team'})`;
-        if (!updated.trophies) updated.trophies = [];
         if (!updated.trophies.includes(trophyTitle)) {
           updated.trophies.push(trophyTitle);
         }
 
-        if (!updated.trophyHistory) updated.trophyHistory = [];
         const alreadyInWcHistory = updated.trophyHistory.some(
           (t: any) => t.year === tournamentYear && t.name === 'World Cup' && t.clubName === (teamName || 'National Team')
         );
@@ -2666,12 +2771,11 @@ export default function App() {
           });
         }
 
-        // Record on the season history record matching the tournament year
         if (updated.history && updated.history.length > 0) {
           const matchingSeason = updated.history.find(h => h.year === tournamentYear) || updated.history[updated.history.length - 1];
           if (matchingSeason) {
             if (!matchingSeason.trophiesThisYear) matchingSeason.trophiesThisYear = {};
-            matchingSeason.trophiesThisYear.wc = 1; // Strict 1 trophy per tournament
+            matchingSeason.trophiesThisYear.wc = 1;
           }
         }
       } else {
@@ -2679,7 +2783,6 @@ export default function App() {
         updated.careerScore = (updated.careerScore || 0) + 800;
       }
 
-      // Sanitize any existing corrupted history records (clean up erroneous legacy wc count on non-World Cup years)
       if (updated.history && updated.history.length > 0) {
         updated.history.forEach((h) => {
           if (h.trophiesThisYear?.wc && h.trophiesThisYear.wc > 1) {
@@ -2693,10 +2796,8 @@ export default function App() {
 
       updated.pendingInternationalTournament = null;
       latestGameStateRef.current = updated;
-      return updated;
-    });
+      setGameState(updated);
 
-    if (completed) {
       if (wonTrophy) {
         showToast(`WORLD CHAMPION! Lifted the World Cup with ${teamName}! (+1 Trophy, +5,000 Career Pts, +25 Rep)`, 'success');
       } else {
@@ -2805,24 +2906,14 @@ export default function App() {
       return;
     }
 
-    let unlocked = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const prevSkills = prev.managerSkills || [];
-      if (prevSkills.includes(skillId)) return prev;
-      const prevCost = getSkillCost(prevSkills.length);
-      if ((prev.skillPoints || 0) < prevCost) return prev;
-      unlocked = true;
-      const nextSkillState = {
-        ...prev,
-        skillPoints: (prev.skillPoints || 0) - prevCost,
-        managerSkills: [...prevSkills, skillId],
-      };
-      latestGameStateRef.current = nextSkillState;
-      return nextSkillState;
-    });
+    const nextSkillState: GameState = {
+      ...latest,
+      skillPoints: points - cost,
+      managerSkills: [...currentSkills, skillId],
+    };
+    latestGameStateRef.current = nextSkillState;
+    setGameState(nextSkillState);
 
-    if (!unlocked) return;
     showToast(
       isDe
         ? ` Perk freigeschaltet: ${skillInfo?.nameDe || skillId}!`
@@ -2850,27 +2941,18 @@ export default function App() {
       return;
     }
 
-    let applied = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const prevReinventing = philosophyKey === prev.tactic && (prev.staleTactic === prev.tactic || (prev.consecutiveTitlesWithSameTactic || 0) >= 1);
-      if (philosophyKey === prev.tactic && !prevReinventing) return prev;
-      if ((prev.skillPoints || 0) < PHILOSOPHY_COST) return prev;
-      applied = true;
-      const next = {
-        ...prev,
-        tactic: philosophyKey,
-        skillPoints: (prev.skillPoints || 0) - PHILOSOPHY_COST,
-        glassCeilingCursed: Math.random() < (1 / 7),
-        top4FinishStreak: 0,
-        // Breaking the Stale Tactic penalty by evolving or reinventing tactical philosophy
-        staleTactic: undefined,
-        consecutiveTitlesWithSameTactic: 0,
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!applied) return;
+    const nextPhilosophyState: GameState = {
+      ...latest,
+      tactic: philosophyKey,
+      skillPoints: (latest.skillPoints || 0) - PHILOSOPHY_COST,
+      glassCeilingCursed: Math.random() < (1 / 7),
+      top4FinishStreak: 0,
+      // Breaking the Stale Tactic penalty by evolving or reinventing tactical philosophy
+      staleTactic: undefined,
+      consecutiveTitlesWithSameTactic: 0,
+    };
+    latestGameStateRef.current = nextPhilosophyState;
+    setGameState(nextPhilosophyState);
     trackEvent('tactic_chosen', { tactic: philosophyKey, context: isReinventingCurrent ? 'reinvent_system' : 'manual_change' });
 
     showToast(
@@ -2890,13 +2972,67 @@ export default function App() {
     initGA(import.meta.env.VITE_GA_MEASUREMENT_ID || 'G-S92NGYEEEG');
   }, []);
 
+  const prevSavedGameStateRef = useRef<GameState | null>(null);
+  const saveGameStateTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   useEffect(() => {
-    if (gameState) {
-      setGlobalYear(gameState.year);
-      setGlobalCurrencyCountry(gameState.club.country || 'GER');
-      safeSaveGameState(LOCAL_STORAGE_KEY, gameState);
+    if (!gameState) {
+      if (saveGameStateTimerRef.current) {
+        clearTimeout(saveGameStateTimerRef.current);
+        saveGameStateTimerRef.current = null;
+      }
+      prevSavedGameStateRef.current = null;
+      return;
     }
+    setGlobalYear(gameState.year);
+    setGlobalCurrencyCountry(gameState.club.country || 'GER');
+
+    const prevSaved = prevSavedGameStateRef.current;
+    if (shouldPersistGameStateImmediately(prevSaved, gameState)) {
+      if (saveGameStateTimerRef.current) {
+        clearTimeout(saveGameStateTimerRef.current);
+        saveGameStateTimerRef.current = null;
+      }
+      prevSavedGameStateRef.current = gameState;
+      safeSaveGameState(LOCAL_STORAGE_KEY, gameState);
+      return;
+    }
+
+    if (saveGameStateTimerRef.current) {
+      clearTimeout(saveGameStateTimerRef.current);
+    }
+    const stateToSave = gameState;
+    const scheduledSessionId = careerSessionIdRef.current;
+    saveGameStateTimerRef.current = setTimeout(() => {
+      saveGameStateTimerRef.current = null;
+      if (careerSessionIdRef.current !== scheduledSessionId || !latestGameStateRef.current) {
+        return;
+      }
+      prevSavedGameStateRef.current = stateToSave;
+      safeSaveGameState(LOCAL_STORAGE_KEY, stateToSave);
+    }, 180);
   }, [gameState]);
+
+  useEffect(() => {
+    const flushPendingSave = () => {
+      if (saveGameStateTimerRef.current) {
+        clearTimeout(saveGameStateTimerRef.current);
+        saveGameStateTimerRef.current = null;
+        const latest = latestGameStateRef.current;
+        if (latest) {
+          prevSavedGameStateRef.current = latest;
+          safeSaveGameState(LOCAL_STORAGE_KEY, latest);
+        }
+      }
+    };
+    window.addEventListener('pagehide', flushPendingSave);
+    window.addEventListener('beforeunload', flushPendingSave);
+    return () => {
+      window.removeEventListener('pagehide', flushPendingSave);
+      window.removeEventListener('beforeunload', flushPendingSave);
+      flushPendingSave();
+    };
+  }, []);
 
   useEffect(() => {
     syncGameStoreClub(gameState?.club);
@@ -3134,18 +3270,11 @@ export default function App() {
 
     const initLeagueInfoObj = getLeagueInfo(selectedClub.tier, selectedClub.country || 'GER');
     const initAvgOvr = initLeagueInfoObj.avgOvr || 65;
-    let initTargetPos = 15;
-    if (selectedClub.baseOvr >= initAvgOvr + 8) {
-      initTargetPos = 1;
-    } else if (selectedClub.tier === 1) {
-      initTargetPos = 4;
-    } else if (selectedClub.tier <= 2 || selectedClub.baseOvr >= initAvgOvr + 4) {
-      initTargetPos = 8;
-    } else if (selectedClub.baseOvr >= initAvgOvr) {
-      initTargetPos = 12;
-    } else {
-      initTargetPos = 15;
-    }
+    const initTargetPos = calculateInitialBoardTarget(
+      selectedClub.baseOvr,
+      initAvgOvr,
+      selectedClub.tier
+    );
 
     const baseCap = selectedClub.baseOvr + (6 - selectedClub.tier) * 3;
     const rRoll = rand(1, 100);
@@ -3259,6 +3388,7 @@ export default function App() {
       veteranRingerSignedThisSeason: false,
       veteranRingerActive: false,
       veteranRingerWageK: 0,
+      ultrasStandingSection: shouldDefaultUltrasStanding(selectedClub.country || 'GER'),
       ...(() => {
         const initCupDraw = rollGrassrootsTvCupDraw(selectedClub.tier, selectedClub.country || 'GER', freshClubs, isModActive, selectedClub.name);
         return {
@@ -3288,6 +3418,7 @@ export default function App() {
         subTick: 0,
         schedule: [],
       }));
+      latestGameStateRef.current = newState;
       setGameState(newState);
       setSeasonFinishData(null);
       if (isAutostart) {
@@ -3337,8 +3468,12 @@ export default function App() {
     }
     autostartDoneRef.current = true;
     const pool = clubsDb.length > 0 ? clubsDb : FALLBACK_CLUBS;
+    const requestedClubQuery = (new URLSearchParams(window.location.search).get('club') || '').trim().toLowerCase();
     const chosenClub =
-      pool.find((c) => c.name === '1. FC Magdeburg') ||
+      (requestedClubQuery
+        ? pool.find((c) => c.name.toLowerCase().includes(requestedClubQuery) || String(c.id) === requestedClubQuery)
+        : undefined) ||
+      pool.find((c) => c.name === '1. FC Magdeburg' || c.name === 'FC Elbe Magdeburg') ||
       pool.find((c) => (c.country || 'GER') === 'GER' && c.tier === 2) ||
       pool.find((c) => (c.country || 'GER') === 'GER' && c.tier === 1) ||
       pool[0];
@@ -3369,6 +3504,12 @@ export default function App() {
 
   const confirmResetGame = () => {
     triggerScreenTransition(() => {
+      if (saveGameStateTimerRef.current) {
+        clearTimeout(saveGameStateTimerRef.current);
+        saveGameStateTimerRef.current = null;
+      }
+      prevSavedGameStateRef.current = null;
+      seasonFinishClosingRef.current = false;
       if (gameState && !gameState.isCareerOver) saveHighscore(gameState);
       safeStorageRemove('local', LOCAL_STORAGE_KEY);
       safeStorageRemove('local', DYNAMIC_UNIVERSE_STORAGE_KEY);
@@ -3547,35 +3688,30 @@ export default function App() {
   };
 
   const handleCloseSeasonFinish = () => {
+    if (seasonFinishClosingRef.current) return;
+    seasonFinishClosingRef.current = true;
+    try {
     setShowLeagueModal(false);
-    if (!seasonFinishData || !gameState) {
-       setSeasonFinishData(null);
-       return;
+    setShowMidSeasonModal(false);
+    setShowMidSeasonDilemmaModal(false);
+    setShowWinterCampModal(false);
+    setShowPressureModal(false);
+    setShowSimulatingOverlay(false);
+    setDecisionDay(null);
+    setCupRun(null);
+    simOverlayCompleteResolveRef.current = null;
+    inlineSimCompletedRef.current = false;
+    midSeasonCloseConsumedRef.current = false;
+
+    const finishSnapshot = seasonFinishData || latestGameStateRef.current?.pendingSeasonFinishData || gameState?.pendingSeasonFinishData;
+    const liveStateSnap = latestGameStateRef.current || gameState;
+    if (!finishSnapshot || !liveStateSnap) {
+      setSeasonFinishData(null);
+      return;
     }
     setGameState(prev => {
       if (!prev) return prev;
-      const maxHistYr = (prev.history || []).reduce((m, h) => (typeof h?.year === 'number' && Number.isFinite(h.year) ? Math.max(m, h.year) : m), 0);
-      const completedYr = typeof seasonFinishData?.year === 'number' && Number.isFinite(seasonFinishData.year) ? seasonFinishData.year : 0;
-      const safeStartYr = prev.startYear || completedYr || prev.year || 2026;
-      const nextYr = Math.max(
-        prev.year,
-        completedYr > 0 ? completedYr + 1 : 0,
-        maxHistYr > 0 ? maxHistYr + 1 : 0,
-        safeStartYr + (prev.history?.length || 0)
-      );
-      const nextSeasonCount = Math.max(
-        prev.seasonCount || 1,
-        (prev.history?.length || 0) + 1,
-        nextYr - safeStartYr + 1
-      );
-      const next = {
-        ...prev,
-        year: nextYr,
-        seasonCount: nextSeasonCount,
-        pendingSeasonFinishData: null,
-        seasonPhase: 'start' as const,
-        pendingSeasonState: null,
-      };
+      const next = applySeasonWrapupResetState(prev, finishSnapshot);
       latestGameStateRef.current = next;
       return next;
     });
@@ -3589,20 +3725,20 @@ export default function App() {
       subTick: 0,
       schedule: [],
     }));
-    const prevTier = seasonFinishData.tier;
-    const nextTier = seasonFinishData.nextTier !== undefined
-      ? seasonFinishData.nextTier
-      : seasonFinishData.nextLeague !== undefined
-      ? seasonFinishData.nextLeague
-      : Math.max(1, prevTier - (seasonFinishData.pos <= 2 && prevTier > 1 ? 1 : 0));
+    const prevTier = finishSnapshot.tier;
+    const nextTier = finishSnapshot.nextTier !== undefined
+      ? finishSnapshot.nextTier
+      : finishSnapshot.nextLeague !== undefined
+      ? finishSnapshot.nextLeague
+      : Math.max(1, prevTier - (finishSnapshot.pos <= 2 && prevTier > 1 ? 1 : 0));
     const isPromoted = nextTier < prevTier;
-    const isSacked = seasonFinishData.isSackedRelegation;
+    const isSacked = finishSnapshot.isSackedRelegation;
 
     // If the head coach's contract expired and wasn't renewed in the Season Finish modal, they depart
-    const latestSnap = latestGameStateRef.current || gameState;
-    const wasCoachExpired = seasonFinishData.coachAtStartOfSim && (seasonFinishData.coachAtStartOfSim.contractYearsLeft ?? 0) <= 0;
+    const latestSnap = latestGameStateRef.current || liveStateSnap;
+    const wasCoachExpired = finishSnapshot.coachAtStartOfSim && (finishSnapshot.coachAtStartOfSim.contractYearsLeft ?? 0) <= 0;
     if (wasCoachExpired && !latestSnap.currentCoach) {
-      const coachName = seasonFinishData.coachAtStartOfSim.name;
+      const coachName = finishSnapshot.coachAtStartOfSim.name;
       showToast(lang === 'de' ? `Vertrag von Cheftrainer ${coachName} ist ausgelaufen.` : `Head Coach ${coachName}'s contract has expired.`, 'info');
     } else if (latestSnap.currentCoach && (latestSnap.currentCoach.contractYearsLeft ?? 0) <= 0) {
       const coachName = latestSnap.currentCoach.name;
@@ -3633,45 +3769,50 @@ export default function App() {
 
     // Toast for winning a league or getting promoted as runner-up
     if (!isSacked) {
-      const countryCode = gameState.club.country || 'GER';
+      const countryCode = liveStateSnap.club.country || 'GER';
       const leagueName = getLeagueInfo(prevTier, countryCode).name;
       const nextLeagueName = getLeagueInfo(nextTier, countryCode).name;
 
-      if (seasonFinishData.pos === 1) {
+      if (finishSnapshot.pos === 1) {
         showToast(
           lang === 'de'
-            ? `Meister! ${seasonFinishData.clubName} krönt sich zum Champion der ${leagueName}!`
-            : `League Champions! ${seasonFinishData.clubName} crowned Champions of ${leagueName}!`,
+            ? `Meister! ${finishSnapshot.clubName} krönt sich zum Champion der ${leagueName}!`
+            : `League Champions! ${finishSnapshot.clubName} crowned Champions of ${leagueName}!`,
           'success'
         );
-      } else if (isPromoted && seasonFinishData.pos === 2) {
+      } else if (isPromoted && finishSnapshot.pos === 2) {
         showToast(
           lang === 'de'
-            ? `Vizemeister-Aufstieg! ${seasonFinishData.clubName} steigt als Tabellenzweiter in die ${nextLeagueName} auf!`
-            : `Promoted as Runner-Up! ${seasonFinishData.clubName} finishes 2nd and ascends to ${nextLeagueName}!`,
+            ? `Vizemeister-Aufstieg! ${finishSnapshot.clubName} steigt als Tabellenzweiter in die ${nextLeagueName} auf!`
+            : `Promoted as Runner-Up! ${finishSnapshot.clubName} finishes 2nd and ascends to ${nextLeagueName}!`,
           'success'
         );
       } else if (isPromoted) {
         showToast(
           lang === 'de'
-            ? `Aufstieg! ${seasonFinishData.clubName} steigt in die ${nextLeagueName} auf!`
-            : `Promotion Secured! ${seasonFinishData.clubName} ascends to ${nextLeagueName}!`,
+            ? `Aufstieg! ${finishSnapshot.clubName} steigt in die ${nextLeagueName} auf!`
+            : `Promotion Secured! ${finishSnapshot.clubName} ascends to ${nextLeagueName}!`,
           'success'
         );
       }
     }
     if (isSacked) {
-      if (gameState.pendingForcedEvent && gameState.pendingForcedEvent.type === 'job_offer') {
-        const forcedEvt = { ...gameState.pendingForcedEvent };
-        setGameState(prev => prev ? { ...prev, pendingForcedEvent: undefined } : prev);
+      if (liveStateSnap.pendingForcedEvent && liveStateSnap.pendingForcedEvent.type === 'job_offer') {
+        const forcedEvt = { ...liveStateSnap.pendingForcedEvent };
+        setGameState(prev => {
+          if (!prev) return prev;
+          const next = { ...prev, pendingForcedEvent: undefined };
+          latestGameStateRef.current = next;
+          return next;
+        });
         enqueueEvent(forcedEvt);
         return;
       }
       const hasForcedJobEvent = (eventQueue || []).some(e => e.type === 'job_offer' && e.isForced);
       if (!hasForcedJobEvent) {
-        const isTier1Only = getMaxTier(gameState.club.country || 'GER', clubsDb) === 1;
-        const marketOffers = (generateJobOffers(gameState, clubsDb, 2) || []).filter(Boolean).map(c => {
-          const liveTier = (gameState.livingTiers && ((c.id != null ? gameState.livingTiers[c.id] : undefined) ?? (c.name ? gameState.livingTiers[c.name.toLowerCase().trim()] : undefined)));
+        const isTier1Only = getMaxTier(liveStateSnap.club.country || 'GER', clubsDb) === 1;
+        const marketOffers = (generateJobOffers(liveStateSnap, clubsDb, 2) || []).filter(Boolean).map(c => {
+          const liveTier = (liveStateSnap.livingTiers && ((c.id != null ? liveStateSnap.livingTiers[c.id] : undefined) ?? (c.name ? liveStateSnap.livingTiers[c.name.toLowerCase().trim()] : undefined)));
           return (typeof liveTier === 'number' && liveTier >= 1) ? { ...c, tier: liveTier } : c;
         });
         enqueueEvent({
@@ -3684,10 +3825,10 @@ export default function App() {
           },
           desc: { 
             en: isTier1Only
-              ? `Following a bottom-3 finish in ${getLeagueInfo(1, gameState.club.country || 'GER').name}, the board has formally concluded your managerial contract (Immunity Shields offer no protection). The club remains in the league, but you must accept one of the following vacancies:`
+              ? `Following a bottom-3 finish in ${getLeagueInfo(1, liveStateSnap.club.country || 'GER').name}, the board has formally concluded your managerial contract (Immunity Shields offer no protection). The club remains in the league, but you must accept one of the following vacancies:`
               : `Following relegation, the board has formally concluded your managerial contract. Headhunters have secured official contract proposals from interested clubs seeking a manager:`,
             de: isTier1Only
-              ? `Nach einem Platz unter den letzten Drei in der ${getLeagueInfo(1, gameState.club.country || 'GER').name} wurdest du fristlos entlassen (Schilde wirkungslos). Wähle eine neue Herausforderung:`
+              ? `Nach einem Platz unter den letzten Drei in der ${getLeagueInfo(1, liveStateSnap.club.country || 'GER').name} wurdest du fristlos entlassen (Schilde wirkungslos). Wähle eine neue Herausforderung:`
               : `Nach dem Abstieg wurde dein Vertrag offiziell aufgelöst. Folgende Klubs bieten dir sofort eine neue Chance als Manager:`,
           },
           clubs: marketOffers,
@@ -3712,11 +3853,11 @@ export default function App() {
         }, 100);
     }
     
-    if ((gameState as any).pendingReservePromo) {
-        const rawParentClub = clubsDb.find(c => c.id === (gameState as any).pendingReservePromo);
+    if ((liveStateSnap as any).pendingReservePromo) {
+        const rawParentClub = clubsDb.find(c => c.id === (liveStateSnap as any).pendingReservePromo);
         if (rawParentClub) {
-            const liveParentTier = (gameState.livingTiers && ((rawParentClub.id != null ? gameState.livingTiers[rawParentClub.id] : undefined) ?? (rawParentClub.name ? gameState.livingTiers[rawParentClub.name.toLowerCase().trim()] : undefined)));
-            const parentFac = gameState.managedClubFacilities?.[String(rawParentClub.id || rawParentClub.name)];
+            const liveParentTier = (liveStateSnap.livingTiers && ((rawParentClub.id != null ? liveStateSnap.livingTiers[rawParentClub.id] : undefined) ?? (rawParentClub.name ? liveStateSnap.livingTiers[rawParentClub.name.toLowerCase().trim()] : undefined)));
+            const parentFac = liveStateSnap.managedClubFacilities?.[String(rawParentClub.id || rawParentClub.name)];
             const parentOvr = rawParentClub.baseOvr || 75;
             const parentFacFloor = rawParentClub.isInsolventGiant ? 1 : parentOvr >= 90 ? 5 : parentOvr >= 85 ? 4 : parentOvr >= 80 ? 3 : parentOvr >= 75 ? 2 : 1;
             const parentClub: Club = {
@@ -3731,6 +3872,7 @@ export default function App() {
                 if (!prev) return prev;
                 const updated = { ...prev };
                 delete (updated as any).pendingReservePromo;
+                latestGameStateRef.current = updated;
                 return updated;
             });
             setTimeout(() => {
@@ -3753,17 +3895,17 @@ export default function App() {
     // Summer International Tournament Trigger (Every 4 Years: 1950, 1954 ... 2026, 2030, 2034, 2038...)
     // Completed season: Season 2030 finishes in Summer 2030 -> World Cup 2030 takes place!
     // A director is ONLY eligible in tier 1 AND with reputation > 80!
-    const completedSeasonYear = seasonFinishData.year;
+    const completedSeasonYear = finishSnapshot.year;
     const isInternationalYear = isWorldCupYear(completedSeasonYear);
-    const isDirectorEligible = isDirectorWorldCupEligible(gameState.club.tier, gameState.reputation);
+    const isDirectorEligible = isDirectorWorldCupEligible(liveStateSnap.club.tier, liveStateSnap.reputation);
     const alreadyPlayedThisYear =
-      (gameState.worldCupCampaigns || []).some(c => c.year === completedSeasonYear) ||
-      (gameState.trophyHistory || []).some(t => t.year === completedSeasonYear && t.name === 'World Cup');
+      (liveStateSnap.worldCupCampaigns || []).some(c => c.year === completedSeasonYear) ||
+      (liveStateSnap.trophyHistory || []).some(t => t.year === completedSeasonYear && t.name === 'World Cup');
 
     if (isInternationalYear && !isSacked && isDirectorEligible && !alreadyPlayedThisYear) {
       const offers = getEligibleNationalOffers(
-        gameState.nationality || gameState.club.country || 'GER',
-        gameState.reputation || 50,
+        liveStateSnap.nationality || liveStateSnap.club.country || 'GER',
+        liveStateSnap.reputation || 50,
         completedSeasonYear
       );
       if (typeof window !== 'undefined') {
@@ -3774,19 +3916,24 @@ export default function App() {
         }
       }
       const tournamentPayload = { year: completedSeasonYear, offeredTeams: offers, isFreshInvite: true };
-      setGameState(prev => prev ? {
-        ...prev,
-        hasBeenWorldCupInvited: true,
-        worldCupInvitationsReceived: (prev.worldCupInvitationsReceived || 0) + 1,
-        pendingSeasonFinishData: null,
-        pendingInternationalTournament: tournamentPayload,
-      } : prev);
+      setGameState(prev => {
+        if (!prev) return prev;
+        const next = {
+          ...prev,
+          hasBeenWorldCupInvited: true,
+          worldCupInvitationsReceived: (prev.worldCupInvitationsReceived || 0) + 1,
+          pendingSeasonFinishData: null,
+          pendingInternationalTournament: tournamentPayload,
+        };
+        latestGameStateRef.current = next;
+        return next;
+      });
       setInternationalTournament(tournamentPayload);
       return; // World Cup is the summer's major event
     } else if (isInternationalYear && !isSacked && !isDirectorEligible && !alreadyPlayedThisYear) {
-      const reason = gameState.club.tier !== 1
+      const reason = liveStateSnap.club.tier !== 1
         ? (lang === 'de' ? 'Nur Erstliga-Manager (Tier 1) mit >80 Ruf erhalten Angebote.' : 'Only Tier 1 directors with >80 reputation receive federation offers.')
-        : (lang === 'de' ? `Dein Ruf (${gameState.reputation || 0}) liegt unter der Hürde von 80.` : `Your reputation (${gameState.reputation || 0}) is below the required 80.`);
+        : (lang === 'de' ? `Dein Ruf (${liveStateSnap.reputation || 0}) liegt unter der Hürde von 80.` : `Your reputation (${liveStateSnap.reputation || 0}) is below the required 80.`);
       showToast(
         lang === 'de'
           ? `🏆 World Cup ${completedSeasonYear} findet statt! ${reason}`
@@ -3797,7 +3944,7 @@ export default function App() {
     }
 
     const roll = Math.random();
-    const hasQueuedSeasonEvent = Boolean(pendingEvent || (eventQueue && eventQueue.length > 0) || gameState.pendingForcedEvent);
+    const hasQueuedSeasonEvent = Boolean(pendingEvent || (eventQueue && eventQueue.length > 0) || liveStateSnap.pendingForcedEvent);
     
     if (!hasQueuedSeasonEvent && isPromoted && prevTier >= 5 && roll < 0.10) {
        setOffSeasonEvent({
@@ -3830,7 +3977,7 @@ export default function App() {
     }
     
     
-    if (!hasQueuedSeasonEvent && !gameState.billionaireTakeoverYear && roll > 0.90 && roll < 0.905) {
+    if (!hasQueuedSeasonEvent && !liveStateSnap.billionaireTakeoverYear && roll > 0.90 && roll < 0.905) {
        setOffSeasonEvent({
          id: 'billionaire',
          titleEn: 'Billionaire Takeover!',
@@ -3920,33 +4067,39 @@ export default function App() {
              },
              bgClass: 'bg-blue-500 hover:bg-blue-400 text-white mb-2'
            },
-           {
-             labelEn: 'Sell to PSG (+5 Skill Points)',
-             labelDe: 'An PSG verkaufen (+5 Skillpunkte)',
-             action: () => {
-                const saleCash = getLeagueScaledVal(gameState?.club.tier || 1, 80000, gameState?.club.country || 'GER');
-                setGameState(prev => {
-                  if (!prev) return prev;
-                  const exactCash = getLeagueScaledVal(prev.club.tier || 1, 80000, prev.club.country || 'GER');
-                  const next = {
-                    ...prev,
-                    budget: adjustBudget(prev.budget, exactCash),
-                    transferIncome: (prev.transferIncome || 0) + exactCash,
-                    skillPoints: (prev.skillPoints || 0) + 5
-                  };
-                  latestGameStateRef.current = next;
-                  return next;
-                });
-                showToast(
-                  lang === 'de'
-                    ? `Jahrhunderttalent an PSG verkauft! +${formatMoney(saleCash)}, +5 DP.`
-                    : `Generational talent sold to PSG! +${formatMoney(saleCash)}, +5 DP.`,
-                  'success'
-                );
-                setOffSeasonEvent(null);
-             },
-             bgClass: 'bg-emerald-500 hover:bg-emerald-400 text-black'
-           }
+           ...(() => {
+             const wonderkidBuyer = getWonderkidBuyerName({
+               clubName: liveStateSnap.club.name,
+               isModActive,
+               seed: (liveStateSnap.year || 2026) + (Number(liveStateSnap.club.id) || 0),
+             });
+             return [{
+               labelEn: `Sell to ${wonderkidBuyer} (+5 Skill Points)`,
+               labelDe: `Sell to ${wonderkidBuyer} (+5 Skill Points)`,
+               action: () => {
+                  const snapNow = latestGameStateRef.current || liveStateSnap;
+                  const saleCash = getLeagueScaledVal(snapNow?.club.tier || 1, 80000, snapNow?.club.country || 'GER');
+                  setGameState(prev => {
+                    if (!prev) return prev;
+                    const exactCash = getLeagueScaledVal(prev.club.tier || 1, 80000, prev.club.country || 'GER');
+                    const next = {
+                      ...prev,
+                      budget: adjustBudget(prev.budget, exactCash),
+                      transferIncome: (prev.transferIncome || 0) + exactCash,
+                      skillPoints: (prev.skillPoints || 0) + 5
+                    };
+                    latestGameStateRef.current = next;
+                    return next;
+                  });
+                  showToast(
+                    `Generational talent sold to ${wonderkidBuyer}! +${formatMoney(saleCash)}, +5 DP.`,
+                    'success'
+                  );
+                  setOffSeasonEvent(null);
+               },
+               bgClass: 'bg-emerald-500 hover:bg-emerald-400 text-black'
+             }];
+           })()
          ]
        });
        return;
@@ -3955,8 +4108,8 @@ export default function App() {
     if (!isSacked && !hasQueuedSeasonEvent) {
       // Transfer Saga Trigger (~40% chance during standard off-season when no World Cup or off-season event triggered)
       if (Math.random() < 0.40) {
-        const rivalName = getSameTierSagaRivalName(gameState.club, gameState.currentRival);
-        const saga = generateTransferSaga(gameState.club, rivalName);
+        const rivalName = getSameTierSagaRivalName(liveStateSnap.club, liveStateSnap.currentRival);
+        const saga = generateTransferSaga(liveStateSnap.club, rivalName);
         setGameState(prev => {
           if (!prev) return prev;
           const next = { ...prev, activeTransferSaga: saga };
@@ -3966,7 +4119,25 @@ export default function App() {
         setActiveTransferSaga(saga);
       }
     }
+    } finally {
+      setTimeout(() => {
+        seasonFinishClosingRef.current = false;
+      }, 120);
+    }
   };
+
+  // Ref-backed stable callbacks so React.memo on SeasonFinishModal prevents wasted re-renders
+  const handleCloseSeasonFinishRef = useRef(handleCloseSeasonFinish);
+  handleCloseSeasonFinishRef.current = handleCloseSeasonFinish;
+  const handleCloseSeasonFinishStable = useCallback(() => {
+    handleCloseSeasonFinishRef.current();
+  }, []);
+
+  const handleRenewCoachInFinishRef = useRef(handleRenewCoachInFinish);
+  handleRenewCoachInFinishRef.current = handleRenewCoachInFinish;
+  const handleRenewCoachInFinishStable = useCallback((years: number) => {
+    handleRenewCoachInFinishRef.current(years);
+  }, []);
 
   const calculateFinancials = () => {
     if (!gameState) return { wages: 0, estRevenue: 0, net: 0, sponsorInc: 0 };
@@ -4036,34 +4207,34 @@ export default function App() {
     if (isProcessingAction.current) return;
     isProcessingAction.current = true;
     setTimeout(() => isProcessingAction.current = false, 300);
-    if (!gameState) return;
-    const isWinter = gameState.seasonPhase === 'mid';
-    if (isWinter && (gameState.winterTransfers || 0) >= 2) {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const isWinter = latest.seasonPhase === 'mid';
+    if (isWinter && (latest.winterTransfers || 0) >= 2) {
       showToast(lang === 'de' ? 'Maximal 2 Transfers im Winter erlaubt!' : 'Maximum 2 winter transfers allowed!', 'warning');
       return;
-    } else if (!isWinter && (gameState.regTransfersThisSeason || 0) >= 3) {
+    } else if (!isWinter && (latest.regTransfersThisSeason || 0) >= 3) {
       showToast(lang === 'de' ? 'Maximal 3 Stammspieler-Transfers pro Saison erlaubt!' : 'Maximum 3 regular transfers allowed per season!', 'warning');
       return;
     }
-    if ((gameState.club.squadSize || 24) >= 50) {
+    if ((latest.club.squadSize || 24) >= 50) {
       showToast(lang === 'de' ? 'Kader ist voll! (Max. 50 Spieler)' : 'Squad is full! (Max 50 players)', 'error');
       return;
     }
 
-    const hasTalentMagnet = gameState.currentCoach?.strength === 'Talent Magnet';
-    const isCursed = gameState.currentCoach?.strength === 'Cursed';
-    const isChaos = gameState.currentCoach?.strength === 'Chaos Magnet';
+    const hasTalentMagnet = latest.currentCoach?.strength === 'Talent Magnet';
+    const isCursed = latest.currentCoach?.strength === 'Cursed';
+    const isChaos = latest.currentCoach?.strength === 'Chaos Magnet';
     const cost = getActionCosts().bidReg;
     if (!canAffordWithCreditLimit(cost)) return;
 
-    const extraRisk = ((gameState.regTransfersThisSeason || 0) + (gameState.keyTransfersThisSeason || 0)) * 0.05;
-    const isRelegationBattle = gameState.club.baseOvr < getLeagueInfo(gameState.club.tier, gameState.club.country).avgOvr - 2;
-    const extraRiskBase = ((gameState.regTransfersThisSeason || 0) + (gameState.keyTransfersThisSeason || 0)) * 0.05;
+    const isRelegationBattle = latest.club.baseOvr < getLeagueInfo(latest.club.tier, latest.club.country).avgOvr - 2;
+    const extraRiskBase = ((latest.regTransfersThisSeason || 0) + (latest.keyTransfersThisSeason || 0)) * 0.05;
     const relegationPenalty = isRelegationBattle ? 0.30 : 0;
-    const hasHeartbreak = gameState.currentCoach?.weakness === 'Late Match Heartbreak';
+    const hasHeartbreak = latest.currentCoach?.weakness === 'Late Match Heartbreak';
     const coachRiskMod = hasTalentMagnet ? -0.12 : (isCursed || hasHeartbreak ? +0.18 : 0);
     let flopOdds = Math.max(0.05, Math.min(0.85, 0.20 + extraRiskBase + relegationPenalty + coachRiskMod));
-    if (gameState.clubIdentity === 'moneyball') {
+    if (latest.clubIdentity === 'moneyball') {
       flopOdds = 0.05;
     }
     const isFlop = Math.random() < flopOdds;
@@ -4077,53 +4248,42 @@ export default function App() {
       }
       if (isChaos) {
         if (Math.random() < 0.35) {
-          ovrGain += 2; // Chaos wonder stroke!
+          ovrGain += 2;
         } else if (Math.random() < 0.25) {
-          moraleChange = -5; // Locker room clash
+          moraleChange = -5;
         }
       }
     }
 
-    if (!isFlop && gameState.club.baseOvr > 92 && ovrGain > 0) {
+    if (!isFlop && latest.club.baseOvr > 92 && ovrGain > 0) {
       ovrGain = Math.max(1, Math.ceil(ovrGain / 3));
     }
 
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const isWin = prev.seasonPhase === 'mid';
-      if (isWin && (prev.winterTransfers || 0) >= 2) {
-        return prev;
-      } else if (!isWin && (prev.regTransfersThisSeason || 0) >= 3) {
-        return prev;
-      }
-      const updated = { ...prev, club: { ...prev.club } };
-      updated.budget = adjustBudget(updated.budget, -cost);
-      if (isWin) {
-         updated.winterTransfers = (updated.winterTransfers || 0) + 1;
-      } else {
-         updated.regTransfersThisSeason = (updated.regTransfersThisSeason || 0) + 1;
-      } 
-      updated.transferSpend = (updated.transferSpend || 0) + cost;
-      
-      // RESTORED: This line was missing! It actually applies the OVR gain.
-      const preRegOvr = updated.club.baseOvr;
-      updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
-      updated.club.ovr = updated.club.baseOvr;
-      updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-      updated.ovrHistory = recordOvrHistoryEntry(
-        updated.ovrHistory,
-        updated.year,
-        updated.club.baseOvr - preRegOvr,
-        isFlop ? 'Regular Transfer Flop' : 'Regular Squad Signing'
-      );
-      if (moraleChange !== 0) {
-        updated.club.morale = Math.max(0, Math.min(100, (updated.club.morale ?? 100) + moraleChange));
-      }
-      
-      updated.club.squadSize = (updated.club.squadSize || 24) + 1;
-      latestGameStateRef.current = updated;
-      return updated;
-    });
+    const updated: GameState = { ...latest, club: { ...latest.club } };
+    updated.budget = adjustBudget(updated.budget, -cost);
+    if (isWinter) {
+      updated.winterTransfers = (updated.winterTransfers || 0) + 1;
+    } else {
+      updated.regTransfersThisSeason = (updated.regTransfersThisSeason || 0) + 1;
+    }
+    updated.transferSpend = (updated.transferSpend || 0) + cost;
+
+    const preRegOvr = updated.club.baseOvr;
+    updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
+    updated.club.ovr = updated.club.baseOvr;
+    updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+    updated.ovrHistory = recordOvrHistoryEntry(
+      updated.ovrHistory,
+      updated.year,
+      updated.club.baseOvr - preRegOvr,
+      isFlop ? 'Regular Transfer Flop' : 'Regular Squad Signing'
+    );
+    if (moraleChange !== 0) {
+      updated.club.morale = Math.max(0, Math.min(100, (updated.club.morale ?? 100) + moraleChange));
+    }
+    updated.club.squadSize = (updated.club.squadSize || 24) + 1;
+    latestGameStateRef.current = updated;
+    setGameState(updated);
 
     if (isFlop) {
       showToast(
@@ -4151,118 +4311,102 @@ export default function App() {
     if (isProcessingAction.current) return;
     isProcessingAction.current = true;
     setTimeout(() => isProcessingAction.current = false, 300);
-    if (!gameState) return;
-    const hasStarMagnet = (gameState.managerSkills || []).includes('star_magnet');
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const hasStarMagnet = (latest.managerSkills || []).includes('star_magnet');
     const maxKeyTransfers = hasStarMagnet ? 3 : 2;
-    const isWinter = gameState.seasonPhase === 'mid';
+    const isWinter = latest.seasonPhase === 'mid';
     const maxWinterKey = hasStarMagnet ? 2 : 1;
-    if (isWinter && (gameState.winterKeyTransfers || 0) >= maxWinterKey) {
+    if (isWinter && (latest.winterKeyTransfers || 0) >= maxWinterKey) {
       showToast(lang === 'de' ? `Maximal ${maxWinterKey} Transfers im Winter erlaubt!` : `Maximum ${maxWinterKey} winter transfers allowed!`, 'warning');
       return;
-    } else if (!isWinter && (gameState.keyTransfersThisSeason || 0) >= maxKeyTransfers) {
+    } else if (!isWinter && (latest.keyTransfersThisSeason || 0) >= maxKeyTransfers) {
       showToast(lang === 'de' ? `Maximal ${maxKeyTransfers} Star-Transfers pro Saison erlaubt!` : `Maximum ${maxKeyTransfers} star transfers allowed per season!`, 'warning');
       return;
     }
 
-    if (gameState.clubIdentity === 'moneyball') {
+    if (latest.clubIdentity === 'moneyball') {
       showToast('Moneyball Syndicate policy prohibits Key Player signings.', 'warning');
       return;
     }
-    if ((gameState.club.morale ?? 100) < 40) {
+    if ((latest.club.morale ?? 100) < 40) {
       showToast('Squad morale is too low (< 40%). High-profile players refuse to sign.', 'error');
       return;
     }
 
-    if ((gameState.club.squadSize || 24) >= 50) {
+    if ((latest.club.squadSize || 24) >= 50) {
       showToast(lang === 'de' ? 'Kader ist voll! (Max. 50 Spieler)' : 'Squad is full! (Max 50 players)', 'error');
       return;
     }
 
-    const hasTalentMagnet = gameState.currentCoach?.strength === 'Talent Magnet';
-    const isCursed = gameState.currentCoach?.strength === 'Cursed';
-    const isChaos = gameState.currentCoach?.strength === 'Chaos Magnet';
+    const hasTalentMagnet = latest.currentCoach?.strength === 'Talent Magnet';
+    const isCursed = latest.currentCoach?.strength === 'Cursed';
+    const isChaos = latest.currentCoach?.strength === 'Chaos Magnet';
     const cost = getActionCosts().bidKey;
     if (!canAffordWithCreditLimit(cost)) return;
 
-    const extraRisk = ((gameState.regTransfersThisSeason || 0) + (gameState.keyTransfersThisSeason || 0)) * 0.05;
-    const hasHeartbreak = gameState.currentCoach?.weakness === 'Late Match Heartbreak';
+    const extraRisk = ((latest.regTransfersThisSeason || 0) + (latest.keyTransfersThisSeason || 0)) * 0.05;
+    const hasHeartbreak = latest.currentCoach?.weakness === 'Late Match Heartbreak';
     const coachRiskMod = hasTalentMagnet ? -0.15 : (isCursed || hasHeartbreak ? +0.18 : 0);
     let isFlop = Math.random() < Math.max(0.08, Math.min(0.85, 0.30 + extraRisk + coachRiskMod));
 
-    // Coach Transfer Synergy
-    if (gameState.currentCoach?.strength === 'Star Power') {
-      isFlop = Math.random() < Math.max(0.05, (isFlop ? 0.4 : 0.1) - 0.15); // Stars attract stars
-    } else if (gameState.currentCoach?.weakness === 'Financial Hazard') {
-      isFlop = Math.random() < 0.45; // Wastes money on bad fits
+    if (latest.currentCoach?.strength === 'Star Power') {
+      isFlop = Math.random() < Math.max(0.05, (isFlop ? 0.4 : 0.1) - 0.15);
+    } else if (latest.currentCoach?.weakness === 'Financial Hazard') {
+      isFlop = Math.random() < 0.45;
     }
 
-    const hasRosinenpicker = (gameState.managerSkills || []).includes('rosinenpicker');
+    const hasRosinenpicker = (latest.managerSkills || []).includes('rosinenpicker');
     let ovrGain = 0;
     let moraleChange = 0;
     if (isFlop) {
       ovrGain = -Math.floor(Math.random() * 3) - 1;
       if (isCursed) moraleChange = -8;
     } else {
-      let baseGain = gameState.club.tier === 1 ? (Math.floor(Math.random() * 3) + 3) : (Math.floor(Math.random() * 2) + 2); // Tier 1: 3,4,5. Sub-tier: 2,3
+      let baseGain = latest.club.tier === 1 ? (Math.floor(Math.random() * 3) + 3) : (Math.floor(Math.random() * 2) + 2);
       if (hasRosinenpicker) baseGain += 1;
       if (hasTalentMagnet) baseGain += 1;
-      if (gameState.clubIdentity === 'galactico') baseGain += 1;
+      if (latest.clubIdentity === 'galactico') baseGain += 1;
       if (isChaos) {
         if (Math.random() < 0.35) {
-          baseGain += 2; // Chaos wonder stroke!
+          baseGain += 2;
         } else if (Math.random() < 0.25) {
           moraleChange = -8;
         }
       }
-      ovrGain = gameState.club.tier === 1 ? baseGain : Math.min(5, baseGain);
-      if (gameState.club.baseOvr > 92 && ovrGain > 0) {
-        ovrGain = gameState.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3);
+      ovrGain = latest.club.tier === 1 ? baseGain : Math.min(5, baseGain);
+      if (latest.club.baseOvr > 92 && ovrGain > 0) {
+        ovrGain = latest.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3);
       }
     }
 
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const hasStarMagnet = (prev.managerSkills || []).includes('star_magnet');
-      const maxKeyTransfers = hasStarMagnet ? 3 : 2;
-      const isWin = prev.seasonPhase === 'mid';
-      const maxWinterKey = hasStarMagnet ? 2 : 1;
-      if (isWin && (prev.winterKeyTransfers || 0) >= maxWinterKey) {
-        return prev;
-      } else if (!isWin && (prev.keyTransfersThisSeason || 0) >= maxKeyTransfers) {
-        return prev;
-      }
-      if (prev.clubIdentity === 'moneyball' || (prev.club.morale ?? 100) < 40) {
-        return prev;
-      }
-      const updated = { ...prev, club: { ...prev.club } };
-      updated.budget = adjustBudget(updated.budget, -cost);
-      updated.marqueeSignedThisSeason = true;
-      
-      if (isWin) {
-        updated.winterKeyTransfers = (updated.winterKeyTransfers || 0) + 1;
-      } else {
-        updated.keyTransfersThisSeason = (updated.keyTransfersThisSeason || 0) + 1;
-      } 
-      
-      updated.transferSpend = (updated.transferSpend || 0) + cost;
-      const preKeyOvr = updated.club.baseOvr;
-      updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
-      updated.club.ovr = updated.club.baseOvr;
-      updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-      updated.ovrHistory = recordOvrHistoryEntry(
-        updated.ovrHistory,
-        updated.year,
-        updated.club.baseOvr - preKeyOvr,
-        isFlop ? 'Star Transfer Flop' : 'Star Player Signing'
-      );
-      if (moraleChange !== 0) {
-        updated.club.morale = Math.max(0, Math.min(100, (updated.club.morale ?? 100) + moraleChange));
-      }
-      
-      updated.club.squadSize = (updated.club.squadSize || 24) + 1;
-      latestGameStateRef.current = updated;
-      return updated;
-    });
+    const updated: GameState = { ...latest, club: { ...latest.club } };
+    updated.budget = adjustBudget(updated.budget, -cost);
+    updated.marqueeSignedThisSeason = true;
+
+    if (isWinter) {
+      updated.winterKeyTransfers = (updated.winterKeyTransfers || 0) + 1;
+    } else {
+      updated.keyTransfersThisSeason = (updated.keyTransfersThisSeason || 0) + 1;
+    }
+
+    updated.transferSpend = (updated.transferSpend || 0) + cost;
+    const preKeyOvr = updated.club.baseOvr;
+    updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
+    updated.club.ovr = updated.club.baseOvr;
+    updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+    updated.ovrHistory = recordOvrHistoryEntry(
+      updated.ovrHistory,
+      updated.year,
+      updated.club.baseOvr - preKeyOvr,
+      isFlop ? 'Star Transfer Flop' : 'Star Player Signing'
+    );
+    if (moraleChange !== 0) {
+      updated.club.morale = Math.max(0, Math.min(100, (updated.club.morale ?? 100) + moraleChange));
+    }
+    updated.club.squadSize = (updated.club.squadSize || 24) + 1;
+    latestGameStateRef.current = updated;
+    setGameState(updated);
 
     if (isFlop) {
       showToast(
@@ -4290,62 +4434,57 @@ export default function App() {
     if (isProcessingAction.current) return;
     isProcessingAction.current = true;
     setTimeout(() => isProcessingAction.current = false, 300);
-    if (!gameState) return;
-    if (gameState.club.tier !== 1) return;
-    if ((gameState.galacticosThisSeason || 0) >= 1) {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    if (latest.club.tier !== 1) return;
+    if ((latest.galacticosThisSeason || 0) >= 1) {
       showToast(lang === 'de' ? 'Maximal 1 Galactico-Transfer pro Saison erlaubt!' : 'Maximum 1 Galactico transfer allowed per season!', 'warning');
       return;
     }
-    if (gameState.clubIdentity === 'moneyball') {
+    if (latest.clubIdentity === 'moneyball') {
       showToast('Moneyball Syndicate policy prohibits Galactico signings.', 'warning');
       return;
     }
-    if ((gameState.club.morale ?? 100) < 40) {
+    if ((latest.club.morale ?? 100) < 40) {
       showToast('Squad morale is too low (< 40%). Galactico stars refuse to sign.', 'error');
       return;
     }
-    if ((gameState.club.squadSize || 24) >= 50) {
+    if ((latest.club.squadSize || 24) >= 50) {
       showToast(lang === 'de' ? 'Kader ist voll! (Max. 50 Spieler)' : 'Squad is full! (Max 50 players)', 'error');
       return;
     }
 
-    const hasTalentMagnet = gameState.currentCoach?.strength === 'Talent Magnet';
+    const hasTalentMagnet = latest.currentCoach?.strength === 'Talent Magnet';
     const cost = getActionCosts().bidKey * 2;
     if (!canAffordWithCreditLimit(cost)) return;
     let ovrGain = hasTalentMagnet ? 5 : 4;
-    if (gameState.clubIdentity === 'galactico') {
+    if (latest.clubIdentity === 'galactico') {
       ovrGain += 1;
     }
-    if (gameState.club.baseOvr > 92) {
-      ovrGain = gameState.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3);
+    if (latest.club.baseOvr > 92) {
+      ovrGain = latest.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3);
     }
 
-    setGameState((prev) => {
-      if (!prev) return prev;
-      if ((prev.galacticosThisSeason || 0) >= 1 || prev.clubIdentity === 'moneyball' || (prev.club.morale ?? 100) < 40) {
-          return prev;
-      }
-      const updated = { ...prev, club: { ...prev.club } };
-      updated.budget = adjustBudget(updated.budget, -cost);
-      updated.galacticosThisSeason = (updated.galacticosThisSeason || 0) + 1;
-      updated.marqueeSignedThisSeason = true;
-      updated.transferSpend = (updated.transferSpend || 0) + cost;
-      const preGalOvr = updated.club.baseOvr;
-      updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
-      updated.club.ovr = updated.club.baseOvr;
-      updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-      const galacticoFanGain = Math.round(5000 * (updated.clubIdentity === 'galactico' ? 1.5 : 1.0));
-      updated.club.fanBase = adjustFans(updated.club.fanBase, galacticoFanGain);
-      updated.ovrHistory = recordOvrHistoryEntry(
-        updated.ovrHistory,
-        updated.year,
-        updated.club.baseOvr - preGalOvr,
-        'Galactico Marquee Signing'
-      );
-      updated.club.squadSize = (updated.club.squadSize || 24) + 1;
-      latestGameStateRef.current = updated;
-      return updated;
-    });
+    const updated: GameState = { ...latest, club: { ...latest.club } };
+    updated.budget = adjustBudget(updated.budget, -cost);
+    updated.galacticosThisSeason = (updated.galacticosThisSeason || 0) + 1;
+    updated.marqueeSignedThisSeason = true;
+    updated.transferSpend = (updated.transferSpend || 0) + cost;
+    const preGalOvr = updated.club.baseOvr;
+    updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
+    updated.club.ovr = updated.club.baseOvr;
+    updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+    const galacticoFanGain = Math.round(5000 * (updated.clubIdentity === 'galactico' ? 1.5 : 1.0));
+    updated.club.fanBase = adjustFans(updated.club.fanBase, galacticoFanGain);
+    updated.ovrHistory = recordOvrHistoryEntry(
+      updated.ovrHistory,
+      updated.year,
+      updated.club.baseOvr - preGalOvr,
+      'Galactico Marquee Signing'
+    );
+    updated.club.squadSize = (updated.club.squadSize || 24) + 1;
+    latestGameStateRef.current = updated;
+    setGameState(updated);
 
     trackEvent('transfer_made', { type: 'galactico', cost });
     setPlayerRevealData({ ovr: ovrGain, cost: cost, isStar: true, cardType: 'galactico', returnToTransferMarket: true });
@@ -4355,11 +4494,12 @@ export default function App() {
     if (isProcessingAction.current) return;
     isProcessingAction.current = true;
     setTimeout(() => isProcessingAction.current = false, 300);
-    if (!gameState) return;
-    const maxLoans = gameState.seasonPhase === 'mid' ? 3 : 2;
-    if ((gameState.loansThisSeason || 0) >= maxLoans) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const maxLoans = latest.seasonPhase === 'mid' ? 3 : 2;
+    if ((latest.loansThisSeason || 0) >= maxLoans) return;
     
-    if ((gameState.club.squadSize || 24) >= 50) {
+    if ((latest.club.squadSize || 24) >= 50) {
       showToast(lang === 'de' ? 'Kader ist voll! (Max. 50 Spieler)' : 'Squad is full! (Max 50 players)', 'error');
       return;
     }
@@ -4368,39 +4508,28 @@ export default function App() {
     let ovrGain = isFlop ? -1 : Math.floor(Math.random() * 2) + 1;
 
     // Pragmatic Grinders excel at squeezing value out of temporary loan mercenaries
-    if (gameState.currentCoach && ((gameState.currentCoach as any).archetype === 'pragmatic_grinder' || gameState.currentCoach.strength === 'Relegation Specialist')) {
+    if (latest.currentCoach && ((latest.currentCoach as any).archetype === 'pragmatic_grinder' || latest.currentCoach.strength === 'Relegation Specialist')) {
       isFlop = Math.random() < 0.10;
       if (!isFlop) ovrGain += 1; 
     }
 
-    let wasDoubleClicked = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const mLoans = prev.seasonPhase === 'mid' ? 3 : 2;
-      if ((prev.loansThisSeason || 0) >= mLoans) {
-          wasDoubleClicked = true;
-          return prev;
-      }
-      const updated = { ...prev, club: { ...prev.club } };
-      updated.loansThisSeason = (updated.loansThisSeason || 0) + 1;
-      const preLoanOvr = updated.club.baseOvr;
-      updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
-      const appliedLoanDelta = updated.club.baseOvr - preLoanOvr;
-      updated.activeLoanOvrBoost = (updated.activeLoanOvrBoost || 0) + appliedLoanDelta;
-      updated.club.ovr = updated.club.baseOvr;
-      updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-      updated.ovrHistory = recordOvrHistoryEntry(
-        updated.ovrHistory,
-        updated.year,
-        appliedLoanDelta,
-        isFlop ? 'Loan Player Flop' : 'Loan Player Integrated'
-      );
-      updated.club.squadSize = (updated.club.squadSize || 24) + 1;
-      latestGameStateRef.current = updated;
-      return updated;
-    });
-
-    if (wasDoubleClicked) return;
+    const updated: GameState = { ...latest, club: { ...latest.club } };
+    updated.loansThisSeason = (updated.loansThisSeason || 0) + 1;
+    const preLoanOvr = updated.club.baseOvr;
+    updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
+    const appliedLoanDelta = updated.club.baseOvr - preLoanOvr;
+    updated.activeLoanOvrBoost = (updated.activeLoanOvrBoost || 0) + appliedLoanDelta;
+    updated.club.ovr = updated.club.baseOvr;
+    updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+    updated.ovrHistory = recordOvrHistoryEntry(
+      updated.ovrHistory,
+      updated.year,
+      appliedLoanDelta,
+      isFlop ? 'Loan Player Flop' : 'Loan Player Integrated'
+    );
+    updated.club.squadSize = (updated.club.squadSize || 24) + 1;
+    latestGameStateRef.current = updated;
+    setGameState(updated);
 
     if (isFlop) {
       showToast(lang === 'de' ? `Leihspieler enttäuscht. Team-Chemie gestört (GES -1).` : `Loan player flopped. Team chemistry disturbed (OVR -1).`, 'error');
@@ -4438,8 +4567,12 @@ export default function App() {
     // Lift saturation penalty during a crisis (budget < 0) so players can actually escape debt
     const marketSaturation = gameState.budget < 0 ? 0.9 : Math.pow(0.75, salesCount);
     
-    // Only Tier 1 clubs can cash in on peak stars/veterans for generational rebuilds
-    const canSellStar = gameState.club.tier === 1 && gameState.club.baseOvr > leagueAvg && gameState.club.baseOvr >= 80;
+    // Tier 1-3 clubs with competitive squads can cash in on breakout stars or peak veterans
+    const canSellStar = evaluateStarPlayerSaleEligibility({
+      tier,
+      clubOvr: gameState.club.baseOvr,
+      leagueAvgOvr: leagueAvg,
+    });
     
     let ovrHealthMod = 1.0;
     if (gameState.club.baseOvr <= 20) ovrHealthMod = 0.2;
@@ -4511,31 +4644,23 @@ export default function App() {
     const options = getLoanOptions(principal, latestHealth.loanInterestMultiplier);
     const selectedOpt = options.find((o) => o.years === years) || options[1];
 
-    let approved = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      if (!evaluateBankLoanGuard(prev, principal).allowed) return prev;
-      approved = true;
-      const newBudget = prev.budget + principal;
-      const next = {
-        ...prev,
-        budget: newBudget,
-        seasonsInDebt: newBudget >= 0 ? 0 : prev.seasonsInDebt,
-        bankLoan: {
-          principal,
-          initialPrincipal: principal,
-          annualPayment: selectedOpt.annualPayment,
-          totalYears: years,
-          yearsLeft: years,
-          loanType: (years === 25 ? 'bond' : 'bank') as 'bond' | 'bank',
-          interestRate: selectedOpt.annualRatePct,
-          totalPaidK: 0
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!approved) return;
+    const nextLoanState: GameState = {
+      ...latest,
+      budget: latest.budget + principal,
+      seasonsInDebt: getNextSeasonsInDebtAfterBankLoan(latest.seasonsInDebt || 0),
+      bankLoan: {
+        principal,
+        initialPrincipal: principal,
+        annualPayment: selectedOpt.annualPayment,
+        totalYears: years,
+        yearsLeft: years,
+        loanType: (years === 25 ? 'bond' : 'bank') as 'bond' | 'bank',
+        interestRate: selectedOpt.annualRatePct,
+        totalPaidK: 0
+      },
+    };
+    latestGameStateRef.current = nextLoanState;
+    setGameState(nextLoanState);
     showToast(
       `Bank loan of ${formatMoney(principal)} approved (${latestHealth.rating} rate · ${latestHealth.loanSpreadLabel})! Repayment: ${formatMoney(selectedOpt.annualPayment)}/yr over ${years} years.`,
       'success'
@@ -4553,27 +4678,18 @@ export default function App() {
       showToast('Insufficient treasury funds for early debt buyout!', 'error');
       return;
     }
-    let settled = false;
-    setGameState((prev) => {
-      if (!prev || !prev.bankLoan) return prev;
-      const prevProgress = getLoanProgress(prev.bankLoan);
-      const prevCost = prevProgress ? prevProgress.earlyPayoffCost : Math.round(prev.bankLoan.principal * 0.92);
-      if (prev.budget < prevCost) return prev;
-      settled = true;
-      const next = {
-        ...prev,
-        budget: prev.budget - prevCost,
-        bankLoan: undefined,
-        reputation: Math.min(100, (prev.reputation || 50) + 2),
-        club: {
-          ...prev.club,
-          morale: Math.min(100, (prev.club.morale ?? 80) + 5),
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!settled) return;
+    const nextPayoffState: GameState = {
+      ...latest,
+      budget: latest.budget - earlyPayoffCost,
+      bankLoan: undefined,
+      reputation: Math.min(100, (latest.reputation || 50) + 2),
+      club: {
+        ...latest.club,
+        morale: Math.min(100, (latest.club.morale ?? 80) + 5),
+      },
+    };
+    latestGameStateRef.current = nextPayoffState;
+    setGameState(nextPayoffState);
     showToast(
       `Bank loan settled early (-${formatMoney(earlyPayoffCost)})! Debt-free reward: +2 Reputation & +5 Morale.`,
       'success'
@@ -4616,31 +4732,24 @@ export default function App() {
       return;
     }
 
-    let launched = false;
-    setGameState((prev) => {
-      if (!prev || prev.activeCapitalVenture || prev.capitalVentureUsedThisSeason) return prev;
-      if (prev.budget < offer.stakeK) return prev;
-      launched = true;
-      const next: GameState = {
-        ...prev,
-        budget: adjustBudget(prev.budget, -offer.stakeK),
-        capitalVentureUsedThisSeason: true,
-        activeCapitalVenture: {
-          id: offer.id,
-          title: offer.title,
-          stakeK: offer.stakeK,
-          successChancePct: offer.successChancePct,
-          successMultiplier: offer.successMultiplier,
-          failRecoveryRatio: offer.failRecoveryRatio,
-          repBonusOnSuccess: offer.repBonusOnSuccess,
-          fanGrowthPctOnSuccess: offer.fanGrowthPctOnSuccess,
-          moralePenaltyOnFail: offer.moralePenaltyOnFail,
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!launched) return;
+    const nextVentureState: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -offer.stakeK),
+      capitalVentureUsedThisSeason: true,
+      activeCapitalVenture: {
+        id: offer.id,
+        title: offer.title,
+        stakeK: offer.stakeK,
+        successChancePct: offer.successChancePct,
+        successMultiplier: offer.successMultiplier,
+        failRecoveryRatio: offer.failRecoveryRatio,
+        repBonusOnSuccess: offer.repBonusOnSuccess,
+        fanGrowthPctOnSuccess: offer.fanGrowthPctOnSuccess,
+        moralePenaltyOnFail: offer.moralePenaltyOnFail,
+      },
+    };
+    latestGameStateRef.current = nextVentureState;
+    setGameState(nextVentureState);
     showToast(
       `Committed ${formatMoney(offer.stakeK)} to ${offer.title} (${offer.successChancePct}% odds · up to +${formatMoney(offer.potentialProfitK)} profit on Decision Day).`,
       'success'
@@ -4662,23 +4771,17 @@ export default function App() {
 
     if (type === 'statue') {
       const cost = prestigeCosts.statue;
-      let bought = false;
-      setGameState((prev) => {
-        if (!prev || !evaluatePrestigeUpgradeGuard(prev, 'statue').allowed) return prev;
-        bought = true;
-        const next = {
-          ...prev,
-          budget: prev.budget - cost,
-          immunityShields: (prev.immunityShields || 0) + 1,
-          prestigeUpgrades: {
-            ...prev.prestigeUpgrades,
-            statueBuilt: true,
-          },
-        };
-        latestGameStateRef.current = next;
-        return next;
-      });
-      if (!bought) return;
+      const next: GameState = {
+        ...latest,
+        budget: adjustBudget(latest.budget, -cost),
+        immunityShields: (latest.immunityShields || 0) + 1,
+        prestigeUpgrades: {
+          ...latest.prestigeUpgrades,
+          statueBuilt: true,
+        },
+      };
+      latestGameStateRef.current = next;
+      setGameState(next);
       showToast(
         lang === 'de'
           ? 'Bronzestatue vor den Toren errichtet! +1 permanenter Schutz-Schild erhalten.'
@@ -4688,56 +4791,44 @@ export default function App() {
     } else if (type === 'stadium') {
       const cost = prestigeCosts.stadium;
       const stadiumFanGain = Math.max(5000, getLeagueScaledFans(latest.club.tier, 5000, latest.club.country || 'GER', latest.club.originalStartLeague || latest.club.tier));
-      let bought = false;
-      setGameState((prev) => {
-        if (!prev || !evaluatePrestigeUpgradeGuard(prev, 'stadium').allowed) return prev;
-        bought = true;
-        const currentFanBase = prev.club?.fanBase || 25000;
-        const managerTitle = prev.managerName || 'Director';
-        const next = {
-          ...prev,
-          budget: prev.budget - cost,
-          clubImpactScore: Math.min(100, (prev.clubImpactScore || 50) + 10),
-          club: {
-            ...prev.club,
-            stadiumName: `${managerTitle} Arena`,
-            fanBase: adjustFans(currentFanBase, stadiumFanGain),
-          },
-          prestigeUpgrades: {
-            ...prev.prestigeUpgrades,
-            stadiumRenamed: true,
-          },
-        };
-        latestGameStateRef.current = next;
-        return next;
-      });
-      if (!bought) return;
+      const currentFanBase = latest.club?.fanBase || 25000;
+      const managerTitle = latest.managerName || 'Director';
+      const next: GameState = {
+        ...latest,
+        budget: adjustBudget(latest.budget, -cost),
+        clubImpactScore: Math.min(100, (latest.clubImpactScore || 50) + 10),
+        club: {
+          ...latest.club,
+          stadiumName: `${managerTitle} Arena`,
+          fanBase: adjustFans(currentFanBase, stadiumFanGain),
+        },
+        prestigeUpgrades: {
+          ...latest.prestigeUpgrades,
+          stadiumRenamed: true,
+        },
+      };
+      latestGameStateRef.current = next;
+      setGameState(next);
       showToast(
         lang === 'de'
-          ? `Stadion nach Direktor benannt (${latest.managerName || 'Director'} Arena)! +10 Vertrauen & +${formatNum(stadiumFanGain)} Fans.`
-          : `Stadium renamed after manager (${latest.managerName || 'Director'} Arena)! Permanently granted +10 Trust & +${formatNum(stadiumFanGain)} Fanbase.`,
+          ? `Stadion nach Direktor benannt (${managerTitle} Arena)! +10 Vertrauen & +${formatNum(stadiumFanGain)} Fans.`
+          : `Stadium renamed after manager (${managerTitle} Arena)! Permanently granted +10 Trust & +${formatNum(stadiumFanGain)} Fanbase.`,
         'success'
       );
     } else if (type === 'feeder') {
       const cost = prestigeCosts.feeder;
       const dpCost = 20;
-      let bought = false;
-      setGameState((prev) => {
-        if (!prev || !evaluatePrestigeUpgradeGuard(prev, 'feeder').allowed) return prev;
-        bought = true;
-        const next = {
-          ...prev,
-          budget: prev.budget - cost,
-          skillPoints: Math.max(0, (prev.skillPoints || 0) - dpCost),
-          prestigeUpgrades: {
-            ...prev.prestigeUpgrades,
-            feederClubPurchased: true,
-          },
-        };
-        latestGameStateRef.current = next;
-        return next;
-      });
-      if (!bought) return;
+      const next: GameState = {
+        ...latest,
+        budget: adjustBudget(latest.budget, -cost),
+        skillPoints: Math.max(0, (latest.skillPoints || 0) - dpCost),
+        prestigeUpgrades: {
+          ...latest.prestigeUpgrades,
+          feederClubPurchased: true,
+        },
+      };
+      latestGameStateRef.current = next;
+      setGameState(next);
       showToast(
         lang === 'de'
           ? 'Tier-5-Farmteam erworben! +1 GES-Bonus permanent auf alle zukünftigen Absolventen.'
@@ -4748,30 +4839,24 @@ export default function App() {
       const cost = prestigeCosts.immortality;
       const dpCost = 100;
       const immortalityFanGain = Math.max(15000, getLeagueScaledFans(latest.club.tier, 15000, latest.club.country || 'GER', latest.club.originalStartLeague || latest.club.tier));
-      let bought = false;
-      setGameState((prev) => {
-        if (!prev || !evaluatePrestigeUpgradeGuard(prev, 'immortality').allowed) return prev;
-        bought = true;
-        const currentFanBase = prev.club?.fanBase || 25000;
-        const next = {
-          ...prev,
-          budget: prev.budget - cost,
-          skillPoints: Math.max(0, (prev.skillPoints || 0) - dpCost),
-          immunityShields: (prev.immunityShields || 0) + 3,
-          clubImpactScore: Math.min(100, (prev.clubImpactScore || 50) + 25),
-          club: {
-            ...prev.club,
-            fanBase: adjustFans(currentFanBase, immortalityFanGain),
-          },
-          prestigeUpgrades: {
-            ...prev.prestigeUpgrades,
-            managerialImmortality: true,
-          },
-        };
-        latestGameStateRef.current = next;
-        return next;
-      });
-      if (!bought) return;
+      const currentFanBase = latest.club?.fanBase || 25000;
+      const next: GameState = {
+        ...latest,
+        budget: adjustBudget(latest.budget, -cost),
+        skillPoints: Math.max(0, (latest.skillPoints || 0) - dpCost),
+        immunityShields: (latest.immunityShields || 0) + 3,
+        clubImpactScore: Math.min(100, (latest.clubImpactScore || 50) + 25),
+        club: {
+          ...latest.club,
+          fanBase: adjustFans(currentFanBase, immortalityFanGain),
+        },
+        prestigeUpgrades: {
+          ...latest.prestigeUpgrades,
+          managerialImmortality: true,
+        },
+      };
+      latestGameStateRef.current = next;
+      setGameState(next);
       showToast(
         lang === 'de'
           ? `Direktoren-Unsterblichkeit erreicht! +3 Schutz-Schilde, +25 Vertrauen, +${formatNum(immortalityFanGain)} Fans.`
@@ -4804,65 +4889,55 @@ export default function App() {
       return;
     }
 
-    let executed = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const prevCreditLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateMarketingCampaignGuard(prev, cost, dp, prevCreditLimit, campaignId).allowed) {
-        return prev;
-      }
-      executed = true;
-      const currentFanBase = prev.club?.fanBase || 25000;
-      const newFanBase = adjustFans(currentFanBase, fanDelta, 100);
+    const currentFanBase = latest.club?.fanBase || 25000;
+    const newFanBase = adjustFans(currentFanBase, fanDelta, 100);
 
-      const currentRep = prev.reputation ?? 50;
-      const maxTierRep = getMaxReputationForTier(prev.club?.tier || 1);
-      const newRep = Math.max(1, Math.min(maxTierRep, currentRep + (repDelta || 0)));
+    const currentRep = latest.reputation ?? 50;
+    const maxTierRep = getMaxReputationForTier(latest.club?.tier || 1);
+    const newRep = Math.max(1, Math.min(maxTierRep, currentRep + (repDelta || 0)));
 
-      const currentMorale = prev.club?.morale ?? 100;
-      const newMorale = Math.max(0, Math.min(100, currentMorale + (moraleDelta || 0)));
+    const currentMorale = latest.club?.morale ?? 100;
+    const newMorale = Math.max(0, Math.min(100, currentMorale + (moraleDelta || 0)));
 
-      const currentTrust = prev.clubImpactScore ?? 50;
-      const newTrust = Math.max(0, Math.min(100, currentTrust + (trustDelta || 0)));
+    const currentTrust = latest.clubImpactScore ?? 50;
+    const newTrust = Math.max(0, Math.min(100, currentTrust + (trustDelta || 0)));
 
-      const currentOvr = prev.club?.baseOvr ?? 70;
-      const newOvr = adjustOvr(currentOvr, ovrDelta || 0);
+    const currentOvr = latest.club?.baseOvr ?? 70;
+    const newOvr = adjustOvr(currentOvr, ovrDelta || 0);
 
-      const nextGlobalTours = campaignId === 'global_tour'
-        ? (prev.globalToursThisSeason || 0) + 1
-        : prev.globalToursThisSeason;
+    const nextGlobalTours = campaignId === 'global_tour'
+      ? (latest.globalToursThisSeason || 0) + 1
+      : latest.globalToursThisSeason;
 
-      const nextFacilitySpend = campaignId === 'global_tour'
-        ? (prev.facilitySpend || 0) + cost
-        : prev.facilitySpend;
+    const nextFacilitySpend = campaignId === 'global_tour'
+      ? (latest.facilitySpend || 0) + cost
+      : latest.facilitySpend;
 
-      const nextTourMatches = campaignId === 'global_tour' && matches
-        ? matches
-        : prev.latestTourMatches;
+    const nextTourMatches = campaignId === 'global_tour' && matches
+      ? matches
+      : latest.latestTourMatches;
 
-      const next = {
-        ...prev,
-        budget: adjustBudget(prev.budget, -cost),
-        skillPoints: Math.max(0, (prev.skillPoints || 0) - dp),
-        reputation: newRep,
-        clubImpactScore: newTrust,
-        maxOvrCap: Math.max(prev.maxOvrCap || 0, newOvr),
-        globalToursThisSeason: nextGlobalTours,
-        facilitySpend: nextFacilitySpend,
-        latestTourMatches: nextTourMatches,
-        club: {
-          ...prev.club,
-          baseOvr: newOvr,
-          fanBase: newFanBase,
-          rep: newRep,
-          morale: newMorale,
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-
-    if (!executed) return;
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -cost),
+      skillPoints: Math.max(0, (latest.skillPoints || 0) - dp),
+      reputation: newRep,
+      clubImpactScore: newTrust,
+      maxOvrCap: Math.max(latest.maxOvrCap || 0, newOvr),
+      globalToursThisSeason: nextGlobalTours,
+      facilitySpend: nextFacilitySpend,
+      latestTourMatches: nextTourMatches,
+      club: {
+        ...latest.club,
+        baseOvr: newOvr,
+        ovr: newOvr,
+        fanBase: newFanBase,
+        rep: newRep,
+        morale: newMorale,
+      },
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
     showToast(message, type);
   };
 
@@ -4899,48 +4974,43 @@ export default function App() {
       return;
     }
 
-    let executed = false;
-    setGameState((prev) => {
-      if (!prev || !evaluateIpoGuard(prev).allowed) return prev;
-      executed = true;
-      const newBudget = adjustBudget(prev.budget, capitalRaisedK);
-      const postIpoPrice = typeof stockPrice === 'number' ? stockPrice : finalIpoPrice;
+    const newBudget = adjustBudget(latest.budget, capitalRaisedK);
+    const postIpoPrice = typeof stockPrice === 'number' ? stockPrice : finalIpoPrice;
 
-      const currentTrust = prev.clubImpactScore ?? 50;
-      const newTrust = Math.max(0, Math.min(100, currentTrust + (trustDelta || 0)));
+    const currentTrust = latest.clubImpactScore ?? 50;
+    const newTrust = Math.max(0, Math.min(100, currentTrust + (trustDelta || 0)));
 
-      const currentRep = prev.reputation ?? 50;
-      const maxTierRep = getMaxReputationForTier(prev.club?.tier || 1);
-      const newRep = Math.max(1, Math.min(maxTierRep, currentRep + (repDelta || 0)));
+    const currentRep = latest.reputation ?? 50;
+    const maxTierRep = getMaxReputationForTier(latest.club?.tier || 1);
+    const newRep = Math.max(1, Math.min(maxTierRep, currentRep + (repDelta || 0)));
 
-      const currentMorale = prev.club?.morale ?? 100;
-      const newMorale = Math.max(0, Math.min(100, currentMorale + (moraleDelta || 0)));
+    const currentMorale = latest.club?.morale ?? 100;
+    const newMorale = Math.max(0, Math.min(100, currentMorale + (moraleDelta || 0)));
 
-      const next = {
-        ...prev,
-        budget: newBudget,
-        reputation: newRep,
-        clubImpactScore: newTrust,
-        club: {
-          ...prev.club,
-          rep: newRep,
-          morale: newMorale,
-        },
-        isPublic: true,
-        stockPrice: postIpoPrice,
-        ipoPrice: finalIpoPrice,
-        sharesOutstanding: 10000000,
-        stockHistory: [{ year: prev.year, price: postIpoPrice }],
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
+    const next: GameState = {
+      ...latest,
+      budget: newBudget,
+      reputation: newRep,
+      clubImpactScore: newTrust,
+      club: {
+        ...latest.club,
+        rep: newRep,
+        morale: newMorale,
+      },
+      isPublic: true,
+      stockPrice: postIpoPrice,
+      ipoPrice: finalIpoPrice,
+      sharesOutstanding: 10000000,
+      stockHistory: [{ year: latest.year, price: postIpoPrice }],
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
     setShowIpoModal(false);
-    if (!executed) return;
+
     if (toastMessage) {
       showToast(toastMessage, toastType);
     } else {
-      const currSym = getCountryCurrency(gameState?.club?.country);
+      const currSym = getCountryCurrency(latest.club?.country);
       showToast(
         lang === 'de'
           ? `Börsengang erfolgreich abgeschlossen! +${formatMoney(capitalRaisedK)} Eigenkapital zugeführt (${currSym}${finalIpoPrice.toFixed(2)}/Aktie).`
@@ -5301,9 +5371,11 @@ export default function App() {
           lockFirstHalfFrom: prev.pendingSeasonState || undefined,
           dilemmaChoice: choice,
           predictedPointsDeducted: estimateDebtPointDeduction(
-            updatedState.budget,
+            adjustBudget(updatedState.budget, estDilemmaFin.net),
             updatedState.seasonsInDebt || 0,
-            estDilemmaFin.net
+            estDilemmaFin.net,
+            updatedState.club.tier || 1,
+            updatedState.club.country || 'GER'
           ),
         }
       );
@@ -5368,28 +5440,24 @@ export default function App() {
   };
 
   const handleYouthTournamentVictory = (prizeMoney: number, cohortBoost: number = 2) => {
-    let claimed = false;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      if (!evaluateYouthVictoryClaimGuard(prev).allowed) return prev;
-      claimed = true;
-      const updatedPipeline = (prev.youthPipeline || []).map((p) => ({
-        ...p,
-        boost: Math.min(6, p.boost + cohortBoost),
-        currentOvr: Math.min(88, (p.currentOvr || 50) + cohortBoost),
-      }));
-      const next = {
-        ...prev,
-        budget: prev.budget + prizeMoney,
-        youthTrophies: (prev.youthTrophies || 0) + 1,
-        youthChampionshipPlayedYear: prev.year,
-        youthPipeline: updatedPipeline,
-        lastYouthChampionshipResult: { year: prev.year, won: true, stage: 'final' }
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!claimed) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || !evaluateYouthVictoryClaimGuard(latest).allowed) return;
+
+    const updatedPipeline = (latest.youthPipeline || []).map((p) => ({
+      ...p,
+      boost: Math.min(6, p.boost + cohortBoost),
+      currentOvr: Math.min(88, (p.currentOvr || 50) + cohortBoost),
+    }));
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, prizeMoney),
+      youthTrophies: (latest.youthTrophies || 0) + 1,
+      youthChampionshipPlayedYear: latest.year,
+      youthPipeline: updatedPipeline,
+      lastYouthChampionshipResult: { year: latest.year, won: true, stage: 'final' }
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
     showToast(
       lang === 'de'
         ? `U19-Meister! +${formatMoney(prizeMoney)} Prämie & +${cohortBoost} GES für alle Akademie-Talente!`
@@ -5399,13 +5467,14 @@ export default function App() {
   };
 
   const handleUpdateScoutingDial = (dialPct: number) => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      return {
-        ...prev,
-        academyScoutingDial: dialPct,
-      };
-    });
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const next: GameState = {
+      ...latest,
+      academyScoutingDial: dialPct,
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
     showToast(
       lang === 'de'
         ? `Scouting- & Ernährungs-Dial auf +${dialPct}% gesetzt.`
@@ -5436,49 +5505,42 @@ export default function App() {
       isSuccess = Math.random() < offers.megaChance;
     }
 
-    let committed = false;
-    setGameState(prev => {
-      if (!prev) return prev;
-      if (!evaluateSponsorPitchGuard(prev, type).allowed) return prev;
-      committed = true;
-      const updated = { ...prev, club: { ...prev.club } };
-      updated.sponsorsPitchedThisSeason = (updated.sponsorsPitchedThisSeason || 0) + 1;
+    const updatedSponsorState: GameState = { ...latest, club: { ...latest.club } };
+    updatedSponsorState.sponsorsPitchedThisSeason = (updatedSponsorState.sponsorsPitchedThisSeason || 0) + 1;
 
-      if (type === 0) {
-        // Standard is 100% success
-        updated.budget = adjustBudget(updated.budget, standardVal);
-        updated.sponsorIncome = (updated.sponsorIncome || 0) + standardVal;
-      } else if (type === 2) {
-        // Performance pays 40% guaranteed upfront and registers Top-4 season bonus target
-        updated.budget = adjustBudget(updated.budget, perfUpfront);
-        updated.sponsorIncome = (updated.sponsorIncome || 0) + perfUpfront;
-        updated.performanceSponsorSignedThisSeason = true;
-        updated.activePerformanceSponsor = true;
-        updated.activePerformanceSponsorTarget = {
-          type: 'top4_finish',
-          bonus: perfCompletionBonus,
-          targetValue: 4,
-          descEn: 'Finish Top 4 in the league table',
-          descDe: 'Finish Top 4 in the league table',
-        };
-      } else if (type === 1) {
-        // Mega Pitch
-        if (isSuccess) {
-          updated.budget = adjustBudget(updated.budget, megaVal);
-          updated.sponsorIncome = (updated.sponsorIncome || 0) + megaVal;
-          updated.failedMegaDeals = 0; // Reset pity
-        } else {
-          updated.failedMegaDeals = (updated.failedMegaDeals || 0) + 1;
-          // Failing Forward: Consolation prize +1 Management / Skill Point
-          updated.skillPoints = (updated.skillPoints || 0) + 1;
-        }
+    if (type === 0) {
+      // Standard is 100% success
+      updatedSponsorState.budget = adjustBudget(updatedSponsorState.budget, standardVal);
+      updatedSponsorState.sponsorIncome = (updatedSponsorState.sponsorIncome || 0) + standardVal;
+    } else if (type === 2) {
+      // Performance pays 40% guaranteed upfront and registers Top-4 season bonus target
+      updatedSponsorState.budget = adjustBudget(updatedSponsorState.budget, perfUpfront);
+      updatedSponsorState.sponsorIncome = (updatedSponsorState.sponsorIncome || 0) + perfUpfront;
+      updatedSponsorState.performanceSponsorSignedThisSeason = true;
+      updatedSponsorState.activePerformanceSponsor = true;
+      updatedSponsorState.activePerformanceSponsorTarget = {
+        type: 'top4_finish',
+        bonus: perfCompletionBonus,
+        targetValue: 4,
+        descEn: 'Finish Top 4 in the league table',
+        descDe: 'Finish Top 4 in the league table',
+      };
+    } else if (type === 1) {
+      // Mega Pitch
+      if (isSuccess) {
+        updatedSponsorState.budget = adjustBudget(updatedSponsorState.budget, megaVal);
+        updatedSponsorState.sponsorIncome = (updatedSponsorState.sponsorIncome || 0) + megaVal;
+        updatedSponsorState.failedMegaDeals = 0; // Reset pity
+      } else {
+        updatedSponsorState.failedMegaDeals = (updatedSponsorState.failedMegaDeals || 0) + 1;
+        // Failing Forward: Consolation prize +1 Management / Skill Point
+        updatedSponsorState.skillPoints = (updatedSponsorState.skillPoints || 0) + 1;
       }
-      latestGameStateRef.current = updated;
-      return updated;
-    });
+    }
+    latestGameStateRef.current = updatedSponsorState;
+    setGameState(updatedSponsorState);
 
-    if (!committed) return;
-    // Run side-effects outside setGameState
+    // Run side-effects deterministically outside updater
     if (type === 0) {
       showToast(lang === 'de' ? `Sponsor gewonnen! +${formatMoney(standardVal)}` : `Sponsor secured! +${formatMoney(standardVal)}`, 'success');
     } else if (type === 2) {
@@ -5501,22 +5563,20 @@ export default function App() {
   };
 
   const handleGlobalTour = () => {
-    if (!gameState) return;
-    if ((gameState.globalToursThisSeason || 0) >= 1) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    if ((latest.globalToursThisSeason || 0) >= 1) return;
     
-    const cost = getLeagueScaledVal(gameState.club.tier, 1500, gameState.club.country);
+    const cost = getLeagueScaledVal(latest.club.tier, 1500, latest.club.country);
     if (!canAffordWithCreditLimit(cost)) return;
 
     const isFlop = Math.random() < 0.25;
-    const getOpponents = (country?: string) => {
-      const usaPool = ['Real Madrid', 'Bayern Munich', 'Arsenal', 'Barcelona', 'Man City', 'PSG', 'Juventus', 'AC Milan', 'Liverpool', 'Dortmund'];
-      const ecuPool = ['Boca Juniors', 'Flamengo', 'River Plate', 'Palmeiras', 'Santos', 'Colo-Colo', 'Sao Paulo', 'Penarol', 'Independiente'];
-      const defaultPool = ['LA Galaxy', 'Tokyo FC', 'Sydney FC', 'NY City FC', 'Al Hilal', 'Yokohama FM', 'Seattle Sounders', 'Melbourne Victory', 'Urawa Reds', 'Al Nassr', 'Inter Miami'];
-      const pool = country === 'USA' ? usaPool : country === 'ECU' ? ecuPool : defaultPool;
-      return [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
-    };
-
-    const opponents = getOpponents(gameState.club.country);
+    const opponents = getGlobalTourOpponents({
+      clubName: latest.club.name,
+      clubCountry: latest.club.country,
+      isModActive,
+      count: 3,
+    });
     const matches = opponents.map(opp => {
       const ourScore = isFlop ? Math.floor(Math.random() * 2) : Math.floor(Math.random() * 3) + 1;
       const theirScore = isFlop ? Math.floor(Math.random() * 3) + 1 : Math.floor(Math.random() * 2);
@@ -5524,8 +5584,8 @@ export default function App() {
     });
 
     const totalFans = isFlop
-      ? getLeagueScaledFans(gameState.club.tier, 2500, gameState.club.country, gameState.club.originalStartLeague)
-      : getLeagueScaledFans(gameState.club.tier, 15000, gameState.club.country, gameState.club.originalStartLeague);
+      ? getLeagueScaledFans(latest.club.tier, 2500, latest.club.country, latest.club.originalStartLeague)
+      : getLeagueScaledFans(latest.club.tier, 15000, latest.club.country, latest.club.originalStartLeague);
     let moraleChange = 0;
     if (isFlop) {
       moraleChange = -15;
@@ -5540,37 +5600,33 @@ export default function App() {
       moraleChange,
       ovrChange,
       cost,
-      clubName: gameState.club.name,
+      clubName: latest.club.name,
     };
 
-    setGameState(prev => {
-      if (!prev) return prev;
-      if ((prev.globalToursThisSeason || 0) >= 1) return prev;
-      const updated = { ...prev, club: { ...prev.club } };
-      updated.budget = adjustBudget(updated.budget, -cost);
-      updated.facilitySpend = (updated.facilitySpend || 0) + cost;
-      updated.globalToursThisSeason = (updated.globalToursThisSeason || 0) + 1;
-      if (isFlop) {
-        updated.club.morale = Math.max(0, (updated.club.morale ?? 100) + moraleChange);
-      } else {
-        updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + moraleChange);
-      }
-      const preTourOvr = updated.club.baseOvr;
-      updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrChange);
-      updated.club.ovr = updated.club.baseOvr;
-      updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-      if (updated.club.baseOvr !== preTourOvr) {
-        updated.ovrHistory = recordOvrHistoryEntry(
-          updated.ovrHistory,
-          updated.year,
-          updated.club.baseOvr - preTourOvr,
-          isFlop ? 'Pre-Season Tour Fatigue' : 'Pre-Season Tour Surge'
-        );
-      }
-      updated.club.fanBase = adjustFans(updated.club.fanBase, totalFans);
-      latestGameStateRef.current = updated;
-      return updated;
-    });
+    const updated: GameState = { ...latest, club: { ...latest.club } };
+    updated.budget = adjustBudget(updated.budget, -cost);
+    updated.facilitySpend = (updated.facilitySpend || 0) + cost;
+    updated.globalToursThisSeason = (updated.globalToursThisSeason || 0) + 1;
+    if (isFlop) {
+      updated.club.morale = Math.max(0, (updated.club.morale ?? 100) + moraleChange);
+    } else {
+      updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + moraleChange);
+    }
+    const preTourOvr = updated.club.baseOvr;
+    updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrChange);
+    updated.club.ovr = updated.club.baseOvr;
+    updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+    if (updated.club.baseOvr !== preTourOvr) {
+      updated.ovrHistory = recordOvrHistoryEntry(
+        updated.ovrHistory,
+        updated.year,
+        updated.club.baseOvr - preTourOvr,
+        isFlop ? 'Pre-Season Tour Fatigue' : 'Pre-Season Tour Surge'
+      );
+    }
+    updated.club.fanBase = adjustFans(updated.club.fanBase, totalFans);
+    latestGameStateRef.current = updated;
+    setGameState(updated);
 
     setGlobalTourSummary(summaryData);
   };
@@ -5587,84 +5643,79 @@ export default function App() {
     }
 
     setShowWinterCampModal(false);
-    let completedToast: string | null = null;
-    setGameState(prev => {
-      if (!prev) return prev;
-      const prevCreditLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateWinterCampGuard(prev, cost, prevCreditLimit).allowed) return prev;
-      const updated = { ...prev, club: { ...prev.club } };
-      const preCampOvr = updated.club.baseOvr;
-      updated.budget = adjustBudget(updated.budget, -cost);
-      updated.winterCampDone = true;
-      
-      if (type === 'local') {
-        const currentMorale = updated.club.morale ?? 100;
-        updated.club.morale = Math.min(100, currentMorale + 6);
-        let gotOvr = false;
-        if (currentMorale >= 80 && Math.random() < 0.35) {
-          updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
-          gotOvr = true;
-        }
-        completedToast = gotOvr
-          ? 'Domestic Tactical Lab completed (+6 Morale, +1 OVR)!'
-          : 'Domestic Tactical Lab completed (+6 Morale).';
-      } else if (type === 'spain') {
-        updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + 12);
-        let gotSquadOvr = false;
-        if (Math.random() < 0.45) {
-          updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
-          gotSquadOvr = true;
-        }
-        let gotYouthOvr = false;
-        if (updated.youthPipeline && updated.youthPipeline.length > 0 && Math.random() < 0.50) {
-          const sorted = [...updated.youthPipeline].sort((a, b) => b.boost - a.boost);
-          if (sorted[0]) {
-            const target = sorted[0];
-            const updatedYouth = {
-              ...target,
-              boost: Math.min(10, (target.boost || 1) + 1),
-              currentOvr: ((target as any).currentOvr !== undefined ? (target as any).currentOvr + 1 : undefined)
-            };
-            updated.youthPipeline = updated.youthPipeline.map(p =>
-              p === target || (target.id && p.id === target.id) || (target.name && p.name === target.name)
-                ? updatedYouth
-                : p
-            );
-            gotYouthOvr = true;
-          }
-        }
-        const parts: string[] = ['+12 Morale'];
-        if (gotSquadOvr) parts.push('+1 Squad OVR');
-        if (gotYouthOvr) parts.push('+1 Youth Prospect OVR');
-        completedToast = `Warm-Weather Camp Marbella completed (${parts.join(', ')})!`;
-      } else if (type === 'dubai') {
-        updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + 20);
-        updated.reputation = Math.min(100, (updated.reputation || 0) + 2);
-        const fanGain = getLeagueScaledFans(updated.club.tier, 2500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
-        updated.club.fanBase = adjustFans(updated.club.fanBase, fanGain);
-        let gotOvr = false;
-        if (Math.random() < 0.65) {
-          updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
-          gotOvr = true;
-        }
-        completedToast = gotOvr
-          ? `Elite Commercial Tour completed (+20 Morale, +2 Rep, +1 OVR, +${fanGain.toLocaleString('en-US')} Fans)!`
-          : `Elite Commercial Tour completed (+20 Morale, +2 Rep, +${fanGain.toLocaleString('en-US')} Fans).`;
+    const updated: GameState = { ...latest, club: { ...latest.club } };
+    const preCampOvr = updated.club.baseOvr;
+    updated.budget = adjustBudget(updated.budget, -cost);
+    updated.winterCampDone = true;
+
+    let completedToast = 'Winter training camp completed.';
+    if (type === 'local') {
+      const currentMorale = updated.club.morale ?? 100;
+      updated.club.morale = Math.min(100, currentMorale + 6);
+      let gotOvr = false;
+      if (currentMorale >= 80 && Math.random() < 0.35) {
+        updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
+        gotOvr = true;
       }
-      updated.club.ovr = updated.club.baseOvr;
-      updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+      completedToast = gotOvr
+        ? 'Domestic Tactical Lab completed (+6 Morale, +1 OVR)!'
+        : 'Domestic Tactical Lab completed (+6 Morale).';
+    } else if (type === 'spain') {
+      updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + 12);
+      let gotSquadOvr = false;
+      if (Math.random() < 0.45) {
+        updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
+        gotSquadOvr = true;
+      }
+      let gotYouthOvr = false;
+      if (updated.youthPipeline && updated.youthPipeline.length > 0 && Math.random() < 0.50) {
+        const sorted = [...updated.youthPipeline].sort((a, b) => b.boost - a.boost);
+        if (sorted[0]) {
+          const target = sorted[0];
+          const updatedYouth = {
+            ...target,
+            boost: Math.min(10, (target.boost || 1) + 1),
+            currentOvr: ((target as any).currentOvr !== undefined ? (target as any).currentOvr + 1 : undefined)
+          };
+          updated.youthPipeline = updated.youthPipeline.map(p =>
+            p === target || (target.id && p.id === target.id) || (target.name && p.name === target.name)
+              ? updatedYouth
+              : p
+          );
+          gotYouthOvr = true;
+        }
+      }
+      const parts: string[] = ['+12 Morale'];
+      if (gotSquadOvr) parts.push('+1 Squad OVR');
+      if (gotYouthOvr) parts.push('+1 Youth Prospect OVR');
+      completedToast = `Warm-Weather Camp Marbella completed (${parts.join(', ')})!`;
+    } else if (type === 'dubai') {
+      updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + 20);
+      updated.reputation = Math.min(100, (updated.reputation || 0) + 2);
+      const fanGain = getLeagueScaledFans(updated.club.tier, 2500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier);
+      updated.club.fanBase = adjustFans(updated.club.fanBase, fanGain);
+      let gotOvr = false;
+      if (Math.random() < 0.65) {
+        updated.club.baseOvr = adjustOvr(updated.club.baseOvr, 1);
+        gotOvr = true;
+      }
+      completedToast = gotOvr
+        ? `Elite Commercial Tour completed (+20 Morale, +2 Rep, +1 OVR, +${fanGain.toLocaleString('en-US')} Fans)!`
+        : `Elite Commercial Tour completed (+20 Morale, +2 Rep, +${fanGain.toLocaleString('en-US')} Fans).`;
+    }
+    updated.club.ovr = updated.club.baseOvr;
+    updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+    if (updated.club.baseOvr !== preCampOvr) {
       updated.ovrHistory = recordOvrHistoryEntry(
         updated.ovrHistory,
         updated.year,
         updated.club.baseOvr - preCampOvr,
         type === 'local' ? 'Winter Camp: Tactical Lab' : type === 'spain' ? 'Winter Camp: Marbella' : 'Winter Camp: Commercial Tour'
       );
-      latestGameStateRef.current = updated;
-      return updated;
-    });
-    if (completedToast) {
-      showToast(completedToast, 'success');
     }
+    latestGameStateRef.current = updated;
+    setGameState(updated);
+    showToast(completedToast, 'success');
   };
 
   const handlePullYouthEarly = () => {
@@ -6142,46 +6193,38 @@ export default function App() {
       return;
     }
 
-    let built = false;
-    let builtFanBase = adjustFans(latest.club.fanBase || 0, fanBoost);
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateFacilityUpgradeGuard(prev, 'stadium', cost, prevLimit).allowed) return prev;
-      built = true;
-      builtFanBase = adjustFans(prev.club.fanBase || 0, fanBoost);
-      let nextVision = prev.boardVision
-        ? applyFacilityUpgradeToBoardVision(prev.boardVision, 'stadium')
-        : undefined;
-      if (bundle && nextVision) {
-        if (bundle.academyLevel > (prev.club.academyLevel || 1)) {
-          nextVision = applyFacilityUpgradeToBoardVision(nextVision, 'academy', bundle.academyLevel);
-        }
-        if (bundle.medicalLevel > (prev.club.medicalLevel || 1)) {
-          nextVision = applyFacilityUpgradeToBoardVision(nextVision, 'medical');
-        }
+    const builtFanBase = adjustFans(latest.club.fanBase || 0, fanBoost);
+    let nextVision = latest.boardVision
+      ? applyFacilityUpgradeToBoardVision(latest.boardVision, 'stadium')
+      : undefined;
+    if (bundle && nextVision) {
+      if (bundle.academyLevel > (latest.club.academyLevel || 1)) {
+        nextVision = applyFacilityUpgradeToBoardVision(nextVision, 'academy', bundle.academyLevel);
       }
-      const next = {
-        ...prev,
-        budget: adjustBudget(prev.budget, -cost),
-        facilitySpend: (prev.facilitySpend || 0) + cost,
-        stadiumExpandedThisSeason: (prev.stadiumExpandedThisSeason || 0) + 1,
-        facilitiesUpgradedThisSeason: (prev.facilitiesUpgradedThisSeason || 0) + 1,
-        boardVision: nextVision || prev.boardVision,
-        club: {
-          ...prev.club,
-          stadium: seats,
-          fanBase: builtFanBase,
-          ...(bundle ? {
-            academyLevel: Math.max(prev.club.academyLevel || 1, bundle.academyLevel),
-            medicalLevel: Math.max(prev.club.medicalLevel || 1, bundle.medicalLevel)
-          } : {})
-        }
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!built) return;
+      if (bundle.medicalLevel > (latest.club.medicalLevel || 1)) {
+        nextVision = applyFacilityUpgradeToBoardVision(nextVision, 'medical');
+      }
+    }
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -cost),
+      facilitySpend: (latest.facilitySpend || 0) + cost,
+      stadiumExpandedThisSeason: (latest.stadiumExpandedThisSeason || 0) + 1,
+      facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      boardVision: nextVision || latest.boardVision,
+      club: {
+        ...latest.club,
+        stadium: seats,
+        fanBase: builtFanBase,
+        ...(bundle ? {
+          academyLevel: Math.max(latest.club.academyLevel || 1, bundle.academyLevel),
+          medicalLevel: Math.max(latest.club.medicalLevel || 1, bundle.medicalLevel)
+        } : {})
+      }
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+
     setClubsDb((prevDb) =>
       prevDb.map((c) =>
         c.id === latest.club.id || String(c.id) === String(latest.club.id) || c.name.toLowerCase().trim() === latest.club.name.toLowerCase().trim()
@@ -6207,25 +6250,16 @@ export default function App() {
     if (!latest) return;
     const targetProspect = (latest.youthPipeline || []).find(y => y.id === id);
     if (!targetProspect || targetProspect.isProtected) return;
-    const cost = getLeagueScaledVal(latest.club.tier, 25000, latest.club.country); // Scaled cost to prevent God Mode
+    const cost = getLeagueScaledVal(latest.club.tier, 25000, latest.club.country);
     if (!canAffordWithCreditLimit(cost)) return;
 
-    let protectedOk = false;
-    setGameState(prev => {
-      if (!prev) return prev;
-      const currentTarget = (prev.youthPipeline || []).find(y => y.id === id);
-      if (!currentTarget || currentTarget.isProtected) return prev;
-      if (prev.budget - cost < -getCreditLimitConst(prev.club.tier, prev.club.country || 'GER')) return prev;
-      protectedOk = true;
-      const next = {
-        ...prev,
-        budget: prev.budget - cost,
-        youthPipeline: prev.youthPipeline.map(y => y.id === id ? { ...y, isProtected: true } : y)
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!protectedOk) return;
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -cost),
+      youthPipeline: latest.youthPipeline.map(y => y.id === id ? { ...y, isProtected: true } : y)
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
     showToast(lang === 'de' ? `Talent geschützt (-${formatMoney(cost)}).` : `Prospect protected (-${formatMoney(cost)}).`, 'success');
   };
 
@@ -6244,33 +6278,22 @@ export default function App() {
       return;
     }
 
-    let upgradedLevel = (latest.club.academyLevel || 1) + 1;
-    let committed = false;
+    const upgradedLevel = (latest.club.academyLevel || 1) + 1;
     const targetClubId = latest.club.id;
-    setGameState(prev => {
-      if (!prev) return prev;
-      const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateFacilityUpgradeGuard(prev, 'academy', cost, prevLimit).allowed) return prev;
-      committed = true;
-      const newLevel = (prev.club.academyLevel || 1) + 1;
-      upgradedLevel = newLevel;
-      const nextVision = prev.boardVision
-        ? applyFacilityUpgradeToBoardVision(prev.boardVision, 'academy', newLevel)
-        : undefined;
-      
-      const next = {
-        ...prev,
-        budget: prev.budget - cost,
-        academyUpgradedThisSeason: (prev.academyUpgradedThisSeason || 0) + 1,
-        facilitiesUpgradedThisSeason: (prev.facilitiesUpgradedThisSeason || 0) + 1,
-        facilitySpend: (prev.facilitySpend || 0) + cost,
-        boardVision: nextVision || prev.boardVision,
-      };
-      next.club = { ...next.club, academyLevel: newLevel };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!committed) return;
+    const nextVision = latest.boardVision
+      ? applyFacilityUpgradeToBoardVision(latest.boardVision, 'academy', upgradedLevel)
+      : undefined;
+    const nextAcadState: GameState = {
+      ...latest,
+      budget: latest.budget - cost,
+      academyUpgradedThisSeason: (latest.academyUpgradedThisSeason || 0) + 1,
+      facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      facilitySpend: (latest.facilitySpend || 0) + cost,
+      boardVision: nextVision || latest.boardVision,
+      club: { ...latest.club, academyLevel: upgradedLevel },
+    };
+    latestGameStateRef.current = nextAcadState;
+    setGameState(nextAcadState);
     setClubsDb(prevDb => prevDb.map(c => c.id === targetClubId ? { ...c, academyLevel: upgradedLevel } : c));
     setShowAcademyModal(false);
     showToast(lang === 'de' ? `Akademie auf Stufe ${upgradedLevel} ausgebaut!` : `Academy upgraded to Level ${upgradedLevel}!`, 'success');
@@ -6292,32 +6315,28 @@ export default function App() {
     
     // Refunds 25% of what a new upgrade would have cost
     const refund = Math.floor((getActionCosts().academy || 0) * 0.25);
-    let nextLevel = (latest.club.academyLevel || 1) - 1;
-    let committed = false;
+    const nextLevel = (latest.club.academyLevel || 1) - 1;
     const targetClubId = latest.club.id;
-    setGameState(prev => {
-        if (!prev || !evaluateFacilityDowngradeGuard(prev, 'academy').allowed) return prev;
-        committed = true;
-        const newLevel = (prev.club.academyLevel || 1) - 1;
-        nextLevel = newLevel;
-        let nextVision = prev.boardVision;
-        if (nextVision && Array.isArray(nextVision.objectives)) {
-          nextVision = {
-            ...nextVision,
-            objectives: nextVision.objectives.map(o => {
-              if (o.id === 'obj_academy_lvl') {
-                return { ...o, currentValue: newLevel, isCompleted: newLevel >= o.targetValue };
-              }
-              return o;
-            })
-          };
-        }
-        const next = { ...prev, budget: prev.budget + refund, boardVision: nextVision };
-        next.club = { ...next.club, academyLevel: newLevel };
-        latestGameStateRef.current = next;
-        return next;
-    });
-    if (!committed) return;
+    let nextVision = latest.boardVision;
+    if (nextVision && Array.isArray(nextVision.objectives)) {
+      nextVision = {
+        ...nextVision,
+        objectives: nextVision.objectives.map(o => {
+          if (o.id === 'obj_academy_lvl') {
+            return { ...o, currentValue: nextLevel, isCompleted: nextLevel >= o.targetValue };
+          }
+          return o;
+        })
+      };
+    }
+    const nextAcadDownState: GameState = {
+      ...latest,
+      budget: latest.budget + refund,
+      boardVision: nextVision,
+      club: { ...latest.club, academyLevel: nextLevel },
+    };
+    latestGameStateRef.current = nextAcadDownState;
+    setGameState(nextAcadDownState);
     setClubsDb(prevDb => prevDb.map(c => c.id === targetClubId ? { ...c, academyLevel: nextLevel } : c));
     setShowAcademyModal(false);
     showToast(lang === 'de' ? 'Akademie verkleinert. Unterhaltskosten reduziert.' : 'Academy scaled back. Upkeep reduced.', 'success');
@@ -6338,20 +6357,15 @@ export default function App() {
     }
     
     const refund = Math.floor((getActionCosts().medical || 0) * 0.25);
-    let nextLevel = (latest.club.medicalLevel || 1) - 1;
-    let committed = false;
+    const nextLevel = (latest.club.medicalLevel || 1) - 1;
     const targetClubId = latest.club.id;
-    setGameState(prev => {
-        if (!prev || !evaluateFacilityDowngradeGuard(prev, 'medical').allowed) return prev;
-        committed = true;
-        const newLevel = (prev.club.medicalLevel || 1) - 1;
-        nextLevel = newLevel;
-        const next = { ...prev, budget: prev.budget + refund };
-        next.club = { ...next.club, medicalLevel: newLevel };
-        latestGameStateRef.current = next;
-        return next;
-    });
-    if (!committed) return;
+    const nextMedDownState: GameState = {
+      ...latest,
+      budget: latest.budget + refund,
+      club: { ...latest.club, medicalLevel: nextLevel },
+    };
+    latestGameStateRef.current = nextMedDownState;
+    setGameState(nextMedDownState);
     setClubsDb(prevDb => prevDb.map(c => c.id === targetClubId ? { ...c, medicalLevel: nextLevel } : c));
     setShowMedicalModal(false);
     showToast(lang === 'de' ? 'Medizinische Abteilung verkleinert. Unterhaltskosten reduziert.' : 'Medical facility scaled back. Upkeep reduced.', 'success');
@@ -6372,33 +6386,22 @@ export default function App() {
       return;
     }
 
-    let upgradedLevel = (latest.club.medicalLevel || 1) + 1;
-    let committed = false;
+    const upgradedLevel = (latest.club.medicalLevel || 1) + 1;
     const targetClubId = latest.club.id;
-    setGameState(prev => {
-      if (!prev) return prev;
-      const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateFacilityUpgradeGuard(prev, 'medical', cost, prevLimit).allowed) return prev;
-      committed = true;
-      const newLevel = (prev.club.medicalLevel || 1) + 1;
-      upgradedLevel = newLevel;
-      const nextVision = prev.boardVision
-        ? applyFacilityUpgradeToBoardVision(prev.boardVision, 'medical')
-        : undefined;
-      
-      const next = {
-        ...prev,
-        budget: prev.budget - cost,
-        medicalUpgradedThisSeason: (prev.medicalUpgradedThisSeason || 0) + 1,
-        facilitiesUpgradedThisSeason: (prev.facilitiesUpgradedThisSeason || 0) + 1,
-        facilitySpend: (prev.facilitySpend || 0) + cost,
-        boardVision: nextVision || prev.boardVision,
-      };
-      next.club = { ...next.club, medicalLevel: newLevel };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!committed) return;
+    const nextVision = latest.boardVision
+      ? applyFacilityUpgradeToBoardVision(latest.boardVision, 'medical')
+      : undefined;
+    const nextMedState: GameState = {
+      ...latest,
+      budget: latest.budget - cost,
+      medicalUpgradedThisSeason: (latest.medicalUpgradedThisSeason || 0) + 1,
+      facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      facilitySpend: (latest.facilitySpend || 0) + cost,
+      boardVision: nextVision || latest.boardVision,
+      club: { ...latest.club, medicalLevel: upgradedLevel },
+    };
+    latestGameStateRef.current = nextMedState;
+    setGameState(nextMedState);
     setClubsDb(prevDb => prevDb.map(c => c.id === targetClubId ? { ...c, medicalLevel: upgradedLevel } : c));
     setShowMedicalModal(false);
     showToast(lang === 'de' ? `Med. Abteilung auf Stufe ${upgradedLevel} ausgebaut!` : `Medical Facility upgraded to Level ${upgradedLevel}!`, 'success');
@@ -6438,18 +6441,19 @@ export default function App() {
         outcomeType = 'jackpot';
       }
 
-      let committed = false;
-      setGameState(prev => {
-        if (!prev || prev.teamBondingThisSeason) return prev;
-        if (prev.budget - cost < -getCreditLimitConst(prev.club.tier, prev.club.country || 'GER')) return prev;
-        committed = true;
-        const next = { ...prev, budget: prev.budget - cost, facilitySpend: (prev.facilitySpend || 0) + cost };
-        next.teamBondingThisSeason = true;
-        next.club = { ...next.club, morale: Math.min(100, (next.club.morale ?? 100) + boostAmt) };
-        latestGameStateRef.current = next;
-        return next;
-      });
-      if (!committed) return;
+      if (latest.budget - cost < -getCreditLimitConst(latest.club.tier, latest.club.country || 'GER')) {
+        showToast('Insufficient credit limit for team bonding!', 'warning');
+        return;
+      }
+      const nextBondingState: GameState = {
+        ...latest,
+        budget: latest.budget - cost,
+        facilitySpend: (latest.facilitySpend || 0) + cost,
+        teamBondingThisSeason: true,
+        club: { ...latest.club, morale: Math.min(100, (latest.club.morale ?? 100) + boostAmt) },
+      };
+      latestGameStateRef.current = nextBondingState;
+      setGameState(nextBondingState);
 
       let toastText = '';
       if (outcomeType === 'fail') {
@@ -6485,36 +6489,27 @@ export default function App() {
       return;
     }
 
-    let expanded = false;
-    let nextStadiumSize = latest.club.stadium + seats;
-    let nextFans = (latest.club.fanBase || 0) + fanBoost;
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateFacilityUpgradeGuard(prev, 'stadium', cost, prevLimit).allowed) return prev;
-      expanded = true;
-      nextStadiumSize = prev.club.stadium + seats;
-      nextFans = (prev.club.fanBase || 0) + fanBoost;
-      const nextVision = prev.boardVision
-        ? applyFacilityUpgradeToBoardVision(prev.boardVision, 'stadium')
-        : undefined;
-      const next = {
-        ...prev,
-        budget: prev.budget - cost,
-        facilitySpend: (prev.facilitySpend || 0) + cost,
-        stadiumExpandedThisSeason: (prev.stadiumExpandedThisSeason || 0) + 1,
-        facilitiesUpgradedThisSeason: (prev.facilitiesUpgradedThisSeason || 0) + 1,
-        boardVision: nextVision || prev.boardVision,
-        club: {
-          ...prev.club,
-          stadium: nextStadiumSize,
-          fanBase: nextFans,
-        }
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!expanded) return;
+    const nextStadiumSize = latest.club.stadium + seats;
+    const nextFans = adjustFans(latest.club.fanBase || 0, fanBoost);
+    const nextVision = latest.boardVision
+      ? applyFacilityUpgradeToBoardVision(latest.boardVision, 'stadium')
+      : undefined;
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -cost),
+      facilitySpend: (latest.facilitySpend || 0) + cost,
+      stadiumExpandedThisSeason: (latest.stadiumExpandedThisSeason || 0) + 1,
+      facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      boardVision: nextVision || latest.boardVision,
+      club: {
+        ...latest.club,
+        stadium: nextStadiumSize,
+        fanBase: nextFans,
+      }
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+
     setClubsDb((prevDb) =>
       prevDb.map((c) =>
         c.id === latest.club.id || String(c.id) === String(latest.club.id) || c.name.toLowerCase().trim() === latest.club.name.toLowerCase().trim()
@@ -6545,46 +6540,30 @@ export default function App() {
       return;
     }
 
-    let expanded = false;
-    let finalStadium = latest.club.stadium + seats;
-    let finalFanBase = adjustFans(
+    const finalStadium = latest.club.stadium + seats;
+    const finalFanBase = adjustFans(
       latest.club.fanBase || Math.floor(latest.club.stadium * 0.7),
       fanBoost
     );
+    const nextVision = latest.boardVision
+      ? applyFacilityUpgradeToBoardVision(latest.boardVision, 'stadium')
+      : undefined;
 
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-      if (!evaluateFacilityUpgradeGuard(prev, 'stadium', cost, prevLimit).allowed) return prev;
-      expanded = true;
-      const nextStadium = prev.club.stadium + seats;
-      const nextFanBase = adjustFans(
-        prev.club.fanBase || Math.floor(prev.club.stadium * 0.7),
-        fanBoost
-      );
-      finalStadium = nextStadium;
-      finalFanBase = nextFanBase;
-      const nextVision = prev.boardVision
-        ? applyFacilityUpgradeToBoardVision(prev.boardVision, 'stadium')
-        : undefined;
-
-      const next = {
-        ...prev,
-        budget: adjustBudget(prev.budget, -cost),
-        facilitySpend: (prev.facilitySpend || 0) + cost,
-        stadiumExpandedThisSeason: (prev.stadiumExpandedThisSeason || 0) + 1,
-        facilitiesUpgradedThisSeason: (prev.facilitiesUpgradedThisSeason || 0) + 1,
-        boardVision: nextVision || prev.boardVision,
-        club: {
-          ...prev.club,
-          stadium: nextStadium,
-          fanBase: nextFanBase,
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (!expanded) return;
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -cost),
+      facilitySpend: (latest.facilitySpend || 0) + cost,
+      stadiumExpandedThisSeason: (latest.stadiumExpandedThisSeason || 0) + 1,
+      facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      boardVision: nextVision || latest.boardVision,
+      club: {
+        ...latest.club,
+        stadium: finalStadium,
+        fanBase: finalFanBase,
+      },
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
 
     setClubsDb((prevDb) =>
       prevDb.map((c) =>
@@ -7210,18 +7189,11 @@ export default function App() {
 
     const newLeagueInfoObj = getLeagueInfo(targetTier, resolvedNewClub.country || 'GER');
     const newAvgOvr = newLeagueInfoObj.avgOvr || 65;
-    let targetPos = 15;
-    if (resolvedNewClub.baseOvr >= newAvgOvr + 8) {
-      targetPos = 1;
-    } else if (resolvedNewClub.tier === 1) {
-      targetPos = 4;
-    } else if (resolvedNewClub.tier <= 2 || resolvedNewClub.baseOvr >= newAvgOvr + 4) {
-      targetPos = 8;
-    } else if (resolvedNewClub.baseOvr >= newAvgOvr) {
-      targetPos = 12;
-    } else {
-      targetPos = 15;
-    }
+    const targetPos = calculateInitialBoardTarget(
+      resolvedNewClub.baseOvr,
+      newAvgOvr,
+      targetTier
+    );
 
     const assignedRival = assignRival(resolvedNewClub, clubsDb);
     const rivalName = assignedRival?.name;
@@ -7252,12 +7224,12 @@ export default function App() {
             fanBase: Math.max(departingClub.fanBase || 0, newDb[prevIdx].fanBase || 0),
           };
         }
-        // 2. Sync newly accepted club with its authentic promoted targetTier!
+        // 2. Sync newly accepted club with its authentic promoted targetTier using the weakest swap candidate!
         const newIdx = newDb.findIndex(c => (newClub.id != null && (c.id === newClub.id || String(c.id) === String(newClub.id))) || c.name.toLowerCase().trim() === newClub.name.toLowerCase().trim());
         if (newIdx !== -1) {
           const oldTierOfNewClub = newDb[newIdx].tier;
           if (oldTierOfNewClub !== targetTier && targetTier >= 1) {
-            const swapCandIdx = newDb.findIndex((c, idx) => idx !== newIdx && c.tier === targetTier && (c.country || 'GER') === (newDb[newIdx].country || 'GER'));
+            const swapCandIdx = findTierSwapCandidateIndex(newDb, newIdx, targetTier, departingClub.id);
             if (swapCandIdx !== -1) {
               newDb[swapCandIdx] = {
                 ...newDb[swapCandIdx],
@@ -7424,7 +7396,9 @@ export default function App() {
       updated.stadiumNamingRights = null;
       updated.namingRightsSignedYear = undefined;
       updated.stadiumStyle = resolvedNewClub.stadiumStyle || undefined;
+      updated.stadiumBlueprintId = resolvedNewClub.stadiumBlueprintId || undefined;
       updated.unlockedStadiumStyles = [];
+      updated.unlockedStadiumBlueprints = [];
       updated.pitchDesign = 'emerald_stripe';
       updated.stadiumRoofType = 'auto';
       updated.stadiumFloodlightType = 'auto';
@@ -7432,7 +7406,7 @@ export default function App() {
       updated.stadiumColor = undefined;
       updated.stadiumSecondaryColor = undefined;
       updated.stadiumSeatPattern = 'classic';
-      updated.ultrasStandingSection = false;
+      updated.ultrasStandingSection = shouldDefaultUltrasStanding(resolvedNewClub.country || updated.club.country || 'GER');
       updated.vipHospitality = false;
       updated.stadiumPolicy = 'atmosphere';
       updated.activeRareStadiumEvent = null;
@@ -7551,10 +7525,12 @@ export default function App() {
   };
 
   const handleResign = () => {
-    if (!gameState) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
     
-    const updated = { ...gameState, isCareerOver: true };
-    saveHighscore(updated); // <-- ADD THIS LINE
+    const updated: GameState = { ...latest, isCareerOver: true };
+    saveHighscore(updated);
+    latestGameStateRef.current = updated;
     setGameState(updated);
     
     setActiveModal({
@@ -7567,8 +7543,9 @@ export default function App() {
   };
 
   const handleJobMarketSearch = () => {
-    if (!gameState) return;
-    if (gameState.jobMarketSearchesThisSeason >= 1) {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    if ((latest.jobMarketSearchesThisSeason || 0) >= 1) {
       showToast(
         lang === 'de'
           ? 'Du hast den Arbeitsmarkt diese Saison schon durchsucht!'
@@ -7578,7 +7555,9 @@ export default function App() {
       return;
     }
 
-    setGameState((prev) => (prev ? { ...prev, jobMarketSearchesThisSeason: 1 } : prev));
+    const next: GameState = { ...latest, jobMarketSearchesThisSeason: 1 };
+    latestGameStateRef.current = next;
+    setGameState(next);
     setShowJobMarketModal(true);
   };
 
@@ -7611,43 +7590,69 @@ export default function App() {
   // Simulate Season Engine
 
   const handleSimulateSeason = async () => {
-    if (!gameState || isSimulating) return;
+    const liveGateState = latestGameStateRef.current || gameState;
+    const simGate = evaluateSeasonSimulationGate({
+      hasGameState: Boolean(liveGateState),
+      isSimulating: isSimulating || isSimulatingRef.current,
+      isCareerOver: liveGateState?.isCareerOver,
+      seasonFinishData,
+      pendingSeasonFinishData: liveGateState?.pendingSeasonFinishData,
+    });
+    if (!simGate.allowed) {
+      if (simGate.shouldSurfaceWrapup && simGate.wrapupPayload) {
+        seasonFinishClosingRef.current = false;
+        setShowMidSeasonModal(false);
+        setShowMidSeasonDilemmaModal(false);
+        setShowSimulatingOverlay(false);
+        setDecisionDay(null);
+        setCupRun(null);
+        setActiveModal(null);
+        setInlineSim((prevSim) => ({ ...prevSim, active: false }));
+        setSeasonFinishData(simGate.wrapupPayload);
+      }
+      return;
+    }
+    if (!liveGateState) return;
 
     // Self-healing check: If the manager has already accepted and is directing one of the clubs from the forced job offer, clear it!
-    if (gameState.pendingForcedEvent?.type === 'job_offer') {
-      const isAlreadySigned = gameState.pendingForcedEvent.clubs?.some(
-        c => c.id === gameState.club.id || c.name.toLowerCase().trim() === gameState.club.name.toLowerCase().trim()
+    let activeSimState: GameState = liveGateState;
+    if (activeSimState.pendingForcedEvent?.type === 'job_offer') {
+      const isAlreadySigned = activeSimState.pendingForcedEvent.clubs?.some(
+        c => c.id === activeSimState.club.id || c.name.toLowerCase().trim() === activeSimState.club.name.toLowerCase().trim()
       );
       if (isAlreadySigned) {
-        delete gameState.pendingForcedEvent;
-        setGameState(prev => prev ? { ...prev, pendingForcedEvent: undefined } : prev);
+        activeSimState = { ...activeSimState, pendingForcedEvent: undefined };
+        latestGameStateRef.current = activeSimState;
+        setGameState(activeSimState);
         setEventQueue(prev => (prev || []).filter(e => !e.isForced && e.type !== 'job_offer'));
       }
     }
 
-    if (gameState.pendingForcedEvent || (eventQueue || []).some(e => e.isForced)) {
-      const forcedEvt = gameState.pendingForcedEvent || (eventQueue || []).find(e => e.isForced);
+    if (activeSimState.pendingForcedEvent || (eventQueue || []).some(e => e.isForced)) {
+      const forcedEvt = activeSimState.pendingForcedEvent || (eventQueue || []).find(e => e.isForced);
       if (forcedEvt) {
         if (forcedEvt.type === 'job_offer') {
           const isSigned = forcedEvt.clubs?.some(
-            c => c.id === gameState.club.id || c.name.toLowerCase().trim() === gameState.club.name.toLowerCase().trim()
+            c => c.id === activeSimState.club.id || c.name.toLowerCase().trim() === activeSimState.club.name.toLowerCase().trim()
           );
           if (isSigned) {
-            delete gameState.pendingForcedEvent;
-            setGameState(prev => prev ? { ...prev, pendingForcedEvent: undefined } : prev);
+            activeSimState = { ...activeSimState, pendingForcedEvent: undefined };
+            latestGameStateRef.current = activeSimState;
+            setGameState(activeSimState);
             setEventQueue(prev => (prev || []).filter(e => !e.isForced && e.type !== 'job_offer'));
           } else {
-            if (!forcedEvt.clubs || forcedEvt.clubs.length === 0) {
-              forcedEvt.clubs = generateJobOffers(gameState, clubsDb, 2);
-            }
+            const hydratedJobOffer: GameEvent =
+              !forcedEvt.clubs || forcedEvt.clubs.length === 0
+                ? { ...forcedEvt, clubs: generateJobOffers(activeSimState, clubsDb, 2) }
+                : forcedEvt;
             midSeasonCloseConsumedRef.current = false;
             setShowMidSeasonModal(false);
             setShowWinterCampModal(false);
             setShowCoachMarketModal(false);
             setShowTransferModal(false);
             setEventQueue(prev => {
-              if (!prev || prev.length === 0 || !prev.some(e => e.id === forcedEvt.id)) {
-                return [forcedEvt, ...(prev || [])];
+              if (!prev || prev.length === 0 || !prev.some(e => e.id === hydratedJobOffer.id)) {
+                return [hydratedJobOffer, ...(prev || [])];
               }
               return prev;
             });
@@ -7659,11 +7664,30 @@ export default function App() {
             );
             return;
           }
+        } else if (isMandatoryBlockingEventType(forcedEvt.type)) {
+          // Mandatory bankruptcy / crisis decision MUST be resolved before simulating the next season
+          midSeasonCloseConsumedRef.current = false;
+          setShowMidSeasonModal(false);
+          setShowWinterCampModal(false);
+          setShowCoachMarketModal(false);
+          setShowTransferModal(false);
+          setEventQueue(prev => {
+            if (!prev || prev.length === 0 || !prev.some(e => e.id === forcedEvt.id)) {
+              return [forcedEvt, ...(prev || [])];
+            }
+            return prev;
+          });
+          showToast(
+            'You must resolve the club insolvency crisis before simulating the next season!',
+            'warning'
+          );
+          return;
         } else {
-          // Non-job_offer events (e.g. mid-season flavor events) should never block simulation as a mandatory contract vacancy
-          delete gameState.pendingForcedEvent;
-          setGameState(prev => prev ? { ...prev, pendingForcedEvent: undefined } : prev);
-          setEventQueue(prev => (prev || []).map(e => e.type !== 'job_offer' ? { ...e, isForced: false } : e));
+          // Non-mandatory flavor events should never block simulation
+          activeSimState = { ...activeSimState, pendingForcedEvent: undefined };
+          latestGameStateRef.current = activeSimState;
+          setGameState(activeSimState);
+          setEventQueue(prev => (prev || []).map(e => !isMandatoryBlockingEventType(e.type) ? { ...e, isForced: false } : e));
         }
       }
     }
@@ -7680,9 +7704,11 @@ export default function App() {
       // Pre-calculate the season outcome using the core engine BEFORE opening SimulatingOverlay
       const preSimFin = calculateClubFinancials({ ...liveEntryState, isManaged: true });
       const preSimDeduction = estimateDebtPointDeduction(
-        liveEntryState.budget,
+        adjustBudget(liveEntryState.budget, preSimFin.net),
         liveEntryState.seasonsInDebt || 0,
-        preSimFin.net
+        preSimFin.net,
+        liveEntryState.club.tier || 1,
+        liveEntryState.club.country || 'GER'
       );
       const precalcPending = calculateProbabilisticSeason(
         liveEntryState,
@@ -7835,6 +7861,7 @@ export default function App() {
       // MID-SEASON INTERCEPT
       if (isStartPhase) {
         state.seasonPhase = 'mid';
+        state.coachMarketPool = undefined; // Force a fresh mid-season coach shortlist in January instead of reusing August's pool
 
         // NEW: Rare Mid-Season Coach Resignation
         if (state.currentCoach && (state.trophyDrought || 0) >= 1 && !isTacticalSynergy(state.currentCoach.style, state.tactic)) {
@@ -8126,8 +8153,8 @@ export default function App() {
                 setCupRun(null);
                 latestGameStateRef.current = { ...state };
                 setGameState({...state});
-                // Small delay between cups
-                await new Promise(r => setTimeout(r, 600));
+                // Brief frame handoff between cups
+                await new Promise(r => setTimeout(r, 120));
             }
             setCupRun(null);
             // Evaluate Media & Board Performance Pressure at the halfway break
@@ -9625,7 +9652,6 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         });
       });
       setActiveModal(null);
-      await new Promise((r) => setTimeout(r, 400));
     }
 
     // --- MAGICAL CUP RUN LOGIC (Replaces Auto-Sim) ---
@@ -9706,8 +9732,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 });
             }
             
-            // Brief pause between multiple cups for smooth transition
-            await new Promise(r => setTimeout(r, 600));
+            // Brief frame handoff between multiple cups
+            await new Promise(r => setTimeout(r, 120));
             
             if (!state.cupRunResults) state.cupRunResults = [];
             state.cupRunResults.push({ year: completedSeasonYear, id: cup.id, nameEn: cup.nameEn, nameDe: cup.nameDe, ...cupResult });
@@ -9875,7 +9901,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     }
     // Global Club Cup (Triggers only if CL was won)
     if (trophiesThisYear['cl'] === 1) {
-        await new Promise(r => setTimeout(r, 600)); // Brief pause
+        await new Promise(r => setTimeout(r, 120)); // Brief handoff
         
         const cwcResult = await new Promise<{won: boolean, exitRound: string, choice?: string, mpSpent?: number, winnerId?: number, winnerName?: string}>((resolve) => {
             setCupRun({ id: 'cwc', nameEn: 'Global Club Cup', nameDe: 'Global Club Cup', startRound: 'final', resolve });
@@ -10445,20 +10471,13 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     }
 
     // Dynamic Board Expectations for Next Season
-    let newTargetPos = 14;
-    if (nextTier < seasonLeague) {
-      newTargetPos = 15;
-    } else if (state.club.baseOvr >= nextAvgOvr + 8) {
-      newTargetPos = 1; // Top OVR clubs must win trophies!
-    } else if (nextTier === 1 || state.boardExpectsSuccess) {
-      newTargetPos = 4;
-    } else if (nextTier <= 2 || state.club.baseOvr >= nextAvgOvr + 4) {
-      newTargetPos = 8;
-    } else if (state.club.baseOvr >= nextAvgOvr) {
-      newTargetPos = 12;
-    } else {
-      newTargetPos = 15;
-    }
+    const newTargetPos = calculateNextSeasonBoardTarget({
+      clubOvr: state.club.baseOvr,
+      leagueAvgOvr: nextAvgOvr,
+      tier: nextTier,
+      wasPromoted: nextTier < seasonLeague,
+      boardExpectsSuccess: Boolean(state.boardExpectsSuccess),
+    });
     state.boardTargetFinish = newTargetPos;
 
 
@@ -11259,8 +11278,18 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     if (seasonDebtAudit.reputationDelta !== 0) {
       state.reputation = Math.max(10, Math.min(100, (state.reputation || 50) + seasonDebtAudit.reputationDelta));
     }
-    if (seasonDebtAudit.sanctionReason) {
-      showToast(seasonDebtAudit.sanctionReason, 'error');
+    if (tableDebtAudit.pointsDeducted > 0 && tableDebtAudit.sanctionReason) {
+      showToast(tableDebtAudit.sanctionReason, 'error');
+    } else if (seasonDebtAudit.sanctionReason) {
+      showToast(
+        `FFP Year-End Debt Strike: Late-season deficit pushed your insolvency counter to ${state.seasonsInDebt}/${INSOLVENCY_MAX_DEBT_SEASONS} & hit club morale.`,
+        'error'
+      );
+    } else if (seasonDebtAudit.isStructuredPause) {
+      showToast(
+        `Structured Debt Pause: Positive operating profit paused your insolvency counter (${state.seasonsInDebt}/${INSOLVENCY_MAX_DEBT_SEASONS}) with 0 FFP point deductions.`,
+        'info'
+      );
     } else if (seasonDebtAudit.fiscalDisciplineReward) {
       showToast(
         `Fiscal Discipline Dividend: Debt-free operating profit earned +${seasonDebtAudit.moraleDelta} Morale & +${seasonDebtAudit.reputationDelta} Reputation.`,
@@ -11268,9 +11297,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       );
     }
 
-    // 3-Year (or 4-Year with Defensive Philosophy) Insolvency Rule Crisis Event
-    const isDefensiveTactic = state.tactic === 'Defensive' || state.tactic === 'Catenaccio' || state.tactic === 'Park the Bus';
-    const maxDebtSeasons = isDefensiveTactic ? 4 : 3;
+    // Uniform 3-Year Insolvency Rule Crisis Event (independent of on-pitch tactics)
+    const maxDebtSeasons = INSOLVENCY_MAX_DEBT_SEASONS;
     if (state.seasonsInDebt >= maxDebtSeasons) {
 
       modalToTrigger = {
@@ -12550,7 +12578,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       rivalChallengerEvent: rivalChallengerEventThisSeason,
     };
     state.pendingSeasonFinishData = finishDataPayload;
-    setSeasonFinishData(finishDataPayload);
+    seasonFinishClosingRef.current = false;
 
     // Check Career Completion
     if ((state.history || []).length >= MAX_SEASONS && !state.endlessModeActive) {
@@ -12619,42 +12647,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       state.youthChampionshipPlayedYear = undefined;
     }
 
-    latestGameStateRef.current = state;
-    setInlineSim((prevSim) => ({
-      ...prevSim,
-      active: false,
-      currentIdx: 0,
-      startIdx: 0,
-      targetEndIdx: 0,
-      isSecondHalf: false,
-      subTick: 0,
-      schedule: [],
-    }));
-    setClubsDb(cleanNewClubsDb);
-    setGameState(state);
-
-    const postSeasonSessionId = careerSessionIdRef.current;
+    // Queue post-season follow-up events synchronously (EventModal stays hidden behind SeasonFinishModal until wrap-up is closed)
+    // so zero delayed setTimeouts mutate gameState or re-render App while the user reads the Season Wrap-Up.
+    let queuedPostSeasonEvent: GameEvent | null = null;
+    let shouldTriggerRandomAfterCommit = false;
 
     if (bankruptcyDecisionEvent && !sackedJobOffer) {
-      setTimeout(() => {
-        if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-        enqueueEvent(bankruptcyDecisionEvent);
-      }, 700);
+      queuedPostSeasonEvent = bankruptcyDecisionEvent;
     } else if (rivalTakeoverEventTriggered && !sackedJobOffer) {
-      setTimeout(() => {
-        if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-        enqueueEvent(rivalTakeoverEventTriggered);
-      }, 700);
+      queuedPostSeasonEvent = rivalTakeoverEventTriggered;
     } else if (nlzLossEventTriggered && !sackedJobOffer) {
-      setTimeout(() => {
-        if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-        enqueueEvent(nlzLossEventTriggered);
-      }, 700);
+      queuedPostSeasonEvent = nlzLossEventTriggered;
     } else if (glassCeilingEventTriggered && !sackedJobOffer) {
-      setTimeout(() => {
-        if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-        enqueueEvent(glassCeilingEventTriggered);
-      }, 700);
+      queuedPostSeasonEvent = glassCeilingEventTriggered;
     } else if (!sackedJobOffer) {
       // Reserve Team Promotion Check (10% chance if managing a reserve team)
       if (isReserveClub(state.club.name) && Math.random() < 0.10) {
@@ -12672,100 +12677,95 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             academyLevel: Math.max(parentFacFloor, rawParentClub.academyLevel || 1, parentFac?.academyLevel || 1),
             medicalLevel: Math.max(parentFacFloor, rawParentClub.medicalLevel || 1, parentFac?.medicalLevel || 1),
           };
-          setTimeout(() => {
-            if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-            enqueueEvent({
-              id: 'reserve_promo_' + Date.now(),
-              type: 'job_offer',
-              isForced: false,
-              title: { en: 'FIRST TEAM CALL-UP!', de: 'BEFRDERUNG IN DIE ERSTE MANNSCHAFT!' },
-              desc: {
-                en: `The manager of ${parentClub.name} has been sacked! The board was impressed by your work with the reserves and is offering you the first-team job immediately!`,
-                de: `Der Trainer von ${parentClub.name} wurde entlassen! Der Vorstand ist beeindruckt von deiner Arbeit mit der Reserve und bietet dir sofort den Cheftrainer-Posten an!`
-              },
-              clubs: [parentClub]
-            });
-          }, 600);
-          return;
+          queuedPostSeasonEvent = {
+            id: 'reserve_promo_' + Date.now(),
+            type: 'job_offer',
+            isForced: false,
+            title: { en: 'FIRST TEAM CALL-UP!', de: 'BEFRDERUNG IN DIE ERSTE MANNSCHAFT!' },
+            desc: {
+              en: `The manager of ${parentClub.name} has been sacked! The board was impressed by your work with the reserves and is offering you the first-team job immediately!`,
+              de: `Der Trainer von ${parentClub.name} wurde entlassen! Der Vorstand ist beeindruckt von deiner Arbeit mit der Reserve und bietet dir sofort den Cheftrainer-Posten an!`
+            },
+            clubs: [parentClub]
+          };
         }
       }
 
-      // Check if this summer hosts an eligible World Cup invitation so background season events don't collide with it
-      const isSummerWorldCupInviteYear =
-        !isSackedRelegation &&
-        !sackedJobOffer &&
-        isWorldCupYear(completedSeasonYear) &&
-        isDirectorWorldCupEligible(state.club.tier, state.reputation) &&
-        !(state.worldCupCampaigns || []).some(c => c.year === completedSeasonYear) &&
-        !(state.trophyHistory || []).some(t => t.year === completedSeasonYear && t.name === 'World Cup');
+      if (!queuedPostSeasonEvent) {
+        // Check if this summer hosts an eligible World Cup invitation so background season events don't collide with it
+        const isSummerWorldCupInviteYear =
+          !isSackedRelegation &&
+          !sackedJobOffer &&
+          isWorldCupYear(completedSeasonYear) &&
+          isDirectorWorldCupEligible(state.club.tier, state.reputation) &&
+          !(state.worldCupCampaigns || []).some(c => c.year === completedSeasonYear) &&
+          !(state.trophyHistory || []).some(t => t.year === completedSeasonYear && t.name === 'World Cup');
 
-      // Proactive Poaching (Executive Headhunting) Check for Successful Directors
-      const isPromotedThisSeason = nextTier < seasonLeague;
-      const totalCareerTrophiesNow = Math.max(
-        state.totals?.trophies || 0,
-        state.trophyHistory?.length || 0,
-        state.trophies?.length || 0
-      );
-      const isMajorContinentalTriumph = Boolean(trophiesThisYear.cl || trophiesThisYear.cwc);
-      const hasSettledTenure =
-        isMajorContinentalTriumph ||
-        ((state.yearsAtCurrentClub || 0) >= 2 &&
-          state.lastPoachDeclinedYear !== completedSeasonYear - 1);
+        // Proactive Poaching (Executive Headhunting) Check for Successful Directors
+        const isPromotedThisSeason = nextTier < seasonLeague;
+        const totalCareerTrophiesNow = Math.max(
+          state.totals?.trophies || 0,
+          state.trophyHistory?.length || 0,
+          state.trophies?.length || 0
+        );
+        const isMajorContinentalTriumph = Boolean(trophiesThisYear.cl || trophiesThisYear.cwc);
+        const hasSettledTenure =
+          isMajorContinentalTriumph ||
+          ((state.yearsAtCurrentClub || 0) >= 2 &&
+            state.lastPoachDeclinedYear !== completedSeasonYear - 1);
 
-      const isElitePoachTarget =
-        !isSackedRelegation &&
-        !sackedJobOffer &&
-        !state.madeCupFinal &&
-        !isSummerWorldCupInviteYear &&
-        hasSettledTenure &&
-        (wonTrophy ||
-          (state.reputation >= 85 && approxPos <= 5) ||
-          (state.reputation >= 78 && totalCareerTrophiesNow >= 2 && approxPos <= 6));
-      const isRisingPoachTarget =
-        !isSackedRelegation &&
-        !sackedJobOffer &&
-        !state.madeCupFinal &&
-        !isSummerWorldCupInviteYear &&
-        hasSettledTenure &&
-        !isElitePoachTarget &&
-        (isPromotedThisSeason || approxPos === 1 || (approxPos <= 3 && state.reputation >= 65));
+        const isElitePoachTarget =
+          !isSackedRelegation &&
+          !sackedJobOffer &&
+          !state.madeCupFinal &&
+          !isSummerWorldCupInviteYear &&
+          hasSettledTenure &&
+          (wonTrophy ||
+            (state.reputation >= 85 && approxPos <= 5) ||
+            (state.reputation >= 78 && totalCareerTrophiesNow >= 2 && approxPos <= 6));
+        const isRisingPoachTarget =
+          !isSackedRelegation &&
+          !sackedJobOffer &&
+          !state.madeCupFinal &&
+          !isSummerWorldCupInviteYear &&
+          hasSettledTenure &&
+          !isElitePoachTarget &&
+          (isPromotedThisSeason || approxPos === 1 || (approxPos <= 3 && state.reputation >= 65));
 
-      const poachRoll = Math.random();
-      const poachChance =
-        !hasSettledTenure || state.madeCupFinal || isSummerWorldCupInviteYear
-          ? 0
-          : isMajorContinentalTriumph || (wonTrophy && state.reputation >= 85) || (state.reputation >= 95 && approxPos <= 4)
-          ? 0.55
-          : isElitePoachTarget
-          ? 0.40
-          : isRisingPoachTarget
-          ? 0.30
-          : 0;
+        const poachRoll = Math.random();
+        const poachChance =
+          !hasSettledTenure || state.madeCupFinal || isSummerWorldCupInviteYear
+            ? 0
+            : isMajorContinentalTriumph || (wonTrophy && state.reputation >= 85) || (state.reputation >= 95 && approxPos <= 4)
+            ? 0.55
+            : isElitePoachTarget
+            ? 0.40
+            : isRisingPoachTarget
+            ? 0.30
+            : 0;
 
-      if (poachChance > 0 && poachRoll < poachChance) {
-        const rawPoachCandidates = (generateJobOffers(state, cleanNewClubsDb, 5) || []).filter(Boolean);
-        const poachedClubs = rawPoachCandidates
-          .filter(c => !c.isInsolventGiant && (c.tier === 1 || c.tier < state.club.tier || c.baseOvr >= state.club.baseOvr + 2))
-          .slice(0, 3)
-          .map(c => {
-            const baseStartBudget = getStartingBudget(c.tier || 1, c.country || 'GER');
-            const normalizedCurrentBudget = c.currentBudget != null
-              ? parseAndNormalizeModBudget(c.currentBudget, c.tier || 1, c.country || 'GER')
-              : baseStartBudget;
-            const warChestBudget = Math.round(Math.max(baseStartBudget, normalizedCurrentBudget) * 1.15);
-            return {
-              ...c,
-              offerBudget: warChestBudget,
-              narrative: isElitePoachTarget
-                ? `Proactive Poaching Mandate: Impressed by your ${totalCareerTrophiesNow} career ${totalCareerTrophiesNow === 1 ? 'trophy' : 'trophies'} and ${state.reputation} Reputation at ${state.club.name}, ${c.name}'s board is offering an enhanced +15% transfer war chest to lure you away immediately.`
-                : `Headhunter Poaching Approach: Following your standout campaign with ${state.club.name}, ${c.name} has targeted you as their #1 Sporting Director candidate with an enhanced transfer budget.`,
-            };
-          });
+        if (poachChance > 0 && poachRoll < poachChance) {
+          const rawPoachCandidates = (generateJobOffers(state, cleanNewClubsDb, 5) || []).filter(Boolean);
+          const poachedClubs = rawPoachCandidates
+            .filter(c => !c.isInsolventGiant && (c.tier === 1 || c.tier < state.club.tier || c.baseOvr >= state.club.baseOvr + 2))
+            .slice(0, 3)
+            .map(c => {
+              const baseStartBudget = getStartingBudget(c.tier || 1, c.country || 'GER');
+              const normalizedCurrentBudget = c.currentBudget != null
+                ? parseAndNormalizeModBudget(c.currentBudget, c.tier || 1, c.country || 'GER')
+                : baseStartBudget;
+              const warChestBudget = Math.round(Math.max(baseStartBudget, normalizedCurrentBudget) * 1.15);
+              return {
+                ...c,
+                offerBudget: warChestBudget,
+                narrative: isElitePoachTarget
+                  ? `Proactive Poaching Mandate: Impressed by your ${totalCareerTrophiesNow} career ${totalCareerTrophiesNow === 1 ? 'trophy' : 'trophies'} and ${state.reputation} Reputation at ${state.club.name}, ${c.name}'s board is offering an enhanced +15% transfer war chest to lure you away immediately.`
+                  : `Headhunter Poaching Approach: Following your standout campaign with ${state.club.name}, ${c.name} has targeted you as their #1 Sporting Director candidate with an enhanced transfer budget.`,
+              };
+            });
 
-        if (poachedClubs.length > 0) {
-          setTimeout(() => {
-            if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-            enqueueEvent({
+          if (poachedClubs.length > 0) {
+            queuedPostSeasonEvent = {
               id: 'proactive_poach_' + Date.now(),
               type: 'job_offer',
               isForced: false,
@@ -12786,20 +12786,46 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                   : `Dein Erfolg bei ${state.club.name} hat andere Vorstände auf den Plan gerufen. Folgende Vereine versuchen aktiv, dich abzuwerben:`,
               },
               clubs: poachedClubs,
-            });
-          }, 600);
-          return;
+            };
+          }
+        }
+
+        if (!queuedPostSeasonEvent) {
+          // Random Season Event (85% chance per non-World-Cup season, or 100% if madeCupFinal)
+          const eventRoll = Math.random();
+          if (!isSummerWorldCupInviteYear && (state.madeCupFinal || eventRoll < 0.85)) {
+            shouldTriggerRandomAfterCommit = true;
+          }
         }
       }
+    }
 
-      // Random Season Event (85% chance per non-World-Cup season, or 100% if madeCupFinal)
-      const eventRoll = Math.random();
-      if (!isSummerWorldCupInviteYear && (state.madeCupFinal || eventRoll < 0.85)) {
-        setTimeout(() => {
-          if (careerSessionIdRef.current !== postSeasonSessionId || !latestGameStateRef.current) return;
-          triggerRandomSeasonEvent(state);
-        }, 600);
-      }
+    // Commit everything atomically in one React batch so SeasonFinishModal opens with finalized state & zero mid-wrapup thrash
+    latestGameStateRef.current = state;
+    setShowMidSeasonModal(false);
+    setShowMidSeasonDilemmaModal(false);
+    setShowSimulatingOverlay(false);
+    setDecisionDay(null);
+    setCupRun(null);
+    setActiveModal(null);
+    setInlineSim((prevSim) => ({
+      ...prevSim,
+      active: false,
+      currentIdx: 0,
+      startIdx: 0,
+      targetEndIdx: 0,
+      isSecondHalf: false,
+      subTick: 0,
+      schedule: [],
+    }));
+    setClubsDb(cleanNewClubsDb);
+    setGameState(state);
+    setSeasonFinishData(finishDataPayload);
+
+    if (queuedPostSeasonEvent) {
+      enqueueEvent(queuedPostSeasonEvent);
+    } else if (shouldTriggerRandomAfterCommit) {
+      triggerRandomSeasonEvent(state);
     }
   } catch (err: any) {
       console.error('Error during handleSimulateSeason:', err);
@@ -12808,9 +12834,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         latestGameStateRef.current || gameState,
         `handleSimulateSeason (${isStartPhase ? '1st Half' : '2nd Half'})`
       );
-      // If an unexpected error occurred during 2nd-half completion, ensure we NEVER trap the user in the Winter Transfer Window ('mid') or drop their completed season history!
+      // If an unexpected error occurred during 2nd-half completion, ensure we NEVER trap the user in the Winter Transfer Window ('mid') or skip the Season Wrap-Up reset!
       if (!isStartPhase) {
-        let recoveredFinishPayload: any = null;
+        const recoveryBase = latestGameStateRef.current || gameState;
+        const recoveredFinishPayload = recoveryBase
+          ? buildFallbackSeasonFinishPayload(recoveryBase, {
+              completedHistorySnap,
+              completedSeasonYearSnap,
+            })
+          : null;
         setGameState(prev => {
           if (!prev) return prev;
           const fallbackHist = completedHistorySnap || prev.history || [];
@@ -12819,42 +12851,20 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             prev.year,
             completedSeasonYearSnap != null ? completedSeasonYearSnap + 1 : 0,
             maxFallbackHistYr > 0 ? maxFallbackHistYr + 1 : 0,
-            (prev.startYear || prev.year) + fallbackHist.length
+            (prev.startYear || prev.year) + Math.max(1, fallbackHist.length)
           );
-          const latestSeasonEntry = fallbackHist.length > 0 ? fallbackHist[fallbackHist.length - 1] : null;
-          if (!prev.pendingSeasonFinishData && latestSeasonEntry) {
-            recoveredFinishPayload = {
-              year: latestSeasonEntry.year || completedSeasonYearSnap || prev.year,
-              clubName: latestSeasonEntry.clubName || prev.club.name,
-              clubColor: prev.club.color,
-              clubLogo: prev.club.logo,
-              tier: latestSeasonEntry.tier || prev.club.tier || 1,
-              nextLeague: prev.club.tier || 1,
-              nextTier: prev.club.tier || 1,
-              pos: latestSeasonEntry.pos || 10,
-              wins: latestSeasonEntry.wins || 0,
-              draws: latestSeasonEntry.draws || 0,
-              losses: latestSeasonEntry.losses || 0,
-              pts: latestSeasonEntry.pts || 0,
-              gf: latestSeasonEntry.gf || 0,
-              ga: latestSeasonEntry.ga || 0,
-              revenue: latestSeasonEntry.revenue || 0,
-              wages: latestSeasonEntry.wages || 0,
-              netProfit: (latestSeasonEntry.revenue || 0) - (latestSeasonEntry.wages || 0),
-              endBudget: prev.budget,
-              trophiesThisYear: latestSeasonEntry.trophies || {},
-              euroNextSeason: null,
-              newBaseOvr: prev.club.baseOvr,
-              startOvr: prev.club.baseOvr,
-              seasonStartOvr: prev.club.baseOvr,
-              totalSkillPoints: prev.skillPoints || 0,
-            };
-          }
+          const payloadForPrev =
+            prev.pendingSeasonFinishData ||
+            recoveredFinishPayload ||
+            buildFallbackSeasonFinishPayload(prev, {
+              completedHistorySnap,
+              completedSeasonYearSnap,
+            });
           const recovered: GameState = {
             ...prev,
             seasonPhase: 'start',
             pendingSeasonState: null,
-            pendingSeasonFinishData: prev.pendingSeasonFinishData || recoveredFinishPayload,
+            pendingSeasonFinishData: payloadForPrev,
             year: safeRecoveredYear,
             seasonCount: Math.max(prev.seasonCount || 1, fallbackHist.length + 1, safeRecoveredYear - (prev.startYear || prev.year) + 1),
             history: fallbackHist,
@@ -12869,6 +12879,23 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           return recovered;
         });
         if (recoveredFinishPayload) {
+          seasonFinishClosingRef.current = false;
+          setShowMidSeasonModal(false);
+          setShowMidSeasonDilemmaModal(false);
+          setShowSimulatingOverlay(false);
+          setDecisionDay(null);
+          setCupRun(null);
+          setActiveModal(null);
+          setInlineSim((prevSim) => ({
+            ...prevSim,
+            active: false,
+            currentIdx: 0,
+            startIdx: 0,
+            targetEndIdx: 0,
+            isSecondHalf: false,
+            subTick: 0,
+            schedule: [],
+          }));
           setSeasonFinishData(recoveredFinishPayload);
         }
       }
@@ -12942,7 +12969,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           isForced: true
        } as any;
     } else {
-       chosenEvent = generateRandomEvent(currentState);
+       chosenEvent = generateRandomEvent(currentState, isModActive);
     }
     
     if (chosenEvent) {
@@ -12984,6 +13011,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         saveHighscore(updated);
         safeStorageRemove('local', LOCAL_STORAGE_KEY);
         removeFromIndexedDB(LOCAL_STORAGE_KEY);
+        latestGameStateRef.current = updated;
         setGameState(updated);
         popEvent();
         showToast(lang === 'de' ? 'Karriere beendet.' : 'Career ended.', 'info');
@@ -13060,7 +13088,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         const minimumFloor = Math.max(1, tierAvg - 10);
         const halvedOvr = Math.max(minimumFloor, Math.floor(updated.club.baseOvr * dropRatio));
         updated.club.baseOvr = halvedOvr;
+        updated.club.ovr = halvedOvr;
         updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, halvedOvr);
+        updated.boardTargetFinish = calculateInitialBoardTarget(halvedOvr, tierAvg, updated.club.tier);
         
         updated.club.morale = 10; // Critical low morale
         updated.budget = 0; // Reset bankBalance to 0
@@ -13119,7 +13149,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         const bottomLeagueAvgOvr = getLeagueInfo(bottomTier, updated.club.country || 'GER').avgOvr || 30;
         updated.club.tier = bottomTier;
         updated.club.baseOvr = bottomLeagueAvgOvr; // Baseline average for bottom tier
+        updated.club.ovr = bottomLeagueAvgOvr;
         updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, bottomLeagueAvgOvr);
+        updated.boardTargetFinish = calculateInitialBoardTarget(bottomLeagueAvgOvr, bottomLeagueAvgOvr, bottomTier);
         updated.reputation = 10;
         updated.budget = 0; // Reset bankBalance
         updated.seasonsInDebt = 0;
@@ -16246,7 +16278,26 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
   );
   const quickActions: QuickActionItem[] = gameState
     ? [
-        { id: 'sim', label: gameState.seasonPhase === 'mid' ? 'Simulate 2nd Half' : 'Simulate 1st Half', category: 'Matchday', icon: 'fa-play', onSelect: () => { setActiveTab('overview'); handleSimulateSeason(); } },
+        {
+          id: 'sim',
+          label: gameState.pendingSeasonFinishData
+            ? 'Open Season Wrap-Up'
+            : gameState.seasonPhase === 'mid'
+            ? 'Simulate 2nd Half'
+            : 'Simulate 1st Half',
+          category: 'Matchday',
+          icon: gameState.pendingSeasonFinishData ? 'fa-trophy' : 'fa-play',
+          onSelect: () => {
+            if (seasonFinishData || gameState.pendingSeasonFinishData) {
+              seasonFinishClosingRef.current = false;
+              setActiveModal(null);
+              setSeasonFinishData(seasonFinishData || gameState.pendingSeasonFinishData);
+              return;
+            }
+            setActiveTab('overview');
+            handleSimulateSeason();
+          },
+        },
         { id: 'transfers', label: 'Open Transfer Market', category: 'Squad', icon: 'fa-right-left', onSelect: () => setShowTransferModal(true) },
         { id: 'coaches', label: 'Coach Market & Staff', category: 'Squad', icon: 'fa-user-tie', onSelect: () => { setCoachMarketTab('market'); setShowCoachMarketModal(true); } },
         { id: 'academy', label: 'Youth Academy', category: 'Squad', icon: 'fa-seedling', onSelect: () => setShowYouthModal(true) },
@@ -16387,7 +16438,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         quickActions={quickActions}
         onOpenManagerProfile={() => setShowProfileModal(true)}
         isSimulating={inlineSim.active}
+        isFinalizing={isSimulating && !inlineSim.active}
         onQuickSimulate={() => {
+          const pendingWrapup = seasonFinishData || latestGameStateRef.current?.pendingSeasonFinishData || gameState?.pendingSeasonFinishData;
+          if (pendingWrapup && !gameState?.isCareerOver) {
+            seasonFinishClosingRef.current = false;
+            setActiveModal(null);
+            setSeasonFinishData(pendingWrapup);
+            return;
+          }
           if (inlineSim.active) {
             handleSkipInlineSim();
             return;
@@ -16485,7 +16544,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onShowLeaderboard={() => handleViewModeChange('leaderboard')}
               globalHighscores={highscores}
               onContinueEndless={() => {
-                setGameState((prev) => prev ? { ...prev, isCareerOver: false, endlessModeActive: true } : prev);
+                const latest = latestGameStateRef.current || gameState;
+                if (!latest) return;
+                const next: GameState = { ...latest, isCareerOver: false, endlessModeActive: true };
+                latestGameStateRef.current = next;
+                setGameState(next);
                 showToast('Endless Mode activated!', 'success');
               }}
               onOpenWorldCupHistory={() => setShowWorldCupHistory(true)}
@@ -16507,46 +16570,93 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                   reputation: gameState.reputation,
                   isPublic: gameState.isPublic,
                 });
+                const isRecoveredSolvent = gameState.budget >= 0 && (gameState.seasonsInDebt || 0) > 0;
                 const isStructured = finHealth.isStructuredEligible;
                 const isExtreme = finHealth.isExtremeLeverage;
-                const isDefTactic = gameState.tactic === 'Defensive' || gameState.tactic === 'Catenaccio' || gameState.tactic === 'Park the Bus';
-                const maxDebtYears = isDefTactic ? 4 : 3;
+                const maxDebtYears = INSOLVENCY_MAX_DEBT_SEASONS;
+                const bannerTheme = isRecoveredSolvent
+                  ? {
+                      box: 'bg-emerald-50 border-emerald-200',
+                      iconWrap: 'bg-emerald-100 text-emerald-800',
+                      icon: 'fa-shield-check',
+                      title: 'text-emerald-900',
+                      pill: 'bg-emerald-100 text-emerald-900 border-emerald-200',
+                      body: 'text-emerald-800',
+                      btn: 'bg-emerald-800 hover:bg-emerald-900 text-white',
+                    }
+                  : isStructured
+                  ? {
+                      box: 'bg-amber-50 border-amber-200',
+                      iconWrap: 'bg-amber-100 text-amber-800',
+                      icon: 'fa-building-columns',
+                      title: 'text-amber-900',
+                      pill: 'bg-amber-100 text-amber-900 border-amber-200',
+                      body: 'text-amber-800',
+                      btn: 'bg-amber-800 hover:bg-amber-900 text-white',
+                    }
+                  : {
+                      box: 'bg-rose-50 border-rose-200',
+                      iconWrap: 'bg-rose-100 text-rose-700',
+                      icon: 'fa-triangle-exclamation',
+                      title: 'text-rose-800',
+                      pill: 'bg-rose-100 text-rose-800 border-rose-200',
+                      body: 'text-rose-800',
+                      btn: 'bg-rose-700 hover:bg-rose-800 text-white',
+                    };
                 return (
-                  <div className={`w-full ${isStructured ? 'bg-amber-50 border-amber-200' : 'bg-rose-50 border-rose-200'} border rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3`}>
+                  <div
+                    data-testid="debt-status-banner"
+                    className={`w-full ${bannerTheme.box} border rounded-2xl p-3 sm:p-3.5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3`}
+                  >
                     <div className="flex items-start sm:items-center gap-2.5 sm:gap-3 min-w-0">
-                      <div className={`w-8 h-8 rounded-full ${isStructured ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-700'} flex items-center justify-center shrink-0`}>
-                        <i className={`fas ${isStructured ? 'fa-building-columns' : 'fa-triangle-exclamation'} text-sm`}></i>
+                      <div className={`w-8 h-8 rounded-full ${bannerTheme.iconWrap} flex items-center justify-center shrink-0`}>
+                        <i className={`fas ${bannerTheme.icon} text-sm`}></i>
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                          <span className={`${isStructured ? 'text-amber-900' : 'text-rose-800'} font-extrabold text-xs uppercase tracking-wide`}>
-                            {isExtreme ? 'FFP Leverage Crisis' : isStructured ? 'Structured Debt' : 'Bankruptcy Risk'}
+                          <span className={`${bannerTheme.title} font-extrabold text-xs uppercase tracking-wide`}>
+                            {isRecoveredSolvent
+                              ? 'Debt Recovery On Track'
+                              : isExtreme
+                              ? 'FFP Leverage Crisis'
+                              : isStructured
+                              ? 'Structured Debt'
+                              : 'Bankruptcy Risk'}
                           </span>
-                          <span className={`${isStructured ? 'bg-amber-100 text-amber-900 border-amber-200' : 'bg-rose-100 text-rose-800 border-rose-200'} border font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none`}>
+                          <span className={`${bannerTheme.pill} border font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none`}>
                             Credit {finHealth.rating} · {finHealth.overdraftAprPct}% APR
                           </span>
-                          {!isStructured && (
+                          {!isStructured && !isRecoveredSolvent && (
                             <span className="bg-rose-100 text-rose-800 border border-rose-200 font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none">
                               Year {Math.min(maxDebtYears, (gameState.seasonsInDebt || 0) + (gameState.budget < 0 ? 1 : 0))} / {maxDebtYears}
                             </span>
                           )}
+                          {isStructured && (gameState.seasonsInDebt || 0) > 0 && (
+                            <span className="bg-amber-100 text-amber-900 border border-amber-200 font-bold text-[10px] px-1.5 py-0.5 rounded uppercase tabular-nums leading-none">
+                              Timer Paused ({gameState.seasonsInDebt} / {maxDebtYears})
+                            </span>
+                          )}
                         </div>
-                        <p className={`text-[11px] sm:text-xs ${isStructured ? 'text-amber-800' : 'text-rose-800'} mt-0.5 leading-snug`}>
-                          {isExtreme
+                        <p className={`text-[11px] sm:text-xs ${bannerTheme.body} mt-0.5 leading-snug`}>
+                          {isRecoveredSolvent
+                            ? `Treasury back in the black (+${formatMoney(gameState.budget, gameState.club.country)}). Finishing the season solvent clears your ${gameState.seasonsInDebt}/${maxDebtYears} insolvency strike.`
+                            : isExtreme
                             ? `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (>65% credit ceiling). FFP point deductions & ${finHealth.overdraftAprPct}% distressed APR active even with operating profit.`
                             : isStructured
-                            ? `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (${finHealth.overdraftAprPct}% APR). Operating profit pauses insolvency timer while under 65% leverage.`
+                            ? `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (${finHealth.overdraftAprPct}% APR). Positive operating net (+${formatMoney(financials.net, gameState.club.country)}) pauses the insolvency timer with 0 FFP point deductions while under 65% leverage.`
                             : `-${formatMoney(Math.abs(gameState.budget), gameState.club.country)} deficit (${finHealth.overdraftAprPct}% APR). ${maxDebtYears} red seasons trigger insolvency & point deductions.`}
                         </p>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={handleSellPlayer}
-                      className={`${isStructured ? 'bg-amber-800 hover:bg-amber-900 text-white' : 'bg-rose-700 hover:bg-rose-800 text-white'} text-xs font-bold px-3.5 py-2 sm:py-1.5 rounded-xl transition cursor-pointer shrink-0 w-full sm:w-auto text-center`}
-                    >
-                      Sell Players
-                    </button>
+                    {!isRecoveredSolvent && (
+                      <button
+                        type="button"
+                        onClick={handleSellPlayer}
+                        className={`${bannerTheme.btn} text-xs font-bold px-3.5 py-2 sm:py-1.5 rounded-xl transition cursor-pointer shrink-0 w-full sm:w-auto text-center`}
+                      >
+                        Sell Players
+                      </button>
+                    )}
                   </div>
                 );
               })()
@@ -16554,7 +16664,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
             {/* Pending Event Editorial Modal Overlay */}
             <AnimatePresence>
-              {pendingEvent && isValidGameEvent(pendingEvent) && !isSimulating && !showSimulatingOverlay && !showMidSeasonDilemmaModal && !seasonFinishData && !decisionDay && !activeModal && !offSeasonEvent && !activeTransferSaga && !internationalTournament && !cupRun && !showMidSeasonModal && !showPressureModal && !showWinterCampModal && !showCoachMarketModal && !pressRelease && !dossierCoach && (
+              {pendingEvent && isValidGameEvent(pendingEvent) && !isSimulating && !showSimulatingOverlay && !showMidSeasonDilemmaModal && !seasonFinishData && !gameState?.pendingSeasonFinishData && !decisionDay && !activeModal && !offSeasonEvent && !activeTransferSaga && !internationalTournament && !cupRun && !showMidSeasonModal && !showPressureModal && !showWinterCampModal && !showCoachMarketModal && !pressRelease && !dossierCoach && (
                 <motion.div key={`event-modal-${pendingEvent?.id || Date.now()}`} initial={{ opacity: 0, scale: 0.96, y: 14 }} animate={{ opacity: 1, scale: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96, y: -10 }} transition={{ type: 'spring', stiffness: 300, damping: 26 }} className="fixed inset-0 z-[10000] flex flex-col items-center justify-center bg-[#18191F]/45 backdrop-blur-sm p-2.5 sm:p-4 overflow-y-auto overscroll-contain">
                   <div className={`w-full max-h-[92vh] sm:max-h-[88vh] my-auto overflow-y-auto custom-scrollbar overscroll-contain shrink-0 ${pendingEvent?.type === 'job_offer' ? 'max-w-xl sm:max-w-2xl' : 'max-w-md'}`}>
                     <EventUI
@@ -16579,6 +16689,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               financials={financials}
               actionCosts={actionCosts}
               inlineSim={inlineSim}
+              isSimulating={isSimulating}
               supercupEligibility={supercupEligibility}
               cameraAngle={cameraAngle}
               onCameraChange={(cam) => setCameraAngle(cam)}
@@ -16588,6 +16699,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onOpenSupercup={() => setShowSupercupModal(true)}
               onSelectPitchDesign={handleSelectPitchDesign}
               onSelectStadiumStyle={handleSelectStadiumStyle}
+              onSelectStadiumBlueprint={handleSelectStadiumBlueprint}
               onSelectStadiumRoof={handleSelectStadiumRoof}
               onSelectStadiumFloodlight={handleSelectStadiumFloodlight}
               onSelectStadiumScoreboard={handleSelectStadiumScoreboard}
@@ -16657,7 +16769,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onOpenPrestige={() => setShowPrestigeModal(true)}
               onOpenShields={() => setShowShieldsModal(true)}
               onResign={handleResign}
-              recentSponsorName={recentSponsorName || gameState.stadiumNamingRights?.partnerName}
+              recentSponsorName={
+                recentSponsorName ||
+                getOfficialModClubSponsor(gameState.club, isModActive) ||
+                gameState.stadiumNamingRights?.partnerName
+              }
             />
           </div>
         )}
@@ -16972,36 +17088,31 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             }
           }}
           onInitMarket={(pool) => {
-             setGameState(prev => {
-                if (!prev || (prev.coachMarketPool && prev.coachMarketPool.length > 0)) return prev;
-                return { ...prev, coachMarketPool: pool };
-             });
+             const latest = latestGameStateRef.current || gameState;
+             if (!latest || (latest.coachMarketPool && latest.coachMarketPool.length > 0)) return;
+             const next: GameState = { ...latest, coachMarketPool: pool };
+             latestGameStateRef.current = next;
+             setGameState(next);
           }}
           onScout={(coachId) => {
              const latest = latestGameStateRef.current || gameState;
              if (!latest || !evaluateCoachScoutGuard(latest, coachId).allowed) return;
-             let scouted = false;
-             setGameState(prev => {
-                if (!prev || !evaluateCoachScoutGuard(prev, coachId).allowed) return prev;
-                scouted = true;
-                const existing = prev.scoutedCoachIds || [];
-                const updatedScouted = existing.includes(coachId) ? existing : [...existing, coachId];
-                const currentPool = (prev.coachMarketPool && prev.coachMarketPool.length > 0)
-                  ? prev.coachMarketPool
-                  : undefined;
-                const updatedPool = currentPool
-                  ? currentPool.map(c => (c.id === coachId ? { ...c, isScouted: true } : c))
-                  : undefined;
-                const next = { 
-                  ...prev, 
-                  skillPoints: Math.max(0, (prev.skillPoints || 0) - 1),
-                  scoutedCoachIds: updatedScouted,
-                  ...(updatedPool ? { coachMarketPool: updatedPool } : {})
-                };
-                latestGameStateRef.current = next;
-                return next;
-             });
-             if (!scouted) return;
+             const existing = latest.scoutedCoachIds || [];
+             const updatedScouted = existing.includes(coachId) ? existing : [...existing, coachId];
+             const currentPool = (latest.coachMarketPool && latest.coachMarketPool.length > 0)
+               ? latest.coachMarketPool
+               : undefined;
+             const updatedPool = currentPool
+               ? currentPool.map(c => (c.id === coachId ? { ...c, isScouted: true } : c))
+               : undefined;
+             const next: GameState = { 
+               ...latest, 
+               skillPoints: Math.max(0, (latest.skillPoints || 0) - 1),
+               scoutedCoachIds: updatedScouted,
+               ...(updatedPool ? { coachMarketPool: updatedPool } : {})
+             };
+             latestGameStateRef.current = next;
+             setGameState(next);
              showToast(
                lang === 'de' 
                  ? 'Trainer gescoutet (-1 DP)! Taktischer OVR-Einfluss und Eigenschaften aufgedeckt.' 
@@ -17019,51 +17130,34 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               return;
             }
 
-            let hired = false;
-            setGameState(prev => {
-              if (!prev) return prev;
-              const prevCreditLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-              if (!evaluateCoachHireGuard(prev, coach, prevCreditLimit).allowed) return prev;
-              hired = true;
-              const updated = { ...prev, club: { ...prev.club }, severances: [...(prev.severances || [])] };
-
-              updated.budget = adjustBudget(updated.budget, -coach.cost);
-              updated.coachTenure = 0;
-              updated.hasNewManagerBounce = true;
-              const preHireOvr = updated.club.baseOvr;
-              updated.club.baseOvr = adjustOvr(updated.club.baseOvr, coach.ovrBoost); // Apply new boost
-              updated.club.ovr = updated.club.baseOvr;
-              const actualHireBoost = updated.club.baseOvr - preHireOvr;
-              updated.currentCoach = { ...coach, appliedOvrBoost: actualHireBoost };
-              updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-              updated.ovrHistory = recordOvrHistoryEntry(
-                updated.ovrHistory,
-                updated.year,
-                actualHireBoost,
-                `Appointed Head Coach: ${coach.name}`
-              );
-              if (coach.strength === 'Youth Focus' && !coach.isReserveCoach && (updated.club.academyLevel || 1) < 5 && (updated.academyUpgradedThisSeason || 0) === 0) {
-                const nextAcad = Math.min(5, (updated.club.academyLevel || 1) + 1);
-                updated.club.academyLevel = nextAcad;
-                updated.academyUpgradedThisSeason = (updated.academyUpgradedThisSeason || 0) + 1;
-                if (updated.boardVision) {
-                  updated.boardVision = applyFacilityUpgradeToBoardVision(updated.boardVision, 'academy', nextAcad);
-                }
-              } else if (coach.strength === 'Top Facilities' && (updated.club.medicalLevel || 1) < 5 && (updated.medicalUpgradedThisSeason || 0) === 0) {
-                const nextMed = Math.min(5, (updated.club.medicalLevel || 1) + 1);
-                updated.club.medicalLevel = nextMed;
-                updated.medicalUpgradedThisSeason = (updated.medicalUpgradedThisSeason || 0) + 1;
-                if (updated.boardVision) {
-                  updated.boardVision = applyFacilityUpgradeToBoardVision(updated.boardVision, 'medical');
-                }
-              }
-              if (updated.coachMarketPool) {
-                updated.coachMarketPool = updated.coachMarketPool.filter(c => c.id !== coach.id);
-              }
-              latestGameStateRef.current = updated;
-              return updated;
-            });
-            if (!hired) return;
+            const updated: GameState = { ...latest, club: { ...latest.club }, severances: [...(latest.severances || [])] };
+            updated.budget = adjustBudget(updated.budget, -coach.cost);
+            updated.coachTenure = 0;
+            updated.hasNewManagerBounce = true;
+            const preHireOvr = updated.club.baseOvr;
+            updated.club.baseOvr = adjustOvr(updated.club.baseOvr, coach.ovrBoost); // Apply new boost
+            updated.club.ovr = updated.club.baseOvr;
+            const actualHireBoost = updated.club.baseOvr - preHireOvr;
+            updated.currentCoach = { ...coach, appliedOvrBoost: actualHireBoost };
+            updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+            updated.ovrHistory = recordOvrHistoryEntry(
+              updated.ovrHistory,
+              updated.year,
+              actualHireBoost,
+              `Appointed Head Coach: ${coach.name}`
+            );
+            // Coach facility preferences boost morale when infrastructure meets their standard instead of granting free facility tiers
+            if (
+              (coach.strength === 'Youth Focus' && !coach.isReserveCoach && (updated.club.academyLevel || 1) >= 3) ||
+              (coach.strength === 'Top Facilities' && (updated.club.medicalLevel || 1) >= 3)
+            ) {
+              updated.club.morale = Math.min(100, (updated.club.morale ?? 80) + 4);
+            }
+            if (updated.coachMarketPool) {
+              updated.coachMarketPool = updated.coachMarketPool.filter(c => c.id !== coach.id);
+            }
+            latestGameStateRef.current = updated;
+            setGameState(updated);
             setPressRelease({ action: 'hire', coachName: coach.name, coachStyle: coach.style });
           }}
           onRenew={(years = 2) => {
@@ -17075,30 +17169,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               showToast(preGuard.reason || 'Cannot extend contract.', 'error');
               return;
             }
-            let renewedYearsAdded = preGuard.actualYearsToAdd;
-            let renewedTotal = preGuard.newTotalYears;
-            let renewed = false;
-            setGameState(prev => {
-              if (!prev || !prev.currentCoach) return prev;
-              const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-              const guard = evaluateCoachRenewGuard(prev, years, prevLimit);
-              if (!guard.allowed || !guard.actualYearsToAdd || !guard.newTotalYears) return prev;
-              renewed = true;
-              renewedYearsAdded = guard.actualYearsToAdd;
-              renewedTotal = guard.newTotalYears;
-              const nextState = {
-                ...prev,
-                budget: adjustBudget(prev.budget, -prev.currentCoach.cost),
-                currentCoach: {
-                  ...prev.currentCoach,
-                  contractYearsLeft: guard.newTotalYears,
-                  extendedThisSeason: true,
-                } as any,
-              };
-              latestGameStateRef.current = nextState;
-              return nextState;
-            });
-            if (!renewed) return;
+            const renewedYearsAdded = preGuard.actualYearsToAdd;
+            const renewedTotal = preGuard.newTotalYears;
+            const nextState: GameState = {
+              ...latest,
+              budget: adjustBudget(latest.budget, -latest.currentCoach.cost),
+              currentCoach: {
+                ...latest.currentCoach,
+                contractYearsLeft: renewedTotal,
+                extendedThisSeason: true,
+              } as any,
+            };
+            latestGameStateRef.current = nextState;
+            setGameState(nextState);
             showToast(
               lang === 'de' 
                 ? `Vertrag um ${renewedYearsAdded} Jahr(e) verlängert (Gesamtlaufzeit: ${renewedTotal} Jahre)!` 
@@ -17109,39 +17192,32 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           onFire={() => {
             const latest = latestGameStateRef.current || gameState;
             if (!latest?.currentCoach) return;
-            let sackedName = latest.currentCoach.name;
-            let fired = false;
-            setGameState(prev => {
-              if (!prev || !prev.currentCoach) return prev;
-              fired = true;
-              sackedName = prev.currentCoach.name;
-              const updated = { ...prev, club: { ...prev.club }, severances: [...(prev.severances || [])] };
-              
-              // Remove old coach boost
-              const preFireOvr = updated.club.baseOvr;
-              const fireBoostToRemove = updated.currentCoach.appliedOvrBoost ?? updated.currentCoach.ovrBoost ?? 0;
-              updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -fireBoostToRemove);
-              updated.club.ovr = updated.club.baseOvr;
-              updated.ovrHistory = recordOvrHistoryEntry(
-                updated.ovrHistory,
-                updated.year,
-                updated.club.baseOvr - preFireOvr,
-                `Dismissed Head Coach: ${updated.currentCoach.name}`
-              );
-              const hasMutualConsent = (updated.managerSkills || []).includes('mutual_consent');
-              if (!hasMutualConsent && (updated.currentCoach.cost || 0) > 0 && updated.currentCoach.contractYearsLeft && updated.currentCoach.contractYearsLeft > 0) {
-                 updated.severances.push({ amount: updated.currentCoach.cost, yearsLeft: updated.currentCoach.contractYearsLeft });
-              }
-              updated.currentCoach = undefined;
-              updated.coachTenure = 0;
-              updated.hasNewManagerBounce = false;
-              updated.firedCoachesCount = (updated.firedCoachesCount || 0) + 1;
-              updated.reputation = Math.max(1, (updated.reputation || 50) - 5);
-              updated.club.morale = Math.max(0, (updated.club.morale ?? 100) - 15);
-              latestGameStateRef.current = updated;
-              return updated;
-            });
-            if (!fired) return;
+            const sackedName = latest.currentCoach.name;
+            const updated: GameState = { ...latest, club: { ...latest.club }, severances: [...(latest.severances || [])] };
+            
+            // Remove old coach boost
+            const preFireOvr = updated.club.baseOvr;
+            const fireBoostToRemove = updated.currentCoach.appliedOvrBoost ?? updated.currentCoach.ovrBoost ?? 0;
+            updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -fireBoostToRemove);
+            updated.club.ovr = updated.club.baseOvr;
+            updated.ovrHistory = recordOvrHistoryEntry(
+              updated.ovrHistory,
+              updated.year,
+              updated.club.baseOvr - preFireOvr,
+              `Dismissed Head Coach: ${updated.currentCoach.name}`
+            );
+            const hasMutualConsent = (updated.managerSkills || []).includes('mutual_consent');
+            if (!hasMutualConsent && (updated.currentCoach.cost || 0) > 0 && updated.currentCoach.contractYearsLeft && updated.currentCoach.contractYearsLeft > 0) {
+               updated.severances.push({ amount: updated.currentCoach.cost, yearsLeft: updated.currentCoach.contractYearsLeft });
+            }
+            updated.currentCoach = undefined;
+            updated.coachTenure = 0;
+            updated.hasNewManagerBounce = false;
+            updated.firedCoachesCount = (updated.firedCoachesCount || 0) + 1;
+            updated.reputation = Math.max(1, (updated.reputation || 50) - 5);
+            updated.club.morale = Math.max(0, (updated.club.morale ?? 100) - 15);
+            latestGameStateRef.current = updated;
+            setGameState(updated);
             setPressRelease({ action: 'fire', coachName: sackedName });
           }}
         />
@@ -17181,50 +17257,33 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               showToast(preGuard.reason || 'Dismiss your current head coach before appointing a replacement.', 'warning');
               return;
             }
-            let hired = false;
-            setGameState(prev => {
-              if (!prev) return prev;
-              const prevLimit = getCreditLimitConst(prev.club.tier, prev.club.country || 'GER');
-              if (!evaluateCoachHireGuard(prev, coach, prevLimit).allowed) return prev;
-              hired = true;
-              const updated = { ...prev, club: { ...prev.club }, severances: [...(prev.severances || [])] };
-              updated.budget = adjustBudget(updated.budget, -coach.cost);
-              updated.coachTenure = 0;
-              updated.hasNewManagerBounce = true;
-              const preHireDossierOvr = updated.club.baseOvr;
-              updated.club.baseOvr = adjustOvr(updated.club.baseOvr, coach.ovrBoost);
-              updated.club.ovr = updated.club.baseOvr;
-              const actualHireDossierBoost = updated.club.baseOvr - preHireDossierOvr;
-              updated.currentCoach = { ...coach, appliedOvrBoost: actualHireDossierBoost };
-              updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
-              updated.ovrHistory = recordOvrHistoryEntry(
-                updated.ovrHistory,
-                updated.year,
-                actualHireDossierBoost,
-                `Appointed Head Coach: ${coach.name}`
-              );
-              if (coach.strength === 'Youth Focus' && !coach.isReserveCoach && (updated.club.academyLevel || 1) < 5 && (updated.academyUpgradedThisSeason || 0) === 0) {
-                const nextAcad = Math.min(5, (updated.club.academyLevel || 1) + 1);
-                updated.club.academyLevel = nextAcad;
-                updated.academyUpgradedThisSeason = (updated.academyUpgradedThisSeason || 0) + 1;
-                if (updated.boardVision) {
-                  updated.boardVision = applyFacilityUpgradeToBoardVision(updated.boardVision, 'academy', nextAcad);
-                }
-              } else if (coach.strength === 'Top Facilities' && (updated.club.medicalLevel || 1) < 5 && (updated.medicalUpgradedThisSeason || 0) === 0) {
-                const nextMed = Math.min(5, (updated.club.medicalLevel || 1) + 1);
-                updated.club.medicalLevel = nextMed;
-                updated.medicalUpgradedThisSeason = (updated.medicalUpgradedThisSeason || 0) + 1;
-                if (updated.boardVision) {
-                  updated.boardVision = applyFacilityUpgradeToBoardVision(updated.boardVision, 'medical');
-                }
-              }
-              if (updated.coachMarketPool) {
-                updated.coachMarketPool = updated.coachMarketPool.filter(c => c.id !== coach.id);
-              }
-              latestGameStateRef.current = updated;
-              return updated;
-            });
-            if (!hired) return;
+            const updated: GameState = { ...latest, club: { ...latest.club }, severances: [...(latest.severances || [])] };
+            updated.budget = adjustBudget(updated.budget, -coach.cost);
+            updated.coachTenure = 0;
+            updated.hasNewManagerBounce = true;
+            const preHireDossierOvr = updated.club.baseOvr;
+            updated.club.baseOvr = adjustOvr(updated.club.baseOvr, coach.ovrBoost);
+            updated.club.ovr = updated.club.baseOvr;
+            const actualHireDossierBoost = updated.club.baseOvr - preHireDossierOvr;
+            updated.currentCoach = { ...coach, appliedOvrBoost: actualHireDossierBoost };
+            updated.maxOvrCap = Math.max(updated.maxOvrCap || 0, updated.club.baseOvr);
+            updated.ovrHistory = recordOvrHistoryEntry(
+              updated.ovrHistory,
+              updated.year,
+              actualHireDossierBoost,
+              `Appointed Head Coach: ${coach.name}`
+            );
+            if (
+              (coach.strength === 'Youth Focus' && !coach.isReserveCoach && (updated.club.academyLevel || 1) >= 3) ||
+              (coach.strength === 'Top Facilities' && (updated.club.medicalLevel || 1) >= 3)
+            ) {
+              updated.club.morale = Math.min(100, (updated.club.morale ?? 80) + 4);
+            }
+            if (updated.coachMarketPool) {
+              updated.coachMarketPool = updated.coachMarketPool.filter(c => c.id !== coach.id);
+            }
+            latestGameStateRef.current = updated;
+            setGameState(updated);
             setPressRelease({ action: 'hire', coachName: coach.name, coachStyle: coach.style });
             setDossierCoach(null);
           }}
@@ -17430,9 +17489,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                       lockFirstHalfFrom: nextState.pendingSeasonState,
                       dilemmaChoice: nextState.pendingSeasonState.dilemmaChoice,
                       predictedPointsDeducted: estimateDebtPointDeduction(
-                        nextState.budget,
+                        adjustBudget(nextState.budget, pFin.net),
                         nextState.seasonsInDebt || 0,
-                        pFin.net
+                        pFin.net,
+                        nextState.club.tier || 1,
+                        nextState.club.country || 'GER'
                       ),
                     }),
                   };
@@ -17492,7 +17553,11 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           lang={lang}
           isModActive={isModActive}
           initialTab={customizationModalTab}
-          sponsorName={recentSponsorName || gameState.stadiumNamingRights?.partnerName}
+          sponsorName={
+            recentSponsorName ||
+            getOfficialModClubSponsor(gameState.club, isModActive) ||
+            gameState.stadiumNamingRights?.partnerName
+          }
           onSave={handleSaveCustomization}
           onClose={() => setShowCustomizationModal(false)}
         />
@@ -17641,10 +17706,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               showToast('You need 20 Director Points (DP) to enact a new club identity.', 'error');
               return;
             }
-            let updatedIdentity = false;
             setGameState((prev) => {
               if (!prev || prev.clubIdentity === identity || (prev.skillPoints || 0) < 20) return prev;
-              updatedIdentity = true;
               const next = {
                 ...prev,
                 clubIdentity: identity,
@@ -17653,7 +17716,6 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               latestGameStateRef.current = next;
               return next;
             });
-            if (!updatedIdentity) return;
             showToast(`Macro Club Identity updated to ${identity.toUpperCase()} (-20 DP)!`, 'success');
           }}
         />
@@ -17684,20 +17746,26 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
 
 
-      <AnimatePresence>
-      {seasonFinishData && gameState && !activeModal && !internationalTournament && (
-        <SeasonFinishModal
-          key={`SeasonFinishModal-${seasonFinishData.year || gameState?.year || 'finish'}`}
-          state={gameState}
-          seasonData={seasonFinishData}
-          lang={lang}
-          isModActive={isModActive}
-          clubsDb={clubsDb}
-          onRenewCoach={handleRenewCoachInFinish}
-          onClose={handleCloseSeasonFinish}
-        />
-      )}
-      </AnimatePresence>
+      <SeasonFinishErrorBoundary
+        key={`SeasonFinishBoundary-${seasonFinishData?.year ?? 'idle'}`}
+        seasonData={seasonFinishData}
+        onClose={handleCloseSeasonFinishStable}
+      >
+        <AnimatePresence mode="wait">
+          {seasonFinishData && gameState && !activeModal && !internationalTournament && (
+            <SeasonFinishModal
+              key={`SeasonFinishModal-${seasonFinishData.year ?? 'finish'}`}
+              state={gameState}
+              seasonData={seasonFinishData}
+              lang={lang}
+              isModActive={isModActive}
+              clubsDb={clubsDb}
+              onRenewCoach={handleRenewCoachInFinishStable}
+              onClose={handleCloseSeasonFinishStable}
+            />
+          )}
+        </AnimatePresence>
+      </SeasonFinishErrorBoundary>
 
       <AnimatePresence>
       {offSeasonEvent && gameState && !activeModal && !seasonFinishData && !activeTransferSaga && !internationalTournament && (

@@ -1,10 +1,170 @@
 import React, { useId } from 'react';
-import type { ClubKitVariant } from '../types';
+import type { ClubKitVariant, KitProviderId } from '../types';
 import {
   pickContrastingTone,
+  resolveKitProviderId,
   resolveKitSponsorDisplay,
   sanitizeKitHex,
 } from '../engine/clubKitEngine';
+
+/**
+ * Crisp geometric vector maker marks rendered inside a normalized 24×16 box.
+ * Used both on the right chest / left thigh of the kit preview and inside the Kit Designer picker.
+ */
+function renderProviderMarkPaths(provider: KitProviderId, color: string): React.ReactNode {
+  switch (provider) {
+    case 'none':
+      return null;
+    case 'dreistreifen':
+      // Classic ascending 3-stripe mountain bars
+      return (
+        <g fill={color}>
+          <polygon points="3,14 6.5,14 9,9.5 5.5,9.5" />
+          <polygon points="8.5,14 12,14 15.8,6.5 12.3,6.5" />
+          <polygon points="14,14 17.5,14 22,3 18.5,3" />
+        </g>
+      );
+    case 'pantera':
+      // Dynamic leaping big-cat silhouette
+      return (
+        <path
+          d="M 3 13 C 6 10.5 8.5 8.5 12 7.5 L 15.5 4.2 C 17 3 19.5 3.4 20.5 4.8 L 21.5 6.2 L 19 6.6 C 17.5 7.4 16 9 14.5 10.5 L 17 13.5 L 14.5 13.5 L 12.4 11 C 9.8 11.4 7.5 12.5 5 14 Z"
+          fill={color}
+        />
+      );
+    case 'valkyr':
+      // Bold twin Scandinavian chevrons
+      return (
+        <g fill={color}>
+          <polygon points="4,4 12,8.5 20,4 20,7.2 12,11.7 4,7.2" />
+          <polygon points="4,8.6 12,13.1 20,8.6 20,11.8 12,16 4,11.8" />
+        </g>
+      );
+    case 'corona':
+      // Stylized heroic winged figure emblem
+      return (
+        <g fill={color}>
+          <circle cx="12" cy="3.6" r="1.8" />
+          <path d="M 3 6.2 Q 8 7 12 10 Q 16 7 21 6.2 L 19 9.2 Q 15 10.2 12 14.2 Q 9 10.2 5 9.2 Z" />
+        </g>
+      );
+    case 'diamante':
+      // Heritage interlocking double diamond
+      return (
+        <g fill="none" stroke={color} strokeLinejoin="miter">
+          <polygon points="12,2.5 21.5,8 12,13.5 2.5,8" strokeWidth="1.9" />
+          <polygon points="12,5 17,8 12,11 7,8" strokeWidth="1.4" />
+        </g>
+      );
+    case 'castello':
+      // Sweeping twin-wing crest mark
+      return (
+        <g fill={color}>
+          <path d="M 2.5 4.5 L 10.5 7.2 L 11.5 12.8 L 5.5 9.8 Z" />
+          <path d="M 21.5 4.5 L 13.5 7.2 L 12.5 12.8 L 18.5 9.8 Z" />
+          <polygon points="12,3 14.2,5.6 12,8.2 9.8,5.6" />
+        </g>
+      );
+    case 'solsport':
+      // Athletic swept J-wing mark
+      return (
+        <path
+          d="M 15.5 2.5 L 19 2.5 L 16.2 11.4 C 15.4 13.8 13.2 14.8 10.2 14.8 C 7 14.8 5 13.4 4.4 11 L 7.6 10.2 C 8.1 11.4 9 11.9 10.4 11.9 C 11.9 11.9 12.7 11.2 13.2 9.6 L 14.2 6.4 L 6.5 6.4 L 7.6 3.8 L 15 3.8 Z"
+          fill={color}
+        />
+      );
+    case 'gemelli':
+      // Classic back-to-back twin seated silhouettes
+      return (
+        <g fill={color}>
+          <circle cx="9.2" cy="4.2" r="1.6" />
+          <circle cx="14.8" cy="4.2" r="1.6" />
+          <path d="M 11.2 6.6 L 8 6.6 L 6.5 11 L 3.8 13.8 L 6.8 13.8 L 9.4 11.6 L 11.2 13.8 Z" />
+          <path d="M 12.8 6.6 L 16 6.6 L 17.5 11 L 20.2 13.8 L 17.2 13.8 L 14.6 11.6 L 12.8 13.8 Z" />
+        </g>
+      );
+    case 'stride':
+      // Bold geometric speed-slashed monogram bars
+      return (
+        <g fill={color}>
+          <polygon points="3,4.2 7.2,4.2 6.4,6.1 2.2,6.1" />
+          <polygon points="2.2,7.3 6.8,7.3 6,9.2 1.4,9.2" />
+          <polygon points="1.4,10.4 6.4,10.4 5.6,12.3 0.6,12.3" />
+          <path d="M 8.2 12.3 L 10.6 4.2 L 13.4 4.2 L 15.6 9 L 17.2 4.2 L 20 4.2 L 17.6 12.3 L 14.8 12.3 L 12.6 7.5 L 11 12.3 Z" />
+        </g>
+      );
+    case 'kaze':
+      // Sweeping Japanese aero-ribbon crest
+      return (
+        <path
+          d="M 2.5 12.2 C 5.5 6.5 11.2 3.2 18.8 3.2 C 20.5 3.2 21.5 4.2 20.4 5.4 C 17 9 12.4 10.8 7.5 11.2 C 11.5 12 15.8 11.8 19.8 10.4 L 18.5 13.2 C 13 14.5 7 14.4 2.5 12.2 Z"
+          fill={color}
+        />
+      );
+    case 'triad':
+      // Interlocking twin geometric triangles
+      return (
+        <g fill={color}>
+          <polygon points="3.5,13.5 9.5,3.2 15.5,13.5 12.6,13.5 9.5,8 6.4,13.5" />
+          <polygon points="9.5,13.5 15,4.2 20.5,13.5 17.6,13.5 15,8.8 12.4,13.5" opacity="0.88" />
+        </g>
+      );
+    case 'alpen':
+      // German dual-dot arched stripe emblem
+      return (
+        <g fill={color}>
+          <circle cx="8.2" cy="4.2" r="2" />
+          <circle cx="15.8" cy="4.2" r="2" />
+          <path d="M 3 13.2 Q 12 6.8 21 13.2 L 18.8 14.5 Q 12 9.8 5.2 14.5 Z" />
+          <rect x="6.5" y="12.2" width="11" height="2" rx="1" />
+        </g>
+      );
+    case 'gallia':
+      // French heritage triangle crest with stylized bird plume
+      return (
+        <g>
+          <polygon points="12,2.2 21,14 3,14" fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" />
+          <path d="M 9.2 11.8 C 9.2 9 11 7.2 13.2 6.8 C 12.5 8 13.2 9 14.8 9.2 C 14.4 10.8 13 11.8 11.4 11.8 Z" fill={color} />
+        </g>
+      );
+    case 'rheinsport':
+      // Keeper-heritage diagonal shield cut
+      return (
+        <g fill={color}>
+          <path d="M 4 3 L 20 3 L 18 11.2 L 12 14.5 L 6 11.2 Z" fill="none" stroke={color} strokeWidth="1.7" strokeLinejoin="round" />
+          <polygon points="8,5.8 11,5.8 10.3,9.6 13.5,9.6 14.2,5.8 16.5,5.8 15.4,11.6 7,11.6" />
+        </g>
+      );
+    case 'apex':
+    default:
+      // Classic curved speed swoosh
+      return (
+        <path
+          d="M 3 10.6 C 7.5 8.8 14.2 5.4 21 3.4 C 15.8 8.8 10.2 12.8 5.2 13.2 C 3.4 13.3 2.4 11.8 3 10.6 Z"
+          fill={color}
+        />
+      );
+  }
+}
+
+export const KitProviderEmblem: React.FC<{
+  provider: KitProviderId;
+  color?: string;
+  className?: string;
+}> = ({ provider, color = 'currentColor', className = 'w-6 h-4' }) => {
+  if (provider === 'none') {
+    return (
+      <svg viewBox="0 0 24 16" className={className} aria-hidden="true">
+        <line x1="6" y1="8" x2="18" y2="8" stroke={color} strokeWidth="1.8" strokeLinecap="round" opacity="0.45" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 16" className={className} aria-hidden="true">
+      {renderProviderMarkPaths(provider, color)}
+    </svg>
+  );
+};
 
 export interface ClubKitPreviewProps {
   kit: ClubKitVariant;
@@ -252,14 +412,18 @@ export const ClubKitPreview: React.FC<ClubKitPreviewProps> = ({
           </g>
         )}
 
-        {/* Subtle maker mark on right chest */}
-        {!jerseyOnly && (
-          <path
-            d="M 54 57 Q 58 55 62 53 Q 58 59 54 59 Z"
-            fill={trim}
-            opacity="0.88"
-          />
-        )}
+        {/* Equipment Provider Maker Mark on right chest */}
+        {!jerseyOnly && (() => {
+          const providerId = resolveKitProviderId(kit.provider);
+          if (providerId === 'none') return null;
+          const makerColor =
+            trim.toUpperCase() === primary.toUpperCase() ? contrastOnPrimary : trim;
+          return (
+            <g transform="translate(51, 51) scale(0.56)" opacity="0.92" data-kit-provider={providerId}>
+              {renderProviderMarkPaths(providerId, makerColor)}
+            </g>
+          );
+        })()}
 
         {/* Optional Sponsor Wordmark (4 visual print styles) */}
         {resolvedSponsor.visible && !jerseyOnly && (() => {
@@ -437,6 +601,16 @@ export const ClubKitPreview: React.FC<ClubKitPreviewProps> = ({
             <rect x="46" y="2" width="68" height="5.5" fill={shortsAccent} opacity="0.92" />
             <polygon points="46,7.5 49.5,7.5 42.5,52 39,52" fill={shortsAccent} opacity="0.9" />
             <polygon points="114,7.5 110.5,7.5 117.5,52 121,52" fill={shortsAccent} opacity="0.9" />
+            {/* Tiny equipment provider emblem on left thigh */}
+            {(() => {
+              const providerId = resolveKitProviderId(kit.provider);
+              if (providerId === 'none') return null;
+              return (
+                <g transform="translate(50, 36) scale(0.42)" opacity="0.85">
+                  {renderProviderMarkPaths(providerId, shortsAccent)}
+                </g>
+              );
+            })()}
             {/* Tiny crest shield on right thigh */}
             {kit.showCrest && (
               <path

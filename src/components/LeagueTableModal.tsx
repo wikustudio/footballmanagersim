@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Club, GameState, Language, SeasonHistory, UniverseMovement } from '../types';
-import { getLeagueInfo, isReserveClub, getMinAllowedTierForReserve, getMaxTier, COUNTRIES, sanitizePlayerName, isCanadianMLSClub } from '../data/gameConstants';
+import { getLeagueInfo, isReserveClub, getMinAllowedTierForReserve, getMaxTier, COUNTRIES, sanitizePlayerName, isCanadianMLSClub, calculateClubFinancials } from '../data/gameConstants';
 import { getContinentalCupNames, getRegion, getRegionalQualificationLegend } from '../utils/regionHelpers';
 import { ClubLogo } from './ClubLogo';
 import { REAL_CLUB_ALIASES, simplifyClubName } from '../engine/moddingEngine';
@@ -469,12 +469,17 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
       rivalClub: state.currentRival,
     });
 
+    const liveTableFin = isMidSeason
+      ? null
+      : calculateClubFinancials({ ...state, isManaged: true });
     const userDebtDeduction = isMidSeason
       ? (state.pendingSeasonState?._meta?.predictedPointsDeducted ?? 0)
       : estimateDebtPointDeduction(
           state.budget,
           state.seasonsInDebt || 0,
-          state.budget < -500 ? -1 : 0
+          liveTableFin?.net ?? 0,
+          state.club.tier || 1,
+          currentCountry
         );
 
     const rows = buildDeterministicDivisionTable({

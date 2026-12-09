@@ -113,6 +113,27 @@ export interface StadiumDimensions3D {
   isBomboneraLayout: boolean;
 }
 
+export interface StadiumStandingExtraBuffers {
+  count: number;
+  scarfCount: number;
+  x: Float32Array;
+  y: Float32Array;
+  z: Float32Array;
+  rotY: Float32Array;
+  bowlAngle: Float32Array;
+  phase: Float32Array;
+  freq: Float32Array;
+  fillThreshold: Float32Array;
+  seatBlock: Uint8Array;
+  rowFrac: Float32Array;
+  colorBucket: Uint8Array;
+  skinIndex: Uint8Array;
+  /** Maps local standing scarf instance index -> standingExtra index */
+  scarfSeatIndex: Int32Array;
+  /** Maps standingExtra index -> local standing scarf instance index (-1 if none) */
+  seatToScarf: Int32Array;
+}
+
 export interface StadiumSeatLayoutBuffers {
   count: number;
   scarfCount: number;
@@ -134,6 +155,8 @@ export interface StadiumSeatLayoutBuffers {
   scarfSeatIndex: Int32Array;
   /** Maps seat index -> scarf instance index (-1 if none) */
   seatToScarf: Int32Array;
+  /** Extra shoulder-to-shoulder standing supporters active in HomeCurva when ultrasStandingSection is ON */
+  standingExtra: StadiumStandingExtraBuffers;
 }
 
 export function hashDeterministic(seed: number): number {
@@ -263,6 +286,7 @@ export function buildStadiumSeatLayout(
   }
 
   const seats: TempSeat[] = [];
+  const standingExtras: TempSeat[] = [];
   let seed = 1;
 
   const pushSeat = (
@@ -324,6 +348,55 @@ export function buildStadiumSeatLayout(
       fillThreshold: naturalOrder,
       section,
       isWing: isWing ? 1 : 0,
+      seatBlock: seatBlock & 1,
+      rowFrac,
+      colorBucket,
+      skinIndex,
+      hasScarf: r1 < scarfProb,
+    });
+  };
+
+  let standingSeed = 10007;
+  const pushStandingExtra = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    rowFrac: number,
+    edgeDistFrac: number,
+    scarfProb: number,
+    seatBlock = 0
+  ) => {
+    const r1 = hashDeterministic(standingSeed * 17.3 + x * 0.83 + z * 0.67);
+    const r2 = hashDeterministic(standingSeed * 31.7 - x * 0.59 + z * 0.91);
+    const r3 = hashDeterministic(standingSeed * 53.1 + x * 0.41 + z * 0.37);
+    const pocketWave =
+      0.5 +
+      0.5 *
+        Math.sin(x * 0.52 + z * 0.38 + seatBlock * 1.1) *
+        Math.cos(x * 0.31 - z * 0.47);
+    standingSeed++;
+
+    // Attendance-faithful front-center-to-back-corner packing: small crowds cluster tightly
+    // behind the goal & capo podium, expanding outward and up the terrace as attendance climbs
+    const baseCurva =
+      rowFrac * 0.44 +
+      edgeDistFrac * 0.22 +
+      r1 * 0.24 +
+      pocketWave * 0.10;
+    const naturalOrder = Math.min(0.985, Math.max(0.006, baseCurva));
+
+    const colorBucket = r2 < 0.54 ? 0 : r2 < 0.82 ? 1 : r2 < 0.93 ? 2 : 3;
+    const skinIndex = Math.floor(r3 * 5) % 5;
+
+    standingExtras.push({
+      x,
+      y,
+      z,
+      rotY,
+      fillThreshold: naturalOrder,
+      section: CrowdSection.HomeCurva,
+      isWing: 0,
       seatBlock: seatBlock & 1,
       rowFrac,
       colorBucket,
@@ -461,6 +534,78 @@ export function buildStadiumSeatLayout(
           (cosT < -0.62 && sec === CrowdSection.CornerHome);
         pushSeat(cx, y, cz, rotY, rf, Math.abs(cosT) * 0.28, sec, isWing, scarfProb, blockIdx);
       }
+
+      // Pack dense standing-terrace supporters inside the oval HomeCurva (interstitial + staggered half-row)
+      const maxUltraAng = 0.9 * ultrasTierProfile.spanFrac;
+      const ovalSegs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
+      const arcHalf = 0.86 * ultrasTierProfile.spanFrac;
+      const effArcStart = Math.PI - arcHalf;
+      const effArcEnd = Math.PI + arcHalf;
+      const isOvalStandingGangway = (theta: number): boolean => {
+        if (ovalSegs < 8) return false;
+        const g1 = effArcStart + ((Math.floor(ovalSegs * 0.27) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
+        const g2 = effArcStart + ((Math.floor(ovalSegs * 0.72) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
+        return Math.abs(theta - g1) < 0.032 || Math.abs(theta - g2) < 0.032;
+      };
+
+      if (rf <= ultrasTierProfile.depthFrac + 0.02) {
+        // Same-row interstitial fans halfway between every base oval seat along the West curve
+        for (let s = 0; s < seatSteps; s++) {
+          const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          if (cosT >= -0.62) continue;
+          const sinT = Math.sin(theta);
+          const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
+          if (angFromWest > maxUltraAng + 0.02) continue;
+          if (isOvalStandingGangway(theta)) continue;
+          const jRad = (hashDeterministic(r * 73.1 + s * 19.7) - 0.5) * 0.05;
+          const jAng = (hashDeterministic(r * 41.3 + s * 29.1) - 0.5) * 0.004;
+          const tJ = theta + jAng;
+          const cx = Math.cos(tJ) * (rx + jRad);
+          const cz = Math.sin(tJ) * (rz + jRad);
+          const southBlend = Math.max(0, Math.sin(tJ));
+          const maxH = dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
+          const y = tierOffsetY(rf, maxH) + 0.02;
+          const rotY = Math.atan2(-cx, -cz);
+          const blockIdx = Math.floor(s / aisleStride);
+          pushStandingExtra(cx, y, cz, rotY, rf, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.54, blockIdx);
+        }
+      }
+
+      if (r < ovalRows - 1) {
+        const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
+        if (rfMid <= ultrasTierProfile.depthFrac + 0.02) {
+          const dMid = tierOffsetDepth(rfMid);
+          const rxMid = dims.ovalInnerRx + dMid;
+          const rzMid = dims.ovalInnerRz + dMid;
+          const perimMid =
+            Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
+          const denseSteps = Math.max(192, Math.round(perimMid / 0.30));
+          const startTheta = Math.PI - maxUltraAng - 0.02;
+          const endTheta = Math.PI + maxUltraAng + 0.02;
+          const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
+          const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
+          for (let s = sMin; s <= sMax; s++) {
+            const theta = ((s + 0.25) / denseSteps) * Math.PI * 2;
+            const cosT = Math.cos(theta);
+            if (cosT >= -0.62) continue;
+            const sinT = Math.sin(theta);
+            const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
+            if (angFromWest > maxUltraAng + 0.02) continue;
+            if (isOvalStandingGangway(theta)) continue;
+            const jRad = (hashDeterministic(r * 97.3 + s * 23.9) - 0.5) * 0.05;
+            const jAng = (hashDeterministic(r * 59.7 + s * 37.3) - 0.5) * 0.004;
+            const tJ = theta + jAng;
+            const cx = Math.cos(tJ) * (rxMid + jRad);
+            const cz = Math.sin(tJ) * (rzMid + jRad);
+            const southBlend = Math.max(0, Math.sin(tJ));
+            const maxH = dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
+            const y = tierOffsetY(rfMid, maxH) + 0.02;
+            const rotY = Math.atan2(-cx, -cz);
+            pushStandingExtra(cx, y, cz, rotY, rfMid, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.52, s & 1);
+          }
+        }
+      }
     }
   } else {
   // 1. NORTH MAIN SIDELINE STAND (-Z, facing +Z -> rotY = 0)
@@ -484,7 +629,7 @@ export function buildStadiumSeatLayout(
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = sidelineBlockIndex(c, colsSideline);
         // Far-right sideline block (block 4, cf > 0.80) hosts the compact Away Supporters section
-        const isAwaySidelineBlock = !dims.isAmateurGround && cf > 0.8;
+        const isAwaySidelineBlock = cf > 0.8;
         pushSeat(
           x,
           y,
@@ -523,10 +668,22 @@ export function buildStadiumSeatLayout(
   // the goal in lower tiers and expands outward/upward into a full-stand wall as the club climbs!
   if (dims.hasHomeEndStand) {
     const halfSpan = dims.isSemiProGround ? dims.straightHalfZ * 0.82 : dims.straightHalfZ - 0.4;
+    const fullStandingSpan = Math.max(7.6, dims.straightHalfZ * 1.84);
+    const standingSpan = Math.max(2.6, fullStandingSpan * ultrasTierProfile.spanFrac);
+    const hasMultiBayStanding = ultrasTierProfile.spanFrac >= 0.58;
+    const gangwayZ = standingSpan * 0.17;
+    const isStandingGangway = (zVal: number): boolean =>
+      hasMultiBayStanding &&
+      (Math.abs(zVal - -gangwayZ) < 0.34 || Math.abs(zVal - gangwayZ) < 0.34);
+    const ultraHalfZ = halfSpan * Math.min(1, ultrasTierProfile.spanFrac + 0.02);
+    const standingPitchZ = 0.26;
+
     for (let r = 0; r < rowsEnd; r++) {
       const rf = r / Math.max(1, rowsEnd - 1);
       const y = tierOffsetY(rf, dims.standHeight);
       const x = -(dims.standInnerX + tierOffsetDepth(rf));
+      const baseUltraZ: number[] = [];
+
       for (let c = 0; c < colsEnd; c++) {
         if (isEndAisle(c, colsEnd)) continue;
         const cf = c / Math.max(1, colsEnd - 1);
@@ -539,8 +696,56 @@ export function buildStadiumSeatLayout(
         if (isInsideUltraZone) {
           const localEdge = edgeDist / Math.max(0.18, ultrasTierProfile.spanFrac);
           pushSeat(x, y, z, Math.PI / 2, rf, Math.min(1, localEdge) * 0.7, CrowdSection.HomeCurva, false, 0.66, blk);
+          baseUltraZ.push(z);
         } else {
           pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerHome, true, 0.30, blk);
+        }
+      }
+
+      // Pack dense shoulder-to-shoulder standing supporters on this row between base seats
+      // and right up to the crisp yellow stair gangways (active only when ultrasStandingSection is ON)
+      if (rf <= ultrasTierProfile.depthFrac + 0.02 && ultraHalfZ > 0.25) {
+        const denseCount = Math.max(4, Math.floor((ultraHalfZ * 2) / standingPitchZ));
+        for (let dIdx = 0; dIdx <= denseCount; dIdx++) {
+          const df = dIdx / Math.max(1, denseCount);
+          const zCand = -ultraHalfZ + df * ultraHalfZ * 2;
+          if (isStandingGangway(zCand)) continue;
+          let overlapsBase = false;
+          for (let b = 0; b < baseUltraZ.length; b++) {
+            if (Math.abs(zCand - baseUltraZ[b]) < 0.165) {
+              overlapsBase = true;
+              break;
+            }
+          }
+          if (overlapsBase) continue;
+          const jZ = (hashDeterministic(r * 79.3 + dIdx * 17.1) - 0.5) * 0.038;
+          const jX = (hashDeterministic(r * 43.7 + dIdx * 31.9) - 0.5) * 0.05;
+          const finalZ = isStandingGangway(zCand + jZ) ? zCand : zCand + jZ;
+          const localEdge = Math.min(1, Math.abs(finalZ) / Math.max(0.25, ultraHalfZ));
+          const blk = hasMultiBayStanding ? (finalZ < -gangwayZ ? 0 : finalZ > gangwayZ ? 2 : 1) : 0;
+          pushStandingExtra(x + jX, y, finalZ, Math.PI / 2, rf, localEdge * 0.7, 0.54, blk);
+        }
+      }
+
+      // Staggered intermediate half-row standing supporters filling concrete depth strips between rows
+      if (r < rowsEnd - 1) {
+        const rfMid = (r + 0.5) / Math.max(1, rowsEnd - 1);
+        if (rfMid <= ultrasTierProfile.depthFrac + 0.02 && ultraHalfZ > 0.25) {
+          const yMid = tierOffsetY(rfMid, dims.standHeight);
+          const xMid = -(dims.standInnerX + tierOffsetDepth(rfMid));
+          const denseCount = Math.max(4, Math.floor((ultraHalfZ * 2) / standingPitchZ));
+          const staggerOffset = standingPitchZ * 0.48;
+          for (let dIdx = 0; dIdx < denseCount; dIdx++) {
+            const zBase = -ultraHalfZ + staggerOffset + dIdx * standingPitchZ;
+            if (zBase > ultraHalfZ) break;
+            if (isStandingGangway(zBase)) continue;
+            const jZ = (hashDeterministic(r * 101.7 + dIdx * 23.3) - 0.5) * 0.048;
+            const jX = (hashDeterministic(r * 61.3 + dIdx * 41.1) - 0.5) * 0.045;
+            const finalZ = isStandingGangway(zBase + jZ) ? zBase : zBase + jZ;
+            const localEdge = Math.min(1, Math.abs(finalZ) / Math.max(0.25, ultraHalfZ));
+            const blk = hasMultiBayStanding ? (finalZ < -gangwayZ ? 0 : finalZ > gangwayZ ? 2 : 1) : 0;
+            pushStandingExtra(xMid + jX, yMid, finalZ, Math.PI / 2, rfMid, localEdge * 0.7, 0.52, blk);
+          }
         }
       }
     }
@@ -563,6 +768,11 @@ export function buildStadiumSeatLayout(
         isUltraRail ? 0.48 : 0.24,
         0
       );
+      if (isUltraRail && c < 17) {
+        const zMid = -dims.pitchHalfZ * 0.8 + ((c + 0.5) / 17) * dims.pitchHalfZ * 1.6;
+        pushStandingExtra(-(dims.standInnerX + 0.82), 0.35, zMid, Math.PI / 2, 0.16, Math.abs(cf - 0.5), 0.46, 0);
+        pushStandingExtra(-(dims.standInnerX + 1.18), 0.42, z, Math.PI / 2, 0.32, Math.abs(cf - 0.5), 0.44, 0);
+      }
     }
     for (let c = 0; c < 20; c++) {
       const cf = c / 19;
@@ -605,7 +815,7 @@ export function buildStadiumSeatLayout(
       const sideH = q.sz === 1 ? dims.southHeight : dims.standHeight;
       for (let r = 0; r < cornerRows; r++) {
         const rf = r / Math.max(1, cornerRows - 1);
-        const rad = (dims.isRoundedBowl ? dims.cornerInnerR : 0.6) + tierOffsetDepth(rf);
+        const rad = (dims.isRoundedBowl ? dims.cornerInnerR : 0.24) + tierOffsetDepth(rf);
         // Compute angular seat count from true quarter-arc length so corners match straight stand density 1:1
         const arcLen = Math.PI * 0.5 * rad;
         const stepsThisRow = Math.max(12, Math.round(arcLen / 0.58));
@@ -683,6 +893,45 @@ export function buildStadiumSeatLayout(
     }
   }
 
+  const stCount = standingExtras.length;
+  const stX = new Float32Array(stCount);
+  const stY = new Float32Array(stCount);
+  const stZ = new Float32Array(stCount);
+  const stRotY = new Float32Array(stCount);
+  const stBowlAngle = new Float32Array(stCount);
+  const stPhase = new Float32Array(stCount);
+  const stFreq = new Float32Array(stCount);
+  const stFillThreshold = new Float32Array(stCount);
+  const stSeatBlock = new Uint8Array(stCount);
+  const stRowFrac = new Float32Array(stCount);
+  const stColorBucket = new Uint8Array(stCount);
+  const stSkinIndex = new Uint8Array(stCount);
+  const stSeatToScarf = new Int32Array(stCount);
+  const stScarfList: number[] = [];
+
+  for (let i = 0; i < stCount; i++) {
+    const s = standingExtras[i];
+    stX[i] = s.x;
+    stY[i] = s.y;
+    stZ[i] = s.z;
+    stRotY[i] = s.rotY;
+    stBowlAngle[i] = Math.atan2(s.z, s.x);
+    stPhase[i] = hashDeterministic((i + 7919) * 23.3 + 5.7) * Math.PI * 2;
+    stFreq[i] = 0.72 + hashDeterministic((i + 7919) * 37.1 + 11.3) * 0.66;
+    stFillThreshold[i] = s.fillThreshold;
+    stSeatBlock[i] = s.seatBlock;
+    stRowFrac[i] = s.rowFrac;
+    stColorBucket[i] = s.colorBucket;
+    stSkinIndex[i] = s.skinIndex;
+
+    if (s.hasScarf) {
+      stSeatToScarf[i] = stScarfList.length;
+      stScarfList.push(i);
+    } else {
+      stSeatToScarf[i] = -1;
+    }
+  }
+
   return {
     count,
     scarfCount: scarfList.length,
@@ -702,6 +951,24 @@ export function buildStadiumSeatLayout(
     skinIndex,
     scarfSeatIndex: Int32Array.from(scarfList),
     seatToScarf,
+    standingExtra: {
+      count: stCount,
+      scarfCount: stScarfList.length,
+      x: stX,
+      y: stY,
+      z: stZ,
+      rotY: stRotY,
+      bowlAngle: stBowlAngle,
+      phase: stPhase,
+      freq: stFreq,
+      fillThreshold: stFillThreshold,
+      seatBlock: stSeatBlock,
+      rowFrac: stRowFrac,
+      colorBucket: stColorBucket,
+      skinIndex: stSkinIndex,
+      scarfSeatIndex: Int32Array.from(stScarfList),
+      seatToScarf: stSeatToScarf,
+    },
   };
 }
 
@@ -886,6 +1153,70 @@ export function isSeatOccupied(
     adjustedThreshold = Math.max(
       0.01,
       Math.min(0.99, adjustedThreshold + (pocketWave + microScatter) * secSpreadWeight * selloutFade)
+    );
+  }
+
+  return adjustedThreshold <= sectionFill;
+}
+
+/**
+ * Evaluates whether a dense standing-terrace-only supporter slot (`layout.standingExtra`) is occupied.
+ * Always returns `false` when `ultrasStandingSection` is disabled, on empty bowls, stadium bans, or ultra strikes.
+ */
+export function isStandingExtraOccupied(
+  layout: StadiumSeatLayoutBuffers,
+  extraIndex: number,
+  seatProfile: SeatOccupancyProfile,
+  stadiumPolicy: string,
+  emptyBowl: boolean,
+  ultrasStandingSection: boolean,
+  matchdaySpreadSeed: number = 0,
+  _isWorldCup: boolean = false,
+  rareEventType?: RareStadiumEventType | null
+): boolean {
+  if (!ultrasStandingSection) return false;
+  if (emptyBowl) return false;
+  if (rareEventType === 'stadium_ban' || rareEventType === 'ultra_strike') return false;
+  if (seatProfile.totalRatio <= 0) return false;
+
+  const extra = layout.standingExtra;
+  if (extraIndex < 0 || extraIndex >= extra.count) return false;
+
+  // Attendance-realistic standing-terrace density:
+  // - Low attendance (e.g. 3–15%): only a tight front-center capo core packs shoulder-to-shoulder
+  // - Mid attendance (35–65%): lower/middle terrace fills tightly while upper rails stay visibly open
+  // - High attendance / sellout (86–100%): packs into a solid shoulder-to-shoulder European wall
+  const rawTotal = Math.max(0, Math.min(1, seatProfile.totalRatio));
+  const policyMult =
+    stadiumPolicy === 'ultras'
+      ? 1.12
+      : stadiumPolicy === 'commercial'
+      ? 0.68
+      : 1.0;
+  const selloutSurge = rawTotal > 0.86 ? ((rawTotal - 0.86) / 0.14) * 0.12 : 0;
+  let sectionFill = Math.min(
+    1,
+    Math.pow(rawTotal, 0.88) * 1.04 * policyMult + selloutSurge
+  );
+
+  if (rareEventType === 'club_legend_testimonial') {
+    const legendExtra = Math.min(0.06, rawTotal * 0.12);
+    sectionFill = Math.min(1, sectionFill * 1.12 + legendExtra);
+  }
+
+  let adjustedThreshold = extra.fillThreshold[extraIndex];
+  if (matchdaySpreadSeed !== 0 && sectionFill > 0.04 && sectionFill < 0.92) {
+    const selloutFade = Math.min(1, (0.92 - sectionFill) / 0.24);
+    const angle = extra.bowlAngle[extraIndex];
+    const block = extra.seatBlock[extraIndex];
+    const pocketWave =
+      Math.sin(angle * 3.0 + matchdaySpreadSeed * 1.73) * 0.06 +
+      Math.cos(block * 1.85 - matchdaySpreadSeed * 2.17) * 0.05;
+    const microScatter =
+      (hashDeterministic((extraIndex + 5003) * 13.7 + matchdaySpreadSeed * 19.3) - 0.5) * 0.16;
+    adjustedThreshold = Math.max(
+      0.01,
+      Math.min(0.99, adjustedThreshold + (pocketWave + microScatter) * 0.28 * selloutFade)
     );
   }
 

@@ -18,6 +18,7 @@ import { assignRival } from './rivalHelpers';
 import { getContinentalCupNames } from './regionHelpers';
 import { generateMidSeasonEvent } from '../engine/midSeasonEngine';
 import { getCupName } from '../data/randomEvents';
+import { getNextSeasonsInDebtAfterBankLoan } from '../engine/realismAndFlowRules';
 
 describe('Game Engine Integration & Data Integrity Tests', () => {
   it('ensures all clubs have valid properties and no duplicate IDs', () => {
@@ -1762,13 +1763,9 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const deepDebtMadrid = getClubMaxBankLoan(realMadrid, -150000, 95);
     expect(deepDebtMadrid).toBeGreaterThanOrEqual(170000); // Fully clears the €150M debt + provides buffer
 
-    // 7. Verify seasonsInDebt reset logic upon receiving debt lifeline
-    const priorDebtBudget = -20000;
-    const loanPrincipal = 25000;
-    const resultingBudget = priorDebtBudget + loanPrincipal;
+    // 7. Verify taking a bank loan does NOT wipe out existing insolvency debt strikes
     const seasonsInDebt = 2;
-    const resetSeasonsInDebt = resultingBudget >= 0 ? 0 : seasonsInDebt;
-    expect(resetSeasonsInDebt).toBe(0);
+    expect(getNextSeasonsInDebtAfterBankLoan(seasonsInDebt)).toBe(2);
   });
 
   it('ensures Headline Bulletin targets the biggest trophy winner in Europe, South America, North America, or APAC depending on manager country', async () => {

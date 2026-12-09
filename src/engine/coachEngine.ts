@@ -1,5 +1,39 @@
 import { Coach, CoachArchetype, CoachHiddenAttributes } from '../types';
 import { COUNTRIES, getLeagueScaledVal } from '../data/gameConstants';
+import { ALL_CLUBS } from '../data/clubsData';
+import { TEAMS } from '../mod-data/teams';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
+
+const MOD_TEAM_NAME_BY_ID = new Map<number, string>(
+  TEAMS.map((team) => [team.id, team.name])
+);
+
+const isReserveClubEntry = (club: { isReserve?: boolean; name: string }): boolean => {
+  if (club.isReserve) return true;
+  return /\s+(II|III|B|2|U23|U21|U19)$/i.test(club.name.trim());
+};
+
+export interface CoachLastClubMatch {
+  name: string;
+  tier: number;
+  country: string;
+}
+
+export interface PickCoachLastClubParams {
+  tier: number;
+  country: string;
+  nationality?: string;
+  excludeClubId?: number;
+  excludeClubName?: string;
+  isModActive?: boolean;
+  usedClubNames?: Set<string>;
+}
+
+export interface CoachMarketOptions {
+  excludeClubId?: number;
+  excludeClubName?: string;
+  isModActive?: boolean;
+}
 
 const ELITE_COACH_NAMES: Record<string, string[]> = {
   GER: ['Jurgen Flopp', 'Julian Bagelsmann', 'Hansi Klick', 'Ralf Rangnix', 'Thomas Tucholsky', 'Marco Dose', 'Christian Streichholz', 'Felix MachtDas', 'Sebastian Hoeneß'],
@@ -739,7 +773,95 @@ const generateDynamicBio = (tier: number, archetype: string, strength: string, w
     return `${intro} ${mid} ${end}`;
 };
 
-export const generateCoachMarket = (tier: number, country: string, directorRep: number, firedCount: number, seasonPhase?: string, clubIdentity?: string): Coach[] => {
+/**
+ * Picks a realistic previous club that a coach most recently managed, strictly matched
+ * within ±3 tiers of the hiring club's current tier (clamped to Tier 1+).
+ * Respects mod-active club naming and excludes the hiring club itself and reserve sides.
+ */
+export const pickCoachLastClub = ({
+  tier,
+  country,
+  nationality,
+  excludeClubId,
+  excludeClubName,
+  isModActive,
+  usedClubNames,
+}: PickCoachLastClubParams): CoachLastClubMatch | undefined => {
+  const safeTier = Math.max(1, Math.round(tier || 1));
+  const minTier = Math.max(1, safeTier - 3);
+  const maxTier = safeTier + 3;
+  const modOn = isModActive !== undefined ? isModActive : isRealModActiveFlag();
+  const excludedLower = excludeClubName ? excludeClubName.trim().toLowerCase() : '';
+
+  const resolveDisplayName = (club: { id: number; name: string }): string =>
+    modOn ? MOD_TEAM_NAME_BY_ID.get(club.id) || club.name : club.name;
+
+  const eligible = ALL_CLUBS.filter((c) => {
+    if (c.tier < minTier || c.tier > maxTier) return false;
+    if (isReserveClubEntry(c)) return false;
+    if (excludeClubId !== undefined && c.id === excludeClubId) return false;
+    const displayName = resolveDisplayName(c);
+    if (
+      excludedLower &&
+      (c.name.trim().toLowerCase() === excludedLower ||
+        displayName.trim().toLowerCase() === excludedLower)
+    ) {
+      return false;
+    }
+    if (usedClubNames && usedClubNames.has(displayName)) return false;
+    return true;
+  });
+
+  if (eligible.length === 0) return undefined;
+
+  const regionalSet = new Set(
+    (country && REGIONAL_COACH_POOLS[country]) || ['ESP', 'ENG', 'GER', 'FRA', 'BRA', 'ARG']
+  );
+
+  const domesticPool = eligible.filter((c) => c.country === country);
+  const natPool =
+    nationality && nationality !== country
+      ? eligible.filter((c) => c.country === nationality)
+      : [];
+  const regionalPool = eligible.filter(
+    (c) => c.country !== country && c.country && regionalSet.has(c.country)
+  );
+
+  let chosenPool = eligible;
+  const roll = Math.random();
+  if (domesticPool.length > 0 && roll < 0.65) {
+    chosenPool = domesticPool;
+  } else if (natPool.length > 0 && roll < 0.85) {
+    chosenPool = natPool;
+  } else if (regionalPool.length > 0) {
+    chosenPool = regionalPool;
+  } else if (domesticPool.length > 0) {
+    chosenPool = domesticPool;
+  }
+
+  // Slightly prefer clubs closer to the club's current tier (|delta| <= 1) when multiple options exist
+  const closeTierPool = chosenPool.filter((c) => Math.abs(c.tier - safeTier) <= 1);
+  const finalPool =
+    closeTierPool.length > 0 && Math.random() < 0.55 ? closeTierPool : chosenPool;
+
+  const picked = finalPool[Math.floor(Math.random() * finalPool.length)];
+  const displayName = resolveDisplayName(picked);
+  return {
+    name: displayName,
+    tier: picked.tier,
+    country: picked.country || country,
+  };
+};
+
+export const generateCoachMarket = (
+  tier: number,
+  country: string,
+  directorRep: number,
+  firedCount: number,
+  seasonPhase?: string,
+  clubIdentity?: string,
+  options?: CoachMarketOptions
+): Coach[] => {
   const market: Coach[] = [];
     
   // Available coaches based on tier and reputation penalty
@@ -750,6 +872,7 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
   const allCountries = Object.keys(ELITE_COACH_NAMES);
   const regionalPool = (country && REGIONAL_COACH_POOLS[country]) || ['ESP', 'ENG', 'GER', 'FRA', 'BRA', 'ARG'];
   const usedNames = new Set<string>();
+  const usedLastClubs = new Set<string>();
   
   for (let i = 0; i < numCoaches; i++) {
     const isMidSeason = seasonPhase === 'mid';
@@ -925,6 +1048,18 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
       trophyPedigree = 0;
     }
     const bio = generateDynamicBio(tier, coachArchetype, randomStrength, randomWeakness, trophyPedigree, false);
+    const lastClubMatch = pickCoachLastClub({
+      tier,
+      country,
+      nationality: randomNat,
+      excludeClubId: options?.excludeClubId,
+      excludeClubName: options?.excludeClubName,
+      isModActive: options?.isModActive,
+      usedClubNames: usedLastClubs,
+    });
+    if (lastClubMatch) {
+      usedLastClubs.add(lastClubMatch.name);
+    }
 
     market.push({
       id: 'coach_' + Date.now() + '_' + i,
@@ -949,7 +1084,10 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
       winRate,
       promise,
       isDeceiving,
-      isScouted: false
+      isScouted: false,
+      lastClub: lastClubMatch?.name,
+      lastClubTier: lastClubMatch?.tier,
+      lastClubCountry: lastClubMatch?.country,
     });
   }
   
@@ -986,7 +1124,10 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
         winRate: Math.floor(Math.random() * 20) + 15, // 15-35%
         bio: generateDynamicBio(tier, 'youth_visionary', 'Youth Focus', 'Tactical Rigidity', 0, true),
         isReserveCoach: true,
-        isScouted: true
+        isScouted: true,
+        lastClub: 'Club Reserve Team',
+        lastClubTier: tier + 1,
+        lastClubCountry: country,
     });
   }
 
@@ -994,6 +1135,15 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
   if (seasonPhase !== 'mid') {
     const fallbackArch: CoachArchetype = 'low_tier_veteran';
     const fallbackArchConfig = COACH_ARCHETYPE_CONFIG[fallbackArch];
+    const fallbackLastClub = pickCoachLastClub({
+      tier,
+      country,
+      nationality: country,
+      excludeClubId: options?.excludeClubId,
+      excludeClubName: options?.excludeClubName,
+      isModActive: options?.isModActive,
+      usedClubNames: usedLastClubs,
+    });
     market.push({
         id: 'coach_fallback',
         name: 'Desperate Interim',
@@ -1015,7 +1165,10 @@ export const generateCoachMarket = (tier: number, country: string, directorRep: 
         nationality: country,
         winRate: 25,
         bio: generateDynamicBio(tier, 'low_tier_veteran', 'Fortress Builder', 'Fan Alienation', 0, false),
-        isScouted: true
+        isScouted: true,
+        lastClub: fallbackLastClub?.name,
+        lastClubTier: fallbackLastClub?.tier,
+        lastClubCountry: fallbackLastClub?.country,
     });
   }
   

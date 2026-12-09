@@ -141,7 +141,7 @@ export const GERMANY_CLUBS: Club[] = [
   { id: 101, name: "Kehdingen Drochtersen", tier: 6, baseOvr: 54, color: "dc2626", stadium: 3000, country: "GER", rep: 44, fanBase: 40266, currentBudget: 50000 },
   { id: 107, name: "Knappen Gelsenkirchen II", tier: 6, baseOvr: 54, color: "1d4ed8", stadium: 3000, country: "GER", rep: 44, fanBase: 40266, currentBudget: 50000 },
   { id: 88, name: "Weiche Flensburg", tier: 6, baseOvr: 54, color: "dc2626", stadium: 2500, country: "GER", rep: 44, fanBase: 35603, currentBudget: 50000 },
-  { id: 91, name: "FC Elbe Magdeburg II", tier: 6, baseOvr: 54, color: "2563eb", stadium: 1500, country: "GER", rep: 44, fanBase: 26278, currentBudget: 50000 },
+  { id: 91, name: "FC Elbe Magdeburg II", tier: 6, baseOvr: 54, color: "2563eb", stadium: 30098, country: "GER", rep: 44, fanBase: 26278, currentBudget: 50000 },
   { id: 109, name: "SC Paderborn 07 II", tier: 6, baseOvr: 53, color: "000000", stadium: 15000, country: "GER", rep: 43, fanBase: 151433, currentBudget: 50000 },
   { id: 71, name: "Iller Illertissen", tier: 6, baseOvr: 53, color: "2563eb", stadium: 10000, country: "GER", rep: 43, fanBase: 104808, currentBudget: 50000 },
   { id: 108, name: "Rhine Düsseldorf II", tier: 6, baseOvr: 53, color: "dc2626", stadium: 7200, country: "GER", rep: 43, fanBase: 78698, currentBudget: 50000 },

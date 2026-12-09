@@ -1310,13 +1310,13 @@ export const TEAMS: FootballClub[] = [
     "tier": 6,
     "baseOvr": 54,
     "color": "2563eb",
-    "stadium": 1500,
+    "stadium": 30098,
     "country": "GER",
     "rep": 44,
     "fanBase": 26278,
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/8/84/1._FC_Magdeburg.svg",
-    "historicContext": "The Heinz-Krügel-Platz academy pipeline preparing East Germany's brightest young attackers for the professional game."
+    "historicContext": "1. FC Magdeburg's U23 reserve side sharing the Avnet Arena while developing East Germany's brightest young talents for the first team."
   },
   {
     "id": 92,

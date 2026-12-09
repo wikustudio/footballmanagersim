@@ -138,6 +138,81 @@ describe('Financial Health Engine — Zero Starting Debt & Risk-Reward Finance',
       expect(moderate.nextSeasonsInDebt).toBe(1);
     });
 
+    it('marks Structured Debt eligible whenever treasury is negative with positive net under 65% leverage (including mild overdrafts)', () => {
+      const creditLimit = 100000;
+
+      // Mild negative treasury (-€200K < €500K warning threshold) + positive net -> Structured Debt, NOT Bankruptcy Risk
+      const mildPositive = evaluateClubFinancialHealth({
+        budget: -200,
+        creditLimit,
+        estRevenue: 40000,
+        net: 2500,
+        seasonsInDebt: 0,
+        reputation: 60,
+      });
+      expect(mildPositive.isStructuredEligible).toBe(true);
+      expect(mildPositive.isExtremeLeverage).toBe(false);
+
+      // Moderate negative treasury (-€20M = 20% of ceiling) + positive net -> Structured Debt
+      const moderatePositive = evaluateClubFinancialHealth({
+        budget: -20000,
+        creditLimit,
+        estRevenue: 40000,
+        net: 1500,
+        seasonsInDebt: 1,
+        reputation: 60,
+      });
+      expect(moderatePositive.isStructuredEligible).toBe(true);
+
+      // Negative treasury + negative net -> NOT Structured Debt
+      const operatingLoss = evaluateClubFinancialHealth({
+        budget: -20000,
+        creditLimit,
+        estRevenue: 40000,
+        net: -1500,
+        seasonsInDebt: 1,
+        reputation: 60,
+      });
+      expect(operatingLoss.isStructuredEligible).toBe(false);
+
+      // Extreme leverage (>65% ceiling) + positive net -> Extreme leverage blocks Structured Debt
+      const extremeLeverage = evaluateClubFinancialHealth({
+        budget: -70000,
+        creditLimit,
+        estRevenue: 40000,
+        net: 3000,
+        seasonsInDebt: 0,
+        reputation: 60,
+      });
+      expect(extremeLeverage.isExtremeLeverage).toBe(true);
+      expect(extremeLeverage.isStructuredEligible).toBe(false);
+    });
+
+    it('keeps tier-scaled debt point deductions aligned with Structured Debt (0 pts) and lower-tier >65% leverage', () => {
+      const tier7Limit = getCreditLimit(7, 'ENG'); // 2,400K
+      // Moderate negative treasury + positive net in Tier 7 -> Structured Debt pause -> 0 pts deducted
+      const structuredTier7 = evaluateSeasonDebtSanctions({
+        budget: -800,
+        creditLimit: tier7Limit,
+        net: 250,
+        seasonsInDebt: 1,
+        tier: 7,
+      });
+      expect(structuredTier7.pointsDeducted).toBe(0);
+      expect(structuredTier7.isStructuredPause).toBe(true);
+
+      // Extreme leverage (>65% of Tier 7 2,400K limit = -1,700K) -> points deducted even with positive net
+      const extremeTier7 = evaluateSeasonDebtSanctions({
+        budget: -1700,
+        creditLimit: tier7Limit,
+        net: 250,
+        seasonsInDebt: 0,
+        tier: 7,
+      });
+      expect(extremeTier7.isExtremeLeverageSanction).toBe(true);
+      expect(extremeTier7.pointsDeducted).toBeGreaterThanOrEqual(2);
+    });
+
     it('applies real tier-scaled point deductions to lower-tier clubs running operating losses in debt', () => {
       const tier7Limit = getCreditLimit(7, 'ENG'); // 2,400K
       const lowerTierLoss = evaluateSeasonDebtSanctions({

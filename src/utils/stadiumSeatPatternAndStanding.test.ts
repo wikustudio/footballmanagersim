@@ -183,7 +183,7 @@ describe('Stadium Seat Layout Patterns (Classic, Pixelated Mosaic, Düsseldorf C
     expect(dockSrc).not.toContain('Stehplatz');
     expect(dockSrc).not.toContain('Düsseldorf');
     expect(appSrc).toContain('stadiumSeatPattern: normalizeStadiumSeatPattern');
-    expect(appSrc).toContain('ultrasStandingSection: Boolean(state.ultrasStandingSection)');
+    expect(appSrc).toContain('ultrasStandingSection: resolveUltrasStandingPreference(');
 
     // Prevent double-stacked steel rails when Ultras First policy and Standing Terrace are both enabled
     expect(builderSrc).toContain('policyUltrasRails');

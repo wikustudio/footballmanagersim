@@ -232,7 +232,7 @@ export const evaluateClubFinancialHealth = (
 
   const isExtremeLeverage = safeBudget < -(safeLimit * EXTREME_LEVERAGE_RATIO);
   const isStructuredEligible =
-    safeBudget < -debtWarningThresholdK &&
+    safeBudget < 0 &&
     !isExtremeLeverage &&
     safeNet >= 0;
 

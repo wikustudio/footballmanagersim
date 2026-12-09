@@ -51,7 +51,9 @@ import { SeasonHistoryTable } from './SeasonHistoryTable';
 import { ClubKitPreview } from './ClubKitPreview';
 import {
   KIT_PATTERN_PRESETS,
-  normalizeClubKit,
+  getOfficialModClubSponsor,
+  hasOfficialModClubKit,
+  resolveEffectiveClubKit,
   resolveKitSponsorDisplay,
 } from '../engine/clubKitEngine';
 import { ClubLogo } from './ClubLogo';
@@ -111,6 +113,7 @@ interface WorkspaceTabsProps {
     bonding?: number;
   };
   inlineSim: InlineSimState;
+  isSimulating?: boolean;
   supercupEligibility: SupercupEligibility | null;
   cameraAngle: CameraAngle;
   onCameraChange: (cam: CameraAngle) => void;
@@ -120,6 +123,7 @@ interface WorkspaceTabsProps {
   onOpenSupercup: () => void;
   onSelectPitchDesign: (id: PitchDesignId) => void;
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
+  onSelectStadiumBlueprint?: (blueprintId: string | 'auto', costK?: number) => void;
   onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
@@ -181,6 +185,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   financials,
   actionCosts,
   inlineSim,
+  isSimulating = false,
   supercupEligibility,
   cameraAngle,
   onCameraChange,
@@ -190,6 +195,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onOpenSupercup,
   onSelectPitchDesign,
   onSelectStadiumStyle,
+  onSelectStadiumBlueprint,
   onSelectStadiumRoof,
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
@@ -245,8 +251,16 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     [state.club, state.stadiumNamingRights]
   );
   const clubKit = useMemo(
-    () => normalizeClubKit(state.club.customKit, state.club.color),
-    [state.club.customKit, state.club.color]
+    () => resolveEffectiveClubKit(state.club, isModActive),
+    [state.club, isModActive]
+  );
+  const officialModSponsor = useMemo(
+    () => getOfficialModClubSponsor(state.club, isModActive),
+    [state.club, isModActive]
+  );
+  const effectiveSponsorName = recentSponsorName || officialModSponsor;
+  const usingOfficialModKit = Boolean(
+    isModActive && !state.club.customKit && hasOfficialModClubKit(state.club, true)
   );
 
   // Active live match telemetry during simulation, Mid-Season Dilemma, post-MD34 wrap-up, or Winter Break pause
@@ -278,58 +292,87 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     [state, clubsDb, playedMatchdays, currentOutcome]
   );
 
-  // Opponent & W-D-L records for embedded stadium Matchup + Scoreboard HUD
+  // Opponent & W-D-L records for embedded stadium Matchup + Scoreboard HUD (with full stadium metadata for Home/Away toggle)
   const previewOpponent = useMemo(() => {
-    if (inlineSim.active && currentOutcome) {
-      const matched = (clubsDb || []).find((c) => c.id === currentOutcome.opponentId);
+    const enrichFromDb = (
+      id: number,
+      fallback: { name: string; color?: string; logo?: string; fallbackLogo?: string; club?: Club }
+    ) => {
+      const normalizedFallbackName = (fallback.name || '').trim().toLowerCase();
+      const matched =
+        fallback.club ||
+        (clubsDb || []).find((c) => c.id === id) ||
+        (normalizedFallbackName
+          ? (clubsDb || []).find((c) => c.name.trim().toLowerCase() === normalizedFallbackName)
+          : undefined);
       return {
-        id: currentOutcome.opponentId,
-        name: currentOutcome.opponentName,
-        color: matched?.color || currentOutcome.opponentColor || '#DC2626',
-        logo: matched?.logo || currentOutcome.opponentLogo,
-        fallbackLogo: matched?.fallbackLogo,
+        id: matched?.id ?? id,
+        name: fallback.name || matched?.name || 'League Rival',
+        color: matched?.color || fallback.color || '#DC2626',
+        logo: matched?.logo || fallback.logo,
+        fallbackLogo: matched?.fallbackLogo || fallback.fallbackLogo,
+        stadium: matched?.stadium,
+        country: matched?.country || state.club.country,
+        tier: matched?.tier ?? state.club.tier,
+        baseOvr: matched?.baseOvr ?? state.club.baseOvr,
+        stadiumName: matched?.stadiumName,
+        stadiumStyle: matched?.stadiumStyle,
+        isReserve: matched?.isReserve,
       };
+    };
+
+    if (inlineSim.active && currentOutcome) {
+      return enrichFromDb(currentOutcome.opponentId, {
+        name: currentOutcome.opponentName,
+        color: currentOutcome.opponentColor,
+        logo: currentOutcome.opponentLogo,
+      });
     }
     if (supercupEligibility?.opponent) {
-      return {
-        id: supercupEligibility.opponent.id,
+      return enrichFromDb(supercupEligibility.opponent.id, {
         name: supercupEligibility.opponent.name,
         color: supercupEligibility.opponent.color,
         logo: supercupEligibility.opponent.logo,
         fallbackLogo: supercupEligibility.opponent.fallbackLogo,
-      };
+        club: supercupEligibility.opponent,
+      });
     }
     const nextFixture = activeSchedule[playedMatchdays];
     if (nextFixture) {
-      const matched = (clubsDb || []).find((c) => c.id === nextFixture.opponentId);
-      return {
-        id: nextFixture.opponentId,
+      return enrichFromDb(nextFixture.opponentId, {
         name: nextFixture.opponentName,
-        color: matched?.color || nextFixture.opponentColor || '#DC2626',
-        logo: matched?.logo || nextFixture.opponentLogo,
-        fallbackLogo: matched?.fallbackLogo,
-      };
+        color: nextFixture.opponentColor,
+        logo: nextFixture.opponentLogo,
+      });
     }
     const fallbackPeer =
       liveStandings.find((r) => !r.isUser) ||
       (clubsDb || []).find((c) => (c.country || 'GER') === (state.club.country || 'GER') && c.tier === state.club.tier && c.id !== state.club.id);
     if (fallbackPeer) {
-      return {
-        id: fallbackPeer.id,
+      return enrichFromDb(fallbackPeer.id, {
         name: fallbackPeer.name,
-        color: fallbackPeer.color || '#DC2626',
+        color: fallbackPeer.color,
         logo: fallbackPeer.logo,
-      };
+      });
     }
     return {
       id: 99901,
       name: 'League Rival',
       color: '#DC2626',
+      stadium: Math.max(8000, state.club.stadium || 18000),
+      country: state.club.country,
+      tier: state.club.tier,
+      baseOvr: state.club.baseOvr,
     };
-  }, [inlineSim.active, currentOutcome, supercupEligibility, activeSchedule, playedMatchdays, clubsDb, liveStandings, state.club.country, state.club.tier, state.club.id]);
+  }, [inlineSim.active, currentOutcome, supercupEligibility, activeSchedule, playedMatchdays, clubsDb, liveStandings, state.club.country, state.club.tier, state.club.id, state.club.baseOvr, state.club.stadium]);
 
   const [infraPreviewCap, setInfraPreviewCap] = useState<number | null>(null);
   const [pendingRemodelStyle, setPendingRemodelStyle] = useState<StadiumArchitectureStyle | null>(null);
+  const [pendingRemodelBlueprintId, setPendingRemodelBlueprintId] = useState<string | null>(null);
+  useEffect(() => {
+    setPendingRemodelStyle(null);
+    setPendingRemodelBlueprintId(null);
+  }, [state.club.id]);
   const [selectedSnapshotHistoryIdx, setSelectedSnapshotHistoryIdx] = useState<number | null>(null);
   const [snapshotYearMenuOpen, setSnapshotYearMenuOpen] = useState(false);
   const snapshotYearMenuRef = useRef<HTMLDivElement | null>(null);
@@ -491,13 +534,16 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             {clubFinancialHealth.rating}
           </span>
           <span
+            data-testid="treasury-status-badge"
             className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-              state.budget < 0
+              clubFinancialHealth.isStructuredEligible
+                ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                : state.budget < 0
                 ? 'bg-rose-50 text-rose-700 border border-rose-200'
                 : 'bg-[#F6F5F1] text-[#6B7280] border border-[#E6E3DC]'
             }`}
           >
-            {state.isPublic || state.ipoDone ? 'Listed PLC' : state.budget < 0 ? 'In Debt' : 'Solvent'}
+            {state.isPublic || state.ipoDone ? 'Listed PLC' : clubFinancialHealth.isStructuredEligible ? 'Structured Debt' : state.budget < 0 ? 'In Debt' : 'Solvent'}
           </span>
         </div>
       </div>
@@ -1065,6 +1111,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     namingRights={state.stadiumNamingRights}
                     pitchDesignId={state.pitchDesign}
                     stadiumStyle={state.stadiumStyle}
+                    stadiumBlueprintId={state.stadiumBlueprintId}
                     roofType={state.stadiumRoofType}
                     floodlightType={state.stadiumFloodlightType}
                     scoreboardType={state.stadiumScoreboardType}
@@ -1092,13 +1139,15 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     tacticLabel={state.tactic || 'Total Football'}
                     supercupEligibility={supercupEligibility}
                     seasonPhase={state.seasonPhase}
+                    hasPendingSeasonWrapup={Boolean(state.pendingSeasonFinishData)}
+                    isFinalizingSim={Boolean(isSimulating && !inlineSim.active)}
                     isFastMode={inlineSim.isFastMode}
                     onSimulateSeason={onSimulateSeason}
                     onOpenSupercup={onOpenSupercup}
                     onToggleSimSpeed={onToggleSimSpeed}
                     onSkipInlineSim={onSkipInlineSim}
                     isModActive={isModActive}
-                    activeSponsorName={recentSponsorName}
+                    activeSponsorName={effectiveSponsorName}
                     cameraAngle={cameraAngle}
                     onCameraChange={onCameraChange}
                     derbyBanner={liveDerbyBanner}
@@ -1456,8 +1505,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               estRevenueK={financials.estRevenue}
               valuationK={valuationK}
               activeRareStadiumEvent={state.activeRareStadiumEvent}
-              financialDistress={state.budget < 0 || Boolean(state.bankLoan && state.bankLoan.remaining > 0 && financials.netCashFlow < 0)}
-              isProsperous={state.budget > 0 && financials.netCashFlow > 0 && !state.bankLoan}
+              financialDistress={(state.budget < 0 && !clubFinancialHealth.isStructuredEligible) || Boolean(state.bankLoan && state.bankLoan.yearsLeft > 0 && financials.net < 0)}
+              isProsperous={state.budget > 0 && financials.net > 0 && !state.bankLoan}
               isModActive={isModActive}
               primaryActionLabel="Financial Ledger"
               secondaryActionLabel="PLC Shares"
@@ -1976,7 +2025,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               }
               activeTactic={state.tactic || 'Total Football'}
               pitchDesignId={state.pitchDesign}
-              activeSponsorName={recentSponsorName}
+              activeSponsorName={effectiveSponsorName}
               isModActive={isModActive}
               primaryActionLabel="Transfers"
               secondaryActionLabel="Tactics"
@@ -2537,6 +2586,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               namingRights={state.stadiumNamingRights}
               pitchDesignId={state.pitchDesign}
               stadiumStyle={pendingRemodelStyle ?? state.stadiumStyle}
+              stadiumBlueprintId={pendingRemodelBlueprintId ?? state.stadiumBlueprintId}
               roofType={state.stadiumRoofType}
               floodlightType={state.stadiumFloodlightType}
               scoreboardType={state.stadiumScoreboardType}
@@ -2551,7 +2601,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               emptyBowl={true}
               isLive={false}
               isModActive={isModActive}
-              activeSponsorName={recentSponsorName}
+              activeSponsorName={effectiveSponsorName}
               cameraAngle={cameraAngle}
               onCameraChange={onCameraChange}
             />
@@ -2562,7 +2612,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               budget={state.budget}
               maxAtt={maxAtt}
               stadiumStyle={state.stadiumStyle}
+              stadiumBlueprintId={state.stadiumBlueprintId}
               unlockedStadiumStyles={state.unlockedStadiumStyles}
+              unlockedStadiumBlueprints={state.unlockedStadiumBlueprints}
               roofType={state.stadiumRoofType}
               floodlightType={state.stadiumFloodlightType}
               scoreboardType={state.stadiumScoreboardType}
@@ -2572,7 +2624,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               ultrasStandingSection={state.ultrasStandingSection}
               infraPreviewCap={infraPreviewCap}
               pendingRemodelStyle={pendingRemodelStyle}
+              pendingRemodelBlueprintId={pendingRemodelBlueprintId}
               onSelectStadiumStyle={onSelectStadiumStyle}
+              onSelectStadiumBlueprint={onSelectStadiumBlueprint}
               onSelectStadiumRoof={onSelectStadiumRoof}
               onSelectStadiumFloodlight={onSelectStadiumFloodlight}
               onSelectStadiumScoreboard={onSelectStadiumScoreboard}
@@ -2581,6 +2635,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               onToggleUltrasStandingSection={onToggleUltrasStandingSection}
               onChangePreviewCap={setInfraPreviewCap}
               onChangePendingRemodel={setPendingRemodelStyle}
+              onChangePendingBlueprint={setPendingRemodelBlueprintId}
             />
           </div>
 
@@ -2673,12 +2728,12 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     KIT_PATTERN_PRESETS.find((p) => p.id === clubKit.away.pattern)?.label || 'Center Stripe';
   const homeSponsorSummary = resolveKitSponsorDisplay(
     clubKit.home,
-    recentSponsorName,
+    effectiveSponsorName,
     state.club.name
   );
   const awaySponsorSummary = resolveKitSponsorDisplay(
     clubKit.away,
-    recentSponsorName,
+    effectiveSponsorName,
     state.club.name
   );
 
@@ -3031,7 +3086,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               />
               <div className="min-w-0">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
-                  Club Studio · Optional
+                  {usingOfficialModKit ? 'Club Studio · Official Mod Kit' : 'Club Studio · Optional'}
                 </div>
                 <h3 className="text-base sm:text-lg font-black text-[#18191F] leading-tight truncate mt-0.5">
                   Club Identity &amp; Kit Designer
@@ -3075,7 +3130,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 kit={clubKit.home}
                 clubName={state.club.name}
                 clubLogo={state.club.logo || undefined}
-                sponsorName={recentSponsorName}
+                sponsorName={effectiveSponsorName}
                 className="w-16 h-24 shrink-0"
                 showShadow={false}
               />
@@ -3115,7 +3170,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 kit={clubKit.away}
                 clubName={state.club.name}
                 clubLogo={state.club.logo || undefined}
-                sponsorName={recentSponsorName}
+                sponsorName={effectiveSponsorName}
                 className="w-16 h-24 shrink-0"
                 showShadow={false}
               />

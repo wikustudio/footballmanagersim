@@ -29,6 +29,12 @@ import {
   getPitchDesign,
 } from './liveSimVisualEngine';
 import { IconicClubStadiumBlueprint } from './iconicClubStadiums';
+import {
+  RegionalFacadeStyle,
+  RegionalRoofLandmark,
+  RegionalStadiumArchetype,
+  getRegionalBiomePalette,
+} from './regionalStadiums';
 import { resolveClubBannerTheme } from './fanSectionDesign';
 import { getInitials } from '../data/gameConstants';
 import { getCachedLogo, getClubLogoKey } from '../utils/logoCache';
@@ -48,6 +54,7 @@ import {
   hashDeterministic,
   isFanOnAwaySide,
   isSeatOccupied,
+  isStandingExtraOccupied,
   isWorldCupAwayHalfSeat,
   isCommercializedGoalLightShowAllowed,
   resolveArenaMediaLevel,
@@ -59,7 +66,6 @@ import type {
 import type { MatchdayWeatherType } from './stadiumWeatherEngine';
 import {
   DUSSELDORF_CONFETTI_PALETTE,
-  PIXELATED_AWAY_PALETTE,
   buildPixelatedClubPalette,
   computeStandingFanMetrics,
   isStandingSectionSeat,
@@ -83,6 +89,7 @@ export interface StadiumWebGLStructuralConfig {
   stadiumName: string;
   arch: StadiumArchitectureProfile;
   iconicStadium: IconicClubStadiumBlueprint | null;
+  regionalStadium?: RegionalStadiumArchetype | null;
   pitchDesignId?: PitchDesignId;
   stadiumStyle: StadiumArchitectureStyle;
   roofType?: StadiumRoofType;
@@ -95,6 +102,8 @@ export interface StadiumWebGLStructuralConfig {
   stadiumPolicy?: string;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
+  homeKit?: ClubKitVariant | null;
+  awayKit?: ClubKitVariant | null;
   worldCupMode?: WorldCupAtmosphereConfig;
 }
 
@@ -254,6 +263,7 @@ export interface StadiumWebGLSceneRig {
   updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
   updateAwayTeamColors: (awayHex: string) => void;
   updateHomeKit: (kit?: ClubKitVariant | null) => void;
+  updateAwayKit: (kit?: ClubKitVariant | null, fallbackAwayHex?: string) => void;
   updateStadiumColors: (primary?: string, secondary?: string) => void;
   updateSeatAppearance: (pattern: StadiumSeatPattern, ultrasStanding: boolean) => void;
   dispose: () => void;
@@ -1045,6 +1055,59 @@ function createAwayFlagTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Generates a crisp white-base horizontal away-sector front-rail banner texture
+ * that tints instantly via material.color in updateAwayTeamColors() without texture rebuilds.
+ */
+function createAwayBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, 512, 96);
+
+  // Tonal top/bottom trim bands and angled supporters stripes that tint cleanly with awayHex
+  ctx.fillStyle = 'rgba(15,23,42,0.22)';
+  ctx.fillRect(0, 0, 512, 14);
+  ctx.fillRect(0, 82, 512, 14);
+
+  ctx.fillStyle = 'rgba(15,23,42,0.14)';
+  for (let x = -40; x < 540; x += 64) {
+    ctx.beginPath();
+    ctx.moveTo(x, 82);
+    ctx.lineTo(x + 24, 14);
+    ctx.lineTo(x + 42, 14);
+    ctx.lineTo(x + 18, 82);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  // Bold crisp white border lines for stadium banner legibility
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillRect(0, 14, 512, 4);
+  ctx.fillRect(0, 78, 512, 4);
+
+  // Central supporters crest diamond
+  ctx.fillStyle = 'rgba(255,255,255,0.94)';
+  ctx.beginPath();
+  ctx.moveTo(256, 22);
+  ctx.lineTo(282, 48);
+  ctx.lineTo(256, 74);
+  ctx.lineTo(230, 48);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(15,23,42,0.35)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createEtfeDiamondTexture(accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1082,6 +1145,152 @@ function createEtfeDiamondTexture(accentHex: string): THREE.CanvasTexture {
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(2.5, 1.2);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createRegionalFacadeTexture(
+  facadeStyle: RegionalFacadeStyle,
+  baseHex: string,
+  accentHex: string
+): THREE.CanvasTexture | null {
+  const texturedStyles = new Set<RegionalFacadeStyle>([
+    'timber_pavilion',
+    'terracotta_arcade',
+    'corrugated_steel',
+    'brutalist_ribs',
+    'whitewashed_stucco',
+    'calabash_ceramic',
+    'bamboo_louver',
+    'mosaic_concrete',
+    'victorian_red_brick',
+  ]);
+  if (!texturedStyles.has(facadeStyle)) return null;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  ctx.fillStyle = baseHex;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  if (facadeStyle === 'timber_pavilion') {
+    for (let x = 0; x < canvas.width; x += 16) {
+      ctx.fillStyle = x % 32 === 0 ? 'rgba(42,22,8,0.16)' : 'rgba(255,235,205,0.08)';
+      ctx.fillRect(x, 0, 14, canvas.height);
+      ctx.fillStyle = 'rgba(30,15,5,0.28)';
+      ctx.fillRect(x + 14, 0, 2, canvas.height);
+    }
+    ctx.fillStyle = 'rgba(55,32,14,0.38)';
+    ctx.fillRect(0, 24, canvas.width, 10);
+    ctx.fillRect(0, 128, canvas.width, 12);
+    ctx.fillRect(0, 218, canvas.width, 12);
+  } else if (facadeStyle === 'bamboo_louver') {
+    for (let y = 0; y < canvas.height; y += 36) {
+      ctx.fillStyle = y % 72 === 0 ? 'rgba(255,244,220,0.14)' : 'rgba(50,30,10,0.14)';
+      ctx.fillRect(0, y, canvas.width, 32);
+      ctx.fillStyle = 'rgba(35,22,12,0.34)';
+      ctx.fillRect(0, y + 32, canvas.width, 4);
+    }
+    for (let x = 0; x < canvas.width; x += 10) {
+      ctx.fillStyle = 'rgba(40,24,10,0.22)';
+      ctx.fillRect(x, 0, 2, canvas.height);
+    }
+  } else if (facadeStyle === 'terracotta_arcade') {
+    const bayW = 64;
+    for (let x = 0; x < canvas.width; x += bayW) {
+      ctx.fillStyle = 'rgba(58,28,16,0.34)';
+      ctx.beginPath();
+      ctx.arc(x + bayW * 0.5, 118, bayW * 0.32, Math.PI, 0, false);
+      ctx.lineTo(x + bayW * 0.82, 232);
+      ctx.lineTo(x + bayW * 0.18, 232);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,240,220,0.48)';
+      ctx.lineWidth = 4;
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,245,232,0.38)';
+    ctx.fillRect(0, 18, canvas.width, 14);
+  } else if (facadeStyle === 'corrugated_steel') {
+    for (let x = 0; x < canvas.width; x += 12) {
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(x, 0, 5, canvas.height);
+      ctx.fillStyle = 'rgba(15,23,42,0.22)';
+      ctx.fillRect(x + 6, 0, 5, canvas.height);
+    }
+    ctx.fillStyle = 'rgba(15,23,42,0.25)';
+    ctx.fillRect(0, 84, canvas.width, 6);
+    ctx.fillRect(0, 172, canvas.width, 6);
+  } else if (facadeStyle === 'brutalist_ribs') {
+    for (let x = 0; x < canvas.width; x += 32) {
+      ctx.fillStyle = 'rgba(255,255,255,0.16)';
+      ctx.fillRect(x, 0, 10, canvas.height);
+      ctx.fillStyle = 'rgba(15,23,42,0.28)';
+      ctx.fillRect(x + 10, 0, 8, canvas.height);
+    }
+    ctx.fillStyle = 'rgba(15,23,42,0.18)';
+    for (let y = 42; y < canvas.height; y += 64) {
+      ctx.fillRect(0, y, canvas.width, 4);
+    }
+  } else if (facadeStyle === 'whitewashed_stucco') {
+    ctx.fillStyle = 'rgba(180,145,105,0.22)';
+    ctx.fillRect(0, 0, canvas.width, 26);
+    ctx.fillStyle = accentHex;
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(0, 26, canvas.width, 10);
+    ctx.globalAlpha = 1;
+    for (let x = 16; x < canvas.width; x += 64) {
+      ctx.fillStyle = 'rgba(71,52,38,0.24)';
+      ctx.fillRect(x, 82, 24, 52);
+      ctx.fillRect(x, 166, 24, 52);
+    }
+  } else if (facadeStyle === 'calabash_ceramic') {
+    const palette = ['#C26D32', '#D98A42', '#9E4B23', '#E4B169', '#7E3519', '#B9642D'];
+    const tileW = 32;
+    const tileH = 24;
+    for (let row = 0; row < Math.ceil(canvas.height / tileH); row++) {
+      const offset = (row % 2) * (tileW * 0.5);
+      for (let col = -1; col < Math.ceil(canvas.width / tileW) + 1; col++) {
+        const idx = Math.abs(row * 7 + col * 13) % palette.length;
+        ctx.fillStyle = palette[idx];
+        ctx.fillRect(col * tileW + offset, row * tileH, tileW - 2, tileH - 2);
+      }
+    }
+    ctx.fillStyle = 'rgba(42,20,10,0.42)';
+    ctx.fillRect(0, 114, canvas.width, 12);
+  } else if (facadeStyle === 'mosaic_concrete') {
+    ctx.fillStyle = accentHex;
+    ctx.globalAlpha = 0.58;
+    ctx.fillRect(0, 36, canvas.width, 32);
+    ctx.fillRect(0, 156, canvas.width, 24);
+    ctx.globalAlpha = 1;
+    for (let x = 0; x < canvas.width; x += 48) {
+      ctx.fillStyle = 'rgba(15,23,42,0.16)';
+      ctx.fillRect(x, 0, 5, canvas.height);
+    }
+  } else if (facadeStyle === 'victorian_red_brick') {
+    const bw = 28;
+    const bh = 14;
+    for (let row = 0; row < Math.ceil(canvas.height / bh); row++) {
+      const shift = (row % 2) * (bw * 0.5);
+      for (let col = -1; col < Math.ceil(canvas.width / bw) + 1; col++) {
+        ctx.fillStyle = (row + col) % 3 === 0 ? '#8C3326' : '#A64234';
+        ctx.fillRect(col * bw + shift, row * bh, bw - 2, bh - 2);
+      }
+    }
+    ctx.fillStyle = '#E5DDD0';
+    ctx.fillRect(0, 16, canvas.width, 12);
+    ctx.fillRect(0, 126, canvas.width, 10);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(3, 1);
   tex.needsUpdate = true;
   return tex;
 }
@@ -1410,7 +1619,21 @@ export function buildStadiumWebGLScene(
   const bannerTheme = resolveClubBannerTheme(clubColors);
   const design = getPitchDesign(config.pitchDesignId);
   const iconic = config.iconicStadium;
-  const isBombonera = Boolean(iconic?.asymmetricForegroundPalcos);
+  const regional = config.regionalStadium ?? null;
+  const effectiveFacadeStyle: RegionalFacadeStyle =
+    iconic?.facadeStyle ?? regional?.facadeStyle ?? 'standard';
+  const effectiveRoofLandmark: RegionalRoofLandmark | undefined =
+    iconic?.roofStyle ??
+    (regional?.roofLandmark && regional.roofLandmark !== 'none'
+      ? regional.roofLandmark
+      : undefined);
+  const isBombonera = Boolean(
+    iconic?.asymmetricForegroundPalcos || (!iconic && regional?.asymmetricForegroundPalcos)
+  );
+  const isOpenAirCauldron = Boolean(
+    iconic?.openAirCauldron || (!iconic && regional?.openAirCauldron)
+  );
+  const biomePal = getRegionalBiomePalette(regional?.biome);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
   const ultrasTierProfile = computeUltrasSectionTierScale(
     config.club.tier,
@@ -1454,16 +1677,32 @@ export function buildStadiumWebGLScene(
         : '#' + facadeCol.clone().lerp(new THREE.Color('#F8FAFC'), 0.22).getHexString();
     const wallHex = hasCustom
       ? defaultWall
-      : iconic?.facadeStyle === 'colonnade_oval'
+      : !iconic && regional?.wallHex
+      ? regional.wallHex
+      : effectiveFacadeStyle === 'colonnade_oval'
       ? '#E2DACB'
-      : iconic?.facadeStyle === 'victorian_red_brick'
+      : effectiveFacadeStyle === 'victorian_red_brick'
       ? '#9E3E30'
-      : iconic?.facadeStyle === 'solar_panel_oval'
+      : effectiveFacadeStyle === 'solar_panel_oval'
       ? '#27446B'
-      : iconic?.facadeStyle === 'metallic_louvers'
+      : effectiveFacadeStyle === 'metallic_louvers'
       ? '#CBD5E1'
-      : iconic?.facadeStyle === 'glazed_crimson_oval'
+      : effectiveFacadeStyle === 'glazed_crimson_oval'
       ? '#B91C1C'
+      : effectiveFacadeStyle === 'timber_pavilion'
+      ? '#9A6F46'
+      : effectiveFacadeStyle === 'bamboo_louver'
+      ? '#C7A983'
+      : effectiveFacadeStyle === 'terracotta_arcade'
+      ? '#D6A17A'
+      : effectiveFacadeStyle === 'calabash_ceramic'
+      ? '#C26D32'
+      : effectiveFacadeStyle === 'whitewashed_stucco'
+      ? '#EDE6D8'
+      : effectiveFacadeStyle === 'corrugated_steel'
+      ? '#94A3B8'
+      : effectiveFacadeStyle === 'brutalist_ribs'
+      ? '#B8C0C8'
       : defaultWall;
 
     return {
@@ -1494,15 +1733,30 @@ export function buildStadiumWebGLScene(
   const accentPrimary = initialPalette.accentPrimary;
   const accentSecondary = initialPalette.accentSecondary;
   const nightGlowHex = initialPalette.nightGlowHex;
-  const customRoof: StadiumRoofType = config.roofType || 'auto';
-  const customLights: StadiumFloodlightType = config.floodlightType || 'auto';
-  const customBoard: StadiumScoreboardType = config.scoreboardType || 'auto';
+  const customRoof: StadiumRoofType =
+    config.roofType && config.roofType !== 'auto'
+      ? config.roofType
+      : !iconic && regional?.defaultRoofType
+      ? regional.defaultRoofType
+      : 'auto';
+  const customLights: StadiumFloodlightType =
+    config.floodlightType && config.floodlightType !== 'auto'
+      ? config.floodlightType
+      : !iconic && regional?.defaultFloodlightType
+      ? regional.defaultFloodlightType
+      : 'auto';
+  const customBoard: StadiumScoreboardType =
+    config.scoreboardType && config.scoreboardType !== 'auto'
+      ? config.scoreboardType
+      : !iconic && regional?.defaultScoreboardType
+      ? regional.defaultScoreboardType
+      : 'auto';
   const effectiveHasRoof =
     customRoof === 'open_air'
       ? false
       : customRoof !== 'auto'
       ? true
-      : dims.hasRoofCanopy && !iconic?.openAirCauldron;
+      : dims.hasRoofCanopy && !isOpenAirCauldron;
 
   // =========================================================================
   // 1. LIGHTING RIG (Zero real-time shadows, clean stylized sunlit/floodlit)
@@ -1515,9 +1769,9 @@ export function buildStadiumWebGLScene(
   rimLight.position.set(-34, 24, -28);
   scene.add(ambientLight, hemiLight, sunLight, rimLight);
 
-  const dayBgColor = new THREE.Color(dims.isAmateurGround ? '#6EA37E' : '#5E85B2');
+  const dayBgColor = new THREE.Color(dims.isAmateurGround ? '#6EA37E' : biomePal.daySkyHex);
   const nightBgColor = new THREE.Color('#0B1526');
-  const dayFogColor = new THREE.Color(dims.isAmateurGround ? '#74A984' : '#658CB8');
+  const dayFogColor = new THREE.Color(dims.isAmateurGround ? '#74A984' : biomePal.dayFogHex);
   const nightFogColor = new THREE.Color('#0F1C33');
 
   const nightGlowMaterials: THREE.MeshBasicMaterial[] = [];
@@ -1527,16 +1781,18 @@ export function buildStadiumWebGLScene(
   // =========================================================================
   // 2. OVERSIZED 340×340 SEAMLESS GROUND PLANE & STADIUM CAMPUS PLAZA
   // =========================================================================
-  const groundMat = makeToon(dims.isAmateurGround ? '#4E885D' : '#4C7A63');
+  const groundMat = makeToon(
+    dims.isAmateurGround ? biomePal.amateurGroundHex : biomePal.groundHex
+  );
   const groundPlane = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(340, 340)), groundMat);
   groundPlane.rotation.x = -Math.PI / 2;
   groundPlane.position.y = -0.14;
   scene.add(groundPlane);
 
-  // Outer paved stadium plaza apron (bright architectural paving framing the venue cleanly)
+  // Outer paved stadium plaza apron (regional stone/sandstone/terrazzo framing the venue cleanly)
   const plazaW = (dims.standInnerX + dims.standDepth + 6.5) * 2;
   const plazaD = (dims.standInnerZ + dims.standDepth + 6.5) * 2;
-  const plazaMat = makeToon(dims.isAmateurGround ? '#669B70' : '#CBD5E1');
+  const plazaMat = makeToon(dims.isAmateurGround ? biomePal.amateurPlazaHex : biomePal.plazaHex);
   let plazaMesh: THREE.Mesh;
   if (dims.isOvalTrackBowl) {
     const plazaGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 0.14, 64));
@@ -1563,37 +1819,175 @@ export function buildStadiumWebGLScene(
   }
   scene.add(plazaMesh);
 
-  // Stylized campus park trees around outer avenues (adds scale & charm when orbiting)
-  const treeTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.24, 1.1, 5));
-  const treeCanopyGeo = trackGeo(new THREE.DodecahedronGeometry(0.95, 0));
-  const trunkMat = makeToon('#6B4F3B');
-  const canopyMat = makeToon('#3B7A57');
+  // Stylized regional campus trees around outer avenues (broadleaf / alpine pine / tropical palm / savanna acacia / APAC sakura)
   const treeCount = dims.isAmateurGround ? 28 : 22;
   const treeRingX = (dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX) + dims.standDepth + 9.5;
   const treeRingZ = (dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ) + dims.standDepth + 9.5;
-  const trunkInst = new THREE.InstancedMesh(treeTrunkGeo, trunkMat, treeCount);
-  const canopyInst = new THREE.InstancedMesh(treeCanopyGeo, canopyMat, treeCount);
+  const trunkMat = makeToon(biomePal.trunkHex);
+  const canopyMat = makeToon(biomePal.canopyHex);
   const dummy = new THREE.Object3D();
-  for (let i = 0; i < treeCount; i++) {
-    const a = (i / treeCount) * Math.PI * 2 + 0.17;
-    const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
-    const tx = Math.cos(a) * treeRingX * jitter;
-    const tz = Math.sin(a) * treeRingZ * jitter;
-    const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
-    dummy.position.set(tx, 0.48 * s, tz);
-    dummy.scale.set(s, s, s);
-    dummy.rotation.set(0, a, 0);
-    dummy.updateMatrix();
-    trunkInst.setMatrixAt(i, dummy.matrix);
 
-    dummy.position.set(tx, 1.45 * s, tz);
-    dummy.scale.set(s * 1.05, s * 1.15, s * 1.05);
-    dummy.updateMatrix();
-    canopyInst.setMatrixAt(i, dummy.matrix);
+  if (biomePal.foliageType === 'pine') {
+    const pineTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.22, 1.0, 5));
+    const pineConeGeo = trackGeo(new THREE.ConeGeometry(0.88, 2.35, 6));
+    const pineUpperGeo = trackGeo(new THREE.ConeGeometry(0.62, 1.55, 6));
+    const trunkInst = new THREE.InstancedMesh(pineTrunkGeo, trunkMat, treeCount);
+    const lowerInst = new THREE.InstancedMesh(pineConeGeo, canopyMat, treeCount);
+    const upperInst = new THREE.InstancedMesh(
+      pineUpperGeo,
+      makeToon(biomePal.canopyAccentHex || biomePal.canopyHex),
+      treeCount
+    );
+    for (let i = 0; i < treeCount; i++) {
+      const a = (i / treeCount) * Math.PI * 2 + 0.17;
+      const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
+      const tx = Math.cos(a) * treeRingX * jitter;
+      const tz = Math.sin(a) * treeRingZ * jitter;
+      const s = 0.88 + hashDeterministic(i * 41.1) * 0.52;
+      dummy.position.set(tx, 0.45 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.rotation.set(0, a, 0);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tx, 1.7 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      lowerInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tx, 2.65 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.updateMatrix();
+      upperInst.setMatrixAt(i, dummy.matrix);
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    lowerInst.instanceMatrix.needsUpdate = true;
+    upperInst.instanceMatrix.needsUpdate = true;
+    scene.add(trunkInst, lowerInst, upperInst);
+  } else if (biomePal.foliageType === 'palm') {
+    const palmTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.22, 2.8, 6));
+    const frondGeo = trackGeo(new THREE.BoxGeometry(1.55, 0.12, 0.34));
+    frondGeo.translate(0.74, 0, 0);
+    const trunkInst = new THREE.InstancedMesh(palmTrunkGeo, trunkMat, treeCount);
+    const frondInst = new THREE.InstancedMesh(frondGeo, canopyMat, treeCount * 5);
+    let frondIdx = 0;
+    for (let i = 0; i < treeCount; i++) {
+      const a = (i / treeCount) * Math.PI * 2 + 0.17;
+      const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
+      const tx = Math.cos(a) * treeRingX * jitter;
+      const tz = Math.sin(a) * treeRingZ * jitter;
+      const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
+      const lean = (hashDeterministic(i * 29.7) - 0.5) * 0.18;
+      dummy.position.set(tx, 1.35 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.rotation.set(lean, a, lean * 0.6);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+
+      const crownX = tx + Math.sin(lean * 0.6) * 1.15 * s;
+      const crownY = 2.65 * s;
+      const crownZ = tz + Math.sin(lean) * 1.15 * s;
+      for (let f = 0; f < 5; f++) {
+        const fa = a + (f / 5) * Math.PI * 2;
+        dummy.position.set(crownX, crownY, crownZ);
+        dummy.scale.set(s, s, s);
+        dummy.rotation.set(0, fa, -0.34);
+        dummy.updateMatrix();
+        frondInst.setMatrixAt(frondIdx++, dummy.matrix);
+      }
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    frondInst.instanceMatrix.needsUpdate = true;
+    scene.add(trunkInst, frondInst);
+  } else if (biomePal.foliageType === 'acacia') {
+    const acaciaTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.14, 0.24, 1.7, 5));
+    const acaciaCrownGeo = trackGeo(new THREE.CylinderGeometry(1.55, 1.05, 0.42, 7));
+    const trunkInst = new THREE.InstancedMesh(acaciaTrunkGeo, trunkMat, treeCount);
+    const canopyInst = new THREE.InstancedMesh(acaciaCrownGeo, canopyMat, treeCount);
+    for (let i = 0; i < treeCount; i++) {
+      const a = (i / treeCount) * Math.PI * 2 + 0.17;
+      const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
+      const tx = Math.cos(a) * treeRingX * jitter;
+      const tz = Math.sin(a) * treeRingZ * jitter;
+      const s = 0.85 + hashDeterministic(i * 41.1) * 0.52;
+      dummy.position.set(tx, 0.8 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.rotation.set(0, a, 0);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tx, 1.75 * s, tz);
+      dummy.scale.set(s * 1.18, s, s * 1.05);
+      dummy.rotation.set(0, a, 0);
+      dummy.updateMatrix();
+      canopyInst.setMatrixAt(i, dummy.matrix);
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    canopyInst.instanceMatrix.needsUpdate = true;
+    scene.add(trunkInst, canopyInst);
+  } else if (biomePal.foliageType === 'sakura_cypress') {
+    const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.23, 1.15, 5));
+    const crownGeo = trackGeo(new THREE.DodecahedronGeometry(0.92, 0));
+    const accentMat = makeToon(biomePal.canopyAccentHex || '#F3A8BC');
+    const accentCount = Math.floor(treeCount / 2);
+    const primaryCount = treeCount - accentCount;
+    const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
+    const primaryInst = new THREE.InstancedMesh(crownGeo, canopyMat, primaryCount);
+    const accentInst = new THREE.InstancedMesh(crownGeo, accentMat, Math.max(1, accentCount));
+    let pIdx = 0;
+    let aIdx = 0;
+    for (let i = 0; i < treeCount; i++) {
+      const a = (i / treeCount) * Math.PI * 2 + 0.17;
+      const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
+      const tx = Math.cos(a) * treeRingX * jitter;
+      const tz = Math.sin(a) * treeRingZ * jitter;
+      const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
+      dummy.position.set(tx, 0.52 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.rotation.set(0, a, 0);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+
+      const isAccent = i % 2 === 1 && aIdx < accentCount;
+      dummy.position.set(tx, 1.52 * s, tz);
+      dummy.scale.set(s * (isAccent ? 1.08 : 0.84), s * (isAccent ? 1.0 : 1.48), s * (isAccent ? 1.08 : 0.84));
+      dummy.updateMatrix();
+      if (isAccent) {
+        accentInst.setMatrixAt(aIdx++, dummy.matrix);
+      } else {
+        primaryInst.setMatrixAt(pIdx++, dummy.matrix);
+      }
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    primaryInst.instanceMatrix.needsUpdate = true;
+    accentInst.instanceMatrix.needsUpdate = true;
+    scene.add(trunkInst, primaryInst, accentInst);
+  } else {
+    const treeTrunkGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.24, 1.1, 5));
+    const treeCanopyGeo = trackGeo(new THREE.DodecahedronGeometry(0.95, 0));
+    const trunkInst = new THREE.InstancedMesh(treeTrunkGeo, trunkMat, treeCount);
+    const canopyInst = new THREE.InstancedMesh(treeCanopyGeo, canopyMat, treeCount);
+    for (let i = 0; i < treeCount; i++) {
+      const a = (i / treeCount) * Math.PI * 2 + 0.17;
+      const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
+      const tx = Math.cos(a) * treeRingX * jitter;
+      const tz = Math.sin(a) * treeRingZ * jitter;
+      const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
+      dummy.position.set(tx, 0.48 * s, tz);
+      dummy.scale.set(s, s, s);
+      dummy.rotation.set(0, a, 0);
+      dummy.updateMatrix();
+      trunkInst.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(tx, 1.45 * s, tz);
+      dummy.scale.set(s * 1.05, s * 1.15, s * 1.05);
+      dummy.updateMatrix();
+      canopyInst.setMatrixAt(i, dummy.matrix);
+    }
+    trunkInst.instanceMatrix.needsUpdate = true;
+    canopyInst.instanceMatrix.needsUpdate = true;
+    scene.add(trunkInst, canopyInst);
   }
-  trunkInst.instanceMatrix.needsUpdate = true;
-  canopyInst.instanceMatrix.needsUpdate = true;
-  scene.add(trunkInst, canopyInst);
 
   // =========================================================================
   // 3. PITCH SURROUND, RUNNING TRACK, TURF, GOALS, DUGOUTS & SCROLLING LEDS
@@ -1608,7 +2002,7 @@ export function buildStadiumWebGLScene(
   let apronPaintMat: THREE.MeshToonMaterial | null = null;
   if (dims.isOvalTrackBowl) {
     // True continuous elliptical oval running-track floor with 6 crisp painted lanes + D-zones!
-    const trackHex = safeHex(iconic?.trackColor, '#B4533C');
+    const trackHex = safeHex(iconic?.trackColor || regional?.trackColor, '#B4533C');
     const ovalVergeHex = safeHex(apronHex, '#334155');
     const athleticsTrackTex = trackTex(
       createAthleticsTrackTexture(
@@ -2031,16 +2425,18 @@ export function buildStadiumWebGLScene(
 
   let exteriorWallMat: THREE.MeshToonMaterial;
   let currentEtfeTex: THREE.Texture | null = null;
-  if (iconic?.facadeStyle === 'etfe_diamond_cushions') {
-    currentEtfeTex = trackTex(
-      createEtfeDiamondTexture(hasCustomStadiumColor ? customPrimaryHex : iconic.accentPrimary)
-    );
+  let hasTexturedRegionalFacade = false;
+  if (effectiveFacadeStyle === 'etfe_diamond_cushions') {
+    const etfeAccent = hasCustomStadiumColor
+      ? customPrimaryHex
+      : iconic?.accentPrimary || bannerTheme.primary;
+    currentEtfeTex = trackTex(createEtfeDiamondTexture(etfeAccent));
     etfeShellMat = trackMat(
       new THREE.MeshToonMaterial({
         map: currentEtfeTex,
         color: '#FFFFFF',
         emissive: new THREE.Color(
-          safeHex(hasCustomStadiumColor ? nightGlowHex : iconic.nightGlowColor, '#DC2626')
+          safeHex(hasCustomStadiumColor ? nightGlowHex : iconic?.nightGlowColor || bannerTheme.primary, '#DC2626')
         ),
         emissiveIntensity: 0.22,
         gradientMap: toonGrad,
@@ -2049,7 +2445,25 @@ export function buildStadiumWebGLScene(
     );
     exteriorWallMat = etfeShellMat;
   } else {
-    exteriorWallMat = makeToon(exteriorWallHex, { side: THREE.DoubleSide });
+    const regionalTex = createRegionalFacadeTexture(
+      effectiveFacadeStyle,
+      exteriorWallHex,
+      accentPrimary
+    );
+    if (regionalTex) {
+      hasTexturedRegionalFacade = true;
+      const trackedRegionalTex = trackTex(regionalTex);
+      exteriorWallMat = trackMat(
+        new THREE.MeshToonMaterial({
+          map: trackedRegionalTex,
+          color: '#FFFFFF',
+          gradientMap: toonGrad,
+          side: THREE.DoubleSide,
+        })
+      );
+    } else {
+      exteriorWallMat = makeToon(exteriorWallHex, { side: THREE.DoubleSide });
+    }
   }
   const fasciaPrimaryMat = makeToon(initialPalette.fasciaPrimaryHex);
   const fasciaSecondaryMat = makeToon(initialPalette.fasciaSecondaryHex);
@@ -2336,9 +2750,15 @@ export function buildStadiumWebGLScene(
     scene.add(ovalExtBelt);
 
     // Slender architectural colonnade / floating-roof support columns around the oval perimeter
-    const isLimestoneColonnade = iconic?.facadeStyle === 'colonnade_oval';
+    const isLimestoneColonnade =
+      effectiveFacadeStyle === 'colonnade_oval' || effectiveFacadeStyle === 'terracotta_arcade';
     const pillarCount = isLimestoneColonnade ? 36 : 24;
-    const pillarMat = isLimestoneColonnade ? makeToon('#EAE2D3') : rimSilverMat;
+    const pillarMat =
+      effectiveFacadeStyle === 'terracotta_arcade'
+        ? makeToon('#DFBA97')
+        : isLimestoneColonnade
+        ? makeToon('#EAE2D3')
+        : rimSilverMat;
     const pillarGeo = trackGeo(new THREE.BoxGeometry(0.28, 1, 0.28));
     for (let i = 0; i < pillarCount; i++) {
       const theta = (i / pillarCount) * Math.PI * 2;
@@ -2392,7 +2812,7 @@ export function buildStadiumWebGLScene(
     // 5. Sleek Floating Elliptical Architectural Roof Rim Ring (leaves entire upper tier & crowd wide open!)
     if (effectiveHasRoof) {
       const roofDeckMat = rimSilverMat;
-      const hasMarathonGate = iconic?.roofStyle === 'olympiastadion_cantilever';
+      const hasMarathonGate = effectiveRoofLandmark === 'olympiastadion_cantilever';
       const startAngle = hasMarathonGate ? 0.19 * Math.PI : 0;
       const endAngle = hasMarathonGate ? (2 - 0.19) * Math.PI : Math.PI * 2;
       const roofArcSegs = hasMarathonGate ? 60 : 72;
@@ -2671,7 +3091,7 @@ export function buildStadiumWebGLScene(
       { sx: -1, sz: -1, skip: false },
       { sx: 1, sz: -1, skip: false },
     ];
-    const innerR = dims.isRoundedBowl ? dims.cornerInnerR : 0.4;
+    const innerR = dims.isRoundedBowl ? dims.cornerInnerR : 0.12;
     const outerR = innerR + dims.standDepth + 0.95;
     const arcSegs = 14;
     const cornerRfStops = [0, 0.25, 0.5, 0.53, 0.78, 1.0];
@@ -2779,7 +3199,7 @@ export function buildStadiumWebGLScene(
   // 5. SLEEK ARCHITECTURAL FLOATING ROOF RING (ROUNDED) & OPEN STEEL TRUSSES (BOX)
   // =========================================================================
   if (effectiveHasRoof) {
-    const isGeordieAsym = iconic?.roofStyle === 'asymmetric_geordie_cantilever';
+    const isGeordieAsym = effectiveRoofLandmark === 'asymmetric_geordie_cantilever';
     const northRoofY = isGeordieAsym ? roofY + 2.1 : roofY;
     const homeRoofY = isGeordieAsym ? roofY + 1.7 : roofY;
     const awayRoofY = roofY - 0.18;
@@ -2892,7 +3312,7 @@ export function buildStadiumWebGLScene(
         const len = dims.isSemiProGround ? dims.straightHalfZ * 1.7 : dims.straightHalfZ * 2;
         buildOpenTrussStandRoof(len, trussD, -(outerX - trussD * 0.5), homeRoofY - 0.2, 0, Math.PI / 2);
       }
-      if (dims.hasAwayEndStand && iconic?.roofStyle !== 'olympiastadion_cantilever') {
+      if (dims.hasAwayEndStand && effectiveRoofLandmark !== 'olympiastadion_cantilever') {
         buildOpenTrussStandRoof(dims.straightHalfZ * 2, trussD, outerX - trussD * 0.5, awayRoofY - 0.2, 0, -Math.PI / 2);
       }
       if (dims.hasBottomStand && !isBombonera) {
@@ -2975,7 +3395,7 @@ export function buildStadiumWebGLScene(
           'W'
         );
       }
-      if (dims.hasAwayEndStand && iconic?.roofStyle !== 'olympiastadion_cantilever') {
+      if (dims.hasAwayEndStand && effectiveRoofLandmark !== 'olympiastadion_cantilever') {
         buildRimCanopy(
           rimD,
           dims.straightHalfZ * 2 + 0.12,
@@ -2988,7 +3408,7 @@ export function buildStadiumWebGLScene(
 
       // Smooth Curved Corner Floating Roof Rim Connectors + Slender Corner Columns!
       if (dims.hasCorners) {
-        const innerR = dims.cornerInnerR;
+        const innerR = dims.isRoundedBowl ? dims.cornerInnerR : 0.12;
         const outerRoofR = innerR + dims.standDepth + 0.95;
         const cornerQuadrants: Array<{
           sx: -1 | 1;
@@ -3003,7 +3423,7 @@ export function buildStadiumWebGLScene(
           {
             sx: 1,
             sz: -1,
-            skip: iconic?.roofStyle === 'olympiastadion_cantilever',
+            skip: effectiveRoofLandmark === 'olympiastadion_cantilever',
             yEnd: awayRoofY,
             ySide: northRoofY,
             dEnd: rimD,
@@ -3013,7 +3433,7 @@ export function buildStadiumWebGLScene(
           {
             sx: 1,
             sz: 1,
-            skip: isBombonera || iconic?.roofStyle === 'olympiastadion_cantilever',
+            skip: isBombonera || effectiveRoofLandmark === 'olympiastadion_cantilever',
             yEnd: awayRoofY,
             ySide: southRoofY,
             dEnd: rimD,
@@ -4092,15 +4512,15 @@ export function buildStadiumWebGLScene(
       buildPhotographer(photoX, pz, dims.pitchHalfX - 4, 0, idx + 2);
     });
 
-    // Sleek Elevated North Stand TV Commentary & Press Box Gantry centered on the halfway line!
+    // Sleek Elevated North Stand TV Commentary & Press Box Gantry tucked cleanly beneath the North roof canopy!
     if (dims.hasTopStand) {
-      const pressBoxW = mediaLevel === 'tier1' ? 7.2 : 5.4;
-      const pressBoxH = 1.32;
-      const pressBoxD = 1.45;
+      const pressBoxW = mediaLevel === 'tier1' ? 6.8 : 5.2;
+      const pressBoxH = 0.92;
+      const pressBoxD = 1.32;
       const northInnerZ = dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ;
       const pressBoxX = 0;
-      const pressBoxZ = -(northInnerZ + dims.standDepth * 0.94);
-      const pressBoxY = dims.standHeight + (dims.isAmateurGround ? 0.65 : 0.68);
+      const pressBoxZ = -(northInnerZ + dims.standDepth * 0.92);
+      const pressBoxY = dims.standHeight + 0.22;
 
       const pbGroup = new THREE.Group();
       pbGroup.position.set(pressBoxX, pressBoxY, pressBoxZ);
@@ -4111,15 +4531,15 @@ export function buildStadiumWebGLScene(
       );
       shell.position.y = pressBoxH * 0.5;
       const glass = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(pressBoxW - 0.4, pressBoxH * 0.54, 0.14)),
+        trackGeo(new THREE.BoxGeometry(pressBoxW - 0.4, pressBoxH * 0.44, 0.12)),
         studioBlueMat
       );
-      glass.position.set(0, pressBoxH * 0.54, pressBoxD * 0.5 + 0.03);
+      glass.position.set(0, pressBoxH * 0.46, pressBoxD * 0.5 + 0.03);
       const roofCap = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(pressBoxW + 0.32, 0.16, pressBoxD + 0.36)),
+        trackGeo(new THREE.BoxGeometry(pressBoxW + 0.26, 0.12, pressBoxD + 0.26)),
         camSilverMat
       );
-      roofCap.position.set(0, pressBoxH + 0.08, 0.08);
+      roofCap.position.set(0, pressBoxH + 0.06, 0.06);
 
       const pressSignTex = trackTex(
         createCurvaBannerTexture(
@@ -4130,21 +4550,21 @@ export function buildStadiumWebGLScene(
         )
       );
       const pressSign = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(pressBoxW - 0.3, 0.58)),
+        trackGeo(new THREE.PlaneGeometry(pressBoxW - 0.36, 0.34)),
         trackMat(new THREE.MeshBasicMaterial({ map: pressSignTex }))
       );
-      pressSign.position.set(0, pressBoxH + 0.45, pressBoxD * 0.5 + 0.12);
+      pressSign.position.set(0, pressBoxH - 0.12, pressBoxD * 0.5 + 0.1);
       pbGroup.add(shell, glass, roofCap, pressSign);
 
       // Twin broadcast gantry cameras perched on the Press Box balcony
       for (const gx of [-pressBoxW * 0.3, pressBoxW * 0.3]) {
         const gCam = new THREE.Mesh(camBodyGeo, camSlateMat);
-        gCam.position.set(gx, 0.34, pressBoxD * 0.5 + 0.28);
+        gCam.position.set(gx, 0.28, pressBoxD * 0.5 + 0.24);
         const gLens = new THREE.Mesh(camLensGeo, camWhiteMat);
         gLens.rotation.x = Math.PI / 2;
-        gLens.position.set(gx, 0.34, pressBoxD * 0.5 + 0.64);
+        gLens.position.set(gx, 0.28, pressBoxD * 0.5 + 0.58);
         const gLed = new THREE.Mesh(tallyLedGeo, liveRedLedMat);
-        gLed.position.set(gx, 0.52, pressBoxD * 0.5 + 0.38);
+        gLed.position.set(gx, 0.44, pressBoxD * 0.5 + 0.34);
         pbGroup.add(gCam, gLens, gLed);
       }
       mediaGroup.add(pbGroup);
@@ -4412,23 +4832,113 @@ export function buildStadiumWebGLScene(
     scene.add(mediaGroup);
   }
 
-  // --- ICONIC 3D SKYLINE LANDMARKS ---
+  // --- ICONIC & REGIONAL 3D SKYLINE LANDMARKS (100% Grounded, Perimeter-Exact, Zero Floating Primitives) ---
   const landmarkSteelMat = makeToon('#F8FAFC');
   const landmarkAccentMat = makeToon(accentPrimary);
   const landmarkSecondaryMat = makeToon(accentSecondary);
 
-  if (iconic?.roofStyle === 'corner_stay_masts') {
-    // Etihad Stadium / José Alvalade: Soaring exterior corner stay masts + real 3D tension cables!
-    const mastH = roofY + 8.8;
+  const rimOuterX =
+    (dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX) + dims.standDepth + 0.95;
+  const rimOuterZ =
+    (dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ) + dims.standDepth + 0.95;
+  const rimDepth = Math.max(1.25, Math.min(2.15, dims.standDepth * 0.23));
+  const rimMidX = rimOuterX - rimDepth * 0.5;
+  const rimMidZ = rimOuterZ - rimDepth * 0.5;
+  const southRoofDeckY = dims.southHeight + 1.25;
+  const roofDeckTopY = effectiveHasRoof ? roofY + 0.11 : dims.standHeight + 0.86;
+  const southDeckTopY = effectiveHasRoof ? southRoofDeckY + 0.11 : dims.southHeight + 0.86;
+
+  // Samples exact (x, y, z) on the stadium roof centerline for oval, rounded, and rectangular bowls
+  const sampleRoofRim = (theta: number) => {
+    const c = Math.cos(theta);
+    const s = Math.sin(theta);
+    let x: number;
+    let z: number;
+    if (dims.isOvalTrackBowl) {
+      x = c * rimMidX;
+      z = s * rimMidZ;
+    } else {
+      const exp = dims.isRoundedBowl ? 4 : 12;
+      const denom = Math.pow(
+        Math.pow(Math.abs(c), exp) + Math.pow(Math.abs(s), exp),
+        1 / exp
+      );
+      x = (c / Math.max(0.001, denom)) * rimMidX;
+      z = (s / Math.max(0.001, denom)) * rimMidZ;
+    }
+    const southBlend = dims.isOvalTrackBowl
+      ? Math.max(0, s) * 0.65
+      : Math.max(0, Math.min(1, (z / Math.max(1, rimMidZ) - 0.55) / 0.45));
+    const y = roofDeckTopY + (southDeckTopY - roofDeckTopY) * southBlend;
+    return { x, y, z, isSouth: southBlend > 0.35 };
+  };
+
+  // Shared builder for sleek, grounded architectural floodlight paddle pods (zero ConeGeometry pyramids!)
+  const buildGroundedHaloPaddles = () => {
+    const paddleCount = 12;
+    const housingMatP = makeToon('#1E293B');
+    const bezelMatP = makeToon('#475569');
+    const lampMatP = trackMat(new THREE.MeshBasicMaterial({ color: '#FEFCE8' }));
+    floodlightGlowMaterials.push(lampMatP);
+    const legGeo = trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 1.45, 6));
+    const housingGeo = trackGeo(new THREE.BoxGeometry(2.15, 0.92, 0.28));
+    const bezelGeo = trackGeo(new THREE.BoxGeometry(2.28, 1.04, 0.12));
+    const lensGeo = trackGeo(new THREE.BoxGeometry(1.94, 0.72, 0.08));
+
+    for (let i = 0; i < paddleCount; i++) {
+      const a = (i / paddleCount) * Math.PI * 2;
+      const pt = sampleRoofRim(a);
+      const podH = pt.isSouth ? 0.95 : 1.45;
+      const grp = new THREE.Group();
+      grp.position.set(pt.x, pt.y, pt.z);
+      grp.lookAt(0, pt.y, 0);
+
+      // Twin grounded support legs welded directly onto roof rim deck
+      for (const lx of [-0.62, 0.62]) {
+        const leg = new THREE.Mesh(legGeo, bezelMatP);
+        leg.scale.y = podH / 1.45;
+        leg.position.set(lx, podH * 0.5 - 0.05, -0.06);
+        grp.add(leg);
+      }
+
+      // Angled sleek trapezoidal LED luminaire head facing the pitch
+      const head = new THREE.Group();
+      head.position.set(0, podH + 0.18, 0.04);
+      head.rotation.x = pt.isSouth ? 0.24 : 0.34;
+      const housing = new THREE.Mesh(housingGeo, housingMatP);
+      const bezel = new THREE.Mesh(bezelGeo, bezelMatP);
+      bezel.position.z = -0.1;
+      const lens = new THREE.Mesh(lensGeo, lampMatP);
+      lens.position.z = 0.14;
+      head.add(housing, bezel, lens);
+      grp.add(head);
+      scene.add(grp);
+    }
+  };
+
+  const hasRoofLandmarkCrown = Boolean(effectiveRoofLandmark) && effectiveHasRoof;
+
+  if (effectiveHasRoof && effectiveRoofLandmark === 'corner_stay_masts') {
+    // Etihad Stadium / José Alvalade / Cable-Stayed Regional Bowls: Soaring exterior stay masts + tension cables
+    const mastH = roofY + 8.6;
     const mastGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.34, mastH, 8));
-    const mastPos: Array<[number, number]> = [
-      [-roofOuterX - 1.4, -roofOuterZ - 1.2],
-      [roofOuterX + 1.4, -roofOuterZ - 1.2],
-      [-roofOuterX - 1.4, roofOuterZ + 1.2],
-      [roofOuterX + 1.4, roofOuterZ + 1.2],
-      [0, -roofOuterZ - 2.0],
-      [0, roofOuterZ + 2.0],
-    ];
+    const mastPos: Array<[number, number]> = dims.isOvalTrackBowl
+      ? [
+          [-rimOuterX * 0.78, -rimOuterZ * 0.86],
+          [rimOuterX * 0.78, -rimOuterZ * 0.86],
+          [-rimOuterX * 0.78, rimOuterZ * 0.86],
+          [rimOuterX * 0.78, rimOuterZ * 0.86],
+          [0, -rimOuterZ - 1.5],
+          [0, rimOuterZ + 1.5],
+        ]
+      : [
+          [-rimOuterX - 1.1, -rimOuterZ - 1.0],
+          [rimOuterX + 1.1, -rimOuterZ - 1.0],
+          [-rimOuterX - 1.1, rimOuterZ + 1.0],
+          [rimOuterX + 1.1, rimOuterZ + 1.0],
+          [0, -rimOuterZ - 1.7],
+          [0, rimOuterZ + 1.7],
+        ];
     const cableMat = makeToon('#CBD5E1');
     for (const [mx, mz] of mastPos) {
       const mast = new THREE.Mesh(mastGeo, landmarkSteelMat);
@@ -4439,103 +4949,121 @@ export function buildStadiumWebGLScene(
       cap.position.set(mx, mastH + 0.1, mz);
       scene.add(cap);
 
-      // 3 taut suspension cables pulling the roof ring up to the mast spire
       const top = new THREE.Vector3(mx, mastH - 0.3, mz);
-      const inwardX = mx === 0 ? 0 : Math.sign(mx) * (roofInnerX + 2.2);
-      const inwardZ = Math.sign(mz) * (roofInnerZ + 2.0);
+      const targetY = mz > 0 ? southRoofDeckY + 0.12 : roofDeckTopY + 0.08;
+      const inwardX = mx === 0 ? 0 : Math.sign(mx) * (rimMidX * (dims.isOvalTrackBowl ? 0.68 : 0.82));
+      const inwardZ = Math.sign(mz) * (rimMidZ * (dims.isOvalTrackBowl ? 0.76 : 0.88));
       const anchors =
         mx === 0
           ? [
-              new THREE.Vector3(-6, roofY + 0.2, inwardZ),
-              new THREE.Vector3(0, roofY + 0.2, inwardZ),
-              new THREE.Vector3(6, roofY + 0.2, inwardZ),
+              new THREE.Vector3(-5.8, targetY, Math.sign(mz) * rimMidZ),
+              new THREE.Vector3(0, targetY, Math.sign(mz) * rimMidZ),
+              new THREE.Vector3(5.8, targetY, Math.sign(mz) * rimMidZ),
             ]
           : [
-              new THREE.Vector3(inwardX, roofY + 0.2, inwardZ),
-              new THREE.Vector3(inwardX * 0.65, roofY + 0.2, inwardZ),
-              new THREE.Vector3(inwardX, roofY + 0.2, inwardZ * 0.55),
+              new THREE.Vector3(inwardX, targetY, inwardZ),
+              new THREE.Vector3(inwardX * 0.7, targetY, inwardZ),
+              new THREE.Vector3(inwardX, targetY, inwardZ * 0.62),
             ];
       for (const a of anchors) {
         scene.add(createStrutBetween(top, a, 0.055, cableMat));
       }
     }
-  } else if (iconic?.roofStyle === 'yellow_pylon_suspension') {
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'yellow_pylon_suspension') {
     // Signal Iduna Park (Dortmund): 8 iconic towering bright-yellow stay pylons!
     const yellowMat = makeToon('#FDE047');
     const cableMat = makeToon('#FEF08A');
-    const pylonH = roofY + 9.4;
+    const pylonH = roofY + 9.2;
     const pylonGeo = trackGeo(new THREE.BoxGeometry(0.65, pylonH, 0.65));
-    const xs = [-roofOuterX * 0.55, 0, roofOuterX * 0.55];
+    const xs = [-rimOuterX * 0.55, 0, rimOuterX * 0.55];
     const coords: Array<[number, number]> = [
-      ...xs.map((x): [number, number] => [x, -roofOuterZ - 1.5]),
-      ...xs.map((x): [number, number] => [x, roofOuterZ + 1.5]),
-      [-roofOuterX - 1.5, 0],
-      [roofOuterX + 1.5, 0],
+      ...xs.map((x): [number, number] => [x, -rimOuterZ - 1.35]),
+      ...xs.map((x): [number, number] => [x, rimOuterZ + 1.35]),
+      [-rimOuterX - 1.35, 0],
+      [rimOuterX + 1.35, 0],
     ];
     for (const [px, pz] of coords) {
       const pylon = new THREE.Mesh(pylonGeo, yellowMat);
       pylon.position.set(px, pylonH / 2, pz);
       scene.add(pylon);
       const top = new THREE.Vector3(px, pylonH - 0.4, pz);
-      const anchor = new THREE.Vector3(px * 0.68, roofY + 0.2, pz * 0.68);
+      const anchor = new THREE.Vector3(
+        px * 0.76,
+        pz > 0 ? southRoofDeckY + 0.15 : roofDeckTopY + 0.15,
+        pz * 0.76
+      );
       scene.add(createStrutBetween(top, anchor, 0.08, cableMat));
     }
   } else if (
-    iconic?.roofStyle === 'luz_quad_arches' ||
-    iconic?.roofStyle === 'veltins_twin_arches' ||
-    iconic?.roofStyle === 'anfield_twin_arches' ||
-    iconic?.roofStyle === 'twin_wing_arches' ||
-    iconic?.roofStyle === 'bernabeu_sky_truss'
+    effectiveHasRoof &&
+    (effectiveRoofLandmark === 'luz_quad_arches' ||
+      effectiveRoofLandmark === 'veltins_twin_arches' ||
+      effectiveRoofLandmark === 'anfield_twin_arches' ||
+      effectiveRoofLandmark === 'twin_wing_arches' ||
+      effectiveRoofLandmark === 'bernabeu_sky_truss')
   ) {
-    // Sleek soaring tubular steel roof arch on the North backdrop + low-profile South outer cornice
-    // so the broadcast sightline over the green pitch stays 100% unobstructed!
+    // Grounded soaring tubular steel roof arch anchored cleanly onto the stadium roof rim
     const archMat =
-      iconic.roofStyle === 'luz_quad_arches' || iconic.roofStyle === 'anfield_twin_arches'
+      effectiveRoofLandmark === 'luz_quad_arches' || effectiveRoofLandmark === 'anfield_twin_arches'
         ? landmarkAccentMat
         : landmarkSteelMat;
-    const archHeight = roofY + 5.8;
+    const archHeight = roofY + 5.2;
     const makeArch = (a: THREE.Vector3, mid: THREE.Vector3, b: THREE.Vector3, radius = 0.28) => {
       const curve = new THREE.QuadraticBezierCurve3(a, mid, b);
       const tube = new THREE.Mesh(trackGeo(new THREE.TubeGeometry(curve, 24, radius, 8, false)), archMat);
       scene.add(tube);
     };
+    const nSpanX = dims.isOvalTrackBowl ? rimMidX * 0.68 : rimMidX - 0.8;
+    const nEndZ = dims.isOvalTrackBowl
+      ? -Math.sqrt(Math.max(0.1, 1 - Math.pow(nSpanX / rimMidX, 2))) * rimMidZ
+      : -rimMidZ;
     makeArch(
-      new THREE.Vector3(-roofOuterX + 1.2, roofY - 0.6, -roofOuterZ + 0.8),
-      new THREE.Vector3(0, archHeight, -roofOuterZ + 1.2),
-      new THREE.Vector3(roofOuterX - 1.2, roofY - 0.6, -roofOuterZ + 0.8),
-      0.3
+      new THREE.Vector3(-nSpanX, roofDeckTopY - 0.05, nEndZ),
+      new THREE.Vector3(0, archHeight, -rimMidZ),
+      new THREE.Vector3(nSpanX, roofDeckTopY - 0.05, nEndZ),
+      0.28
     );
     // Low-profile South outer rim arch (hugs the low South perimeter without slicing across the pitch)
+    const sEndZ = -nEndZ;
     makeArch(
-      new THREE.Vector3(-roofOuterX + 1.4, dims.southHeight + 0.7, roofOuterZ - 0.4),
-      new THREE.Vector3(0, dims.southHeight + 1.85, roofOuterZ + 0.15),
-      new THREE.Vector3(roofOuterX - 1.4, dims.southHeight + 0.7, roofOuterZ - 0.4),
-      0.2
+      new THREE.Vector3(-nSpanX * 0.94, southDeckTopY - 0.05, sEndZ),
+      new THREE.Vector3(0, southDeckTopY + 1.45, rimMidZ),
+      new THREE.Vector3(nSpanX * 0.94, southDeckTopY - 0.05, sEndZ),
+      0.19
     );
-    if (iconic.roofStyle === 'luz_quad_arches') {
+    if (effectiveRoofLandmark === 'luz_quad_arches') {
+      const sideSpanZ = dims.isOvalTrackBowl ? rimMidZ * 0.64 : rimMidZ - 0.8;
+      const sideEndX = dims.isOvalTrackBowl
+        ? Math.sqrt(Math.max(0.1, 1 - Math.pow(sideSpanZ / rimMidZ, 2))) * rimMidX
+        : rimMidX;
       makeArch(
-        new THREE.Vector3(-roofOuterX + 0.8, roofY - 0.6, -roofOuterZ + 1.2),
-        new THREE.Vector3(-roofOuterX + 1.0, roofY + 3.4, 0),
-        new THREE.Vector3(-roofOuterX + 0.8, dims.southHeight + 0.8, roofOuterZ - 1.2),
-        0.24
+        new THREE.Vector3(-sideEndX, roofDeckTopY - 0.05, -sideSpanZ),
+        new THREE.Vector3(-rimMidX, roofY + 3.2, 0),
+        new THREE.Vector3(-sideEndX, southDeckTopY - 0.05, sideSpanZ),
+        0.23
       );
       makeArch(
-        new THREE.Vector3(roofOuterX - 0.8, roofY - 0.6, -roofOuterZ + 1.2),
-        new THREE.Vector3(roofOuterX - 1.0, roofY + 3.4, 0),
-        new THREE.Vector3(roofOuterX - 0.8, dims.southHeight + 0.8, roofOuterZ - 1.2),
-        0.24
+        new THREE.Vector3(sideEndX, roofDeckTopY - 0.05, -sideSpanZ),
+        new THREE.Vector3(rimMidX, roofY + 3.2, 0),
+        new THREE.Vector3(sideEndX, southDeckTopY - 0.05, sideSpanZ),
+        0.23
       );
     }
-  } else if (iconic?.roofStyle === 'san_siro_red_girders' || iconic?.facadeStyle === 'helical_ramps') {
-    // San Siro: 4 colossal cylindrical corner towers + iconic protruding red roof girders!
-    const towerH = roofY + 4.4;
-    const towerGeo = trackGeo(new THREE.CylinderGeometry(1.85, 2.05, towerH, 12));
-    const redGirderMat = makeToon('#DC2626');
+  } else if (
+    effectiveHasRoof &&
+    (effectiveRoofLandmark === 'san_siro_red_girders' || effectiveFacadeStyle === 'helical_ramps')
+  ) {
+    // San Siro / Brutalist Concrete Giant: 4 colossal cylindrical corner towers + bold protruding roof girders!
+    const towerH = roofY + 3.8;
+    const towerGeo = trackGeo(new THREE.CylinderGeometry(1.75, 1.95, towerH, 12));
+    const redGirderMat = makeToon(iconic ? '#DC2626' : accentPrimary);
+    const tx = dims.isOvalTrackBowl ? rimOuterX * 0.78 : rimOuterX + 0.35;
+    const tz = dims.isOvalTrackBowl ? rimOuterZ * 0.84 : rimOuterZ + 0.35;
     const corners: Array<[number, number]> = [
-      [-roofOuterX - 0.4, -roofOuterZ - 0.4],
-      [roofOuterX + 0.4, -roofOuterZ - 0.4],
-      [-roofOuterX - 0.4, roofOuterZ + 0.4],
-      [roofOuterX + 0.4, roofOuterZ + 0.4],
+      [-tx, -tz],
+      [tx, -tz],
+      [-tx, tz],
+      [tx, tz],
     ];
     for (const [cx, cz] of corners) {
       const tower = new THREE.Mesh(towerGeo, concreteStepMat);
@@ -4543,48 +5071,64 @@ export function buildStadiumWebGLScene(
       scene.add(tower);
     }
     const girderN = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(roofOuterX * 2 + 5.4, 1.35, 1.35)),
+      trackGeo(new THREE.BoxGeometry(tx * 2 + 2.8, 1.15, 1.15)),
       redGirderMat
     );
-    girderN.position.set(0, roofY + 1.8, -roofOuterZ - 0.4);
+    girderN.position.set(0, roofY + 1.5, -tz);
     const girderS = girderN.clone();
-    girderS.position.z = roofOuterZ + 0.4;
+    girderS.position.set(0, southRoofDeckY + 1.25, tz);
     const girderW = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(1.35, 1.35, roofOuterZ * 2 + 5.4)),
+      trackGeo(new THREE.BoxGeometry(1.15, 1.15, tz * 2 + 2.8)),
       redGirderMat
     );
-    girderW.position.set(-roofOuterX - 0.4, roofY + 1.8, 0);
+    girderW.position.set(-tx, roofY + 1.5, 0);
     const girderE = girderW.clone();
-    girderE.position.x = roofOuterX + 0.4;
+    girderE.position.x = tx;
     scene.add(girderN, girderS, girderW, girderE);
-  } else if (iconic?.roofStyle === 'magdeburg_steel_canopy') {
-    // 1. FC Magdeburg Avnet Arena: 4 bold angled white structural corner struts!
-    const corners: Array<[number, number]> = [
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'magdeburg_steel_canopy') {
+    // 1. FC Magdeburg Avnet Arena / Compact Steel Box: 4 grounded angled white structural corner struts!
+    const cornerScaleX = dims.isOvalTrackBowl ? 0.76 : 1.0;
+    const cornerScaleZ = dims.isOvalTrackBowl ? 0.82 : 1.0;
+    for (const [sx, sz] of [
       [-1, -1],
       [1, -1],
       [-1, 1],
       [1, 1],
-    ];
-    for (const [sx, sz] of corners) {
-      const base = new THREE.Vector3(sx * (roofOuterX + 2.2), 0, sz * (roofOuterZ + 2.2));
-      const tip = new THREE.Vector3(sx * (roofInnerX + 1.5), roofY + 3.2, sz * (roofInnerZ + 1.5));
-      scene.add(createStrutBetween(base, tip, 0.34, landmarkSteelMat));
+    ]) {
+      const base = new THREE.Vector3(
+        sx * (rimOuterX * cornerScaleX + 1.8),
+        0,
+        sz * (rimOuterZ * cornerScaleZ + 1.8)
+      );
+      const targetY = sz > 0 ? southRoofDeckY : roofY;
+      const tip = new THREE.Vector3(
+        sx * (rimMidX * cornerScaleX),
+        targetY + 2.8,
+        sz * (rimMidZ * cornerScaleZ)
+      );
+      scene.add(createStrutBetween(base, tip, 0.3, landmarkSteelMat));
       scene.add(
         createStrutBetween(
           tip,
-          new THREE.Vector3(sx * (roofInnerX + 0.4), roofY + 0.2, sz * (roofInnerZ + 0.4)),
-          0.14,
+          new THREE.Vector3(
+            sx * (rimMidX * cornerScaleX * 0.92),
+            targetY + 0.15,
+            sz * (rimMidZ * cornerScaleZ * 0.92)
+          ),
+          0.13,
           landmarkAccentMat
         )
       );
     }
-  } else if (iconic?.roofStyle === 'koln_corner_light_towers') {
-    // RheinEnergieStadion: 4 tall glowing rectangular glass/steel corner light towers
-    const towerH = roofY + 8.6;
-    const towerGeo = trackGeo(new THREE.BoxGeometry(1.5, towerH, 1.5));
-    const glowCapGeo = trackGeo(new THREE.BoxGeometry(1.7, 3.2, 1.7));
-    const capMat = trackMat(new THREE.MeshBasicMaterial({ color: iconic.nightGlowColor }));
+  } else if (effectiveRoofLandmark === 'koln_corner_light_towers') {
+    // RheinEnergieStadion / Corner Glass Tower Arenas: 4 tall glowing rectangular glass/steel corner light towers
+    const towerH = roofY + 8.4;
+    const towerGeo = trackGeo(new THREE.BoxGeometry(1.45, towerH, 1.45));
+    const glowCapGeo = trackGeo(new THREE.BoxGeometry(1.66, 3.1, 1.66));
+    const capMat = trackMat(new THREE.MeshBasicMaterial({ color: iconic?.nightGlowColor || nightGlowHex }));
     nightGlowMaterials.push(capMat);
+    const tx = dims.isOvalTrackBowl ? rimOuterX * 0.78 : rimOuterX + 0.55;
+    const tz = dims.isOvalTrackBowl ? rimOuterZ * 0.86 : rimOuterZ + 0.55;
     for (const [sx, sz] of [
       [-1, -1],
       [1, -1],
@@ -4592,56 +5136,313 @@ export function buildStadiumWebGLScene(
       [1, 1],
     ]) {
       const t = new THREE.Mesh(towerGeo, landmarkSteelMat);
-      t.position.set(sx * (roofOuterX + 0.6), towerH / 2, sz * (roofOuterZ + 0.6));
+      t.position.set(sx * tx, towerH / 2, sz * tz);
       const cap = new THREE.Mesh(glowCapGeo, capMat);
-      cap.position.set(sx * (roofOuterX + 0.6), towerH - 1.2, sz * (roofOuterZ + 0.6));
+      cap.position.set(sx * tx, towerH - 1.25, sz * tz);
       scene.add(t, cap);
     }
-  } else if (iconic?.roofStyle === 'twin_needle_pylons') {
-    // Allianz Stadium (Juventus): 2 iconic tall white stayed needle pylons!
-    const mastH = roofY + 12.2;
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'twin_needle_pylons') {
+    // Allianz Stadium / Twin-Needle Regional Bowls: 2 iconic tall white stayed needle pylons!
+    const mastH = roofY + 11.4;
     const mastGeo = trackGeo(new THREE.CylinderGeometry(0.12, 0.34, mastH, 8));
+    const cableSpan = Math.min(11.5, rimMidX * 0.52);
     for (const sz of [-1, 1]) {
-      const mz = sz * (roofOuterZ + 1.6);
+      const mz = sz * (rimOuterZ + 1.45);
       const pylon = new THREE.Mesh(mastGeo, landmarkSteelMat);
       pylon.position.set(0, mastH / 2, mz);
       scene.add(pylon);
       const top = new THREE.Vector3(0, mastH - 0.5, mz);
+      const anchorY = sz > 0 ? southDeckTopY + 0.1 : roofDeckTopY + 0.1;
       scene.add(
-        createStrutBetween(top, new THREE.Vector3(-12, roofY + 0.3, sz * (roofInnerZ + 1.5)), 0.07, landmarkSteelMat),
-        createStrutBetween(top, new THREE.Vector3(12, roofY + 0.3, sz * (roofInnerZ + 1.5)), 0.07, landmarkSteelMat)
+        createStrutBetween(top, new THREE.Vector3(-cableSpan, anchorY, sz * rimMidZ), 0.07, landmarkSteelMat),
+        createStrutBetween(top, new THREE.Vector3(cableSpan, anchorY, sz * rimMidZ), 0.07, landmarkSteelMat)
       );
     }
-  } else if (iconic?.roofStyle === 'london_stadium_halo') {
-    // London Stadium: Ring of 12 iconic inward-leaning triangular Olympic floodlight paddles
-    const paddleGeo = trackGeo(new THREE.ConeGeometry(1.3, 4.2, 3));
-    const lampMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEFCE8' }));
-    floodlightGlowMaterials.push(lampMat);
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const px = Math.cos(a) * (roofOuterX - 0.4);
-      const pz = Math.sin(a) * (roofOuterZ - 0.4);
-      const p = new THREE.Mesh(paddleGeo, lampMat);
-      p.position.set(px, roofY + 2.2, pz);
-      p.lookAt(0, roofY + 0.5, 0);
-      scene.add(p);
-    }
-  } else if (iconic?.roofStyle === 'craven_gable_pavilion') {
-    // Heritage Archibald Leitch pitched gable pediment crowning North Stand
-    const gable = new THREE.Mesh(
-      trackGeo(new THREE.ConeGeometry(4.6, 2.8, 3)),
-      landmarkAccentMat
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'london_stadium_halo') {
+    // Grounded 12-unit architectural floodlight paddle halo seated flush around the exact roof rim
+    buildGroundedHaloPaddles();
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'craven_gable_pavilion') {
+    // Grounded Extruded Archibald Leitch / Timber Heritage Gable Pavilion (ZERO ConeGeometry, zero Clock Tower overlap!)
+    const gableWallMat = makeToon(
+      effectiveFacadeStyle === 'timber_pavilion'
+        ? '#9A6F46'
+        : effectiveFacadeStyle === 'victorian_red_brick'
+        ? '#9E3E30'
+        : '#E2DDD4'
     );
-    gable.rotation.y = Math.PI / 6;
-    gable.scale.set(2.2, 1, 0.45);
-    gable.position.set(0, roofY + 1.6, -(roofInnerZ + 1.5));
-    scene.add(gable);
+    const slateRoofMat = makeToon('#334155');
+    const trimWhiteMat = makeToon('#F8FAFC');
+    const windowGoldMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF3C7' }));
+    nightGlowMaterials.push(windowGoldMat);
+
+    const buildGroundedGablePavilion = (cx: number, w: number, h: number) => {
+      const g = new THREE.Group();
+      const depth = Math.min(1.65, rimDepth * 0.88);
+      const halfW = w * 0.5;
+
+      // 1. Extruded triangular heritage pediment wall resting directly on the North roof deck
+      const pedShape = new THREE.Shape();
+      pedShape.moveTo(-halfW, 0);
+      pedShape.lineTo(halfW, 0);
+      pedShape.lineTo(0, h);
+      pedShape.closePath();
+      const pedGeo = trackGeo(
+        new THREE.ExtrudeGeometry(pedShape, {
+          depth,
+          bevelEnabled: false,
+        })
+      );
+      pedGeo.translate(0, 0, -depth * 0.5);
+      const pedMesh = new THREE.Mesh(pedGeo, gableWallMat);
+      g.add(pedMesh);
+
+      // 2. Grounded horizontal base plinth beam & corner posts anchoring flush into the roof truss/slab
+      const basePlinth = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(w + 0.36, 0.28, depth + 0.24)),
+        trimWhiteMat
+      );
+      basePlinth.position.set(0, 0.04, 0);
+      g.add(basePlinth);
+
+      for (const sx of [-1, 1] as const) {
+        const post = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.24, 0.72, depth * 0.85)),
+          trimWhiteMat
+        );
+        post.position.set(sx * (halfW - 0.14), -0.24, 0);
+        g.add(post);
+      }
+
+      // 3. Pitched overhanging charcoal slate roof slopes + crisp white verge fascia boards
+      const slopeLen = Math.hypot(halfW + 0.32, h + 0.14);
+      const slopeAngle = Math.atan2(h, halfW);
+      const roofSlopeGeo = trackGeo(new THREE.BoxGeometry(slopeLen, 0.16, depth + 0.44));
+      const vergeTrimGeo = trackGeo(new THREE.BoxGeometry(slopeLen + 0.06, 0.12, 0.14));
+      for (const sx of [-1, 1] as const) {
+        const slope = new THREE.Mesh(roofSlopeGeo, slateRoofMat);
+        slope.position.set(sx * (halfW * 0.5 + 0.04), h * 0.5 + 0.12, 0);
+        slope.rotation.z = -sx * slopeAngle;
+        g.add(slope);
+
+        for (const sz of [-1, 1] as const) {
+          const verge = new THREE.Mesh(vergeTrimGeo, trimWhiteMat);
+          verge.position.set(sx * (halfW * 0.5 + 0.04), h * 0.5 + 0.02, sz * (depth * 0.5 + 0.18));
+          verge.rotation.z = -sx * slopeAngle;
+          g.add(verge);
+        }
+      }
+
+      // 4. Classic semicircular/oval heritage medallion window on front & rear pediment faces
+      const winFrame = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(h * 0.24, h * 0.24, depth + 0.12, 16)),
+        trimWhiteMat
+      );
+      winFrame.rotation.x = Math.PI / 2;
+      winFrame.position.set(0, h * 0.44, 0);
+      const winGlass = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(h * 0.17, h * 0.17, depth + 0.16, 16)),
+        windowGoldMat
+      );
+      winGlass.rotation.x = Math.PI / 2;
+      winGlass.position.set(0, h * 0.44, 0);
+      g.add(winFrame, winGlass);
+
+      // Position squarely on top of the North roof rim centerline (never floating over pitch!)
+      g.position.set(cx, roofDeckTopY - 0.04, -rimMidZ);
+      scene.add(g);
+    };
+
+    // If Heritage Clock Tower sits at x = 0, cleanly flank it with twin balanced Heritage Dormer Gables!
+    if (customBoard === 'retro_clock') {
+      const flankX = Math.max(5.8, Math.min(dims.straightHalfX * 0.54, 10.6));
+      buildGroundedGablePavilion(-flankX, 4.8, 1.72);
+      buildGroundedGablePavilion(flankX, 4.8, 1.72);
+    } else {
+      const gableW = Math.min(8.2, Math.max(5.4, dims.straightHalfX * 0.44));
+      buildGroundedGablePavilion(0, gableW, 2.2);
+    }
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'curved_eave_pagoda') {
+    // Grounded Sweeping Japanese / East-Asian Timber-and-Slate Eave Cornice (hugged flush to exact roof perimeter!)
+    const eaveMat = makeToon('#9C6E44');
+    const eaveSlateMat = makeToon('#334155');
+    const eaveTrimMat = landmarkAccentMat;
+    const bracketGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.52, 0.24));
+
+    if (dims.isOvalTrackBowl) {
+      // Continuous sweeping elliptical cedar eave rim wrapping North, West & East (open cleanly on South)
+      const segs = 28;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= segs; i++) {
+        const t = i / segs;
+        const theta = -Math.PI * 0.94 + t * (Math.PI * 0.88);
+        const rimPt = sampleRoofRim(theta);
+        const endLift = Math.pow(Math.abs(t * 2 - 1), 2.4) * 0.48;
+        pts.push(new THREE.Vector3(rimPt.x, rimPt.y + 0.34 + endLift, rimPt.z));
+      }
+      const eaveCurve = new THREE.CatmullRomCurve3(pts);
+      const mainBeam = new THREE.Mesh(
+        trackGeo(new THREE.TubeGeometry(eaveCurve, 36, 0.24, 6, false)),
+        eaveMat
+      );
+      const ridgeTrim = new THREE.Mesh(
+        trackGeo(new THREE.TubeGeometry(eaveCurve, 32, 0.11, 6, false)),
+        eaveTrimMat
+      );
+      ridgeTrim.position.y = 0.22;
+      scene.add(mainBeam, ridgeTrim);
+
+      // Grounded vertical cedar bracket rafters anchoring the eave directly into the roof deck
+      for (let i = 0; i <= segs; i += 2) {
+        const pt = pts[i];
+        const postH = Math.max(0.32, pt.y - roofDeckTopY + 0.08);
+        const post = new THREE.Mesh(bracketGeo, eaveSlateMat);
+        post.scale.y = postH / 0.52;
+        post.position.set(pt.x, roofDeckTopY + postH * 0.5 - 0.06, pt.z);
+        post.lookAt(0, roofDeckTopY + postH * 0.5, 0);
+        scene.add(post);
+      }
+    } else {
+      // Mitered cedar-and-slate upturned eaves seated flush on North, West & East roof edges
+      const addGroundedEaveEdge = (span: number, x: number, z: number, rotY: number) => {
+        const g = new THREE.Group();
+        const half = span * 0.5;
+        const curve = new THREE.QuadraticBezierCurve3(
+          new THREE.Vector3(-half, 0.72, 0),
+          new THREE.Vector3(0, 0.28, 0),
+          new THREE.Vector3(half, 0.72, 0)
+        );
+        const timber = new THREE.Mesh(
+          trackGeo(new THREE.TubeGeometry(curve, 20, 0.24, 6, false)),
+          eaveMat
+        );
+        const slateCap = new THREE.Mesh(
+          trackGeo(new THREE.TubeGeometry(curve, 18, 0.12, 6, false)),
+          eaveTrimMat
+        );
+        slateCap.position.y = 0.2;
+        g.add(timber, slateCap);
+
+        const brackets = Math.max(6, Math.round(span / 3.4));
+        for (let b = 0; b <= brackets; b++) {
+          const u = b / brackets;
+          const pt = curve.getPoint(u);
+          const post = new THREE.Mesh(bracketGeo, eaveSlateMat);
+          post.scale.y = (pt.y + 0.08) / 0.52;
+          post.position.set(pt.x, pt.y * 0.5 - 0.04, 0);
+          g.add(post);
+        }
+        g.position.set(x, roofDeckTopY, z);
+        g.rotation.y = rotY;
+        scene.add(g);
+      };
+      addGroundedEaveEdge(dims.straightHalfX * 2, 0, -rimMidZ, 0);
+      addGroundedEaveEdge(dims.straightHalfZ * 2, -rimMidX, 0, Math.PI / 2);
+      addGroundedEaveEdge(dims.straightHalfZ * 2, rimMidX, 0, -Math.PI / 2);
+    }
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'lotus_petal_ring') {
+    // Grounded Sculpted White Architectural Scalloped Shell Crown (ExtrudeGeometry arches seated flush on roof rim — ZERO ConeGeometry!)
+    const petalCount = 16;
+    const petalMat = makeToon('#F8FAFC');
+    const petalTrimMat = makeToon('#CBD5E1');
+    const archShape = new THREE.Shape();
+    archShape.moveTo(-1.45, 0);
+    archShape.quadraticCurveTo(0, 2.55, 1.45, 0);
+    archShape.closePath();
+    const petalGeo = trackGeo(
+      new THREE.ExtrudeGeometry(archShape, {
+        depth: 0.24,
+        bevelEnabled: false,
+      })
+    );
+    petalGeo.translate(0, 0, -0.12);
+
+    const ringPts: THREE.Vector3[] = [];
+    for (let i = 0; i < petalCount; i++) {
+      const a = (i / petalCount) * Math.PI * 2;
+      const pt = sampleRoofRim(a);
+      ringPts.push(new THREE.Vector3(pt.x, pt.y + 0.14, pt.z));
+      const yScale = pt.isSouth ? 0.38 : 0.92;
+      const petal = new THREE.Mesh(petalGeo, petalMat);
+      petal.scale.set(1.0, yScale, 1.0);
+      petal.position.set(pt.x, pt.y - 0.04, pt.z);
+      petal.lookAt(0, pt.y - 0.04, 0);
+      scene.add(petal);
+    }
+    // Continuous sleek perimeter tension ring tying every scalloped crest cleanly together
+    const tieCurve = new THREE.CatmullRomCurve3(ringPts, true);
+    const tieRing = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(tieCurve, 64, 0.14, 6, true)),
+      petalTrimMat
+    );
+    scene.add(tieRing);
+  } else if (effectiveHasRoof && effectiveRoofLandmark === 'tension_sail_wings') {
+    // Grounded Twin-Pylon Tension-Sail Arch Crown anchored flush into North roof rim & ground plinths
+    const sailMat = makeToon('#F8FAFC');
+    const mastMat = makeToon('#CBD5E1');
+    const sailSpan = dims.isOvalTrackBowl ? rimMidX * 0.68 : dims.straightHalfX * 0.94;
+    const evalNorthZ = (x: number) =>
+      dims.isOvalTrackBowl
+        ? -Math.sqrt(Math.max(0.15, 1 - Math.pow(x / rimMidX, 2))) * rimMidZ
+        : -rimMidZ;
+
+    // Arch touches down flush onto roofDeckTopY at both outer tips and at x=0 (zero floating ends!)
+    const sailCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-sailSpan, roofDeckTopY, evalNorthZ(-sailSpan)),
+      new THREE.Vector3(-sailSpan * 0.46, roofDeckTopY + 2.35, evalNorthZ(-sailSpan * 0.46)),
+      new THREE.Vector3(0, roofDeckTopY + 0.25, evalNorthZ(0)),
+      new THREE.Vector3(sailSpan * 0.46, roofDeckTopY + 2.35, evalNorthZ(sailSpan * 0.46)),
+      new THREE.Vector3(sailSpan, roofDeckTopY, evalNorthZ(sailSpan)),
+    ]);
+    const sailTube = new THREE.Mesh(
+      trackGeo(new THREE.TubeGeometry(sailCurve, 36, 0.28, 8, false)),
+      sailMat
+    );
+    scene.add(sailTube);
+
+    const plinthGeo = trackGeo(new THREE.BoxGeometry(1.1, 0.8, 1.1));
+    for (const sx of [-0.46, 0.46]) {
+      const mx = sx * sailSpan;
+      const mz = evalNorthZ(mx) - 1.35;
+      const plinth = new THREE.Mesh(plinthGeo, landmarkAccentMat);
+      plinth.position.set(mx * 1.04, 0.4, mz - 0.3);
+      scene.add(plinth);
+
+      const peak = new THREE.Vector3(mx, roofDeckTopY + 4.1, mz + 0.15);
+      const base = new THREE.Vector3(mx * 1.04, 0.4, mz - 0.3);
+      scene.add(createStrutBetween(base, peak, 0.22, mastMat));
+      scene.add(
+        createStrutBetween(
+          peak,
+          new THREE.Vector3(mx, roofDeckTopY + 2.35, evalNorthZ(mx)),
+          0.075,
+          landmarkAccentMat
+        ),
+        createStrutBetween(
+          peak,
+          new THREE.Vector3(mx * 0.55, roofDeckTopY + 0.15, evalNorthZ(mx * 0.55)),
+          0.055,
+          mastMat
+        ),
+        createStrutBetween(
+          peak,
+          new THREE.Vector3(mx * 1.42, roofDeckTopY + 0.15, evalNorthZ(mx * 1.42)),
+          0.055,
+          mastMat
+        )
+      );
+    }
   }
 
   // =========================================================================
   // 5E. CUSTOM ARCHITECTURAL ROOF CROWN OVERRIDES (Cable-Stayed Masts & Sky Arch)
   // =========================================================================
-  if (customRoof === 'cable_tension' && iconic?.roofStyle !== 'corner_stay_masts') {
+  const userExplicitRoof = Boolean(config.roofType && config.roofType !== 'auto');
+  if (
+    effectiveHasRoof &&
+    customRoof === 'cable_tension' &&
+    effectiveRoofLandmark !== 'corner_stay_masts' &&
+    (!hasRoofLandmarkCrown || userExplicitRoof)
+  ) {
     const mastH = roofY + 6.0;
     const mastGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.34, mastH, 8));
     const cableMat = makeToon('#CBD5E1');
@@ -4649,20 +5450,20 @@ export function buildStadiumWebGLScene(
     nightGlowMaterials.push(tipMat);
     const mastPos: Array<[number, number]> = dims.isOvalTrackBowl
       ? [
-          [-roofOuterX * 0.78, -roofOuterZ * 0.86],
-          [roofOuterX * 0.78, -roofOuterZ * 0.86],
-          [-roofOuterX * 0.78, roofOuterZ * 0.86],
-          [roofOuterX * 0.78, roofOuterZ * 0.86],
-          [0, -roofOuterZ - 1.3],
-          [0, roofOuterZ + 1.3],
+          [-rimOuterX * 0.78, -rimOuterZ * 0.86],
+          [rimOuterX * 0.78, -rimOuterZ * 0.86],
+          [-rimOuterX * 0.78, rimOuterZ * 0.86],
+          [rimOuterX * 0.78, rimOuterZ * 0.86],
+          [0, -rimOuterZ - 1.3],
+          [0, rimOuterZ + 1.3],
         ]
       : [
-          [-roofOuterX - 1.2, -roofOuterZ - 1.1],
-          [roofOuterX + 1.2, -roofOuterZ - 1.1],
-          [-roofOuterX - 1.2, roofOuterZ + 1.1],
-          [roofOuterX + 1.2, roofOuterZ + 1.1],
-          [0, -roofOuterZ - 1.8],
-          [0, roofOuterZ + 1.8],
+          [-rimOuterX - 1.1, -rimOuterZ - 1.0],
+          [rimOuterX + 1.1, -rimOuterZ - 1.0],
+          [-rimOuterX - 1.1, rimOuterZ + 1.0],
+          [rimOuterX + 1.1, rimOuterZ + 1.0],
+          [0, -rimOuterZ - 1.7],
+          [0, rimOuterZ + 1.7],
         ];
     for (const [mx, mz] of mastPos) {
       const mast = new THREE.Mesh(mastGeo, landmarkSteelMat);
@@ -4677,28 +5478,33 @@ export function buildStadiumWebGLScene(
       scene.add(mast, collar, finial);
 
       const top = new THREE.Vector3(mx, mastH - 0.35, mz);
-      const inwardX = mx === 0 ? 0 : Math.sign(mx) * (roofInnerX + 2.0);
-      const inwardZ = Math.sign(mz) * (roofInnerZ + 1.8);
+      const targetY = mz > 0 ? southRoofDeckY + 0.12 : roofDeckTopY + 0.08;
+      const inwardX = mx === 0 ? 0 : Math.sign(mx) * (rimMidX * (dims.isOvalTrackBowl ? 0.68 : 0.82));
+      const inwardZ = Math.sign(mz) * (rimMidZ * (dims.isOvalTrackBowl ? 0.76 : 0.88));
       const anchors =
         mx === 0
           ? [
-              new THREE.Vector3(-5.8, roofY + 0.2, inwardZ),
-              new THREE.Vector3(0, roofY + 0.2, inwardZ),
-              new THREE.Vector3(5.8, roofY + 0.2, inwardZ),
+              new THREE.Vector3(-5.8, targetY, Math.sign(mz) * rimMidZ),
+              new THREE.Vector3(0, targetY, Math.sign(mz) * rimMidZ),
+              new THREE.Vector3(5.8, targetY, Math.sign(mz) * rimMidZ),
             ]
           : [
-              new THREE.Vector3(inwardX, roofY + 0.2, inwardZ),
-              new THREE.Vector3(inwardX * 0.65, roofY + 0.2, inwardZ),
-              new THREE.Vector3(inwardX, roofY + 0.2, inwardZ * 0.55),
+              new THREE.Vector3(inwardX, targetY, inwardZ),
+              new THREE.Vector3(inwardX * 0.68, targetY, inwardZ),
+              new THREE.Vector3(inwardX, targetY, inwardZ * 0.62),
             ];
       for (const a of anchors) {
         scene.add(createStrutBetween(top, a, 0.055, cableMat));
       }
     }
-  } else if (customRoof === 'arch_crown') {
+  } else if (
+    effectiveHasRoof &&
+    customRoof === 'arch_crown' &&
+    (!hasRoofLandmarkCrown || userExplicitRoof)
+  ) {
     // Signature Illuminated Parabolic Sky Arch soaring cleanly over the North stand!
-    const archSpanX = Math.max(dims.pitchHalfX + 4.5, roofOuterX * 0.86);
-    const archZ = -(roofInnerZ + dims.standDepth * 0.45);
+    const archSpanX = Math.max(dims.pitchHalfX + 4.5, rimOuterX * 0.86);
+    const archZ = -rimMidZ;
     const archPeakY = roofY + 7.2;
     const archCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-archSpanX, 0.6, archZ - 1.2),
@@ -4736,7 +5542,7 @@ export function buildStadiumWebGLScene(
     const hangerMat = makeToon('#CBD5E1');
     for (let h = 1; h <= 7; h++) {
       const pt = archCurve.getPoint(h / 8);
-      const anchor = new THREE.Vector3(pt.x * 0.92, roofY + 0.15, -(roofInnerZ + 1.4));
+      const anchor = new THREE.Vector3(pt.x * 0.88, roofDeckTopY + 0.08, -rimMidZ);
       scene.add(createStrutBetween(pt, anchor, 0.045, hangerMat));
     }
   }
@@ -4747,7 +5553,9 @@ export function buildStadiumWebGLScene(
   const resolvedLights: StadiumFloodlightType =
     customLights !== 'auto'
       ? customLights
-      : !iconic?.suppressCornerFloodlightPylons && iconic?.roofStyle !== 'koln_corner_light_towers'
+      : !iconic?.suppressCornerFloodlightPylons &&
+        !regional?.suppressCornerFloodlightPylons &&
+        effectiveRoofLandmark !== 'koln_corner_light_towers'
       ? 'classic_pylons'
       : 'auto';
 
@@ -4761,16 +5569,16 @@ export function buildStadiumWebGLScene(
     floodlightGlowMaterials.push(lampMat);
     const flCoords: Array<[number, number]> = dims.isOvalTrackBowl
       ? [
-          [-(roofOuterX * 0.76), -(roofOuterZ * 0.84)],
-          [roofOuterX * 0.76, -(roofOuterZ * 0.84)],
-          [-(roofOuterX * 0.76), roofOuterZ * 0.84],
-          [roofOuterX * 0.76, roofOuterZ * 0.84],
+          [-(rimOuterX * 0.76), -(rimOuterZ * 0.84)],
+          [rimOuterX * 0.76, -(rimOuterZ * 0.84)],
+          [-(rimOuterX * 0.76), rimOuterZ * 0.84],
+          [rimOuterX * 0.76, rimOuterZ * 0.84],
         ]
       : [
-          [-roofOuterX - 0.8, -roofOuterZ - 0.8],
-          [roofOuterX + 0.8, -roofOuterZ - 0.8],
-          [-roofOuterX - 0.8, roofOuterZ + 0.8],
-          [roofOuterX + 0.8, roofOuterZ + 0.8],
+          [-rimOuterX - 0.8, -rimOuterZ - 0.8],
+          [rimOuterX + 0.8, -rimOuterZ - 0.8],
+          [-rimOuterX - 0.8, rimOuterZ + 0.8],
+          [rimOuterX + 0.8, rimOuterZ + 0.8],
         ];
     const bankW = dims.isAmateurGround ? 1.55 : 2.9;
     const bankH = dims.isAmateurGround ? 0.95 : 1.75;
@@ -4797,15 +5605,15 @@ export function buildStadiumWebGLScene(
       scene.add(pylonGrp);
     }
   } else if (resolvedLights === 'modern_ring') {
-    // Sleek integrated pole-free roof-rim LED light bars around all 4 sides / oval perimeter
+    // Sleek integrated pole-free roof-rim LED light bars (grounded on parapet if open-air!)
     const ledBarMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEFCE8' }));
     floodlightGlowMaterials.push(ledBarMat);
     const barHousingMat = makeToon('#1E293B');
-    const lightY = roofY - 0.28;
+    const lightY = effectiveHasRoof ? roofY - 0.28 : dims.standHeight + 1.05;
     if (dims.isOvalTrackBowl) {
       const count = 24;
-      const rx = dims.ovalInnerRx + dims.standDepth * 0.82;
-      const rz = dims.ovalInnerRz + dims.standDepth * 0.82;
+      const rx = rimMidX;
+      const rz = rimMidZ;
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         const bx = Math.cos(a) * rx;
@@ -4822,8 +5630,8 @@ export function buildStadiumWebGLScene(
     } else {
       const spanX = Math.max(12, dims.straightHalfX * 1.75);
       const spanZ = Math.max(8, dims.straightHalfZ * 1.65);
-      const edgeZ = dims.standInnerZ + dims.standDepth * 0.86;
-      const edgeX = dims.standInnerX + dims.standDepth * 0.86;
+      const edgeZ = rimMidZ;
+      const edgeX = rimMidX;
       const addLedStrip = (x: number, y: number, z: number, len: number, rotY: number) => {
         const g = new THREE.Group();
         g.position.set(x, y, z);
@@ -4839,27 +5647,27 @@ export function buildStadiumWebGLScene(
       addLedStrip(-edgeX, lightY, 0, spanZ, Math.PI / 2);
       addLedStrip(edgeX, lightY, 0, spanZ, -Math.PI / 2);
     }
-  } else if (resolvedLights === 'twin_towers') {
+  } else if (resolvedLights === 'twin_towers' && effectiveRoofLandmark !== 'koln_corner_light_towers') {
     // 4 Monumental Glowing Architectural Glass Corner Light Towers (club-tinted glow!)
-    const towerH = roofY + 8.8;
+    const towerH = roofY + 8.6;
     const towerGeo = trackGeo(new THREE.BoxGeometry(1.45, towerH, 1.45));
-    const glowCapGeo = trackGeo(new THREE.BoxGeometry(1.68, 3.3, 1.68));
+    const glowCapGeo = trackGeo(new THREE.BoxGeometry(1.68, 3.2, 1.68));
     const lanternMat = trackMat(new THREE.MeshBasicMaterial({ color: nightGlowHex }));
     const topLampMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF9C3' }));
     nightGlowMaterials.push(lanternMat);
     floodlightGlowMaterials.push(topLampMat);
     const coords: Array<[number, number]> = dims.isOvalTrackBowl
       ? [
-          [-(roofOuterX * 0.78), -(roofOuterZ * 0.86)],
-          [roofOuterX * 0.78, -(roofOuterZ * 0.86)],
-          [-(roofOuterX * 0.78), roofOuterZ * 0.86],
-          [roofOuterX * 0.78, roofOuterZ * 0.86],
+          [-(rimOuterX * 0.78), -(rimOuterZ * 0.86)],
+          [rimOuterX * 0.78, -(rimOuterZ * 0.86)],
+          [-(rimOuterX * 0.78), rimOuterZ * 0.86],
+          [rimOuterX * 0.78, rimOuterZ * 0.86],
         ]
       : [
-          [-roofOuterX - 0.7, -roofOuterZ - 0.7],
-          [roofOuterX + 0.7, -roofOuterZ - 0.7],
-          [-roofOuterX - 0.7, roofOuterZ + 0.7],
-          [roofOuterX + 0.7, roofOuterZ + 0.7],
+          [-rimOuterX - 0.65, -rimOuterZ - 0.65],
+          [rimOuterX + 0.65, -rimOuterZ - 0.65],
+          [-rimOuterX - 0.65, rimOuterZ + 0.65],
+          [rimOuterX + 0.65, rimOuterZ + 0.65],
         ];
     for (const [tx, tz] of coords) {
       const grp = new THREE.Group();
@@ -4872,56 +5680,36 @@ export function buildStadiumWebGLScene(
       grp.add(shaft, glowBand, crown);
       scene.add(grp);
     }
-  } else if (resolvedLights === 'halo_paddles') {
-    // 12 Iconic Olympic Inward-Tilted Triangular Light Paddles crowning the entire bowl!
-    const paddleGeo = trackGeo(new THREE.ConeGeometry(1.28, 4.1, 3));
-    const strutGeo = trackGeo(new THREE.CylinderGeometry(0.1, 0.14, 2.2, 6));
-    const lampMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEFCE8' }));
-    const frameMatP = makeToon('#334155');
-    floodlightGlowMaterials.push(lampMat);
-    const rx = roofOuterX - 0.25;
-    const rz = roofOuterZ - 0.25;
-    for (let i = 0; i < 12; i++) {
-      const a = (i / 12) * Math.PI * 2;
-      const px = Math.cos(a) * rx;
-      const pz = Math.sin(a) * rz;
-      const strut = new THREE.Mesh(strutGeo, frameMatP);
-      strut.position.set(px, roofY + 0.9, pz);
-      const p = new THREE.Mesh(paddleGeo, lampMat);
-      p.position.set(px, roofY + 2.35, pz);
-      p.lookAt(0, roofY + 0.4, 0);
-      scene.add(strut, p);
-    }
+  } else if (resolvedLights === 'halo_paddles' && effectiveRoofLandmark !== 'london_stadium_halo') {
+    buildGroundedHaloPaddles();
   } else if (resolvedLights === 'led_gantries') {
-    // Broadcast Sideline Steel Light Gantries spanning North & South touchline roofs!
-    const gantrySpan = Math.max(18, dims.straightHalfX * 1.9);
-    const gantryY = roofY + 3.2;
-    const gantryZ = dims.isOvalTrackBowl
-      ? dims.ovalInnerRz + dims.standDepth * 0.84
-      : dims.standInnerZ + dims.standDepth * 0.88;
+    // Grounded Broadcast Sideline Steel Light Gantries anchored directly onto roof rim or stand parapet
+    const gantrySpan = Math.max(18, dims.straightHalfX * 1.88);
+    const gantryBaseY = roofDeckTopY;
+    const southBaseY = southDeckTopY;
+    const legH = 2.4;
+    const gantryZ = rimMidZ;
     const steelMatG = makeToon('#475569');
     const lampMatG = trackMat(new THREE.MeshBasicMaterial({ color: '#FEFCE8' }));
     floodlightGlowMaterials.push(lampMatG);
     for (const sz of [-1, 1] as const) {
       const zPos = sz * gantryZ;
-      const yPos = sz > 0 && !dims.isOvalTrackBowl ? Math.max(dims.southHeight + 2.6, gantryY - 1.5) : gantryY;
+      const baseY = sz > 0 && !dims.isOvalTrackBowl ? southBaseY : gantryBaseY;
+      const yPos = baseY + legH;
       const g = new THREE.Group();
-      // Main overhead light bridge beam + 4 vertical support legs
-      const beam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(gantrySpan, 0.48, 0.56)), steelMatG);
+      const beam = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(gantrySpan, 0.44, 0.52)), steelMatG);
       beam.position.set(0, yPos, zPos);
       g.add(beam);
       for (const frac of [-0.46, -0.16, 0.16, 0.46]) {
         const lx = frac * gantrySpan;
-        const legH = 2.6;
-        const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.12, 0.16, legH, 6)), steelMatG);
-        leg.position.set(lx, yPos - legH * 0.5, zPos);
+        const leg = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.15, legH, 6)), steelMatG);
+        leg.position.set(lx, baseY + legH * 0.5 - 0.05, zPos);
         g.add(leg);
       }
-      // 7 Angled LED floodlight luminaire pods facing the pitch
       for (let k = -3; k <= 3; k++) {
         const px = k * (gantrySpan / 7.5);
-        const pod = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 0.52, 0.28)), lampMatG);
-        pod.position.set(px, yPos - 0.18, zPos - sz * 0.32);
+        const pod = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.75, 0.48, 0.26)), lampMatG);
+        pod.position.set(px, yPos - 0.16, zPos - sz * 0.3);
         pod.lookAt(px, 0, 0);
         g.add(pod);
       }
@@ -5240,7 +6028,7 @@ export function buildStadiumWebGLScene(
     const rimD = Math.max(1.25, Math.min(2.15, dims.standDepth * 0.23));
     const northWallOuterZ =
       (dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ) + dims.standDepth + 0.95;
-    const isGeordieAsym = iconic?.roofStyle === 'asymmetric_geordie_cantilever';
+    const isGeordieAsym = effectiveRoofLandmark === 'asymmetric_geordie_cantilever';
     const towerBaseY = effectiveHasRoof
       ? (isGeordieAsym ? roofY + 2.1 : roofY) + 0.16
       : dims.standHeight + 0.06;
@@ -5343,10 +6131,14 @@ export function buildStadiumWebGLScene(
   const headMat = makeToon('#FFFFFF');
   const scarfMat = makeToon('#FFFFFF', { map: scarfTex });
 
+  const standingExtra = layout.standingExtra;
+  const totalFanCapacity = Math.max(1, layout.count + standingExtra.count);
+  const totalScarfCapacity = Math.max(1, layout.scarfCount + standingExtra.scarfCount);
+
   const seatMesh = new THREE.InstancedMesh(seatGeo, seatMat, Math.max(1, layout.count));
-  const fanTorsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, Math.max(1, layout.count));
-  const fanHeadMesh = new THREE.InstancedMesh(headGeo, headMat, Math.max(1, layout.count));
-  const scarfMesh = new THREE.InstancedMesh(scarfGeo, scarfMat, Math.max(1, layout.scarfCount));
+  const fanTorsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, totalFanCapacity);
+  const fanHeadMesh = new THREE.InstancedMesh(headGeo, headMat, totalFanCapacity);
+  const scarfMesh = new THREE.InstancedMesh(scarfGeo, scarfMat, totalScarfCapacity);
 
   seatMesh.frustumCulled = false;
   fanTorsoMesh.frustumCulled = false;
@@ -5363,9 +6155,7 @@ export function buildStadiumWebGLScene(
   const seatBaseColor = new THREE.Color();
   const seatAltBlockColor = new THREE.Color();
   const seatCurvaAccentColor = new THREE.Color();
-  const awaySeatColor = new THREE.Color('#64748B');
   const confettiSeatColors = DUSSELDORF_CONFETTI_PALETTE.map((h) => new THREE.Color(h));
-  const pixelAwaySeatColors = PIXELATED_AWAY_PALETTE.map((h) => new THREE.Color(h));
   const pixelClubSeatColors = Array.from({ length: 6 }, () => new THREE.Color());
   const skinColors = SKIN_HEX.map((h) => new THREE.Color(h));
 
@@ -5374,6 +6164,9 @@ export function buildStadiumWebGLScene(
   let currentSeatPattern: StadiumSeatPattern = normalizeStadiumSeatPattern(config.stadiumSeatPattern);
   let currentUltrasStanding = Boolean(config.ultrasStandingSection);
 
+  // Physical stadium chairs always belong to the host venue — the guest section's
+  // plastic seats NEVER adopt the visiting team's color (only travelling fans' jerseys,
+  // scarves, flags, and banners carry the guest club's colors).
   const applySeatColorsInPlace = (
     primaryHex: string,
     secondaryHex: string,
@@ -5420,11 +6213,7 @@ export function buildStadiumWebGLScene(
           layout.z[i],
           i
         );
-        if (sec === CrowdSection.AwayEnd) {
-          seatMesh.setColorAt(i, pixelAwaySeatColors[idx % pixelAwaySeatColors.length]);
-        } else {
-          seatMesh.setColorAt(i, pixelClubSeatColors[idx % pixelClubSeatColors.length]);
-        }
+        seatMesh.setColorAt(i, pixelClubSeatColors[idx % pixelClubSeatColors.length]);
       }
       if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
       return;
@@ -5449,9 +6238,7 @@ export function buildStadiumWebGLScene(
 
     for (let i = 0; i < layout.count; i++) {
       const sec = layout.section[i] as CrowdSection;
-      if (sec === CrowdSection.AwayEnd) {
-        seatMesh.setColorAt(i, awaySeatColor);
-      } else if (sec === CrowdSection.HomeCurva) {
+      if (sec === CrowdSection.HomeCurva) {
         seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? seatBaseColor : seatCurvaAccentColor);
       } else {
         seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? seatAltBlockColor : seatBaseColor);
@@ -5489,6 +6276,20 @@ export function buildStadiumWebGLScene(
   for (let i = 0; i < layout.count; i++) {
     fanHeadMesh.setColorAt(i, skinColors[layout.skinIndex[i] % skinColors.length]);
   }
+  dummy.position.set(0, 0, 0);
+  dummy.rotation.set(0, 0, 0);
+  dummy.scale.set(0, 0, 0);
+  dummy.updateMatrix();
+  for (let e = 0; e < standingExtra.count; e++) {
+    const mIdx = layout.count + e;
+    fanHeadMesh.setColorAt(mIdx, skinColors[standingExtra.skinIndex[e] % skinColors.length]);
+    fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
+    fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
+    const sLocal = standingExtra.seatToScarf[e];
+    if (sLocal >= 0) {
+      scarfMesh.setMatrixAt(layout.scarfCount + sLocal, dummy.matrix);
+    }
+  }
   if (fanHeadMesh.instanceColor) fanHeadMesh.instanceColor.needsUpdate = true;
   applySeatMatricesForStanding(currentUltrasStanding);
   applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, currentSeatPattern);
@@ -5522,9 +6323,9 @@ export function buildStadiumWebGLScene(
 
   scene.add(seatMesh, fanTorsoMesh, fanHeadMesh, scarfMesh);
 
-  const occupiedFlags = new Uint8Array(layout.count);
-  const occupiedIndices = new Int32Array(layout.count);
-  const occupiedScarfIndices = new Int32Array(layout.scarfCount);
+  const occupiedFlags = new Uint8Array(layout.count + standingExtra.count);
+  const occupiedIndices = new Int32Array(layout.count + standingExtra.count);
+  const occupiedScarfIndices = new Int32Array(layout.scarfCount + standingExtra.scarfCount);
   let occupiedCount = 0;
   let occupiedScarfCount = 0;
 
@@ -5536,11 +6337,16 @@ export function buildStadiumWebGLScene(
   const darkCol = new THREE.Color('#1E293B');
   const wcGoldCol = new THREE.Color('#FACC15');
 
+  const awayBannerMaterials: THREE.MeshToonMaterial[] = [];
+  const awayBannerMeshes: THREE.Mesh[] = [];
+
   let currentAwayEndFill = 0.65;
   let currentWorldCupActive = Boolean(config.worldCupMode?.active);
   let currentWorldCupFinal = Boolean(config.worldCupMode?.isFinal);
+  let lastCrowdState: StadiumWebGLLiveCrowdState | null = null;
 
   const updateCrowdInPlace = (state: StadiumWebGLLiveCrowdState) => {
+    lastCrowdState = state;
     const rareEvt = state.rareStadiumEvent ?? null;
     const rareType = rareEvt?.type ?? null;
     const isLegendMode = rareType === 'club_legend_testimonial';
@@ -5551,8 +6357,14 @@ export function buildStadiumWebGLScene(
     currentWorldCupFinal = Boolean(state.worldCupMode?.isFinal || config.worldCupMode?.isFinal);
     currentAwayEndFill = state.seatProfile.awayEndFill;
 
-    const awayPriCol = new THREE.Color(safeHex(state.opponentColor, '#DC2626'));
-    const awaySecCol = awayPriCol.clone().lerp(whiteCol, 0.72);
+    const resolvedAwayHex = safeHex(state.opponentColor, '#DC2626');
+    const awayPriCol = new THREE.Color(resolvedAwayHex);
+    const awayTintCol = awayPriCol.clone().lerp(whiteCol, 0.22);
+    const awayDeepCol = awayPriCol.clone().lerp(darkCol, 0.24);
+    const showAwaySectionIdentity = !state.emptyBowl && rareType !== 'stadium_ban' && !isWC;
+    for (let b = 0; b < awayBannerMeshes.length; b++) {
+      awayBannerMeshes[b].visible = showAwaySectionIdentity && currentAwayEndFill >= 0.02;
+    }
     const spreadSeed = state.matchdaySpreadSeed ?? 0;
 
     occupiedCount = 0;
@@ -5594,7 +6406,7 @@ export function buildStadiumWebGLScene(
         const isAwayNationSide = isWorldCupAwayHalfSeat(layout.x[i], sec);
         if (isAwayNationSide) {
           if (bucket === 0) tempColor.copy(awayPriCol);
-          else if (bucket === 1) tempColor.copy(awaySecCol);
+          else if (bucket === 1) tempColor.copy(awayTintCol);
           else if (bucket === 2) tempColor.copy(i % 7 === 0 ? wcGoldCol : whiteCol);
           else tempColor.copy(awayPriCol);
         } else {
@@ -5605,8 +6417,9 @@ export function buildStadiumWebGLScene(
         }
       } else if (sec === CrowdSection.AwayEnd) {
         if (bucket === 0) tempColor.copy(awayPriCol);
-        else if (bucket === 1) tempColor.copy(awaySecCol);
-        else tempColor.copy(whiteCol);
+        else if (bucket === 1) tempColor.copy(awayTintCol);
+        else if (bucket === 2) tempColor.copy(awayDeepCol);
+        else tempColor.copy(i % 8 === 0 ? whiteCol : awayPriCol);
       } else if (sec === CrowdSection.HomeCurva) {
         if (isLegendMode && i % 4 === 0) tempColor.copy(wcGoldCol);
         else if (bucket === 0) tempColor.copy(homePriCol);
@@ -5646,7 +6459,7 @@ export function buildStadiumWebGLScene(
               : isAwayNationSide
               ? bucket % 2 === 0
                 ? awayPriCol
-                : awaySecCol
+                : awayTintCol
               : bucket % 2 === 0
               ? homePriCol
               : homeSecCol
@@ -5663,7 +6476,7 @@ export function buildStadiumWebGLScene(
             sec === CrowdSection.AwayEnd
               ? bucket % 2 === 0
                 ? awayPriCol
-                : awaySecCol
+                : awayTintCol
               : bucket % 2 === 0
               ? homePriCol
               : homeSecCol
@@ -5674,6 +6487,103 @@ export function buildStadiumWebGLScene(
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
         scarfMesh.setMatrixAt(sIdx, dummy.matrix);
+      }
+    }
+
+    // Extra dense standing-terrace supporters (active strictly when ultrasStandingSection is ON)
+    const standingCurvaMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
+    for (let e = 0; e < standingExtra.count; e++) {
+      const mIdx = layout.count + e;
+      const occ = isStandingExtraOccupied(
+        layout,
+        e,
+        state.seatProfile,
+        state.stadiumPolicy,
+        state.emptyBowl,
+        currentUltrasStanding,
+        spreadSeed,
+        isWC,
+        rareType
+      );
+      occupiedFlags[mIdx] = occ ? 1 : 0;
+
+      if (!occ) {
+        dummy.position.set(standingExtra.x[e], standingExtra.y[e], standingExtra.z[e]);
+        dummy.rotation.set(0, standingExtra.rotY[e], 0);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
+        fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
+        const sLocal = standingExtra.seatToScarf[e];
+        if (sLocal >= 0) {
+          scarfMesh.setMatrixAt(layout.scarfCount + sLocal, dummy.matrix);
+        }
+        continue;
+      }
+
+      occupiedIndices[occupiedCount++] = mIdx;
+      const bucket = standingExtra.colorBucket[e];
+      if (isWC) {
+        if (bucket === 0) tempColor.copy(homePriCol);
+        else if (bucket === 1) tempColor.copy(homeSecCol);
+        else if (bucket === 2) tempColor.copy(e % 7 === 0 ? wcGoldCol : whiteCol);
+        else tempColor.copy(homePriCol);
+      } else {
+        if (isLegendMode && e % 4 === 0) tempColor.copy(wcGoldCol);
+        else if (bucket === 0) tempColor.copy(homePriCol);
+        else if (bucket === 1) tempColor.copy(homeSecCol);
+        else if (bucket === 2) tempColor.copy(homeTertCol);
+        else tempColor.copy(whiteCol);
+      }
+      fanTorsoMesh.setColorAt(mIdx, tempColor);
+
+      // Subtle individual height variance so the packed standing wall looks organic rather than flat
+      const hJitter = ((e * 17) % 11 - 5) * 0.005;
+      dummy.position.set(
+        standingExtra.x[e],
+        standingExtra.y[e] + standingCurvaMetrics.torsoOffsetY + hJitter,
+        standingExtra.z[e]
+      );
+      dummy.rotation.set(0, standingExtra.rotY[e], 0);
+      dummy.scale.set(standingCurvaMetrics.torsoScaleX, standingCurvaMetrics.torsoScaleY, 1);
+      dummy.updateMatrix();
+      fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
+
+      dummy.position.set(
+        standingExtra.x[e],
+        standingExtra.y[e] + standingCurvaMetrics.headOffsetY + hJitter,
+        standingExtra.z[e]
+      );
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
+
+      const sLocal = standingExtra.seatToScarf[e];
+      if (sLocal >= 0) {
+        const sGlobal = layout.scarfCount + sLocal;
+        occupiedScarfIndices[occupiedScarfCount++] = sGlobal;
+        if (isWC) {
+          scarfMesh.setColorAt(
+            sGlobal,
+            sGlobal % 5 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
+          );
+        } else if (isLegendMode) {
+          scarfMesh.setColorAt(
+            sGlobal,
+            sGlobal % 2 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
+          );
+        } else {
+          scarfMesh.setColorAt(sGlobal, bucket % 2 === 0 ? homePriCol : homeSecCol);
+        }
+        dummy.position.set(
+          standingExtra.x[e],
+          standingExtra.y[e] + standingCurvaMetrics.scarfOffsetY + hJitter,
+          standingExtra.z[e]
+        );
+        dummy.rotation.set(0, standingExtra.rotY[e], 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        scarfMesh.setMatrixAt(sGlobal, dummy.matrix);
       }
     }
 
@@ -5730,83 +6640,104 @@ export function buildStadiumWebGLScene(
       : null;
 
     for (let k = 0; k < occupiedCount; k++) {
-      const i = occupiedIndices[k];
-      const sec = layout.section[i] as CrowdSection;
-      const isAwayFan = isFanOnAwaySide(sec, layout.x[i], currentWorldCupActive);
+      const mIdx = occupiedIndices[k];
+      const isExtra = mIdx >= layout.count;
+      const idx = isExtra ? mIdx - layout.count : mIdx;
+      const sec = isExtra ? CrowdSection.HomeCurva : (layout.section[idx] as CrowdSection);
+      const bx = isExtra ? standingExtra.x[idx] : layout.x[idx];
+      const by = isExtra ? standingExtra.y[idx] : layout.y[idx];
+      const bz = isExtra ? standingExtra.z[idx] : layout.z[idx];
+      const rot = isExtra ? standingExtra.rotY[idx] : layout.rotY[idx];
+      const bAngle = isExtra ? standingExtra.bowlAngle[idx] : layout.bowlAngle[idx];
+      const ph = isExtra ? standingExtra.phase[idx] : layout.phase[idx];
+      const fq = isExtra ? standingExtra.freq[idx] : layout.freq[idx];
+      const rf = isExtra ? standingExtra.rowFrac[idx] : layout.rowFrac[idx];
+
+      const isAwayFan = isFanOnAwaySide(sec, bx, currentWorldCupActive);
       const { jumpY } = evaluateInstancedFanWave(
-        layout.bowlAngle[i],
-        layout.phase[i],
-        layout.freq[i],
+        bAngle,
+        ph,
+        fq,
         sec,
         tSec,
         isLive,
         isGoal,
         isUltrasPolicy,
-        layout.rowFrac[i],
+        rf,
         effectiveGoalSide,
         isAwayFan
       );
       const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
-      const bx = layout.x[i];
-      const by = layout.y[i];
-      const bz = layout.z[i];
-      const rot = layout.rotY[i];
       const hop = jumpY * 0.92 * standMetrics.hopMultiplier;
+      const hJitter = isExtra ? (((idx * 17) % 11) - 5) * 0.005 : 0;
       // Subtle organic upper-body sway proportional to jump energy (wild cheerers lean slightly, bobbers stay steadier)
       const bodySway =
-        Math.sin(tSec * 3.8 * layout.freq[i] + layout.phase[i]) * Math.min(0.075, hop * 0.18);
+        Math.sin(tSec * 3.8 * fq + ph) * Math.min(0.075, hop * 0.18);
 
-      dummy.position.set(bx, by + standMetrics.torsoOffsetY + hop, bz);
+      dummy.position.set(bx, by + standMetrics.torsoOffsetY + hJitter + hop, bz);
       dummy.rotation.set(0, rot, bodySway);
       dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
       dummy.updateMatrix();
-      fanTorsoMesh.setMatrixAt(i, dummy.matrix);
+      fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
 
-      dummy.position.set(bx, by + standMetrics.headOffsetY + hop, bz);
+      dummy.position.set(bx, by + standMetrics.headOffsetY + hJitter + hop, bz);
       dummy.rotation.set(0, rot, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
-      fanHeadMesh.setMatrixAt(i, dummy.matrix);
+      fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
     }
 
     for (let k = 0; k < occupiedScarfCount; k++) {
-      const sIdx = occupiedScarfIndices[k];
-      const i = layout.scarfSeatIndex[sIdx];
-      const sec = layout.section[i] as CrowdSection;
-      const isAwayFan = isFanOnAwaySide(sec, layout.x[i], currentWorldCupActive);
+      const sGlobal = occupiedScarfIndices[k];
+      const isExtra = sGlobal >= layout.scarfCount;
+      const idx = isExtra
+        ? standingExtra.scarfSeatIndex[sGlobal - layout.scarfCount]
+        : layout.scarfSeatIndex[sGlobal];
+      const sec = isExtra ? CrowdSection.HomeCurva : (layout.section[idx] as CrowdSection);
+      const bx = isExtra ? standingExtra.x[idx] : layout.x[idx];
+      const by = isExtra ? standingExtra.y[idx] : layout.y[idx];
+      const bz = isExtra ? standingExtra.z[idx] : layout.z[idx];
+      const rot = isExtra ? standingExtra.rotY[idx] : layout.rotY[idx];
+      const bAngle = isExtra ? standingExtra.bowlAngle[idx] : layout.bowlAngle[idx];
+      const ph = isExtra ? standingExtra.phase[idx] : layout.phase[idx];
+      const fq = isExtra ? standingExtra.freq[idx] : layout.freq[idx];
+      const rf = isExtra ? standingExtra.rowFrac[idx] : layout.rowFrac[idx];
+
+      const isAwayFan = isFanOnAwaySide(sec, bx, currentWorldCupActive);
       const { jumpY, scarfLift, scarfTilt } = evaluateInstancedFanWave(
-        layout.bowlAngle[i],
-        layout.phase[i],
-        layout.freq[i],
+        bAngle,
+        ph,
+        fq,
         sec,
         tSec,
         isLive,
         isGoal,
         isUltrasPolicy,
-        layout.rowFrac[i],
+        rf,
         effectiveGoalSide,
         isAwayFan
       );
       const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
+      const hJitter = isExtra ? (((idx * 17) % 11) - 5) * 0.005 : 0;
       // Smooth scarf-raise curve so scarves glide cleanly overhead without abrupt pop-in
       const raiseNorm = Math.max(0, Math.min(1, (scarfLift - 0.14) / 0.86));
       const smoothRaise = raiseNorm * raiseNorm * (3 - 2 * raiseNorm);
       if (smoothRaise <= 0.01) {
-        dummy.position.set(layout.x[i], layout.y[i] + standMetrics.scarfOffsetY, layout.z[i]);
-        dummy.rotation.set(0, layout.rotY[i], 0);
+        dummy.position.set(bx, by + standMetrics.scarfOffsetY + hJitter, bz);
+        dummy.rotation.set(0, rot, 0);
         dummy.scale.set(0, 0, 0);
       } else {
         const hop = jumpY * 0.92 * standMetrics.hopMultiplier;
         const chantNod =
-          Math.sin(tSec * 4.6 * layout.freq[i] + layout.phase[i]) * 0.14 * smoothRaise;
+          Math.sin(tSec * 4.6 * fq + ph) * 0.14 * smoothRaise;
         dummy.position.set(
-          layout.x[i],
-          layout.y[i] + standMetrics.scarfOffsetY + hop + smoothRaise * 0.24,
-          layout.z[i]
+          bx,
+          by + standMetrics.scarfOffsetY + hJitter + hop + smoothRaise * 0.24,
+          bz
         );
         dummy.rotation.set(
           chantNod,
-          layout.rotY[i],
+          rot,
           scarfTilt * (0.65 + smoothRaise * 0.65)
         );
         // Stretch open horizontally as the spectator lifts the scarf taut between both hands
@@ -5817,7 +6748,7 @@ export function buildStadiumWebGLScene(
         );
       }
       dummy.updateMatrix();
-      scarfMesh.setMatrixAt(sIdx, dummy.matrix);
+      scarfMesh.setMatrixAt(sGlobal, dummy.matrix);
     }
 
     fanTorsoMesh.instanceMatrix.needsUpdate = true;
@@ -5879,6 +6810,17 @@ export function buildStadiumWebGLScene(
     });
   };
 
+  const awayBannerTex = trackTex(createAwayBannerTexture(maxAnisotropy));
+  const sharedAwayBannerMat = trackMat(
+    new THREE.MeshToonMaterial({
+      map: awayBannerTex,
+      color: '#DC2626',
+      gradientMap: toonGrad,
+      side: THREE.DoubleSide,
+    })
+  );
+  awayBannerMaterials.push(sharedAwayBannerMat);
+
   // Single shared away flag material tracked for instant zero-teardown opponent color sync
   const awayFlagMaterials: THREE.MeshToonMaterial[] = [sharedAwayFlagMat];
   if (dims.isOvalTrackBowl) {
@@ -5903,7 +6845,7 @@ export function buildStadiumWebGLScene(
         i * 0.9
       );
     }
-    // Oval-aligned Away Sector flags (far-right North sideline block, not behind goal)
+    // Oval-aligned Away Sector flags & front-rail supporters banners (far-right North sideline block)
     const awayFlagCount = 3;
     for (let i = 0; i < awayFlagCount; i++) {
       const f = i / Math.max(1, awayFlagCount - 1);
@@ -5914,6 +6856,16 @@ export function buildStadiumWebGLScene(
       const fz = Math.sin(theta) * (dims.ovalInnerRz + d);
       const fy = deckProfileY(rf, dims.standHeight) + 0.35;
       addWavingFlag(fx, fy, fz, Math.atan2(-fx, -fz) - Math.PI * 0.25, sharedAwayFlagMat, 'away', i * 1.1 + 2.0);
+    }
+    for (const bTheta of [-1.07, -0.81]) {
+      const bx = Math.cos(bTheta) * (dims.ovalInnerRx - 0.08);
+      const bz = Math.sin(bTheta) * (dims.ovalInnerRz - 0.08);
+      const bannerGeo = trackGeo(new THREE.PlaneGeometry(5.6, 0.92));
+      const bannerMesh = new THREE.Mesh(bannerGeo, sharedAwayBannerMat);
+      bannerMesh.position.set(bx, 0.76, bz);
+      bannerMesh.rotation.y = Math.atan2(-bx, -bz);
+      scene.add(bannerMesh);
+      awayBannerMeshes.push(bannerMesh);
     }
     // Oval-aligned North Main home sideline club-logo flags
     for (let i = 0; i < 4; i++) {
@@ -5957,19 +6909,33 @@ export function buildStadiumWebGLScene(
       }
     }
 
-    // Compact Away Sector waving flags (far-right block of North Main sideline, -Z)
-    if (dims.hasTopStand && !dims.isAmateurGround) {
-      const awayFlagCount = 3;
-      const awayMinX = dims.straightHalfX * 0.64;
-      const awayMaxX = dims.straightHalfX * 0.94;
+    // Compact Away Sector waving flags & front-rail banner (far-right block of North Main sideline, -Z)
+    if (dims.hasTopStand) {
+      const northHalfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
+      const awayFlagCount = dims.isAmateurGround ? 2 : 3;
+      const awayMinX = northHalfSpan * 0.64;
+      const awayMaxX = northHalfSpan * 0.96;
       for (let i = 0; i < awayFlagCount; i++) {
         const f = i / Math.max(1, awayFlagCount - 1);
-        const rf = 0.28 + (i % 2) * 0.28;
+        const rf = dims.isAmateurGround ? 0.32 + (i % 2) * 0.22 : 0.28 + (i % 2) * 0.28;
         const fx = awayMinX + f * (awayMaxX - awayMinX);
-        const fy = 0.85 + rf * (dims.standHeight - 1.1);
-        const fz = -(dims.standInnerZ + 0.8 + rf * (dims.standDepth - 1.5));
+        const fy = (dims.isAmateurGround ? 0.55 : 0.85) + rf * Math.max(0.8, dims.standHeight - 1.1);
+        const fz = -(dims.standInnerZ + 0.6 + rf * Math.max(1.2, dims.standDepth - 1.4));
         addWavingFlag(fx, fy, fz, 0, sharedAwayFlagMat, 'away', i * 1.1 + 2.0);
       }
+
+      const bannerSpan = Math.max(2.6, (northHalfSpan * 0.98) - (northHalfSpan * 0.62));
+      const bannerMidX = (northHalfSpan * 0.62 + northHalfSpan * 0.98) * 0.5;
+      const bannerHeight = dims.isAmateurGround ? 0.68 : 0.94;
+      const awayBannerGeo = trackGeo(new THREE.PlaneGeometry(bannerSpan, bannerHeight));
+      const awayBannerMesh = new THREE.Mesh(awayBannerGeo, sharedAwayBannerMat);
+      awayBannerMesh.position.set(
+        bannerMidX,
+        dims.isAmateurGround ? 0.58 : 0.78,
+        -(dims.standInnerZ - 0.08)
+      );
+      scene.add(awayBannerMesh);
+      awayBannerMeshes.push(awayBannerMesh);
     }
 
     // North Main home sideline club-logo flags
@@ -6368,11 +7334,11 @@ export function buildStadiumWebGLScene(
     // 1. Waving 3D Club-Logo Cloth Flags (side-aware: scoring end erupts while conceding end droops quietly)
     const allowedAwayFlags = isWC
       ? 99
-      : currentAwayEndFill >= 0.62
+      : currentAwayEndFill >= 0.52
       ? 3
-      : currentAwayEndFill >= 0.30
+      : currentAwayEndFill >= 0.22
       ? 2
-      : currentAwayEndFill >= 0.14
+      : currentAwayEndFill >= 0.04
       ? 1
       : 0;
     let awayFlagSeen = 0;
@@ -7082,20 +8048,25 @@ export function buildStadiumWebGLScene(
     currentNightGlowHex = pal.nightGlowHex;
 
     // 1. Exterior cladding / ETFE shell
-    if (etfeShellMat && iconic?.facadeStyle === 'etfe_diamond_cushions') {
+    if (etfeShellMat && effectiveFacadeStyle === 'etfe_diamond_cushions') {
       const nextEtfeTex = trackTex(
-        createEtfeDiamondTexture(pal.hasCustom ? pal.customPrimaryHex : iconic.accentPrimary)
+        createEtfeDiamondTexture(
+          pal.hasCustom ? pal.customPrimaryHex : iconic?.accentPrimary || bannerTheme.primary
+        )
       );
       etfeShellMat.map = nextEtfeTex;
       etfeShellMat.emissive.set(
-        safeHex(pal.hasCustom ? pal.nightGlowHex : iconic.nightGlowColor, '#DC2626')
+        safeHex(
+          pal.hasCustom ? pal.nightGlowHex : iconic?.nightGlowColor || bannerTheme.primary,
+          '#DC2626'
+        )
       );
       etfeShellMat.needsUpdate = true;
       if (currentEtfeTex) {
         currentEtfeTex.dispose();
       }
       currentEtfeTex = nextEtfeTex;
-    } else {
+    } else if (!hasTexturedRegionalFacade || pal.hasCustom) {
       exteriorWallMat.color.set(pal.exteriorWallHex);
     }
 
@@ -7135,25 +8106,32 @@ export function buildStadiumWebGLScene(
   const updateSeatAppearance = (pattern: StadiumSeatPattern, ultrasStanding: boolean) => {
     const nextPattern = normalizeStadiumSeatPattern(pattern);
     const nextStanding = Boolean(ultrasStanding);
+    const standingChanged = nextStanding !== currentUltrasStanding;
     applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, nextPattern);
     applySeatMatricesForStanding(nextStanding);
-    // Immediately refresh standing fan poses for any already-occupied Home Curva fans
+    // When toggling Safe-Standing ON/OFF, immediately spawn or hide dense standing-terrace supporters in-place!
+    if (standingChanged && lastCrowdState) {
+      updateCrowdInPlace(lastCrowdState);
+      return;
+    }
+    // Otherwise refresh standing fan poses for any already-occupied Home Curva fans
     if (occupiedCount > 0) {
       for (let k = 0; k < occupiedCount; k++) {
-        const i = occupiedIndices[k];
-        const sec = layout.section[i] as CrowdSection;
+        const mIdx = occupiedIndices[k];
+        if (mIdx >= layout.count) continue;
+        const sec = layout.section[mIdx] as CrowdSection;
         if (sec !== CrowdSection.HomeCurva) continue;
         const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
-        dummy.position.set(layout.x[i], layout.y[i] + standMetrics.torsoOffsetY, layout.z[i]);
-        dummy.rotation.set(0, layout.rotY[i], 0);
+        dummy.position.set(layout.x[mIdx], layout.y[mIdx] + standMetrics.torsoOffsetY, layout.z[mIdx]);
+        dummy.rotation.set(0, layout.rotY[mIdx], 0);
         dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
         dummy.updateMatrix();
-        fanTorsoMesh.setMatrixAt(i, dummy.matrix);
+        fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
 
-        dummy.position.set(layout.x[i], layout.y[i] + standMetrics.headOffsetY, layout.z[i]);
+        dummy.position.set(layout.x[mIdx], layout.y[mIdx] + standMetrics.headOffsetY, layout.z[mIdx]);
         dummy.scale.set(1, 1, 1);
         dummy.updateMatrix();
-        fanHeadMesh.setMatrixAt(i, dummy.matrix);
+        fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
       }
       fanTorsoMesh.instanceMatrix.needsUpdate = true;
       fanHeadMesh.instanceMatrix.needsUpdate = true;
@@ -7161,15 +8139,19 @@ export function buildStadiumWebGLScene(
   };
 
   const updateAwayTeamColors = (awayHex: string) => {
-    const col = new THREE.Color(safeHex(awayHex, '#DC2626'));
+    const resolvedHex = safeHex(awayHex, '#DC2626');
+    const col = new THREE.Color(resolvedHex);
     for (const m of awayFlagMaterials) {
+      m.color.copy(col);
+    }
+    for (const m of awayBannerMaterials) {
       m.color.copy(col);
     }
     for (const em of pyroEmitters) {
       if (em.isAway) em.color.copy(col);
     }
     for (const p of awayPlayers) {
-      if (!p.isGk) p.jerseyMat.color.copy(col);
+      if (!p.isGk && !p.jerseyMat.map) p.jerseyMat.color.copy(col);
     }
   };
 
@@ -7233,8 +8215,71 @@ export function buildStadiumWebGLScene(
     }
   };
 
-  if (config.club.customKit?.home) {
-    updateHomeKit(config.club.customKit.home);
+  let awayKitCanvas: HTMLCanvasElement | null = null;
+  let awayKitCtx: CanvasRenderingContext2D | null = null;
+  let awayKitTexture: THREE.CanvasTexture | null = null;
+
+  const updateAwayKit = (kit?: ClubKitVariant | null, fallbackAwayHex?: string) => {
+    if (!kit) {
+      const colHex = safeHex(fallbackAwayHex, '#DC2626');
+      for (const p of awayPlayers) {
+        if (p.isGk) continue;
+        if (p.jerseyMat.map) {
+          p.jerseyMat.map = null;
+          p.jerseyMat.needsUpdate = true;
+        }
+        p.jerseyMat.color.set(colHex);
+        p.sleeveMat.color.set(colHex);
+        p.shortsMat.color.set('#1E293B');
+        p.sockMat.color.set(colHex);
+      }
+      return;
+    }
+
+    const primaryHex = sanitizeKitHex(kit.primaryColor, safeHex(fallbackAwayHex, '#DC2626'));
+    const shortsHex = sanitizeKitHex(kit.shortsColor, '#1E293B');
+    const socksHex = sanitizeKitHex(kit.socksColor, primaryHex);
+
+    if (typeof document !== 'undefined') {
+      if (!awayKitCanvas) {
+        awayKitCanvas = document.createElement('canvas');
+        awayKitCanvas.width = 128;
+        awayKitCanvas.height = 128;
+        awayKitCtx = awayKitCanvas.getContext('2d');
+        awayKitTexture = trackTex(new THREE.CanvasTexture(awayKitCanvas));
+        awayKitTexture.colorSpace = THREE.SRGBColorSpace;
+        awayKitTexture.magFilter = THREE.LinearFilter;
+        awayKitTexture.minFilter = THREE.LinearMipmapLinearFilter;
+      }
+      if (awayKitCtx && awayKitTexture) {
+        renderKitPatternToCanvas(awayKitCtx, 128, 128, kit);
+        awayKitTexture.needsUpdate = true;
+      }
+    }
+
+    for (const p of awayPlayers) {
+      if (p.isGk) continue;
+      if (awayKitTexture) {
+        if (p.jerseyMat.map !== awayKitTexture) {
+          p.jerseyMat.map = awayKitTexture;
+          p.jerseyMat.needsUpdate = true;
+        }
+        p.jerseyMat.color.set('#FFFFFF');
+      } else {
+        p.jerseyMat.color.set(primaryHex);
+      }
+      p.sleeveMat.color.set(primaryHex);
+      p.shortsMat.color.set(shortsHex);
+      p.sockMat.color.set(socksHex);
+    }
+  };
+
+  const initialHomeKit = config.homeKit ?? config.club.customKit?.home ?? null;
+  if (initialHomeKit) {
+    updateHomeKit(initialHomeKit);
+  }
+  if (config.awayKit) {
+    updateAwayKit(config.awayKit);
   }
 
   const updateJumbotron = (params: {
@@ -7342,6 +8387,7 @@ export function buildStadiumWebGLScene(
     updateLightingForTimeOfDay,
     updateAwayTeamColors,
     updateHomeKit,
+    updateAwayKit,
     updateStadiumColors,
     updateSeatAppearance,
     dispose,

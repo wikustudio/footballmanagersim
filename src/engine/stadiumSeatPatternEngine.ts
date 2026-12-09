@@ -73,8 +73,8 @@ export const ULTRAS_STANDING_METRICS = {
   torsoOffsetDeltaY: 0.08,
   headOffsetDeltaY: 0.11,
   scarfOffsetDeltaY: 0.13,
-  torsoScaleY: 1.14,
-  torsoScaleX: 1.07,
+  torsoScaleY: 1.15,
+  torsoScaleX: 1.13,
   hopMultiplier: 1.42,
   standingHeight: FAN_3D_METRICS.seatedHeight + 0.11, // 0.59 < 1.24 pitch player
   maxAllowedHeight: PLAYER_3D_METRICS.totalHeight,
@@ -95,6 +95,61 @@ export function getStadiumSeatPatternMeta(
     STADIUM_SEAT_PATTERN_OPTIONS.find((opt) => opt.id === normalized) ||
     STADIUM_SEAT_PATTERN_OPTIONS[0]
   );
+}
+
+/**
+ * Countries where Ultras Safe-Standing terraces in the Home Curva are authentic and
+ * activated by default: Germany, Italy, France, Austria, Eastern European football nations,
+ * plus traditional safe-standing cultures (Switzerland, Turkey, Sweden, Argentina).
+ */
+export const ULTRAS_STANDING_DEFAULT_COUNTRIES: ReadonlySet<string> = new Set([
+  // Central & Western Europe with active ultras standing culture
+  'GER',
+  'ITA',
+  'FRA',
+  'AUT',
+  'SUI',
+  'SWE',
+  // Eastern & Southeastern Europe
+  'POL',
+  'CZE',
+  'SVK',
+  'HUN',
+  'ROU',
+  'BUL',
+  'CRO',
+  'SRB',
+  'SVN',
+  'BIH',
+  'UKR',
+  'RUS',
+  'GRE',
+  'ALB',
+  'MKD',
+  'MNE',
+  'BLR',
+  'MDA',
+  'LTU',
+  'LVA',
+  'EST',
+  'KOS',
+  // Historic standing-terrace atmospheres
+  'TUR',
+  'ARG',
+]);
+
+export function shouldDefaultUltrasStanding(country?: string | null): boolean {
+  const code = String(country || '').trim().toUpperCase();
+  if (!code) return false;
+  return ULTRAS_STANDING_DEFAULT_COUNTRIES.has(code);
+}
+
+export function resolveUltrasStandingPreference(
+  explicitValue: boolean | undefined | null,
+  country?: string | null
+): boolean {
+  if (typeof explicitValue === 'boolean') return explicitValue;
+  return shouldDefaultUltrasStanding(country);
 }
 
 interface RgbTuple {

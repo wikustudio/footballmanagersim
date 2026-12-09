@@ -35,6 +35,7 @@ interface HeaderProps {
   quickActions?: QuickActionItem[];
   onOpenManagerProfile?: () => void;
   isSimulating?: boolean;
+  isFinalizing?: boolean;
   onQuickSimulate?: () => void;
 }
 
@@ -65,6 +66,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   quickActions = [],
   onOpenManagerProfile,
   isSimulating = false,
+  isFinalizing = false,
   onQuickSimulate,
 }) => {
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
@@ -280,22 +282,55 @@ export const Header: React.FC<HeaderProps> = React.memo(({
               </button>
             )}
 
-            {/* 1-Tap Mobile Quick-Sim / Skip Action (always reachable from any tab on phones/tablets) */}
+            {/* 1-Tap Mobile Quick-Sim / Skip / Finalizing / Wrap-Up Action (always reachable from any tab on phones/tablets) */}
             {hasActiveGame && viewMode === 'game' && onQuickSimulate && !gameState?.isCareerOver && (
               <button
                 type="button"
+                disabled={isFinalizing && !gameState?.pendingSeasonFinishData}
                 onClick={onQuickSimulate}
                 data-testid="mobile-quick-sim-btn"
-                aria-label={isSimulating ? 'Skip live simulation' : gameState?.seasonPhase === 'mid' ? 'Simulate 2nd Half' : 'Simulate 1st Half'}
-                className={`lg:hidden min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1.5 active:scale-95 transition cursor-pointer shrink-0 shadow-xs ${
-                  isSimulating
-                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                    : 'bg-[#18191F] hover:bg-[#2A2C35] text-white'
+                aria-label={
+                  gameState?.pendingSeasonFinishData
+                    ? 'Open Season Wrap-Up'
+                    : isFinalizing
+                    ? 'Finalizing Season'
+                    : isSimulating
+                    ? 'Skip live simulation'
+                    : gameState?.seasonPhase === 'mid'
+                    ? 'Simulate 2nd Half'
+                    : 'Simulate 1st Half'
+                }
+                className={`lg:hidden min-h-[38px] px-2.5 sm:px-3 py-1.5 rounded-full text-[11px] font-extrabold flex items-center gap-1.5 active:scale-95 transition shrink-0 shadow-xs ${
+                  gameState?.pendingSeasonFinishData
+                    ? 'bg-amber-500 hover:bg-amber-600 text-slate-950 cursor-pointer'
+                    : isFinalizing
+                    ? 'bg-[#18191F]/80 text-white cursor-wait opacity-90'
+                    : isSimulating
+                    ? 'bg-emerald-600 hover:bg-emerald-700 text-white cursor-pointer'
+                    : 'bg-[#18191F] hover:bg-[#2A2C35] text-white cursor-pointer'
                 }`}
               >
-                <i className={`fa-solid ${isSimulating ? 'fa-forward' : 'fa-play'} text-[9px]`} />
+                <i
+                  className={`fa-solid ${
+                    gameState?.pendingSeasonFinishData
+                      ? 'fa-trophy'
+                      : isFinalizing
+                      ? 'fa-spinner fa-spin'
+                      : isSimulating
+                      ? 'fa-forward'
+                      : 'fa-play'
+                  } text-[9px]`}
+                />
                 <span className="whitespace-nowrap">
-                  {isSimulating ? 'Skip' : gameState?.seasonPhase === 'mid' ? '2nd Half' : 'Sim'}
+                  {gameState?.pendingSeasonFinishData
+                    ? 'Wrap-Up'
+                    : isFinalizing
+                    ? 'Finalizing'
+                    : isSimulating
+                    ? 'Skip'
+                    : gameState?.seasonPhase === 'mid'
+                    ? '2nd Half'
+                    : 'Sim'}
                 </span>
               </button>
             )}

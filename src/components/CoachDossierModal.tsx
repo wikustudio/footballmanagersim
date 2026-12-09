@@ -190,6 +190,18 @@ export const CoachDossierModal: React.FC<CoachDossierModalProps> = ({
                   </span>
                 )}
               </h2>
+              {coach.lastClub && (
+                <div className="mt-1 flex items-center gap-1.5 text-xs text-[#4B5563]">
+                  <i className="fa-solid fa-clock-rotate-left text-[10px] text-[#6B7280]"></i>
+                  <span className="text-[#6B7280]">Last club:</span>
+                  <strong className="font-semibold text-[#18191F]">{coach.lastClub}</strong>
+                  {coach.lastClubTier && (
+                    <span className="text-[#6B7280] tabular-nums">
+                      (Tier {coach.lastClubTier}{coach.lastClubCountry ? ` · ${coach.lastClubCountry}` : ''})
+                    </span>
+                  )}
+                </div>
+              )}
 
               {/* Stale Voice / Bounce Badges */}
               {isCurrentCoach && ((coachTenure || 0) >= 3 || hasNewManagerBounce) && (

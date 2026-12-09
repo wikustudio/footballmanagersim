@@ -72,6 +72,12 @@ export interface IconicClubStadiumBlueprint {
   openAirCauldron?: boolean;
   /** La Bombonera signature: replaces deep sloped foreground stand with narrow sheer Palcos VIP tower wall. */
   asymmetricForegroundPalcos?: boolean;
+  /**
+   * Explicit real-world corner architecture override:
+   * - `true`: continuous filled corners even on `english_box` stadiums under 55,000 seats (e.g. Magdeburg Avnet Arena, Freiburg, Dresden, Gladbach, Köln, Düsseldorf, Chelsea, Newcastle).
+   * - `false`: authentic 4 separate stands with open corners (e.g. St. Pauli Millerntor, Union Berlin Alte Försterei, Villa Park, Craven Cottage).
+   */
+  filledCorners?: boolean;
   /** Authentic architectural primary trim / structural steel / lighting accent color. */
   accentPrimary: string;
   /** Authentic architectural secondary stripe / trim color. */
@@ -146,6 +152,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     suppressCornerFloodlightPylons: true,
     openAirCauldron: true,
     asymmetricForegroundPalcos: true,
+    filledCorners: true,
     accentPrimary: '#0038A8',
     accentSecondary: '#F5C400',
     nightGlowColor: '#F5C400',
@@ -166,6 +173,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'yellow_pylon_suspension',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#FDE100',
@@ -236,6 +244,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'helical_ramps',
     roofStyle: 'san_siro_red_girders',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#C8102E',
@@ -270,6 +279,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'anfield_twin_arches',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#C8102E',
@@ -288,6 +298,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#DA020E',
@@ -461,11 +472,12 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     shortTag: 'Blau-Weiß Steel Portal Cauldron',
     city: 'Magdeburg',
     country: 'GER',
-    clubKeys: ['GER:32'],
-    nameAliases: ['1. fc magdeburg', 'fc magdeburg', 'fc elbe magdeburg', 'avnet arena', 'mdcc-arena', 'mdcc arena'],
+    clubKeys: ['GER:32', 'GER:91'],
+    nameAliases: ['1. fc magdeburg', '1. fc magdeburg ii', 'fc magdeburg', 'fc elbe magdeburg', 'fc elbe magdeburg ii', 'avnet arena', 'mdcc-arena', 'mdcc arena'],
     baseStyle: 'english_box',
     facadeStyle: 'magdeburg_portal_glass',
     roofStyle: 'magdeburg_steel_canopy',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#0054A6',
@@ -576,6 +588,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'koln_corner_light_towers',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#E2001A',
@@ -594,6 +607,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'twin_wing_arches',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#16A34A',
@@ -666,6 +680,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'magdeburg_portal_glass',
     roofStyle: 'magdeburg_steel_canopy',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#D71920',
@@ -684,6 +699,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#D4001A',
@@ -702,6 +718,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'koln_corner_light_towers',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#E30613',
@@ -720,6 +737,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'magdeburg_portal_glass',
     roofStyle: 'magdeburg_steel_canopy',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#F2A900',
@@ -738,6 +756,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     accentPrimary: '#6B3E26',
@@ -792,6 +811,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'perforated_veil',
     roofStyle: 'veltins_twin_arches',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#E30613',
@@ -814,6 +834,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'stamford_shed_canopy',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#034694',
@@ -832,6 +853,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'asymmetric_geordie_cantilever',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#18181B',
@@ -850,6 +872,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'craven_gable_pavilion',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#670E36',
@@ -868,6 +891,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'craven_gable_pavilion',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#003399',
@@ -886,6 +910,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#FFCD00',
@@ -958,6 +983,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#DD0000',
@@ -976,6 +1002,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'craven_gable_pavilion',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#18181B',
@@ -994,6 +1021,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     accentPrimary: '#1B458F',
@@ -1012,6 +1040,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'magdeburg_portal_glass',
     roofStyle: 'magdeburg_steel_canopy',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#E30613',
@@ -1030,6 +1059,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'magdeburg_steel_canopy',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#DA291C',
@@ -1087,6 +1117,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     accentPrimary: '#0033A0',
@@ -1159,6 +1190,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'anfield_twin_arches',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#FDB913',
@@ -1177,6 +1209,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: true,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#EE2737',
@@ -1195,6 +1228,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'anfield_twin_arches',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     accentPrimary: '#009EE0',
@@ -1213,6 +1247,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'glazed_truss',
     roofStyle: 'old_trafford_trusses',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     accentPrimary: '#0044AA',
@@ -1231,6 +1266,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'craven_gable_pavilion',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     accentPrimary: '#6C1D45',
@@ -1249,6 +1285,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     baseStyle: 'english_box',
     facadeStyle: 'victorian_red_brick',
     roofStyle: 'craven_gable_pavilion',
+    filledCorners: false,
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     accentPrimary: '#F78F1E',
@@ -1333,6 +1370,9 @@ for (const bp of ICONIC_CLUB_STADIUMS) {
  * - Strictly excludes reserve/B/II/U23 teams and small amateur grounds (< 5,000 seats).
  * - Respects explicit user architectural style overrides when incompatible with the landmark's base style.
  */
+// Reserve sides that genuinely play their home matches in the first team's main arena
+const SHARED_RESERVE_ICONIC_KEYS = new Set<string>(['GER:91']);
+
 export const resolveIconicClubStadium = (
   club?: Partial<Club> | null,
   explicitOverrideStyle?: StadiumArchitectureStyle | null,
@@ -1340,8 +1380,16 @@ export const resolveIconicClubStadium = (
 ): IconicClubStadiumBlueprint | null => {
   if (!club) return null;
 
+  const clubKey =
+    club.country && club.id !== undefined && club.id !== null
+      ? `${club.country.toUpperCase()}:${club.id}`
+      : null;
   const clubName = (club.name || '').trim();
-  if (clubName && isReserveClub(clubName)) {
+  const isSharedSeniorArenaReserve =
+    (clubKey !== null && SHARED_RESERVE_ICONIC_KEYS.has(clubKey)) ||
+    /^(1\.\s*fc|fc\s+elbe)\s+magdeburg\s+ii$/i.test(clubName);
+
+  if (clubName && isReserveClub(clubName) && !isSharedSeniorArenaReserve) {
     return null;
   }
 
