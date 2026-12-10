@@ -123,18 +123,16 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
     const decisionSrc = fs.readFileSync('src/components/DecisionDayModal.tsx', 'utf-8');
     const cupSrc = fs.readFileSync('src/components/CupRunModal.tsx', 'utf-8');
     const prestigeSrc = fs.readFileSync('src/components/PrestigeModal.tsx', 'utf-8');
-    const overlaySrc = fs.readFileSync('src/components/SimulatingOverlay.tsx', 'utf-8');
 
     assert.ok(appSrc.includes('const appliedLoanDelta = updated.club.baseOvr - preLoanOvr;'));
     assert.ok(appSrc.includes('const actualRingerGain = newOvr - prev.club.baseOvr;'));
     assert.ok(appSrc.includes('if (state.activeLoanOvrBoost && state.activeLoanOvrBoost !== 0)'));
     assert.ok(appSrc.includes('const ringerDrop = state.veteranRingerOvrGain ?? 5;'));
     assert.ok(appSrc.includes('if (state.boardVision && !isSackedRelegation && !sackedJobOffer)'));
-    assert.ok(appSrc.includes('if ((prev.worldCupCampaigns || []).some((c) => c.year === tournamentYear))'));
+    assert.ok(appSrc.includes('(latest.worldCupCampaigns || []).some((c) => c.year === tournamentYear)'));
     assert.ok(!decisionSrc.includes('-5 MP'), 'DecisionDayModal should use -5 DP');
     assert.ok(!cupSrc.includes('-5 MP'), 'CupRunModal should use -5 DP');
     assert.ok(prestigeSrc.includes('state.budget >= prestigeCosts.unlockThreshold || hasAnyUpgrade'), 'PrestigeModal should unlock at country-scaled threshold or with existing upgrades');
-    assert.ok(!overlaySrc.includes('gameState.pendingSeasonState.gf ='), 'SimulatingOverlay must not mutate gameState prop directly');
   });
 
   it('charges 0 severance for free internal/youth coaches in pressure moments and reverts only appliedOvrBoost near OVR 100', () => {

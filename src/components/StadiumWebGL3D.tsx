@@ -44,6 +44,15 @@ import {
   isCommercializedGoalLightShowAllowed,
   resolveLive3DGoalSide,
 } from '../engine/stadiumWebGLCrowd';
+import {
+  type PersistedStadiumCameraPose,
+  captureNormalizedCameraPose,
+  clearPersistedStadiumCameraPose,
+  getPersistedStadiumCameraPose,
+  resolveCameraPoseForStadiumSwap,
+  resolvePresetSwitchOrthoZoom,
+  setPersistedStadiumCameraPose,
+} from '../engine/stadiumCameraState';
 
 export interface StadiumWebGLOrbitHudSnapshot {
   zoom: number;
@@ -158,14 +167,14 @@ function getOrthoCameraPreset(
     return {
       pos: new THREE.Vector3(-26 * s, 32 * s, 34 * s),
       target: new THREE.Vector3(0, 1.4, 0),
-      zoom: isAmateur ? 1.18 : 1.08,
+      zoom: isAmateur ? 1.04 : 0.94,
     };
   }
-  // Default Broadcast / Isometric hero angle showcasing pitch, Home Curva (-X), Away End (+X) & North Stand (-Z)
+  // Default Broadcast / Isometric hero angle showcasing pitch, stands, and exterior campus plaza
   return {
     pos: new THREE.Vector3(-14 * s, 39 * s, 42 * s),
     target: new THREE.Vector3(0, 1.0, 0),
-    zoom: isAmateur ? 1.16 : 1.08,
+    zoom: isAmateur ? 1.02 : 0.96,
   };
 }
 
@@ -205,6 +214,16 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
     const orthoControlsRef = useRef<OrbitControls | null>(null);
     const perspControlsRef = useRef<OrbitControls | null>(null);
     const autoSpinRef = useRef(false);
+    const getCameraContextKey = () => (liveRef.current.emptyBowl ? 'venue' : 'matchday');
+    const initialSavedPose = getPersistedStadiumCameraPose(props.emptyBowl ? 'venue' : 'matchday');
+    const savedCameraPoseRef = useRef<PersistedStadiumCameraPose | null>(initialSavedPose);
+    const userModifiedCameraRef = useRef<boolean>(Boolean(initialSavedPose?.userModified));
+    const hasInitializedCameraRef = useRef<boolean>(false);
+    const prevCameraAngleRef = useRef<CameraAngle>(props.cameraAngle);
+    const lastCameraPresetMetaRef = useRef<{ isAmateur: boolean; cameraAngle: CameraAngle }>({
+      isAmateur: props.arch.isAmateurGround,
+      cameraAngle: props.cameraAngle,
+    });
     const transitionRef = useRef<{
       active: boolean;
       targetPos: THREE.Vector3;
@@ -218,6 +237,47 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
     });
     const emitHudRef = useRef<(() => void) | null>(null);
     const forceRenderRef = useRef<(() => void) | null>(null);
+
+    const persistLiveCameraPose = (
+      markModified = false,
+      frustumHalfOverride?: number,
+      presetMetaOverride?: { isAmateur: boolean; cameraAngle: CameraAngle }
+    ) => {
+      const orthoCam = orthoCamRef.current;
+      const orthoControls = orthoControlsRef.current;
+      const perspCam = perspCamRef.current;
+      const perspControls = perspControlsRef.current;
+      if (!orthoCam || !orthoControls || !perspCam || !perspControls) return;
+
+      if (markModified) {
+        userModifiedCameraRef.current = true;
+      }
+      if (!userModifiedCameraRef.current) return;
+
+      const meta = presetMetaOverride ?? {
+        isAmateur: liveRef.current.arch.isAmateurGround,
+        cameraAngle: liveRef.current.cameraAngle,
+      };
+      const frustumScale = (frustumHalfOverride ?? frustumHalfRef.current) / 27;
+      const orthoPreset = getOrthoCameraPreset(meta.cameraAngle, meta.isAmateur, frustumScale);
+      const endPreset = getEndzonePerspectivePreset(meta.isAmateur, frustumScale);
+
+      const captured = captureNormalizedCameraPose({
+        orthoPos: orthoCam.position,
+        orthoTarget: orthoControls.target,
+        orthoZoom: orthoCam.zoom,
+        orthoPreset,
+        perspPos: perspCam.position,
+        perspTarget: perspControls.target,
+        perspPreset: endPreset,
+        frustumScale,
+        autoSpin: autoSpinRef.current,
+        cameraAngle: meta.cameraAngle,
+        userModified: true,
+      });
+      savedCameraPoseRef.current = captured;
+      setPersistedStadiumCameraPose(getCameraContextKey(), captured);
+    };
 
     useImperativeHandle(
       ref,
@@ -238,6 +298,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             cam.updateProjectionMatrix();
             orthoControlsRef.current.update();
           }
+          persistLiveCameraPose(true);
           emitHudRef.current?.();
         },
         zoomOut: () => {
@@ -256,10 +317,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             cam.updateProjectionMatrix();
             orthoControlsRef.current.update();
           }
+          persistLiveCameraPose(true);
           emitHudRef.current?.();
         },
         resetView: () => {
           autoSpinRef.current = false;
+          userModifiedCameraRef.current = false;
+          savedCameraPoseRef.current = null;
+          clearPersistedStadiumCameraPose(getCameraContextKey());
           const isAmateur = liveRef.current.arch.isAmateurGround;
           const frustumScale = frustumHalfRef.current / 27;
           if (liveRef.current.cameraAngle === 'endzone') {
@@ -283,6 +348,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         toggleAutoSpin: () => {
           transitionRef.current.active = false;
           autoSpinRef.current = !autoSpinRef.current;
+          persistLiveCameraPose(true);
           emitHudRef.current?.();
         },
       }),
@@ -435,8 +501,6 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         const now = performance.now();
         if (!force && now - lastHudEmitMs < 80) return;
         lastHudEmitMs = now;
-        const cb = liveRef.current.onOrbitHudChange;
-        if (!cb) return;
 
         const isEndzone = liveRef.current.cameraAngle === 'endzone';
         const cam = isEndzone ? perspCam : orthoCam;
@@ -453,9 +517,16 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           ? Number((32 / Math.max(8, cam.position.distanceTo(ctrl.target))).toFixed(2))
           : Number((orthoCam.zoom / baseOrtho.zoom).toFixed(2));
         const modified =
+          userModifiedCameraRef.current ||
           autoSpinRef.current ||
           Math.abs(zoomVal - 1) > 0.06 ||
           Math.abs(cam.position.x - baseOrtho.pos.x) > 1.5;
+
+        container.setAttribute('data-camera-zoom', zoomVal.toFixed(2));
+        container.setAttribute('data-camera-modified', String(userModifiedCameraRef.current));
+
+        const cb = liveRef.current.onOrbitHudChange;
+        if (!cb) return;
 
         cb({
           zoom: zoomVal,
@@ -476,15 +547,20 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       // Immediately cancel any camera transition or auto-spin the instant the user drags, scrolls, or pinches!
       const handleControlStart = () => {
         userInteracting = true;
+        userModifiedCameraRef.current = true;
         transitionRef.current.active = false;
         autoSpinRef.current = false;
         emitHud(true);
       };
       const handleControlEnd = () => {
         userInteracting = false;
+        persistLiveCameraPose(true);
         emitHud(true);
       };
       const handleControlChange = () => {
+        if (userInteracting || userModifiedCameraRef.current) {
+          persistLiveCameraPose(userInteracting);
+        }
         emitHud(false);
       };
 
@@ -529,6 +605,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       let lastFrameMs = performance.now();
       const matchSim = createMatch3DSimState();
       let lastActionAttr = '';
+      let lastExteriorWalkersAttr = '';
 
       const gl = renderer.getContext() as WebGL2RenderingContext;
 
@@ -763,6 +840,11 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           rareStadiumEvent: cur.activeRareStadiumEvent,
           weather: cur.matchdayWeather,
         });
+        const exteriorWalkersAttr = String(rig.getActiveExteriorWalkerCount());
+        if (exteriorWalkersAttr !== lastExteriorWalkersAttr) {
+          lastExteriorWalkersAttr = exteriorWalkersAttr;
+          container.setAttribute('data-exterior-walkers', exteriorWalkersAttr);
+        }
 
         // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee
         if (!isMatchPitchActive) {
@@ -886,6 +968,9 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       scheduleLoop();
 
       return () => {
+        if (hasInitializedCameraRef.current && userModifiedCameraRef.current) {
+          persistLiveCameraPose(false, frustumHalfRef.current, lastCameraPresetMetaRef.current);
+        }
         disposed = true;
         forceRenderRef.current = null;
         stopLoop();
@@ -1039,6 +1124,9 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       );
       container.setAttribute('data-tactical-overlay', cur.showTacticalOverlay ? 'on' : 'off');
       container.setAttribute('data-stadium-weather', cur.matchdayWeather || 'clear');
+      container.setAttribute('data-exterior-tier', rig.exteriorAmenityTier);
+      container.setAttribute('data-exterior-amenities', String(rig.exteriorAmenityCount));
+      container.setAttribute('data-exterior-walkers', String(rig.getActiveExteriorWalkerCount()));
 
       const homeColors = getClubCampusColors(cur.club);
       container.setAttribute('data-home-fan-color', homeColors.primary);
@@ -1054,6 +1142,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         isGoal: false,
         emptyBowl: cur.emptyBowl,
       });
+
+      // Capture user's live camera zoom/orbit BEFORE swapping frustum scale so Home <-> Away swaps
+      // during live simulation preserve their exact zoom & viewing angle instead of zooming back in!
+      if (hasInitializedCameraRef.current && userModifiedCameraRef.current) {
+        persistLiveCameraPose(false, frustumHalfRef.current, lastCameraPresetMetaRef.current);
+      }
 
       // Dynamically re-frame camera frustum to match the new stadium's real capacity & footprint (1k -> 150k)
       const frustumHalf = computeStadiumFrustumHalf(rig.dims);
@@ -1073,19 +1167,49 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         cur.arch.isAmateurGround,
         frustumScale
       );
-      orthoCam.position.copy(orthoPreset.pos);
-      orthoCam.zoom = orthoPreset.zoom;
+      const endPreset = getEndzonePerspectivePreset(cur.arch.isAmateurGround, frustumScale);
+      const nextPerspMaxDist = Math.max(68, frustumHalf * 2.4);
+
+      const savedForContext =
+        savedCameraPoseRef.current ?? getPersistedStadiumCameraPose(getCameraContextKey());
+      const resolvedPose = resolveCameraPoseForStadiumSwap({
+        savedPose: savedForContext,
+        nextOrthoPreset: orthoPreset,
+        nextPerspPreset: endPreset,
+        nextFrustumScale: frustumScale,
+        minZoom: orthoControls.minZoom,
+        maxZoom: orthoControls.maxZoom,
+        perspMinDistance: perspControls.minDistance,
+        perspMaxDistance: nextPerspMaxDist,
+      });
+
+      orthoCam.position.set(resolvedPose.orthoPos.x, resolvedPose.orthoPos.y, resolvedPose.orthoPos.z);
+      orthoCam.zoom = resolvedPose.orthoZoom;
       orthoCam.updateProjectionMatrix();
-      orthoControls.target.copy(orthoPreset.target);
+      orthoControls.target.set(
+        resolvedPose.orthoTarget.x,
+        resolvedPose.orthoTarget.y,
+        resolvedPose.orthoTarget.z
+      );
       orthoControls.update();
 
-      const endPreset = getEndzonePerspectivePreset(cur.arch.isAmateurGround, frustumScale);
       perspCam.aspect = asp;
-      perspCam.position.copy(endPreset.pos);
+      perspCam.position.set(resolvedPose.perspPos.x, resolvedPose.perspPos.y, resolvedPose.perspPos.z);
       perspCam.updateProjectionMatrix();
-      perspControls.maxDistance = Math.max(68, frustumHalf * 2.4);
-      perspControls.target.copy(endPreset.target);
+      perspControls.maxDistance = nextPerspMaxDist;
+      perspControls.target.set(
+        resolvedPose.perspTarget.x,
+        resolvedPose.perspTarget.y,
+        resolvedPose.perspTarget.z
+      );
       perspControls.update();
+
+      autoSpinRef.current = resolvedPose.autoSpin;
+      hasInitializedCameraRef.current = true;
+      lastCameraPresetMetaRef.current = {
+        isAmateur: cur.arch.isAmateurGround,
+        cameraAngle: cur.cameraAngle,
+      };
 
       // Render immediately so Home <-> Away swaps paint synchronously in 1 frame with zero blank flicker
       const isEndzone = cur.cameraAngle === 'endzone';
@@ -1286,11 +1410,16 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       isGoalForJumbo,
     ]);
 
-    // 4. Camera Angle Preset Transitions (Smooth Ortho lerp / Endzone Perspective swap)
+    // 4. Camera Angle Preset Transitions (Smooth Ortho lerp / Endzone Perspective swap, preserving user zoom!)
     useEffect(() => {
+      if (prevCameraAngleRef.current === props.cameraAngle) return;
+      prevCameraAngleRef.current = props.cameraAngle;
+
       autoSpinRef.current = false;
       const isAmateur = liveRef.current.arch.isAmateurGround;
       const frustumScale = frustumHalfRef.current / 27;
+      const prevMult = savedCameraPoseRef.current?.orthoZoomMultiplier ?? 1;
+
       if (props.cameraAngle === 'endzone') {
         transitionRef.current.active = false;
         const p = getEndzonePerspectivePreset(isAmateur, frustumScale);
@@ -1301,13 +1430,42 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         }
       } else {
         const p = getOrthoCameraPreset(props.cameraAngle, isAmateur, frustumScale);
+        const preservedZoom = resolvePresetSwitchOrthoZoom({
+          nextPresetZoom: p.zoom,
+          userZoomMultiplier: prevMult,
+          userModified: userModifiedCameraRef.current,
+          minZoom: orthoControlsRef.current?.minZoom,
+          maxZoom: orthoControlsRef.current?.maxZoom,
+        });
         transitionRef.current = {
           active: true,
           targetPos: p.pos.clone(),
           targetLook: p.target.clone(),
-          targetZoom: p.zoom,
+          targetZoom: preservedZoom,
         };
+        if (userModifiedCameraRef.current && perspCamRef.current && perspControlsRef.current) {
+          const endPreset = getEndzonePerspectivePreset(isAmateur, frustumScale);
+          const updatedPose = captureNormalizedCameraPose({
+            orthoPos: p.pos,
+            orthoTarget: p.target,
+            orthoZoom: preservedZoom,
+            orthoPreset: p,
+            perspPos: perspCamRef.current.position,
+            perspTarget: perspControlsRef.current.target,
+            perspPreset: endPreset,
+            frustumScale,
+            autoSpin: false,
+            cameraAngle: props.cameraAngle,
+            userModified: true,
+          });
+          savedCameraPoseRef.current = updatedPose;
+          setPersistedStadiumCameraPose(getCameraContextKey(), updatedPose);
+        }
       }
+      lastCameraPresetMetaRef.current = {
+        isAmateur,
+        cameraAngle: props.cameraAngle,
+      };
       emitHudRef.current?.();
     }, [props.cameraAngle]);
 

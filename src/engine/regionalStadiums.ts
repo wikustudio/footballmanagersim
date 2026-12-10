@@ -96,6 +96,10 @@ export interface RegionalStadiumArchetype {
   trackColor?: string;
   openAirCauldron?: boolean;
   asymmetricForegroundPalcos?: boolean;
+  /** Authentic South American multi-tier VIP lounges & cantilevered exterior balconies (all 4 stands intact) */
+  southAmericanVipBalconies?: boolean;
+  /** Rare US ballpark-to-soccer conversion (infield dirt cutout, green outfield wall, classic frieze & scoreboard) */
+  isBaseballConversion?: boolean;
   suppressCornerFloodlightPylons?: boolean;
 }
 
@@ -847,6 +851,7 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     biome: 'americas_urban',
     wallHex: '#B8C0C8',
     openAirCauldron: true,
+    southAmericanVipBalconies: true,
   },
   {
     id: 'am_pacific_northwest_timber',
@@ -888,11 +893,11 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
 
   // --- AMERICAS: LARGE (24k–52k) ---
   {
-    id: 'am_palcos_cliff_cauldron',
+    id: 'am_sudamericano_vip_balcony',
     region: 'americas',
-    name: 'Palcos Cliff Cauldron',
-    shortName: 'Palcos Bowl',
-    tagline: 'Three-sided steep concrete horseshoe & vertical VIP box tower',
+    name: 'Sudamericano VIP Balcony Bowl',
+    shortName: 'VIP Balconies',
+    tagline: 'Four-stand South American cauldron crowned with tiered VIP lounges & balconies',
     sizeBand: 'large',
     minCapacity: 24000,
     maxCapacity: 52000,
@@ -903,15 +908,16 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     defaultFloodlightType: 'classic_pylons',
     defaultScoreboardType: 'dual_jumbotron',
     biome: 'americas_urban',
-    asymmetricForegroundPalcos: true,
+    wallHex: '#CBD5E1',
     openAirCauldron: true,
+    southAmericanVipBalconies: true,
   },
   {
     id: 'am_mls_wing_canopy_arena',
     region: 'americas',
     name: 'MLS Wing-Canopy Arena',
     shortName: 'Wing Arena',
-    tagline: 'Dramatic sculpted sail canopies & wide ribbon video boards',
+    tagline: 'Modern North American sculpted glass & wing-canopy soccer stadium',
     sizeBand: 'large',
     minCapacity: 24000,
     maxCapacity: 52000,
@@ -929,7 +935,7 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     region: 'americas',
     name: 'Libertadores Concrete Bowl',
     shortName: 'Libertadores',
-    tagline: 'Colossal open-air South American concrete cauldron & palm plazas',
+    tagline: 'Sweeping South American concrete cauldron with stacked executive balcony suites',
     sizeBand: 'large',
     minCapacity: 24000,
     maxCapacity: 52000,
@@ -942,6 +948,7 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     biome: 'latin_tropical',
     wallHex: '#CBD5E1',
     openAirCauldron: true,
+    southAmericanVipBalconies: true,
   },
   {
     id: 'am_mexican_volcano_bowl',
@@ -963,23 +970,23 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     suppressCornerFloodlightPylons: true,
   },
   {
-    id: 'am_tropical_tension_sail',
+    id: 'am_usa_baseball_conversion',
     region: 'americas',
-    name: 'Tropical Tension-Sail Arena',
-    shortName: 'Sail Arena',
-    tagline: 'White lotus-petal sun membrane ringed by tropical palm avenues',
+    name: 'Ballpark Soccer Conversion',
+    shortName: 'Ballpark Field',
+    tagline: 'Rare US major-league baseball park adapted with outfield wall & diamond apron',
     sizeBand: 'large',
     minCapacity: 24000,
     maxCapacity: 52000,
-    baseStyle: 'continental_bowl',
-    facadeStyle: 'whitewashed_stucco',
-    roofLandmark: 'lotus_petal_ring',
-    defaultRoofType: 'floating_ring',
-    defaultFloodlightType: 'modern_ring',
-    defaultScoreboardType: 'center_halo',
-    biome: 'latin_tropical',
-    wallHex: '#F0EBE1',
-    suppressCornerFloodlightPylons: true,
+    baseStyle: 'english_box',
+    facadeStyle: 'colonnade_oval',
+    roofLandmark: 'none',
+    defaultRoofType: 'truss_canopy',
+    defaultFloodlightType: 'led_gantries',
+    defaultScoreboardType: 'dual_jumbotron',
+    biome: 'americas_urban',
+    wallHex: '#E2DACB',
+    isBaseballConversion: true,
   },
 
   // --- AMERICAS: COLOSSUS (52k+) ---
@@ -1000,6 +1007,7 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     defaultScoreboardType: 'ribbon_wall',
     biome: 'latin_tropical',
     wallHex: '#EAE3D5',
+    southAmericanVipBalconies: true,
     suppressCornerFloodlightPylons: true,
   },
   {
@@ -1059,6 +1067,7 @@ export const AMERICAS_STADIUM_CATALOG: ReadonlyArray<RegionalStadiumArchetype> =
     wallHex: '#DCE1E6',
     trackColor: '#475569',
     openAirCauldron: true,
+    southAmericanVipBalconies: true,
   },
   {
     id: 'am_americas_solar_cathedral',
@@ -2074,7 +2083,7 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
   USA: {
     small: ['am_usl_modular_bleachers', 'am_collegiate_turf_oval'],
     medium: ['am_mls_compact_canopy', 'am_pacific_northwest_timber'],
-    large: ['am_mls_wing_canopy_arena', 'am_tropical_tension_sail'],
+    large: ['am_mls_wing_canopy_arena'],
     colossus: ['am_north_american_sky_dome', 'am_americas_solar_cathedral'],
   },
   CAN: {
@@ -2086,19 +2095,19 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
   BRA: {
     small: ['am_barrio_concrete_terrace', 'am_hacienda_clay_ground'],
     medium: ['am_brazilian_municipal_bowl'],
-    large: ['am_tropical_tension_sail', 'am_libertadores_open_cauldron'],
+    large: ['am_libertadores_open_cauldron', 'am_sudamericano_vip_balcony'],
     colossus: ['am_maracana_spoke_colossus'],
   },
   ARG: {
     small: ['am_barrio_concrete_terrace'],
     medium: ['am_argentine_cancha_box'],
-    large: ['am_palcos_cliff_cauldron', 'am_libertadores_open_cauldron'],
+    large: ['am_sudamericano_vip_balcony', 'am_libertadores_open_cauldron'],
     colossus: ['am_monumental_plate_oval'],
   },
   URU: {
     small: ['am_barrio_concrete_terrace'],
     medium: ['am_argentine_cancha_box'],
-    large: ['am_palcos_cliff_cauldron', 'am_libertadores_open_cauldron'],
+    large: ['am_sudamericano_vip_balcony', 'am_libertadores_open_cauldron'],
     colossus: ['am_monumental_plate_oval'],
   },
   MEX: {
@@ -2110,13 +2119,13 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
   COL: {
     small: ['am_andean_highland_ground'],
     medium: ['am_colombian_mountain_oval'],
-    large: ['am_libertadores_open_cauldron', 'am_mexican_volcano_bowl'],
+    large: ['am_sudamericano_vip_balcony', 'am_libertadores_open_cauldron', 'am_mexican_volcano_bowl'],
     colossus: ['am_aztec_steep_crater', 'am_maracana_spoke_colossus'],
   },
   ECU: {
     small: ['am_andean_highland_ground'],
     medium: ['am_colombian_mountain_oval'],
-    large: ['am_mexican_volcano_bowl', 'am_libertadores_open_cauldron'],
+    large: ['am_sudamericano_vip_balcony', 'am_mexican_volcano_bowl', 'am_libertadores_open_cauldron'],
     colossus: ['am_aztec_steep_crater'],
   },
   // --- APAC ---
@@ -2219,6 +2228,14 @@ export function resolveClubRegionalStadium(
     .map((id) => REGIONAL_BY_ID.get(id))
     .filter((x): x is RegionalStadiumArchetype => Boolean(x && x.region === region));
 
+  // Rare US baseball-stadium conversion (~10% of large non-iconic US clubs; never in Canada or South America!)
+  if (country === 'USA' && sizeBand === 'large' && seed % 10 === 0) {
+    const ballpark = REGIONAL_BY_ID.get('am_usa_baseball_conversion');
+    if (ballpark && (!desiredBase || desiredBase === 'english_box' || desiredBase === 'continental_bowl')) {
+      return ballpark;
+    }
+  }
+
   if (desiredBase) {
     // First look for a country-authentic blueprint that matches the club's true architectural shape
     // (e.g., German running-track stadium vs German 4-stand rectangular arena vs English open-corner box)
@@ -2226,7 +2243,14 @@ export function resolveClubRegionalStadium(
     if (authenticMatchingBase.length > 0) {
       return authenticMatchingBase[seed % authenticMatchingBase.length];
     }
-    const styleInBand = bandPool.filter((item) => item.baseStyle === desiredBase);
+    // Keep US & Canadian clubs strictly inside modern North American stadiums (never fall into South American VIP concrete or baseball conversions!)
+    if ((country === 'USA' || country === 'CAN') && authenticPool.length > 0) {
+      return authenticPool[seed % authenticPool.length];
+    }
+    // Never leak US baseball-conversion into South American / Mexican clubs
+    const styleInBand = bandPool.filter(
+      (item) => item.baseStyle === desiredBase && (!item.isBaseballConversion || country === 'USA')
+    );
     if (styleInBand.length > 0) {
       return styleInBand[seed % styleInBand.length];
     }
@@ -2270,9 +2294,14 @@ export function getCuratedRegionalRemodelOptions(
     null
   );
 
-  // Only show the alternative archetypes in this club's own region AND current capacity tier (max 4)
+  // Only show the alternative archetypes in this club's own region AND current capacity tier (max 4),
+  // keeping rare US baseball-conversion stadiums strictly scoped to USA clubs
+  const isUsaClub = (club.country || '').trim().toUpperCase() === 'USA';
   const sameBandAlternatives = REGIONAL_BY_REGION[region].filter(
-    (item) => item.sizeBand === sizeBand && item.id !== defaultArchetype.id
+    (item) =>
+      item.sizeBand === sizeBand &&
+      item.id !== defaultArchetype.id &&
+      (!item.isBaseballConversion || isUsaClub)
   );
 
   const result: RegionalStadiumArchetype[] = [...sameBandAlternatives];

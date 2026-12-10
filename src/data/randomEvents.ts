@@ -5365,35 +5365,36 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
 
     const cName = currentState.club.name.toLowerCase().trim();
     const isReserve = isReserveClub(currentState.club.name);
-    const isRichmond = cName.includes('richmond');
-
-    const isMagdeburg = !isReserve && (cName.includes('magdeburg') || /^1\.\s*fc\s*magdeburg$/i.test(cName));
-    const isMadrid = !isReserve && (cName.includes('madrid fc') || cName.includes('madrid blancos') || cName.includes('real madrid'));
-    const isRealMadrid = isMadrid;
-    const isBarca = !isReserve && (cName.includes('catalonia fc') || cName.includes('catalunya') || cName.includes('fc barcelona') || cName === 'barcelona');
-    const isBayern = !isReserve && (cName.includes('fc bavaria') || cName.includes('munich red') || cName.includes('bayern münchen') || cName.includes('bayern munchen'));
-    const isBVB = !isReserve && (cName.includes('borussia west') || cName.includes('westphalia yellow') || cName.includes('borussia dortmund') || cName === 'dortmund');
-    const isLeverkusen = !isReserve && (cName.includes('bayer leverkusen') || cName.includes('bayer 04 leverkusen') || cName.includes('rhine red-black') || cName.includes('leverkusen'));
-    const isArsenal = !isReserve && (cName.includes('north london red') || cName === 'arsenal' || cName === 'arsenal fc');
-    const isChelsea = !isReserve && (cName.includes('london blue') || cName.includes('west london') || cName === 'chelsea' || cName === 'chelsea fc');
-    const isSpurs = !isReserve && (cName.includes('north east london') || cName.includes('tottenham'));
-    const isManCity = !isReserve && (cName.includes('manchester blue') || cName.includes('manchester city') || cName === 'man city');
-    const isLiverpool = !isReserve && (cName.includes('merseyside red') || cName === 'liverpool' || cName === 'liverpool fc');
-    const isJuve = !isReserve && (cName.includes('piemonte calcio') || cName.includes('juventus') || cName.includes('turin black-white'));
-    const isJuventus = isJuve;
-    const isNapoli = !isReserve && (cName.includes('campania blue') || cName.includes('naples blue') || cName.includes('napoli'));
-    const isPSG = !isReserve && (cName.includes('paris fc') || cName.includes('paris blue') || cName.includes('paris saint-germain') || cName === 'psg');
-    const isMiami = !isReserve && (cName.includes('florida pink') || cName.includes('inter miami') || cName === 'miami fc');
-    const isBoca = !isReserve && (cName.includes('buenos aires blue-gold') || cName.includes('boca juniors'));
-    const isRiver = !isReserve && (cName.includes('buenos aires red-white') || cName.includes('river plate'));
-    const isManUtd = !isReserve && (cName.includes('manchester red') || cName.includes('manchester united') || cName === 'man utd');
-
-    const isTopClub = isRealMadrid || isBarca || isBayern || isManUtd || isManCity || isLiverpool || isArsenal || isChelsea || isPSG || isJuventus || isBVB;
-
     const isItaly = (currentState.club.country || 'GER') === 'ITA';
     const isFrance = (currentState.club.country || 'GER') === 'FRA';
     const isGermany = (currentState.club.country || 'GER') === 'GER';
     const isSpain = (currentState.club.country || 'GER') === 'ESP';
+    const isEngland = (currentState.club.country || 'GER') === 'ENG';
+    const isArgentina = (currentState.club.country || 'GER') === 'ARG';
+    const isRichmond = isEngland && cName.includes('richmond');
+
+    const isMagdeburg = !isReserve && isGermany && (cName.includes('elbe magdeburg') || /^1\.\s*fc\s*magdeburg$/i.test(cName));
+    const isMadrid = !isReserve && isSpain && (cName.includes('madrid fc') || cName.includes('madrid blancos') || cName.includes('madrid blanco') || cName.includes('madrid white') || cName.includes('real madrid'));
+    const isRealMadrid = isMadrid;
+    const isBarca = !isReserve && isSpain && (cName.includes('catalonia fc') || cName.includes('catalunya') || cName.includes('fc barcelona') || cName === 'barcelona');
+    const isBayern = !isReserve && isGermany && (cName.includes('fc bavaria') || cName.includes('bavaria münchen') || cName.includes('bavaria munchen') || cName.includes('munich red') || cName.includes('bayern münchen') || cName.includes('bayern munchen'));
+    const isBVB = !isReserve && isGermany && (cName.includes('borussia west') || cName.includes('westphalia yellow') || cName.includes('prussia dortmund') || cName.includes('borussia dortmund') || cName === 'dortmund');
+    const isLeverkusen = !isReserve && isGermany && (cName.includes('bayer leverkusen') || cName.includes('bayer 04 leverkusen') || cName.includes('rhine red-black') || cName.includes('leverkusen'));
+    const isArsenal = !isReserve && isEngland && (cName.includes('north london red') || cName === 'arsenal' || cName === 'arsenal fc');
+    const isChelsea = !isReserve && isEngland && (cName.includes('london blue') || cName.includes('west london') || cName === 'chelsea' || cName === 'chelsea fc');
+    const isSpurs = !isReserve && isEngland && (cName.includes('north east london') || cName.includes('north london white') || cName.includes('tottenham'));
+    const isManCity = !isReserve && isEngland && (cName.includes('manchester blue') || cName.includes('manchester city') || cName === 'man city');
+    const isLiverpool = !isReserve && isEngland && (cName.includes('merseyside red') || cName === 'liverpool red' || cName === 'liverpool' || cName === 'liverpool fc');
+    const isJuve = !isReserve && isItaly && (cName.includes('piemonte calcio') || cName.includes('torino bianconero') || cName.includes('juventus') || cName.includes('turin black-white'));
+    const isJuventus = isJuve;
+    const isNapoli = !isReserve && isItaly && (cName.includes('campania blue') || cName.includes('naples blue') || /(^|[^a-z])napoli($|[^a-z])/.test(cName));
+    const isPSG = !isReserve && isFrance && (cName === 'paris' || cName.includes('paris blue') || cName.includes('paris saint-germain') || cName === 'psg');
+    const isMiami = !isReserve && isUsa && (cName.includes('florida pink') || cName.includes('miami pink') || cName.includes('inter miami') || cName === 'miami fc');
+    const isBoca = !isReserve && isArgentina && (cName.includes('buenos aires blue-gold') || cName.includes('la boca') || cName.includes('boca juniors'));
+    const isRiver = !isReserve && isArgentina && (cName.includes('buenos aires red-white') || cName === 'núñez' || cName.includes('river plate'));
+    const isManUtd = !isReserve && isEngland && (cName === 'manchester red' || cName === 'manchester united' || cName === 'manchester united fc' || cName === 'man utd');
+
+    const isTopClub = isRealMadrid || isBarca || isBayern || isManUtd || isManCity || isLiverpool || isArsenal || isChelsea || isPSG || isJuventus || isBVB;
 
     
     const isLeipzig = !isReserve && (cName.includes('leipzig rasen') || cName.includes('leipzig red') || cName.includes('rb leipzig') || cName.includes('rasenballsport leipzig'));
@@ -5696,10 +5697,11 @@ export const resolveDynamicEvent = (
       if (nc.id != null) updated.livingTiers[nc.id] = resolvedTier;
       if (nc.name) updated.livingTiers[nc.name.toLowerCase().trim()] = resolvedTier;
       updated.club = {
-        ...updated.club,
         ...nc,
         tier: resolvedTier,
         baseOvr: resolvedOvr,
+        ovr: resolvedOvr,
+        morale: 75,
         stadium: Math.max(nc.stadium || 0, savedFac?.stadium || 0),
         academyLevel: Math.max(facFloor, nc.academyLevel || 1, savedFac?.academyLevel || 1),
         medicalLevel: Math.max(facFloor, nc.medicalLevel || 1, savedFac?.medicalLevel || 1),
@@ -5708,6 +5710,20 @@ export const resolveDynamicEvent = (
       updated.boardGracePeriod = 1;
       updated.seasonPhase = 'start';
       updated.pendingSeasonState = null;
+      updated.midSeasonDilemmaResolvedThisSeason = false;
+      updated.dilemmaResolvedYear = undefined;
+      updated.dilemmaResolvedHalf = undefined;
+      updated.investmentsThisSeason = 0;
+      updated.bankLoan = undefined;
+      updated.seasonsInDebt = 0;
+      updated.stadiumPolicy = 'balanced';
+      updated.stadiumStyle = nc.stadiumStyle || undefined;
+      updated.stadiumBlueprintId = nc.stadiumBlueprintId || undefined;
+      updated.stadiumColor = undefined;
+      updated.stadiumSecondaryColor = undefined;
+      updated.stadiumNamingRights = null;
+      updated.vipHospitality = false;
+      updated.activeRareStadiumEvent = null;
       updated.cupProgress = {};
       updated.playedCupOpponents = {};
       updated.madeCupFinal = false;

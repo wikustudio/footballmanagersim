@@ -271,9 +271,6 @@ test('Director Points (DP) terminology, event cost parity, and board philosophy-
   assert.ok(!seasonFinishSrc.includes('MP Available'), 'SeasonFinishModal should display DP Available');
   assert.ok(!seasonFinishSrc.includes('Management Points'), 'SeasonFinishModal should display Director Points');
 
-  const dashHeaderSrc = fs.readFileSync(path.resolve('src/components/DashboardHeader.tsx'), 'utf8');
-  assert.ok(!dashHeaderSrc.includes('} SP'), 'DashboardHeader should display DP not SP');
-
   const aboutSrc = fs.readFileSync(path.resolve('src/components/AboutPage.tsx'), 'utf8');
   assert.ok(aboutSrc.includes('+28% Goals Scored'), 'AboutPage should match real PHILOSOPHIES modifiers');
   assert.ok(aboutSrc.includes('Direct Counter'), 'AboutPage should document Direct Counter philosophy');

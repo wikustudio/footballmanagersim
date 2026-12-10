@@ -72,7 +72,10 @@ export const NewBuildModal: React.FC<NewBuildModalProps> = ({ state, onClose, on
   const availableLiquidity = state.budget + creditLimit;
 
   const alreadyExpanded = (state.stadiumExpandedThisSeason || 0) >= 1;
-  const totalProjects = (state.stadiumExpandedThisSeason || 0) + (state.academyUpgradedThisSeason || 0) + (state.medicalUpgradedThisSeason || 0);
+  const totalProjects = Math.max(
+    state.facilitiesUpgradedThisSeason || 0,
+    (state.stadiumExpandedThisSeason || 0) + (state.academyUpgradedThisSeason || 0) + (state.medicalUpgradedThisSeason || 0)
+  );
   const isProjectCapped = totalProjects >= 2;
 
   const standardOptions = options.filter(o => !o.isMegaProject);
@@ -163,7 +166,7 @@ export const NewBuildModal: React.FC<NewBuildModalProps> = ({ state, onClose, on
               </div>
               <div>
                 <div className="text-[10px] text-[#6B7280] uppercase tracking-wider font-semibold mb-1">Total Liquidity (Cash + Credit)</div>
-                <div className="text-lg font-black text-emerald-700">{formatMoney(availableLiquidity)}</div>
+                <div className="text-lg font-black text-emerald-700">{formatMoney(availableLiquidity, country)}</div>
               </div>
             </div>
           </div>
@@ -213,15 +216,15 @@ export const NewBuildModal: React.FC<NewBuildModalProps> = ({ state, onClose, on
                         <div className="bg-white rounded-2xl p-3.5 border border-[#E6E3DC] mb-5 text-xs tabular-nums">
                            <div className="flex justify-between mb-1.5">
                               <span className="text-[#6B7280]">Project Cost</span>
-                              <span className="font-bold text-[#18191F]">{formatMoney(actualCost)}</span>
+                              <span className="font-bold text-[#18191F]">{formatMoney(actualCost, country)}</span>
                            </div>
                            <div className="flex justify-between mb-1.5">
                               <span className="text-[#6B7280]">Treasury Cash Used</span>
-                              <span className="font-semibold text-[#4B5563]">{formatMoney(cashUsed)}</span>
+                              <span className="font-semibold text-[#4B5563]">{formatMoney(cashUsed, country)}</span>
                            </div>
                            <div className="flex justify-between">
                               <span className="text-[#6B7280]">Credit Facility Used</span>
-                              <span className="font-semibold text-amber-700">{formatMoney(creditUsed)}</span>
+                              <span className="font-semibold text-amber-700">{formatMoney(creditUsed, country)}</span>
                            </div>
                         </div>
                       </div>
@@ -277,11 +280,11 @@ export const NewBuildModal: React.FC<NewBuildModalProps> = ({ state, onClose, on
                       <div className="space-y-1.5 text-[11px] mb-5 tabular-nums">
                         <div className="flex justify-between text-[#4B5563]">
                           <span>Cost</span>
-                          <span className="font-bold text-[#18191F]">{formatMoney(actualCost)}</span>
+                          <span className="font-bold text-[#18191F]">{formatMoney(actualCost, country)}</span>
                         </div>
                         <div className="flex justify-between text-[#4B5563]">
                           <span>Credit Used</span>
-                          <span className="font-semibold text-amber-700">{formatMoney(creditUsed)}</span>
+                          <span className="font-semibold text-amber-700">{formatMoney(creditUsed, country)}</span>
                         </div>
                         <div className="flex justify-between text-[#4B5563]">
                           <span>Fan Growth</span>
@@ -304,7 +307,7 @@ export const NewBuildModal: React.FC<NewBuildModalProps> = ({ state, onClose, on
                       {alreadyExpanded ? <span>Already Built</span> 
                         : isProjectCapped ? <span>Max 2 Projects (2/2)</span>
                         : isDowngrade ? <span>Downgrade Blocked</span>
-                        : !allowedTier ? <span>Requires Lvl {opt.minLeague}</span> 
+                        : !allowedTier ? <span>Requires League {opt.minLeague}</span> 
                         : !canAfford ? <span>Seek Financing</span>
                         : <span>Authorize Build</span>}
                     </button>

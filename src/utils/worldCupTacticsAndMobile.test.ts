@@ -336,29 +336,9 @@ describe('Mobile Formatting, UX Polish & Logic Safety Audits', () => {
     expect(stickyCount).toBeGreaterThanOrEqual(3);
   });
 
-  it('enforces country-scaled Prestige unlock & guarded skills callback in DashboardHeader', async () => {
+  it('enforces mobile scroll safety & currency formatting in active modals', async () => {
     const fs = await import('fs');
     const path = await import('path');
-    const headerSrc = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/components/DashboardHeader.tsx'),
-      'utf8'
-    );
-
-    expect(headerSrc).toContain('getPrestigeCosts(state.club.country || \'GER\').unlockThreshold');
-    expect(headerSrc).not.toContain('state.budget >= 250000');
-    expect(headerSrc).toContain('onOpenSkillsModal?.()');
-  });
-
-  it('enforces mobile scroll safety & touch-friendly sim controls in SimulatingOverlay and modals', async () => {
-    const fs = await import('fs');
-    const path = await import('path');
-
-    const simSrc = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/components/SimulatingOverlay.tsx'),
-      'utf8'
-    );
-    expect(simSrc).toContain('overflow-y-auto overscroll-contain flex flex-col');
-    expect(simSrc).toContain('min-h-[30px]');
 
     for (const modalFile of [
       'src/components/AttendanceAnalyticsModal.tsx',
@@ -375,12 +355,6 @@ describe('Mobile Formatting, UX Polish & Logic Safety Audits', () => {
     );
     expect(introSrc).not.toMatch(/formatMoney\(budget\)/);
     expect(introSrc).toContain('formatMoney(budget, country)');
-
-    const treasurySrc = fs.readFileSync(
-      path.resolve(process.cwd(), 'src/components/CompactTreasury.tsx'),
-      'utf8'
-    );
-    expect(treasurySrc).toContain('formatMoney(budget, clubCountry)');
 
     const transferSrc = fs.readFileSync(
       path.resolve(process.cwd(), 'src/components/TransferModal.tsx'),

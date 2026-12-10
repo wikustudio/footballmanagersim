@@ -17,6 +17,7 @@ import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
 import { buildDeterministicDivisionTable, resolveDivisionClubs } from '../engine/standingsEngine';
 import { computeRivalryStory } from '../engine/rivalryEngine';
 import { shouldAllowWrapupDismiss } from '../engine/seasonWrapupLifecycle';
+import { resolveSeasonGateRevenueK } from '../engine/facilityHelpers';
 import { safeVibrate } from '../utils/haptics';
 
 interface SeasonFinishModalProps {
@@ -39,6 +40,7 @@ interface SeasonFinishModalProps {
     ga: number;
     revenue: number;
     wages: number;
+    matchdayIncomeK?: number;
     netProfit: number;
     endBudget: number;
     trophiesThisYear: TrophiesObj;
@@ -481,6 +483,12 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
           activeRareStadiumEvent: seasonData.completedRareStadiumEvent,
         });
   const fillPercentage = Math.min(100, Math.round((avgAttendance / Math.max(1, state.club.stadium)) * 100));
+  const seasonGateRevenueK = resolveSeasonGateRevenueK(
+    seasonData.matchdayIncomeK,
+    state,
+    seasonData.tier,
+    seasonData.completedRareStadiumEvent
+  );
 
   const goalDiff = seasonData.gf - seasonData.ga;
   const fullSeasonStartOvr = seasonData.seasonStartOvr ?? seasonData.startOvr ?? state.club.baseOvr;
@@ -2141,7 +2149,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] text-xs">
                         <span className="text-[#4B5563]">Est. Gate Revenue</span>
                         <span className="font-semibold text-emerald-700 tabular-nums">
-                          +{formatMoney(Math.round((avgAttendance * 17 * (country === 'ENG' ? 45 : country === 'GER' ? 35 : 30)) / 1000))}
+                          +{formatMoney(seasonGateRevenueK, country)}
                         </span>
                       </div>
                     </div>

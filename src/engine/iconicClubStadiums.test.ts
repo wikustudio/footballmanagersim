@@ -70,8 +70,8 @@ test('Reserve teams, amateur grounds, and rival city clubs never falsely inherit
     null
   );
   assert.equal(
-    resolveIconicClubStadium({ id: 514, country: 'ESP', name: 'Barcelona Azul y Blanco', stadium: 40000, tier: 1 }),
-    null
+    resolveIconicClubStadium({ id: 514, country: 'ESP', name: 'Barcelona Azul y Blanco', stadium: 40000, tier: 1 })?.id,
+    'rcde_stadium_espanyol'
   );
   assert.equal(
     resolveIconicClubStadium({ id: 817, country: 'ENG', name: 'Manchester United Red', stadium: 4400, tier: 7 }),
@@ -276,15 +276,17 @@ test('Board vision sustainable_stability copy is tier-aware (never says Top-Flig
   assert.ok(sawTier1TopFlight3y, 'Expected Tier 1 3-year sustainable_stability vision to keep Top-Flight Foundation & Survival title');
 });
 
-test('All iconic stadium blueprints have unique IDs, unique club keys, and valid hex accent colors', () => {
-  assert.ok(getIconicStadiumCount() >= 63, `Expected at least 63 iconic stadiums, got ${getIconicStadiumCount()}`);
+test('All iconic stadium blueprints have unique IDs, unique club keys, valid hex accent colors, and broad global coverage', () => {
+  assert.ok(getIconicStadiumCount() >= 190, `Expected at least 190 iconic stadiums, got ${getIconicStadiumCount()}`);
   const seenIds = new Set<string>();
   const seenKeys = new Set<string>();
+  const countries = new Set<string>();
   const hexRe = /^#[0-9A-Fa-f]{6}$/;
 
   for (const bp of ICONIC_CLUB_STADIUMS) {
     assert.ok(!seenIds.has(bp.id), `Duplicate stadium id: ${bp.id}`);
     seenIds.add(bp.id);
+    countries.add(bp.country);
     assert.ok(bp.clubKeys.length > 0, `Missing clubKeys on ${bp.id}`);
     for (const k of bp.clubKeys) {
       assert.ok(!seenKeys.has(k), `Duplicate clubKey ${k} on ${bp.id}`);
@@ -293,6 +295,59 @@ test('All iconic stadium blueprints have unique IDs, unique club keys, and valid
     assert.match(bp.accentPrimary, hexRe, `Invalid accentPrimary on ${bp.id}`);
     assert.match(bp.accentSecondary, hexRe, `Invalid accentSecondary on ${bp.id}`);
     assert.match(bp.nightGlowColor, hexRe, `Invalid nightGlowColor on ${bp.id}`);
+  }
+  assert.ok(countries.size >= 18, `Expected real-life stadium coverage across >= 18 countries, got ${countries.size}`);
+});
+
+test('Americas realism: Palcos 3-sided cliff is exclusive to Boca, South America uses VIP balconies, US/CAN stay modern with rare US baseball conversion', async () => {
+  const { AMERICAS_STADIUM_CATALOG, resolveClubRegionalStadium } = await import('./regionalStadiums');
+
+  // Zero generic Americas regional archetypes use Boca's 3-sided cliff wall
+  for (const arch of AMERICAS_STADIUM_CATALOG) {
+    assert.notEqual(
+      arch.asymmetricForegroundPalcos,
+      true,
+      `Generic Americas archetype ${arch.id} must not overuse Boca Juniors asymmetricForegroundPalcos`
+    );
+  }
+
+  // Only Boca Juniors uses asymmetricForegroundPalcos among iconic blueprints
+  const palcosIconics = ICONIC_CLUB_STADIUMS.filter((bp) => bp.asymmetricForegroundPalcos);
+  assert.deepEqual(
+    palcosIconics.map((bp) => bp.id),
+    ['la_bombonera']
+  );
+
+  // Non-Boca South American clubs get authentic 4-stand VIP lounges & balconies
+  const racing = resolveIconicClubStadium({ id: 1903, country: 'ARG', name: 'Avellaneda Celeste', stadium: 61000, tier: 1 });
+  assert.equal(racing?.id, 'el_cilindro_racing');
+  assert.equal(racing?.southAmericanVipBalconies, true);
+  assert.notEqual(racing?.asymmetricForegroundPalcos, true);
+
+  const palmeiras = resolveIconicClubStadium({ id: 1401, country: 'BRA', name: 'Verdão São Paulo', stadium: 43713, tier: 1 });
+  assert.equal(palmeiras?.id, 'allianz_parque');
+  assert.equal(palmeiras?.southAmericanVipBalconies, true);
+
+  // NYCFC resolves to authentic rare US baseball-stadium conversion (Yankee Stadium)
+  const nycfc = resolveIconicClubStadium({ id: 1011, country: 'USA', name: 'New York Sky Blue', stadium: 30321, tier: 1 });
+  assert.equal(nycfc?.id, 'yankee_stadium_nycfc');
+  assert.equal(nycfc?.isBaseballConversion, true);
+
+  // Modern US & Canadian MLS clubs stay modern (not baseball conversions or South American palcos)
+  const atlanta = resolveIconicClubStadium({ id: 1001, country: 'USA', name: 'Atlanta Red', stadium: 42500, tier: 1 });
+  assert.equal(atlanta?.id, 'mercedes_benz_stadium');
+  assert.notEqual(atlanta?.isBaseballConversion, true);
+
+  // Non-iconic Canadian & South American clubs NEVER get US baseball conversions
+  for (let i = 0; i < 40; i++) {
+    const canBp = resolveClubRegionalStadium({ id: 9000 + i, name: `Canada FC ${i}`, country: 'CAN', stadium: 30000 }, 30000, null, 'english_box');
+    assert.notEqual(canBp.isBaseballConversion, true);
+    assert.notEqual(canBp.southAmericanVipBalconies, true);
+
+    const argBp = resolveClubRegionalStadium({ id: 9100 + i, name: `Argentina CA ${i}`, country: 'ARG', stadium: 32000 }, 32000, null, 'english_box');
+    assert.notEqual(argBp.isBaseballConversion, true);
+    assert.notEqual(argBp.asymmetricForegroundPalcos, true);
+    assert.equal(argBp.southAmericanVipBalconies, true);
   }
 });
 
@@ -336,3 +391,142 @@ test('Zero false-positive alias collisions across all 1,200+ clubs in both base 
     }
   }
 });
+
+test('getEffectiveStadiumName has zero rival, cross-country, or lower-tier substring collisions across all clubs', async () => {
+  const { ALL_CLUBS } = await import('../data/clubsData');
+  const { TEAMS } = await import('../mod-data/teams');
+  const { getEffectiveStadiumName } = await import('./liveSimVisualEngine');
+  const teamMap = new Map(TEAMS.map((t) => [t.id, t]));
+
+  const byId = (id: number) => ALL_CLUBS.find((c) => c.id === id)!;
+  const withMod = (id: number) => {
+    const base = byId(id);
+    const mod = teamMap.get(id);
+    return mod ? { ...base, name: mod.name } : base;
+  };
+
+  // Arch-rival & real-life ground accuracy
+  assert.equal(getEffectiveStadiumName(byId(714)), 'Goodison Park'); // Liverpool Blue (Everton)
+  assert.equal(getEffectiveStadiumName(withMod(714)), 'Goodison Park'); // Everton FC
+  assert.equal(getEffectiveStadiumName(byId(703)), 'Anfield'); // Liverpool Red
+  assert.equal(getEffectiveStadiumName(byId(507)), 'Benito Villamarín'); // Sevilla Verde (Real Betis)
+  assert.equal(getEffectiveStadiumName(byId(508)), 'Ramón Sánchez-Pizjuán'); // Sevilla Rojo
+
+  // Cross-country & substring collision immunity
+  assert.notEqual(getEffectiveStadiumName(byId(1036)), 'Stadio Diego Armando Maradona'); // Indianapolis Blue
+  assert.notEqual(getEffectiveStadiumName(byId(1072)), 'Stadio Diego Armando Maradona'); // Annapolis Blue
+  assert.notEqual(getEffectiveStadiumName(withMod(1072)), 'Stadio Diego Armando Maradona'); // Annapolis Blues FC
+  assert.notEqual(getEffectiveStadiumName(withMod(740)), 'Ibrox Stadium'); // Queens Park Rangers
+  assert.notEqual(getEffectiveStadiumName(withMod(1083)), 'Ibrox Stadium'); // Little Rock Rangers
+  assert.notEqual(getEffectiveStadiumName(withMod(1225)), 'Ibrox Stadium'); // Cove Rangers FC
+  assert.notEqual(getEffectiveStadiumName(withMod(824)), 'Celtic Park'); // Farsley Celtic
+  assert.notEqual(getEffectiveStadiumName(byId(817)), 'Old Trafford'); // Manchester United Red (Tier 7)
+  assert.notEqual(getEffectiveStadiumName(byId(1810)), "St James' Park"); // Newcastle Hunter (AUS)
+  assert.notEqual(getEffectiveStadiumName(withMod(1810)), "St James' Park"); // Newcastle Jets FC (AUS)
+  assert.notEqual(getEffectiveStadiumName(byId(166)), 'Westfalenstadion'); // Dortmund West 08 (Tier 9)
+  assert.notEqual(getEffectiveStadiumName(withMod(166)), 'Westfalenstadion'); // ASC 09 Dortmund (Tier 9)
+  assert.notEqual(getEffectiveStadiumName(withMod(126)), 'Olympiastadion Berlin'); // CFC Hertha 06 (Tier 11)
+  assert.notEqual(getEffectiveStadiumName(byId(453)), 'Stade Vélodrome'); // Marseille Nord (Tier 3)
+  assert.notEqual(getEffectiveStadiumName(withMod(278)), 'Estádio da Luz'); // C.D. Arronches e Benfica (Tier 6)
+  assert.notEqual(getEffectiveStadiumName(withMod(279)), 'Estádio da Luz'); // Sport Abrantes e Benfica (Tier 6)
+
+  // Genuine clubs still keep their real-life stadiums
+  assert.equal(getEffectiveStadiumName(withMod(1201)), 'Celtic Park');
+  assert.equal(getEffectiveStadiumName(withMod(1202)), 'Ibrox Stadium');
+  assert.equal(getEffectiveStadiumName(byId(183)), 'Stadion am Quenz');
+  assert.equal(getEffectiveStadiumName(withMod(183)), 'Stadion am Quenz');
+  assert.equal(getEffectiveStadiumName(withMod(236)), 'Estádio do Restelo');
+  assert.equal(getEffectiveStadiumName(withMod(857)), 'Estadio Gonzalo Pozo Ripalda');
+});
+
+test('Iconic derbies and club contexts never misassign arch-rival identities (e.g. Liverpool Blue, Sevilla Verde)', async () => {
+  const { ALL_CLUBS } = await import('../data/clubsData');
+  const { findIconicDerbyMatch } = await import('./rivalryEngine');
+  const { getClubHistoricContext } = await import('../data/gameConstants');
+
+  const byId = (id: number) => ALL_CLUBS.find((c) => c.id === id)!;
+  const everton = byId(714); // Liverpool Blue
+  const liverpool = byId(703); // Liverpool Red
+  const betis = byId(507); // Sevilla Verde
+  const sevilla = byId(508); // Sevilla Rojo
+
+  const evertonDerby = findIconicDerbyMatch(everton, ALL_CLUBS);
+  assert.equal(evertonDerby?.derbyName, 'Merseyside Derby');
+  assert.equal(evertonDerby?.rival.id, liverpool.id);
+
+  const betisDerby = findIconicDerbyMatch(betis, ALL_CLUBS);
+  assert.equal(betisDerby?.derbyName, 'El Gran Derbi');
+  assert.equal(betisDerby?.rival.id, sevilla.id);
+
+  const evertonBio = getClubHistoricContext(everton.name, everton.tier, false, everton.country);
+  assert.ok(evertonBio.includes('Goodison Park'));
+  assert.ok(!evertonBio.includes('Anfield'));
+
+  const liverpoolBio = getClubHistoricContext(liverpool.name, liverpool.tier, false, liverpool.country);
+  assert.ok(liverpoolBio.includes('Anfield'));
+});
+
+test('getClubHistoricContext, findIconicDerbyMatch, isTopOvrClub, and getClubCampusColors have zero cross-club substring collisions across all clubs', async () => {
+  const { ALL_CLUBS } = await import('../data/clubsData');
+  const { TEAMS } = await import('../mod-data/teams');
+  const { getClubHistoricContext } = await import('../data/gameConstants');
+  const { findIconicDerbyMatch } = await import('./rivalryEngine');
+  const { isTopOvrClub } = await import('./clubProgressionEngine');
+  const { getClubCampusColors } = await import('./liveSimVisualEngine');
+
+  const teamMap = new Map(TEAMS.map((t) => [t.id, t]));
+  const modClubs = ALL_CLUBS.map((c) => {
+    const m = teamMap.get(c.id);
+    return m ? { ...c, name: m.name } : c;
+  });
+  const byId = (clubs: typeof ALL_CLUBS, id: number) => clubs.find((c) => c.id === id)!;
+
+  // 1. Historic bios: St. Pauli != HSV, Ulm/Bocholt != Preussen Muenster, FSV Frankfurt != Eintracht,
+  // Stuttgarter Kickers != VfB, ASC 09 Dortmund != BVB, SW Essen != RWE, Arminia Magdeburg != 1. FC Magdeburg
+  assert.ok(!getClubHistoricContext('Kiez Hamburg St. Pauli', 1, false, 'GER').includes('Volksparkstadion'));
+  assert.ok(!getClubHistoricContext('FC St. Pauli', 1, false, 'GER').includes('Volksparkstadion'));
+  assert.ok(!getClubHistoricContext('Münsterstadt Ulm', 3, false, 'GER').includes('Preußen'));
+  assert.ok(!getClubHistoricContext('Münsterland Bocholt', 4, false, 'GER').includes('Preußen'));
+  assert.ok(!getClubHistoricContext('FSV Frankfurt', 4, false, 'GER').includes('Waldstadion'));
+  assert.ok(!getClubHistoricContext('Stuttgarter Kickers', 4, false, 'GER').includes('Cannstatt'));
+  assert.ok(!getClubHistoricContext('ASC 09 Dortmund', 9, false, 'GER').includes('Yellow Wall'));
+  assert.ok(!getClubHistoricContext('ETB Schwarz-Weiß Essen', 5, false, 'GER').includes('Hafenstraße'));
+  assert.ok(!getClubHistoricContext('Arminia Magdeburg', 11, false, 'GER').includes('1974'));
+  assert.ok(!getClubHistoricContext('FC Bayern München II', 4, false, 'GER').includes('record champions'));
+
+  // 2. Iconic derbies: zero false-positive amateur, cross-city, or reserve matches
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 418), modClubs), null); // Paris FC != Le Classique
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 1225), modClubs), null); // Cove Rangers != Old Firm
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 1516), modClubs), null); // Warta Poznan != Derby Polski
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 1928), modClubs), null); // Independiente Rivadavia != Avellaneda
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 278), modClubs), null); // Arronches e Benfica != O Classico
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 279), modClubs), null); // Abrantes e Benfica != O Classico
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 777), modClubs), null); // Forest Green Rovers != East Midlands
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 166), modClubs), null); // ASC 09 Dortmund != Der Klassiker
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 126), modClubs), null); // CFC Hertha 06 != Berliner Stadtderby
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 1070), modClubs), null); // Ballard FC != Cascadia Cup
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 115), modClubs), null); // Bayern II reserve -> null
+
+  // Genuine base-mode derbies resolve cleanly
+  assert.equal(findIconicDerbyMatch(byId(ALL_CLUBS, 1201), ALL_CLUBS)?.derbyName, 'Old Firm');
+  assert.equal(findIconicDerbyMatch(byId(ALL_CLUBS, 1901), ALL_CLUBS)?.derbyName, 'Superclásico');
+  assert.equal(findIconicDerbyMatch(byId(ALL_CLUBS, 501), ALL_CLUBS)?.derbyName, 'El Clásico');
+  assert.equal(findIconicDerbyMatch(byId(ALL_CLUBS, 902), ALL_CLUBS)?.derbyName, 'Derby della Madonnina');
+  assert.equal(findIconicDerbyMatch(byId(ALL_CLUBS, 203), ALL_CLUBS)?.derbyName, 'O Clássico');
+
+  // 3. Top OVR heavyweight classification: exact BASE vs MOD parity and zero rival/overseas false positives
+  const baseTopIds = ALL_CLUBS.filter((c) => isTopOvrClub({ ...c, baseOvr: 75 })).map((c) => c.id).sort((a, b) => a - b);
+  const modTopIds = modClubs.filter((c) => isTopOvrClub({ ...c, baseOvr: 75 })).map((c) => c.id).sort((a, b) => a - b);
+  assert.deepEqual(baseTopIds, modTopIds);
+  assert.equal(isTopOvrClub({ ...byId(ALL_CLUBS, 714), baseOvr: 75 }), false); // Liverpool Blue
+  assert.equal(isTopOvrClub({ ...byId(modClubs, 418), baseOvr: 75 }), false); // Paris FC
+  assert.equal(isTopOvrClub({ ...byId(ALL_CLUBS, 514), baseOvr: 75 }), false); // Espanyol
+  assert.equal(isTopOvrClub({ ...byId(modClubs, 1007), baseOvr: 75 }), false); // Inter Miami
+
+  // 4. Campus colors: Inter Miami & Espanyol do not inherit Inter Milan / FC Barcelona accents
+  assert.notEqual(getClubCampusColors(byId(modClubs, 1007)).secondary, '#0F172A');
+  assert.notEqual(getClubCampusColors(byId(ALL_CLUBS, 514)).secondary, '#A50044');
+});
+
+
+

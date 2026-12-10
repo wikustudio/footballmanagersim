@@ -431,6 +431,7 @@ export interface GameState {
   hasResolvedInsolvencyBefore?: boolean;
   careerScore?: number;
   stadiumPolicy?: StadiumPolicy;
+  ultrasOvrBonusDelta?: number;
   vipHospitality?: boolean;
   stadiumBlueprintId?: string;
   unlockedStadiumStyles?: StadiumArchitectureStyle[];

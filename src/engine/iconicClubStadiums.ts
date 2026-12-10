@@ -1,5 +1,6 @@
 import { Club, StadiumArchitectureStyle } from '../types';
 import { isReserveClub } from '../data/gameConstants';
+import { GLOBAL_ICONIC_CLUB_STADIUMS } from './iconicClubStadiumsGlobal';
 
 /**
  * Composable 3D exterior facade architectural modules rendered in StadiumBowl3D's
@@ -72,6 +73,10 @@ export interface IconicClubStadiumBlueprint {
   openAirCauldron?: boolean;
   /** La Bombonera signature: replaces deep sloped foreground stand with narrow sheer Palcos VIP tower wall. */
   asymmetricForegroundPalcos?: boolean;
+  /** Authentic South American multi-tier VIP lounges & cantilevered exterior balconies (all 4 stands intact). */
+  southAmericanVipBalconies?: boolean;
+  /** Rare US baseball-stadium soccer conversion (infield clay apron, green outfield wall, classic frieze & board). */
+  isBaseballConversion?: boolean;
   /**
    * Explicit real-world corner architecture override:
    * - `true`: continuous filled corners even on `english_box` stadiums under 55,000 seats (e.g. Magdeburg Avnet Arena, Freiburg, Dresden, Gladbach, Köln, Düsseldorf, Chelsea, Newcastle).
@@ -371,6 +376,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
     openAirCauldron: true,
+    southAmericanVipBalconies: true,
     accentPrimary: '#E21B22',
     accentSecondary: '#F8FAFC',
     nightGlowColor: '#EF4444',
@@ -389,6 +395,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     roofStyle: 'spoke_cable_ring',
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: true,
+    southAmericanVipBalconies: true,
     accentPrimary: '#E2E8F0',
     accentSecondary: '#38BDF8',
     nightGlowColor: '#38BDF8',
@@ -1328,6 +1335,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     roofStyle: 'magdeburg_steel_canopy',
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
+    southAmericanVipBalconies: true,
     accentPrimary: '#F8FAFC',
     accentSecondary: '#1D4ED8',
     nightGlowColor: '#F8FAFC',
@@ -1347,11 +1355,13 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     suppressClassicGermanLook: true,
     suppressCornerFloodlightPylons: false,
     openAirCauldron: true,
+    southAmericanVipBalconies: true,
     accentPrimary: '#FACC15',
     accentSecondary: '#111827',
     nightGlowColor: '#FACC15',
     tierBandColors: ['#FACC15', '#DC2626'],
   },
+  ...GLOBAL_ICONIC_CLUB_STADIUMS,
 ];
 
 // Fast O(1) lookup table keyed by `${COUNTRY}:${CLUB_ID}`
@@ -1404,7 +1414,7 @@ export const resolveIconicClubStadium = (
   if (club.country && club.id !== undefined && club.id !== null) {
     const key = `${club.country.toUpperCase()}:${club.id}`;
     const exact = ICONIC_BY_CLUB_KEY[key] || null;
-    if (exact && (cap === 0 || cap >= 10000)) {
+    if (exact && (cap === 0 || cap >= 5000)) {
       matched = exact;
     }
   }

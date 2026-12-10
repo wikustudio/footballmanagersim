@@ -12,14 +12,62 @@ const hashSeed = (str: string, seed: number): number => {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 };
 
-const TOP_HEAVYWEIGHT_NAMES = new Set([
-  'Munich Red', 'Bayern', 'Leverkusen', 'Dortmund', 'Leipzig',
-  'Man Blue', 'Manchester City', 'Man Red', 'Liverpool', 'Merseyside Red',
-  'Arsenal', 'North London', 'West London', 'Chelsea',
-  'Madrid White', 'Real Madrid', 'Catalunya', 'Barcelona', 'Madrid Red', 'Atletico',
-  'Paris', 'PSG', 'Torino B-W', 'Juventus', 'Milano Blue', 'Inter',
-  'Milano Red', 'Milan', 'Napoli', 'Naples FC', 'Benfica', 'Sporting', 'Porto'
-]);
+const TOP_HEAVYWEIGHT_RULES: Array<{ country: string; match: string; exact?: boolean }> = [
+  { country: 'GER', match: 'munich red' },
+  { country: 'GER', match: 'bavaria münchen' },
+  { country: 'GER', match: 'bavaria munchen' },
+  { country: 'GER', match: 'fc bayern' },
+  { country: 'GER', match: 'leverkusen' },
+  { country: 'GER', match: 'borussia dortmund' },
+  { country: 'GER', match: 'prussia dortmund' },
+  { country: 'GER', match: 'rb leipzig' },
+  { country: 'GER', match: 'rasen leipzig' },
+  { country: 'ENG', match: 'manchester blue' },
+  { country: 'ENG', match: 'manchester city' },
+  { country: 'ENG', match: 'manchester red', exact: true },
+  { country: 'ENG', match: 'manchester united', exact: true },
+  { country: 'ENG', match: 'liverpool red', exact: true },
+  { country: 'ENG', match: 'liverpool fc', exact: true },
+  { country: 'ENG', match: 'merseyside red' },
+  { country: 'ENG', match: 'arsenal' },
+  { country: 'ENG', match: 'north london red' },
+  { country: 'ENG', match: 'west london blue' },
+  { country: 'ENG', match: 'chelsea' },
+  { country: 'ESP', match: 'madrid blanco' },
+  { country: 'ESP', match: 'madrid white' },
+  { country: 'ESP', match: 'real madrid' },
+  { country: 'ESP', match: 'catalunya' },
+  { country: 'ESP', match: 'barcelona', exact: true },
+  { country: 'ESP', match: 'fc barcelona' },
+  { country: 'ESP', match: 'madrid rojiblanco' },
+  { country: 'ESP', match: 'madrid red' },
+  { country: 'ESP', match: 'atlético madrid' },
+  { country: 'ESP', match: 'atletico madrid' },
+  { country: 'FRA', match: 'paris', exact: true },
+  { country: 'FRA', match: 'paris saint-germain' },
+  { country: 'FRA', match: 'psg', exact: true },
+  { country: 'ITA', match: 'torino bianconero' },
+  { country: 'ITA', match: 'torino b-w' },
+  { country: 'ITA', match: 'juventus' },
+  { country: 'ITA', match: 'milano nerazzurro' },
+  { country: 'ITA', match: 'milano blue' },
+  { country: 'ITA', match: 'inter milan' },
+  { country: 'ITA', match: 'internazionale' },
+  { country: 'ITA', match: 'milano rossonero' },
+  { country: 'ITA', match: 'milano red' },
+  { country: 'ITA', match: 'ac milan' },
+  { country: 'ITA', match: 'napoli' },
+  { country: 'ITA', match: 'naples fc' },
+  { country: 'POR', match: 'lisboa vermelho' },
+  { country: 'POR', match: 's.l. benfica' },
+  { country: 'POR', match: 'sl benfica' },
+  { country: 'POR', match: 'benfica', exact: true },
+  { country: 'POR', match: 'lisboa verde' },
+  { country: 'POR', match: 'sporting cp' },
+  { country: 'POR', match: 'sporting lisbon' },
+  { country: 'POR', match: 'porto azul' },
+  { country: 'POR', match: 'fc porto' },
+];
 
 /**
  * Checks if a club qualifies as an elite Top OVR heavyweight club.
@@ -28,8 +76,11 @@ const TOP_HEAVYWEIGHT_NAMES = new Set([
 export const isTopOvrClub = (club: Club): boolean => {
   if (club.tier !== 1) return false;
   if ((club.baseOvr || 65) >= 80) return true;
-  for (const name of TOP_HEAVYWEIGHT_NAMES) {
-    if (club.name.toLowerCase().includes(name.toLowerCase())) {
+  const lower = (club.name || '').toLowerCase().trim();
+  const ctry = (club.country || '').toUpperCase();
+  for (const rule of TOP_HEAVYWEIGHT_RULES) {
+    if (ctry && rule.country !== ctry) continue;
+    if (rule.exact ? lower === rule.match : lower.includes(rule.match)) {
       return true;
     }
   }

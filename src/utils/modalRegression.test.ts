@@ -414,7 +414,6 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
     it('verifies typography safeguards prevent descenders like g from getting cut off on team names', async () => {
       const fs = await import('fs');
       const cssSrc = fs.readFileSync('src/index.css', 'utf-8');
-      const dashSrc = fs.readFileSync('src/components/DashboardHeader.tsx', 'utf-8');
       const tableSrc = fs.readFileSync('src/components/LeagueTableModal.tsx', 'utf-8');
       const finishSrc = fs.readFileSync('src/components/SeasonFinishModal.tsx', 'utf-8');
 
@@ -422,10 +421,6 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       expect(cssSrc).toContain('.truncate {');
       expect(cssSrc).toContain('padding-bottom: 2px;');
       expect(cssSrc).toContain('margin-bottom: -2px;');
-
-      // DashboardHeader avoids leading-none on clubName h2
-      expect(dashSrc).not.toMatch(/h2 className="[^"]*truncate\s+leading-none[^"]*">\s*\{clubName\}/);
-      expect(dashSrc).toContain('leading-tight pb-0.5');
 
       // LeagueTableModal and SeasonFinishModal have py-0.5 leading-normal on club name rows
       expect(tableSrc).toContain('truncate font-semibold py-0.5 leading-normal');
@@ -1136,7 +1131,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       expect(appSrc).toContain('updated.stadiumNamingRights = null;');
       expect(appSrc).toContain('updated.stadiumStyle = resolvedNewClub.stadiumStyle || undefined;');
       expect(appSrc).toContain('updated.vipHospitality = false;');
-      expect(appSrc).toContain("updated.stadiumPolicy = 'atmosphere';");
+      expect(appSrc).toContain("updated.stadiumPolicy = 'balanced';");
     });
 
     it('aligns financial-audit debt point deductions via unified evaluateSeasonDebtSanctions across App.tsx and standingsEngine.ts', async () => {

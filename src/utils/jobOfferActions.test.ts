@@ -251,9 +251,8 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(srcMain).toContain('const originalRemoveChild = Node.prototype.removeChild;');
   });
 
-  it('prevents dynasty random-event starvation, World Cup modal collisions, MatchdayActionDock overlap, and Enter-on-select dismissal', () => {
+  it('prevents dynasty random-event starvation, World Cup modal collisions, and Enter-on-select dismissal', () => {
     const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
-    const dockSrc = fs.readFileSync('src/components/MatchdayActionDock.tsx', 'utf-8');
     const historyTableSrc = fs.readFileSync('src/components/SeasonHistoryTable.tsx', 'utf-8');
     const seasonFinishSrc = fs.readFileSync('src/components/SeasonFinishModal.tsx', 'utf-8');
 
@@ -262,10 +261,9 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(appSrc).toContain('updated.lastPoachDeclinedYear = (updated.year || 2026) - 1;');
     expect(appSrc).toContain('!isSummerWorldCupInviteYear && (state.madeCupFinal || eventRoll < 0.85)');
 
-    // 2. FeedbackModal marks itself as an accessible dialog so MatchdayActionDock/Spacebar guard ignores Space when any dialog is mounted
+    // 2. FeedbackModal marks itself as an accessible dialog
     const feedbackModalSrc = fs.readFileSync('src/components/FeedbackModal.tsx', 'utf-8');
     expect(feedbackModalSrc).toContain('role="dialog"');
-    expect(dockSrc).toContain("document.querySelector('[role=\"dialog\"], [aria-modal=\"true\"], [data-wc-modal=\"true\"]')");
 
     // 3. SeasonHistoryTable scroll container uses bounded scrollable viewport and removes the Almanac tab switcher
     expect(historyTableSrc).toContain('overflow-y-auto px-3 pb-3 flex-1 min-h-0 max-h-[310px] lg:max-h-[360px]');

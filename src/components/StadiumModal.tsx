@@ -631,10 +631,10 @@ export const StadiumModal: React.FC<StadiumModalProps> = ({
                 {t('Treasury / Credit', 'Kasse / Kredit')}
               </span>
               <span className={`text-base sm:text-xl font-bold tabular-nums mt-1 ${state.budget < 0 ? 'text-rose-700' : 'text-[#18191F]'}`}>
-                {formatMoney(state.budget)}
+                {formatMoney(state.budget, state.club.country)}
               </span>
               <span className="text-[10px] text-[#6B7280] mt-0.5 tabular-nums">
-                {formatMoney(availableLiquidity)} {t('liquidity', 'Verfügbar')}
+                {formatMoney(availableLiquidity, state.club.country)} {t('liquidity', 'Verfügbar')}
               </span>
             </div>
           </div>
@@ -990,7 +990,7 @@ export const StadiumModal: React.FC<StadiumModalProps> = ({
                     </div>
                     <div className="flex flex-col">
                       <span className="text-[#6B7280] text-[10px] font-semibold uppercase tracking-wider">{t('Total Investment', 'Kosten')}</span>
-                      <span className="font-bold text-rose-700 tabular-nums">-{formatMoney(megaProject.cost)}</span>
+                      <span className="font-bold text-rose-700 tabular-nums">-{formatMoney(megaProject.cost, state.club.country)}</span>
                     </div>
                   </div>
                 </div>
@@ -1054,7 +1054,7 @@ export const StadiumModal: React.FC<StadiumModalProps> = ({
                         <div className="space-y-1.5 pt-2 border-t border-[#E6E3DC] text-xs mb-3.5">
                           <div className="flex justify-between text-[#6B7280]"><span>{t('New Cap:', 'Neue Kap:')}</span><span className="font-semibold text-[#18191F] tabular-nums">{formatNum(newCap)}</span></div>
                           <div className="flex justify-between text-[#6B7280]"><span>{t('Fan Boost:', 'Fans:')}</span><span className="font-semibold text-emerald-700 tabular-nums">+{formatNum(opt.fanBoost)}</span></div>
-                          <div className="flex justify-between text-[#6B7280]"><span>{t('Cost:', 'Kosten:')}</span><span className="font-semibold text-rose-700 tabular-nums">-{formatMoney(opt.cost)}</span></div>
+                          <div className="flex justify-between text-[#6B7280]"><span>{t('Cost:', 'Kosten:')}</span><span className="font-semibold text-rose-700 tabular-nums">-{formatMoney(opt.cost, state.club.country)}</span></div>
                         </div>
                       </div>
 

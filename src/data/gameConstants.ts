@@ -3390,204 +3390,349 @@ export const getOvrColor = (ovr: number): string => {
 };
 
 export const getClubHistoricContext = (clubName: string, tier: number, isDe: boolean, country: string) => {
-  const historyDb: Record<string, { en: string, de: string }> = {
+  if (isReserveClub(clubName)) {
+    return 'A club reserve side focused on bridging academy prospects into senior football.';
+  }
+
+  const historyDb: Record<string, { en: string; de: string; country?: string }> = {
     // Germany
+    "FC Bayern München": {
+      en: "The undisputed record champions of Germany, steeped in European glory and domestic dominance.",
+      de: "Der unumstrittene deutsche Rekordmeister, geprägt von europäischen Triumphen und nationaler Dominanz.",
+      country: 'GER'
+    },
     "Bavaria München": {
       en: "The undisputed record champions of Germany, steeped in European glory and domestic dominance.",
-      de: "Der unumstrittene deutsche Rekordmeister, geprägt von europäischen Triumphen und nationaler Dominanz."
+      de: "Der unumstrittene deutsche Rekordmeister, geprägt von europäischen Triumphen und nationaler Dominanz.",
+      country: 'GER'
     },
-    "Dortmund": {
+    "Borussia Dortmund": {
       en: "Famed for their passionate 'Yellow Wall' and thrilling, high-intensity football.",
-      de: "Berühmt für die leidenschaftliche 'Gelbe Wand' und packenden, hochintensiven Fußball."
+      de: "Berühmt für die leidenschaftliche 'Gelbe Wand' und packenden, hochintensiven Fußball.",
+      country: 'GER'
     },
-    "Gelsenkirchen": {
+    "Prussia Dortmund": {
+      en: "Famed for their passionate 'Yellow Wall' and thrilling, high-intensity football.",
+      de: "Berühmt für die leidenschaftliche 'Gelbe Wand' und packenden, hochintensiven Fußball.",
+      country: 'GER'
+    },
+    "FC Schalke 04": {
       en: "A working-class giant from the Ruhr valley with a massive, fiercely loyal fanbase.",
-      de: "Ein Traditionsverein aus dem Ruhrpott mit einer riesigen, treuen Fanbasis."
+      de: "Ein Traditionsverein aus dem Ruhrpott mit einer riesigen, treuen Fanbasis.",
+      country: 'GER'
     },
-    "Hamburg": {
-      en: "A founding member of the Bundesliga with a rich history of 1980s European triumphs.",
-      de: "Ein Bundesliga-Gründungsmitglied mit einer reichen Historie und europäischen Triumphen in den 80ern."
-    },
-    "Bremen": {
-      en: "Known for their attacking flair, 'Weser-Stadion' miracles, and dramatic cup runs.",
-      de: "Bekannt für Offensivspektakel, 'Weser-Stadion'-Wunder und dramatische Pokalläufe."
-    },
-    "Magdeburg": {
-      en: "The only East German club to win a European trophy (1974 European Cup Winners' Cup).",
-      de: "Der einzige DDR-Club, der je einen Europapokal gewann (Europapokal der Pokalsieger 1974)."
-    },
-    "Dresden": {
-      en: "An East German powerhouse with one of the most vociferous and intimidating fanbases.",
-      de: "Ein ostdeutsches Schwergewicht mit einer der lautstärksten und einschüchterndsten Fanszenen."
-    },
-    "Rostock": {
-      en: "The last champions of East Germany, fighting to reclaim their spot on the big stage.",
-      de: "Der letzte DDR-Meister, der unermüdlich um die Rückkehr auf die große Bühne kämpft."
-    },
-    "Kaiserslautern": {
-      en: "The 'Red Devils' of the Betzenberg, famous for winning the title as a promoted team in 1998.",
-      de: "Die 'Roten Teufel' vom Betzenberg, berühmt für die Sensations-Meisterschaft als Aufsteiger 1998."
+    "Knappen Gelsenkirchen": {
+      en: "A working-class giant from the Ruhr valley with a massive, fiercely loyal fanbase.",
+      de: "Ein Traditionsverein aus dem Ruhrpott mit einer riesigen, treuen Fanbasis.",
+      country: 'GER'
     },
     "St. Pauli": {
       en: "A global cult club defined by its punk-rock ethos, pirate skull flag, and left-wing activism.",
-      de: "Ein weltweiter Kult-Klub, geprägt von Punk-Rock-Ethos, Totenkopf-Flagge und linkem Aktivismus."
+      de: "Ein weltweiter Kult-Klub, geprägt von Punk-Rock-Ethos, Totenkopf-Flagge und linkem Aktivismus.",
+      country: 'GER'
+    },
+    "Hamburger SV": {
+      en: "A founding member of the Bundesliga with a rich history of 1980s European triumphs.",
+      de: "Ein Bundesliga-Gründungsmitglied mit einer reichen Historie und europäischen Triumphen in den 80ern.",
+      country: 'GER'
+    },
+    "Hanseat Hamburg": {
+      en: "A founding member of the Bundesliga with a rich history of 1980s European triumphs.",
+      de: "Ein Bundesliga-Gründungsmitglied mit einer reichen Historie und europäischen Triumphen in den 80ern.",
+      country: 'GER'
+    },
+    "SV Werder Bremen": {
+      en: "Known for their attacking flair, 'Weser-Stadion' miracles, and dramatic cup runs.",
+      de: "Bekannt für Offensivspektakel, 'Weser-Stadion'-Wunder und dramatische Pokalläufe.",
+      country: 'GER'
+    },
+    "Weser Bremen": {
+      en: "Known for their attacking flair, 'Weser-Stadion' miracles, and dramatic cup runs.",
+      de: "Bekannt für Offensivspektakel, 'Weser-Stadion'-Wunder und dramatische Pokalläufe.",
+      country: 'GER'
+    },
+    "1. FC Magdeburg": {
+      en: "The only East German club to win a European trophy (1974 European Cup Winners' Cup).",
+      de: "Der einzige DDR-Club, der je einen Europapokal gewann (Europapokal der Pokalsieger 1974).",
+      country: 'GER'
+    },
+    "FC Elbe Magdeburg": {
+      en: "The only East German club to win a European trophy (1974 European Cup Winners' Cup).",
+      de: "Der einzige DDR-Club, der je einen Europapokal gewann (Europapokal der Pokalsieger 1974).",
+      country: 'GER'
+    },
+    "Dresden": {
+      en: "An East German powerhouse with one of the most vociferous and intimidating fanbases.",
+      de: "Ein ostdeutsches Schwergewicht mit einer der lautstärksten und einschüchterndsten Fanszenen.",
+      country: 'GER'
+    },
+    "Rostock": {
+      en: "The last champions of East Germany, fighting to reclaim their spot on the big stage.",
+      de: "Der letzte DDR-Meister, der unermüdlich um die Rückkehr auf die große Bühne kämpft.",
+      country: 'GER'
+    },
+    "Kaiserslautern": {
+      en: "The 'Red Devils' of the Betzenberg, famous for winning the title as a promoted team in 1998.",
+      de: "Die 'Roten Teufel' vom Betzenberg, berühmt für die Sensations-Meisterschaft als Aufsteiger 1998.",
+      country: 'GER'
+    },
+    "1. FC Union Berlin": {
+      en: "The 'Eisern' cult club from the capital, where fans literally bled to save and build their stadium.",
+      de: "Der 'Eiserne' Kult-Klub der Hauptstadt, dessen Fans buchstäblich für ihr Stadion bluteten.",
+      country: 'GER'
     },
     "Köpenick": {
       en: "The 'Eisern' cult club from the capital, where fans literally bled to save and build their stadium.",
-      de: "Der 'Eiserne' Kult-Klub der Hauptstadt, dessen Fans buchstäblich für ihr Stadion bluteten."
+      de: "Der 'Eiserne' Kult-Klub der Hauptstadt, dessen Fans buchstäblich für ihr Stadion bluteten.",
+      country: 'GER'
     },
-    "Stuttgart": {
+    "VfB Stuttgart": {
       en: "The Swabian giants known for their fierce youth academy and multiple dramatic championship runs.",
-      de: "Die schwäbischen Giganten, bekannt für ihre starke Jugendakademie und dramatische Meisterschaften."
+      de: "Die schwäbischen Giganten, bekannt für ihre starke Jugendakademie und dramatische Meisterschaften.",
+      country: 'GER'
     },
-    "Frankfurt": {
+    "VfL Stuttgart": {
+      en: "The Swabian giants known for their fierce youth academy and multiple dramatic championship runs.",
+      de: "Die schwäbischen Giganten, bekannt für ihre starke Jugendakademie und dramatische Meisterschaften.",
+      country: 'GER'
+    },
+    "Eintracht Frankfurt": {
       en: "The 'Eagles', renowned for their massive traveling support and magical European cup nights.",
-      de: "Die 'Adler', berühmt für ihre gewaltigen Auswärtsfans und magischen Europapokal-Nächte."
+      de: "Die 'Adler', berühmt für ihre gewaltigen Auswärtsfans und magischen Europapokal-Nächte.",
+      country: 'GER'
     },
-    "Nürnberg": {
+    "Concordia Frankfurt": {
+      en: "The 'Eagles', renowned for their massive traveling support and magical European cup nights.",
+      de: "Die 'Adler', berühmt für ihre gewaltigen Auswärtsfans und magischen Europapokal-Nächte.",
+      country: 'GER'
+    },
+    "1. FC Nürnberg": {
       en: "Once the undisputed record champions of Germany, now fighting to restore their former glory.",
-      de: "Einst der unumstrittene deutsche Rekordmeister, heute auf der Suche nach altem Glanz."
+      de: "Einst der unumstrittene deutsche Rekordmeister, heute auf der Suche nach altem Glanz.",
+      country: 'GER'
+    },
+    "Franken Nürnberg": {
+      en: "Once the undisputed record champions of Germany, now fighting to restore their former glory.",
+      de: "Einst der unumstrittene deutsche Rekordmeister, heute auf der Suche nach altem Glanz.",
+      country: 'GER'
+    },
+    "TSV 1860 München": {
+      en: "The 'Lions', a proud traditional club from Munich battling financial chaos to return to the top.",
+      de: "Die 'Löwen', ein stolzer Münchner Traditionsverein im Kampf gegen das finanzielle Chaos.",
+      country: 'GER'
     },
     "München Sechzig": {
       en: "The 'Lions', a proud traditional club from Munich battling financial chaos to return to the top.",
-      de: "Die 'Löwen', ein stolzer Münchner Traditionsverein im Kampf gegen das finanzielle Chaos."
+      de: "Die 'Löwen', ein stolzer Münchner Traditionsverein im Kampf gegen das finanzielle Chaos.",
+      country: 'GER'
     },
     "Mönchengladbach": {
       en: "The legendary 'Foals' of the 70s, playing dynamic, attacking football steeped in tradition.",
-      de: "Die legendäre 'Fohlenelf' der 70er, die für dynamischen, offensiven Traditionsfußball steht."
+      de: "Die legendäre 'Fohlenelf' der 70er, die für dynamischen, offensiven Traditionsfußball steht.",
+      country: 'GER'
     },
-    "Münster": {
+    "SC Preußen Münster": {
       en: "A founding member of the Bundesliga from Westphalia with a deeply passionate local following.",
-      de: "Ein Bundesliga-Gründungsmitglied aus Westfalen mit einer tief verwurzelten lokalen Anhängerschaft."
+      de: "Ein Bundesliga-Gründungsmitglied aus Westfalen mit einer tief verwurzelten lokalen Anhängerschaft.",
+      country: 'GER'
+    },
+    "Prussia Münster": {
+      en: "A founding member of the Bundesliga from Westphalia with a deeply passionate local following.",
+      de: "Ein Bundesliga-Gründungsmitglied aus Westfalen mit einer tief verwurzelten lokalen Anhängerschaft.",
+      country: 'GER'
     },
     "Aachen": {
       en: "Famed for their intense 'Tivoli' atmosphere and dramatic cup runs in the early 2000s.",
-      de: "Berühmt für die hitzige 'Tivoli'-Atmosphäre und dramatische Pokalläufe in den frühen 2000ern."
+      de: "Berühmt für die hitzige 'Tivoli'-Atmosphäre und dramatische Pokalläufe in den frühen 2000ern.",
+      country: 'GER'
     },
-    "Essen": {
+    "Rot-Weiss Essen": {
       en: "A sleeping giant from the Ruhr with a massive stadium and a fiercely loyal, working-class fanbase.",
-      de: "Ein schlafender Riese aus dem Ruhrgebiet mit gewaltigem Stadion und treuer Arbeiterklasse-Fanbasis."
+      de: "Ein schlafender Riese aus dem Ruhrgebiet mit gewaltigem Stadion und treuer Arbeiterklasse-Fanbasis.",
+      country: 'GER'
+    },
+    "R-W Essen": {
+      en: "A sleeping giant from the Ruhr with a massive stadium and a fiercely loyal, working-class fanbase.",
+      de: "Ein schlafender Riese aus dem Ruhrgebiet mit gewaltigem Stadion und treuer Arbeiterklasse-Fanbasis.",
+      country: 'GER'
     },
     "Cottbus": {
       en: "A gritty East German club famous for surviving against all odds in the Bundesliga in the 2000s.",
-      de: "Ein ostdeutscher Kultclub, der sich in den 2000ern allen Widerständen in der Bundesliga trotzte."
+      de: "Ein ostdeutscher Kultclub, der sich in den 2000ern allen Widerständen in der Bundesliga trotzte.",
+      country: 'GER'
     },
     "BSG Stahl Brandenburg": {
       en: "The blue-and-white steelworkers of Stadion am Quenz, famed for reaching the 1986–87 UEFA Cup from the DDR-Oberliga and featuring in the 2. Bundesliga after reunification.",
-      de: "The blue-and-white steelworkers of Stadion am Quenz, famed for reaching the 1986–87 UEFA Cup from the DDR-Oberliga and featuring in the 2. Bundesliga after reunification."
+      de: "The blue-and-white steelworkers of Stadion am Quenz, famed for reaching the 1986–87 UEFA Cup from the DDR-Oberliga and featuring in the 2. Bundesliga after reunification.",
+      country: 'GER'
     },
     "FC Brandenburg": {
       en: "The blue-and-white steelworkers of Stadion am Quenz, carrying a proud industrial football heritage from the Havel city back up the German pyramid.",
-      de: "The blue-and-white steelworkers of Stadion am Quenz, carrying a proud industrial football heritage from the Havel city back up the German pyramid."
+      de: "The blue-and-white steelworkers of Stadion am Quenz, carrying a proud industrial football heritage from the Havel city back up the German pyramid.",
+      country: 'GER'
     },
     
     // England
     "Man United": {
       en: "A global behemoth with a legendary history of dramatic late goals and historic trebles.",
-      de: "Ein globaler Gigant mit einer legendären Historie voller dramatischer später Tore."
+      de: "Ein globaler Gigant mit einer legendären Historie voller dramatischer später Tore.",
+      country: 'ENG'
     },
-    "Liverpool": {
+    "Manchester Red": {
+      en: "A global behemoth with a legendary history of dramatic late goals and historic trebles.",
+      de: "Ein globaler Gigant mit einer legendären Historie voller dramatischer später Tore.",
+      country: 'ENG'
+    },
+    "Liverpool Blue": {
+      en: "One of English football's founding fathers, proud custodians of Goodison Park and the fierce Merseyside Derby.",
+      de: "One of English football's founding fathers, proud custodians of Goodison Park and the fierce Merseyside Derby.",
+      country: 'ENG'
+    },
+    "Everton": {
+      en: "One of English football's founding fathers, proud custodians of Goodison Park and the fierce Merseyside Derby.",
+      de: "One of English football's founding fathers, proud custodians of Goodison Park and the fierce Merseyside Derby.",
+      country: 'ENG'
+    },
+    "Liverpool Red": {
       en: "Six-time European champions, famous for the magical, roaring atmosphere of Anfield nights.",
-      de: "Sechsmaliger Europapokalsieger, berühmt für die magische Atmosphäre der Anfield-Nächte."
+      de: "Sechsmaliger Europapokalsieger, berühmt für die magische Atmosphäre der Anfield-Nächte.",
+      country: 'ENG'
+    },
+    "Liverpool FC": {
+      en: "Six-time European champions, famous for the magical, roaring atmosphere of Anfield nights.",
+      de: "Sechsmaliger Europapokalsieger, berühmt für die magische Atmosphäre der Anfield-Nächte.",
+      country: 'ENG'
     },
     "Arsenal": {
       en: "The 'Invincibles', renowned for playing beautiful, technically flawless passing football.",
-      de: "Die 'Invincibles', bekannt für wunderschönen, technisch makellosen Passfußball."
+      de: "Die 'Invincibles', bekannt für wunderschönen, technisch makellosen Passfußball.",
+      country: 'ENG'
+    },
+    "North London Red": {
+      en: "The 'Invincibles', renowned for playing beautiful, technically flawless passing football.",
+      de: "Die 'Invincibles', bekannt für wunderschönen, technisch makellosen Passfußball.",
+      country: 'ENG'
     },
     "Wrexham": {
       en: "A historic Welsh club thrust into the global spotlight by Hollywood ownership and a fierce revival.",
-      de: "Ein historischer walisischer Club, der durch Hollywood-Besitzer weltweit ins Rampenlicht rückte."
+      de: "Ein historischer walisischer Club, der durch Hollywood-Besitzer weltweit ins Rampenlicht rückte.",
+      country: 'ENG'
     },
     "Portsmouth": {
       en: "A proud south-coast club with a fiercely loyal fanbase, rebuilding from total financial collapse.",
-      de: "Ein stolzer Südküsten-Club, der sich nach dem totalen finanziellen Kollaps neu aufbaut."
+      de: "Ein stolzer Südküsten-Club, der sich nach dem totalen finanziellen Kollaps neu aufbaut.",
+      country: 'ENG'
     },
 
     // Turkey
     "Galatasaray": {
       en: "The Lions of Istanbul, Turkey's most decorated European champions.",
-      de: "Die Löwen aus Istanbul, der erfolgreichste Klub der Türkei auf europäischer Bühne."
+      de: "Die Löwen aus Istanbul, der erfolgreichste Klub der Türkei auf europäischer Bühne.",
+      country: 'TUR'
     },
     "Galata SK": {
       en: "The Lions of Istanbul, Turkey's most decorated European champions.",
-      de: "Die Löwen aus Istanbul, der erfolgreichste Klub der Türkei auf europäischer Bühne."
+      de: "Die Löwen aus Istanbul, der erfolgreichste Klub der Türkei auf europäischer Bühne.",
+      country: 'TUR'
     },
     "Fenerbahçe": {
       en: "The Yellow Canaries of Kadıköy, backed by one of the fiercest fanbases in world football.",
-      de: "Die Gelben Kanarienvögel aus Kadıköy, angetrieben von einer der heißesten Fanbasen weltweit."
+      de: "Die Gelben Kanarienvögel aus Kadıköy, angetrieben von einer der heißesten Fanbasen weltweit.",
+      country: 'TUR'
     },
     "Kadıköy FK": {
       en: "The Yellow Canaries of Kadıköy, backed by one of the fiercest fanbases in world football.",
-      de: "Die Gelben Kanarienvögel aus Kadıköy, angetrieben von einer der heißesten Fanbasen weltweit."
+      de: "Die Gelben Kanarienvögel aus Kadıköy, angetrieben von einer der heißesten Fanbasen weltweit.",
+      country: 'TUR'
     },
     "Beşiktaş": {
       en: "The Black Eagles of the Bosphorus, famous for deafening stadium acoustics and passionate Ultras.",
-      de: "Die Schwarzen Adler vom Bosporus, berühmt für die ohrenbetäubende Stadionatmosphäre."
+      de: "Die Schwarzen Adler vom Bosporus, berühmt für die ohrenbetäubende Stadionatmosphäre.",
+      country: 'TUR'
     },
     "Boğaziçi Beşiktaş": {
       en: "The Black Eagles of the Bosphorus, famous for deafening stadium acoustics and passionate Ultras.",
-      de: "Die Schwarzen Adler vom Bosporus, berühmt für die ohrenbetäubende Stadionatmosphäre."
+      de: "Die Schwarzen Adler vom Bosporus, berühmt für die ohrenbetäubende Stadionatmosphäre.",
+      country: 'TUR'
     },
     "Trabzonspor": {
       en: "The Storm of the Black Sea, breaking the Istanbul monopoly with relentless grit.",
-      de: "Der Sturm vom Schwarzen Meer, der das Monopol der Istanbuler Klubs brach."
+      de: "Der Sturm vom Schwarzen Meer, der das Monopol der Istanbuler Klubs brach.",
+      country: 'TUR'
     },
     "Karadeniz Trabzon": {
       en: "The Storm of the Black Sea, breaking the Istanbul monopoly with relentless grit.",
-      de: "Der Sturm vom Schwarzen Meer, der das Monopol der Istanbuler Klubs brach."
+      de: "Der Sturm vom Schwarzen Meer, der das Monopol der Istanbuler Klubs brach.",
+      country: 'TUR'
     },
     "Bursaspor": {
       en: "The Green Crocodiles, historic former Süper Lig champions fighting to rise back through the divisions.",
-      de: "Die Grünen Krokodile, ehemaliger Meister im heroischen Kampf um die Rückkehr in den Profifußball."
+      de: "Die Grünen Krokodile, ehemaliger Meister im heroischen Kampf um die Rückkehr in den Profifußball.",
+      country: 'TUR'
     },
     "Yeşil Bursa": {
       en: "The Green Crocodiles, historic former Süper Lig champions fighting to rise back through the divisions.",
-      de: "Die Grünen Krokodile, ehemaliger Meister im heroischen Kampf um die Rückkehr in den Profifußball."
+      de: "Die Grünen Krokodile, ehemaliger Meister im heroischen Kampf um die Rückkehr in den Profifußball.",
+      country: 'TUR'
     },
     "Eskişehirspor": {
       en: "A legendary Anatolian giant with an iconic marching band and unconditional supporters.",
-      de: "Ein legendärer anatolischer Riese mit treuen Fans und großer Tradition."
+      de: "Ein legendärer anatolischer Riese mit treuen Fans und großer Tradition.",
+      country: 'TUR'
     },
     "Anadolu Eskişehir": {
       en: "A legendary Anatolian giant with an iconic marching band and unconditional supporters.",
-      de: "Ein legendärer anatolischer Riese mit treuen Fans und großer Tradition."
+      de: "Ein legendärer anatolischer Riese mit treuen Fans und großer Tradition.",
+      country: 'TUR'
     },
     "Kocaelispor": {
       en: "A traditional powerhouse from the Marmara region roaring with intense local pride.",
-      de: "Ein traditionsreicher Großklub aus der Marmara-Region mit enormem Fan-Rückhalt."
+      de: "Ein traditionsreicher Großklub aus der Marmara-Region mit enormem Fan-Rückhalt.",
+      country: 'TUR'
     },
     "Körfez Kocaeli": {
       en: "A traditional powerhouse from the Marmara region roaring with intense local pride.",
-      de: "Ein traditionsreicher Großklub aus der Marmara-Region mit enormem Fan-Rückhalt."
+      de: "Ein traditionsreicher Großklub aus der Marmara-Region mit enormem Fan-Rückhalt.",
+      country: 'TUR'
     },
     "Amed SK": {
       en: "A resilient club backed by passionate regional devotion and vibrant stadium crowds.",
-      de: "Ein leidenschaftlicher Klub mit gewaltiger regionaler Identität."
+      de: "Ein leidenschaftlicher Klub mit gewaltiger regionaler Identität.",
+      country: 'TUR'
     },
     "Diyar Amed": {
       en: "A resilient club backed by passionate regional devotion and vibrant stadium crowds.",
-      de: "Ein leidenschaftlicher Klub mit gewaltiger regionaler Identität."
+      de: "Ein leidenschaftlicher Klub mit gewaltiger regionaler Identität.",
+      country: 'TUR'
     },
     "Göztepe": {
       en: "The fiery jewel of İzmir, whose spectacular pyro displays and loyal fanbase are renowned across Europe.",
-      de: "Das Herz von İzmir mit legendären Pyro-Shows und leidenschaftlicher Fankultur."
+      de: "Das Herz von İzmir mit legendären Pyro-Shows und leidenschaftlicher Fankultur.",
+      country: 'TUR'
     },
     "İzmir Göztepe": {
       en: "The fiery jewel of İzmir, whose spectacular pyro displays and loyal fanbase are renowned across Europe.",
-      de: "Das Herz von İzmir mit legendären Pyro-Shows und leidenschaftlicher Fankultur."
+      de: "Das Herz von İzmir mit legendären Pyro-Shows und leidenschaftlicher Fankultur.",
+      country: 'TUR'
     },
     "Samsunspor": {
       en: "The Red Lightning from the north coast, playing in a fortress packed with passionate fans.",
-      de: "Der Rote Blitz von der Schwarzmeerküste, getragen von enthusiastischen Fans."
+      de: "Der Rote Blitz von der Schwarzmeerküste, getragen von enthusiastischen Fans.",
+      country: 'TUR'
     },
     "Samsun 19 Mayıs": {
       en: "The Red Lightning from the north coast, playing in a fortress packed with passionate fans.",
-      de: "Der Rote Blitz von der Schwarzmeerküste, getragen von enthusiastischen Fans."
+      de: "Der Rote Blitz von der Schwarzmeerküste, getragen von enthusiastischen Fans.",
+      country: 'TUR'
     }
   };
 
   for (const [key, val] of Object.entries(historyDb)) {
-    if (clubName.includes(key) || key.includes(clubName)) {
+    const requiredCountry = (val as { en: string; de: string; country?: string }).country;
+    if (requiredCountry && country && country.toUpperCase() !== requiredCountry) {
+      continue;
+    }
+    if (clubName.includes(key)) {
       return val.en;
     }
   }

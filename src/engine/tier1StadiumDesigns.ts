@@ -240,7 +240,7 @@ export const TIER1_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureStyle>
   'USA:1005': 'english_box',      // Columbus Crew — Lower.com Field (steep soccer-specific box)
   'USA:1007': 'continental_bowl', // Inter Miami CF — Miami Freedom Park / Chase Stadium
   'USA:1009': 'continental_bowl', // Nashville SC — GEODIS Park (largest soccer-specific bowl in US)
-  'USA:1011': 'continental_bowl', // New York City FC — Etihad Park / Yankee Stadium
+  'USA:1011': 'english_box', // New York City FC — Yankee Stadium (Ballpark Pitch)
   'USA:1012': 'continental_bowl', // New York Red Bulls — Sports Illustrated Stadium (Red Bull Arena)
   'USA:1013': 'english_box',      // Orlando City SC — Inter&Co Stadium (steep soccer-specific, The Wall!)
   'USA:1019': 'english_box',      // Houston Dynamo FC — Shell Energy Stadium (rectangular soccer-specific)

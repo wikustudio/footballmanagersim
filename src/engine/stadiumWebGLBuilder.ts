@@ -40,6 +40,13 @@ import { resolveClubBannerTheme } from './fanSectionDesign';
 import { getInitials } from '../data/gameConstants';
 import { getCachedLogo, getClubLogoKey } from '../utils/logoCache';
 import {
+  ExteriorAmenityTier,
+  buildStadiumExteriorPlan,
+  computeExteriorWalkerCount,
+  isPointBlockedByExteriorAmenities,
+} from './stadiumExteriorAmenities';
+import { buildStadiumExterior3D } from './stadiumExterior3D';
+import {
   ArenaMediaLevel,
   CrowdSection,
   FAN_3D_METRICS,
@@ -267,6 +274,9 @@ export interface StadiumWebGLSceneRig {
   updateAwayKit: (kit?: ClubKitVariant | null, fallbackAwayHex?: string) => void;
   updateStadiumColors: (primary?: string, secondary?: string) => void;
   updateSeatAppearance: (pattern: StadiumSeatPattern, ultrasStanding: boolean) => void;
+  exteriorAmenityTier: ExteriorAmenityTier;
+  exteriorAmenityCount: number;
+  getActiveExteriorWalkerCount: () => number;
   dispose: () => void;
 }
 
@@ -1634,6 +1644,13 @@ export function buildStadiumWebGLScene(
   const isOpenAirCauldron = Boolean(
     iconic?.openAirCauldron || (!iconic && regional?.openAirCauldron)
   );
+  const hasSouthAmericanVipBalconies = Boolean(
+    !isBombonera &&
+      (iconic?.southAmericanVipBalconies || (!iconic && regional?.southAmericanVipBalconies))
+  );
+  const isBaseballConversion = Boolean(
+    iconic?.isBaseballConversion || (!iconic && regional?.isBaseballConversion)
+  );
   const biomePal = getRegionalBiomePalette(regional?.biome);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
   const ultrasTierProfile = computeUltrasSectionTierScale(
@@ -1790,40 +1807,65 @@ export function buildStadiumWebGLScene(
   groundPlane.position.y = -0.14;
   scene.add(groundPlane);
 
-  // Outer paved stadium plaza apron (regional stone/sandstone/terrazzo framing the venue cleanly)
-  const plazaW = (dims.standInnerX + dims.standDepth + 6.5) * 2;
-  const plazaD = (dims.standInnerZ + dims.standDepth + 6.5) * 2;
+  // Build deterministic tier-matched exterior wall entrances, amenities & walking-fan pool (identical in Matchday & Venue!)
+  const exteriorPlan = buildStadiumExteriorPlan({
+    dims,
+    capacity: config.capacity,
+    clubTier: config.club.tier,
+    hasBottomStand: dims.hasBottomStand,
+    isBombonera,
+  });
+
+  // Outer paved stadium plaza apron (regional stone/sandstone/terrazzo framing the venue & amenities cleanly)
+  const plazaW = exteriorPlan.footprint.plazaRx * 2;
+  const plazaD = exteriorPlan.footprint.plazaRz * 2;
   const plazaMat = makeToon(dims.isAmateurGround ? biomePal.amateurPlazaHex : biomePal.plazaHex);
   let plazaMesh: THREE.Mesh;
-  if (dims.isOvalTrackBowl) {
+  if (dims.isOvalTrackBowl || dims.isRoundedBowl) {
     const plazaGeo = trackGeo(new THREE.CylinderGeometry(1, 1, 0.14, 64));
     plazaMesh = new THREE.Mesh(plazaGeo, plazaMat);
     plazaMesh.scale.set(
-      dims.ovalInnerRx + dims.standDepth + 6.8,
+      exteriorPlan.footprint.plazaRx,
       1,
-      dims.ovalInnerRz + dims.standDepth + 6.8
+      exteriorPlan.footprint.plazaRz
     );
     plazaMesh.position.y = -0.07;
   } else {
     plazaMesh = new THREE.Mesh(
-      trackGeo(
-        dims.isRoundedBowl
-          ? new THREE.CylinderGeometry(Math.max(plazaW, plazaD) * 0.54, Math.max(plazaW, plazaD) * 0.55, 0.14, 48)
-          : new THREE.BoxGeometry(plazaW, 0.14, plazaD)
-      ),
+      trackGeo(new THREE.BoxGeometry(plazaW, 0.14, plazaD)),
       plazaMat
     );
     plazaMesh.position.y = -0.07;
-    if (dims.isRoundedBowl) {
-      plazaMesh.scale.set(1.12, 1, 0.86);
-    }
   }
   scene.add(plazaMesh);
 
-  // Stylized regional campus trees around outer avenues (broadleaf / alpine pine / tropical palm / savanna acacia / APAC sakura)
-  const treeCount = dims.isAmateurGround ? 28 : 22;
-  const treeRingX = (dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX) + dims.standDepth + 9.5;
-  const treeRingZ = (dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ) + dims.standDepth + 9.5;
+  // Build 3D composite exterior amenities + GPU-instanced walking fans
+  const exteriorRig = buildStadiumExterior3D({
+    scene,
+    plan: exteriorPlan,
+    primaryHex: initialPalette.accentPrimary,
+    secondaryHex: initialPalette.accentSecondary,
+    awayPrimaryHex: '#DC2626',
+    plazaHex: dims.isAmateurGround ? biomePal.amateurPlazaHex : biomePal.plazaHex,
+    makeToon,
+    trackGeo,
+    trackMat,
+    nightGlowMaterials,
+  });
+
+  // Stylized regional campus trees framing the outer avenues (auto-cleared around exterior amenities)
+  const treeCount = dims.isAmateurGround ? 30 : 26;
+  const treeRingX = exteriorPlan.footprint.plazaRx + 3.1;
+  const treeRingZ = exteriorPlan.footprint.plazaRz + 3.1;
+  const resolveClearTreeCoord = (a: number, jitter: number): [number, number] => {
+    let tx = Math.cos(a) * treeRingX * jitter;
+    let tz = Math.sin(a) * treeRingZ * jitter;
+    if (isPointBlockedByExteriorAmenities(tx, tz, exteriorPlan.amenities, 1.4)) {
+      tx += Math.cos(a) * 4.2;
+      tz += Math.sin(a) * 4.2;
+    }
+    return [tx, tz];
+  };
   const trunkMat = makeToon(biomePal.trunkHex);
   const canopyMat = makeToon(biomePal.canopyHex);
   const dummy = new THREE.Object3D();
@@ -1842,8 +1884,7 @@ export function buildStadiumWebGLScene(
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2 + 0.17;
       const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
-      const tx = Math.cos(a) * treeRingX * jitter;
-      const tz = Math.sin(a) * treeRingZ * jitter;
+      const [tx, tz] = resolveClearTreeCoord(a, jitter);
       const s = 0.88 + hashDeterministic(i * 41.1) * 0.52;
       dummy.position.set(tx, 0.45 * s, tz);
       dummy.scale.set(s, s, s);
@@ -1875,8 +1916,7 @@ export function buildStadiumWebGLScene(
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2 + 0.17;
       const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
-      const tx = Math.cos(a) * treeRingX * jitter;
-      const tz = Math.sin(a) * treeRingZ * jitter;
+      const [tx, tz] = resolveClearTreeCoord(a, jitter);
       const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
       const lean = (hashDeterministic(i * 29.7) - 0.5) * 0.18;
       dummy.position.set(tx, 1.35 * s, tz);
@@ -1908,8 +1948,7 @@ export function buildStadiumWebGLScene(
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2 + 0.17;
       const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
-      const tx = Math.cos(a) * treeRingX * jitter;
-      const tz = Math.sin(a) * treeRingZ * jitter;
+      const [tx, tz] = resolveClearTreeCoord(a, jitter);
       const s = 0.85 + hashDeterministic(i * 41.1) * 0.52;
       dummy.position.set(tx, 0.8 * s, tz);
       dummy.scale.set(s, s, s);
@@ -1940,8 +1979,7 @@ export function buildStadiumWebGLScene(
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2 + 0.17;
       const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
-      const tx = Math.cos(a) * treeRingX * jitter;
-      const tz = Math.sin(a) * treeRingZ * jitter;
+      const [tx, tz] = resolveClearTreeCoord(a, jitter);
       const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
       dummy.position.set(tx, 0.52 * s, tz);
       dummy.scale.set(s, s, s);
@@ -1971,8 +2009,7 @@ export function buildStadiumWebGLScene(
     for (let i = 0; i < treeCount; i++) {
       const a = (i / treeCount) * Math.PI * 2 + 0.17;
       const jitter = 1 + (hashDeterministic(i * 17.3) - 0.5) * 0.22;
-      const tx = Math.cos(a) * treeRingX * jitter;
-      const tz = Math.sin(a) * treeRingZ * jitter;
+      const [tx, tz] = resolveClearTreeCoord(a, jitter);
       const s = 0.85 + hashDeterministic(i * 41.1) * 0.5;
       dummy.position.set(tx, 0.48 * s, tz);
       dummy.scale.set(s, s, s);
@@ -3107,6 +3144,329 @@ export function buildStadiumWebGLScene(
       palcosGroup.add(glassRow);
     }
     scene.add(palcosGroup);
+  }
+
+  // =========================================================================
+  // 4B. SOUTH AMERICAN TIERED VIP LOUNGES & EXTERIOR BALCONIES (4-STAND BOWLS)
+  //     Distinct from Boca's 3-sided Palcos cliff wall: keeps all 4 stands intact
+  //     while crowning main stands with cantilevered executive *palcos* balconies!
+  // =========================================================================
+  if (hasSouthAmericanVipBalconies && !dims.isAmateurGround) {
+    const saVipGroup = new THREE.Group();
+    saVipGroup.name = 'SouthAmericanVipBalconies';
+    const balconySlabMat = makeToon('#E2E8F0');
+    const balconyWallMat = makeToon('#334155');
+    const balconyRailMat = makeToon(accentPrimary);
+    const balconyTrimMat = makeToon(accentSecondary);
+    const balconyGlassMat = trackMat(
+      new THREE.MeshBasicMaterial({ color: '#FEF3C7', side: THREE.DoubleSide })
+    );
+    nightGlowMaterials.push(balconyGlassMat);
+
+    if (dims.isOvalTrackBowl) {
+      // Sweeping 2-deck cantilevered executive balcony gallery along North & South oval upper rim
+      const arcs: Array<{ startT: number; endT: number; tiers: number }> = [
+        { startT: -Math.PI * 0.77, endT: -Math.PI * 0.23, tiers: 2 },
+        { startT: Math.PI * 0.28, endT: Math.PI * 0.72, tiers: 1 },
+      ];
+      const segs = 20;
+      for (const arc of arcs) {
+        for (let deckIdx = 0; deckIdx < arc.tiers; deckIdx++) {
+          const isSouth = arc.startT > 0;
+          const baseH =
+            (isSouth ? dims.southHeight : dims.standHeight) + 0.15 + deckIdx * 0.96;
+          const innerD = dims.standDepth + 0.05;
+          const outerD = dims.standDepth + 1.05;
+          const deckH = 0.78;
+
+          const body = buildLoftedRingMesh(
+            segs,
+            4,
+            (u, v) => {
+              const t = arc.startT + (u / segs) * (arc.endT - arc.startT);
+              const d = v === 0 || v === 1 ? innerD : outerD;
+              const y = v === 0 || v === 3 ? baseH : baseH + deckH;
+              return [Math.cos(t) * (dims.ovalInnerRx + d), y, Math.sin(t) * (dims.ovalInnerRz + d)];
+            },
+            false,
+            balconyWallMat
+          );
+          const glass = buildLoftedRingMesh(
+            segs,
+            2,
+            (u, v) => {
+              const t = arc.startT + (u / segs) * (arc.endT - arc.startT);
+              const d = innerD - 0.06;
+              return [
+                Math.cos(t) * (dims.ovalInnerRx + d),
+                v === 0 ? baseH + 0.16 : baseH + deckH - 0.12,
+                Math.sin(t) * (dims.ovalInnerRz + d),
+              ];
+            },
+            true,
+            balconyGlassMat
+          );
+          const slab = buildLoftedRingMesh(
+            segs,
+            2,
+            (u, v) => {
+              const t = arc.startT + (u / segs) * (arc.endT - arc.startT);
+              const d = v === 0 ? innerD - 0.48 : outerD + 0.34;
+              return [
+                Math.cos(t) * (dims.ovalInnerRx + d),
+                baseH + 0.04,
+                Math.sin(t) * (dims.ovalInnerRz + d),
+              ];
+            },
+            true,
+            balconySlabMat
+          );
+          const rail = buildLoftedRingMesh(
+            segs,
+            2,
+            (u, v) => {
+              const t = arc.startT + (u / segs) * (arc.endT - arc.startT);
+              const d = innerD - 0.46;
+              return [
+                Math.cos(t) * (dims.ovalInnerRx + d),
+                v === 0 ? baseH + 0.04 : baseH + 0.32,
+                Math.sin(t) * (dims.ovalInnerRz + d),
+              ];
+            },
+            true,
+            deckIdx === 0 ? balconyRailMat : balconyTrimMat
+          );
+          saVipGroup.add(body, glass, slab, rail);
+        }
+      }
+    } else {
+      // Multi-tier cantilevered South American VIP lounges & exterior balconies crowning North (and South) main stands
+      const buildVipBalconyDeck = (
+        span: number,
+        baseY: number,
+        centerZ: number,
+        facingDir: 1 | -1,
+        tierCount: number
+      ) => {
+        const deckW = span;
+        const deckD = 1.24;
+        const levelH = 0.88;
+        const bayCount = Math.max(6, Math.floor(deckW / 2.4));
+
+        for (let lv = 0; lv < tierCount; lv++) {
+          const ly = baseY + lv * (levelH + 0.08);
+          // Main executive suite box
+          const suiteShell = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(deckW, levelH, deckD)),
+            balconyWallMat
+          );
+          suiteShell.position.set(0, ly + levelH * 0.5, centerZ);
+
+          // Cantilevered pitch-facing & exterior-facing concrete balcony floor slab
+          const floorSlab = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(deckW + 0.52, 0.14, deckD + 0.96)),
+            balconySlabMat
+          );
+          floorSlab.position.set(0, ly + 0.05, centerZ + facingDir * 0.08);
+
+          // Glowing panoramic VIP glass windows (pitch-facing AND exterior terrace side!)
+          const innerGlass = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(deckW - 0.45, levelH * 0.66, 0.1)),
+            balconyGlassMat
+          );
+          innerGlass.position.set(0, ly + levelH * 0.52, centerZ + facingDir * (deckD * 0.5 + 0.04));
+
+          const outerGlass = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(deckW - 0.65, levelH * 0.62, 0.1)),
+            balconyGlassMat
+          );
+          outerGlass.position.set(0, ly + levelH * 0.52, centerZ - facingDir * (deckD * 0.5 + 0.04));
+
+          // Crisp club-colored balcony parapet railings on both inner & outer cantilevered decks
+          const railMat = lv % 2 === 0 ? balconyRailMat : balconyTrimMat;
+          const innerRail = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(deckW + 0.5, 0.28, 0.1)),
+            railMat
+          );
+          innerRail.position.set(0, ly + 0.24, centerZ + facingDir * (deckD * 0.5 + 0.46));
+
+          const outerRail = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(deckW + 0.5, 0.28, 0.1)),
+            railMat
+          );
+          outerRail.position.set(0, ly + 0.24, centerZ - facingDir * (deckD * 0.5 + 0.34));
+
+          saVipGroup.add(suiteShell, floorSlab, innerGlass, outerGlass, innerRail, outerRail);
+
+          // Vertical concrete suite dividers separating individual palcos balconies
+          const divGeo = trackGeo(new THREE.BoxGeometry(0.14, levelH + 0.06, deckD + 0.72));
+          for (let b = 0; b <= bayCount; b++) {
+            const bx = -deckW * 0.5 + (b / bayCount) * deckW;
+            const div = new THREE.Mesh(divGeo, balconySlabMat);
+            div.position.set(bx, ly + levelH * 0.5, centerZ + facingDir * 0.06);
+            saVipGroup.add(div);
+          }
+        }
+
+        // Top overhanging sunshade cornice & central TV/press booth crown
+        const topY = baseY + tierCount * (levelH + 0.08);
+        const capSlab = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(deckW + 0.7, 0.16, deckD + 1.1)),
+          balconySlabMat
+        );
+        capSlab.position.set(0, topY + 0.06, centerZ + facingDir * 0.1);
+        const capTrim = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(deckW + 0.74, 0.12, 0.14)),
+          balconyRailMat
+        );
+        capTrim.position.set(0, topY + 0.14, centerZ + facingDir * (deckD * 0.5 + 0.58));
+        saVipGroup.add(capSlab, capTrim);
+      };
+
+      const northSpan = dims.straightHalfX * 1.72;
+      const northZ = -(dims.standInnerZ + dims.standDepth + 0.12);
+      if (dims.hasTopStand) {
+        buildVipBalconyDeck(northSpan, dims.standHeight + 0.35, northZ, 1, 2);
+      }
+      if (dims.hasBottomStand) {
+        const southSpan = dims.straightHalfX * 1.48;
+        const southZ = dims.standInnerZ + dims.standDepth + 0.12;
+        buildVipBalconyDeck(southSpan, dims.southHeight + 0.32, southZ, -1, 1);
+      }
+    }
+
+    scene.add(saVipGroup);
+  }
+
+  // =========================================================================
+  // 4C. RARE US BASEBALL-STADIUM SOCCER CONVERSION (e.g. NYCFC / YANKEE STADIUM)
+  //     Adds authentic infield clay apron, classic deep-green outfield wall with
+  //     yellow home-run coping rail, Yankee-style upper-deck frieze, and ballpark board!
+  // =========================================================================
+  if (isBaseballConversion && !dims.isAmateurGround) {
+    const bpGroup = new THREE.Group();
+    bpGroup.name = 'USBaseballConversionFeatures';
+
+    const infieldClayMat = makeToon('#C48A5A');
+    const warningTrackMat = makeToon('#A97149');
+    const outfieldGreenMat = makeToon('#14532D');
+    const homeRunRailMat = makeToon('#FACC15');
+    const friezeWhiteMat = makeToon('#F1F5F9');
+    const ballparkDarkMat = makeToon('#0F172A');
+    const ballparkGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF08A' }));
+    nightGlowMaterials.push(ballparkGlowMat);
+
+    // 1. Authentic baseball warning track & open NE corner infield clay cutout (strictly outside pitch lines & inside stand walls)
+    const wallX = (dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX) - 0.16;
+    const warningW = Math.max(0.75, Math.min(1.15, wallX - dims.pitchHalfX - 0.55));
+    const warningStrip = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(warningW, dims.pitchHalfZ * 2 + 1.2)),
+      warningTrackMat
+    );
+    warningStrip.rotation.x = -Math.PI / 2;
+    warningStrip.position.set(wallX - warningW * 0.5 - 0.18, 0.017, 0);
+    bpGroup.add(warningStrip);
+
+    // Subtle infield clay arc tucked cleanly inside the open NE corner apron (never crossing touchlines or stand concrete)
+    if (!dims.isOvalTrackBowl) {
+      const cornerClayR = Math.max(
+        1.1,
+        Math.min(1.85, Math.min(dims.standInnerX - dims.pitchHalfX, dims.standInnerZ - dims.pitchHalfZ) * 0.85)
+      );
+      const infieldArc = new THREE.Mesh(
+        trackGeo(new THREE.CircleGeometry(cornerClayR, 18, 0, Math.PI * 0.55)),
+        infieldClayMat
+      );
+      infieldArc.rotation.x = -Math.PI / 2;
+      infieldArc.rotation.z = Math.PI * 0.98;
+      infieldArc.position.set(dims.pitchHalfX + 0.45, 0.019, -(dims.pitchHalfZ + 0.45));
+      bpGroup.add(infieldArc);
+    }
+
+    // 2. Classic deep-green ballpark outfield wall + bright yellow home-run coping rail along East end (+X)
+    const wallSpan = dims.isOvalTrackBowl ? dims.pitchHalfZ * 1.55 : dims.straightHalfZ * 1.88;
+    const greenWall = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.28, 1.28, wallSpan)),
+      outfieldGreenMat
+    );
+    greenWall.position.set(wallX, 0.64, 0);
+    const yellowCoping = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.34, 0.14, wallSpan + 0.08)),
+      homeRunRailMat
+    );
+    yellowCoping.position.set(wallX, 1.32, 0);
+    bpGroup.add(greenWall, yellowCoping);
+
+    // Crisp white ballpark outfield distance markers (314 / 385 / 408 / 318)
+    const distTex = trackTex(
+      createCurvaBannerTexture('314  ·  385  ·  408  ·  318', '#14532D', '#FACC15', '#FFFFFF', 26)
+    );
+    const distPanel = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(Math.min(wallSpan * 0.72, 11.2), 0.54)),
+      trackMat(new THREE.MeshBasicMaterial({ map: distTex }))
+    );
+    distPanel.rotation.y = -Math.PI / 2;
+    distPanel.position.set(wallX - 0.16, 0.84, 0);
+    bpGroup.add(distPanel);
+
+    // 3. Classic Yankee-style white upper-deck architectural frieze hugging the North grandstand roof overhang
+    if (!dims.isOvalTrackBowl) {
+      const northFriezeSpan = dims.straightHalfX * 2 + 0.2;
+      const friezeZ = -(dims.standInnerZ + dims.standDepth * 0.22);
+      const friezeY = dims.standHeight + 1.05;
+      const friezeBeam = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(northFriezeSpan, 0.48, 0.22)),
+        friezeWhiteMat
+      );
+      friezeBeam.position.set(0, friezeY, friezeZ);
+      bpGroup.add(friezeBeam);
+      // Scalloped gothic-arch frieze teeth along the upper-deck rim
+      const toothCount = Math.max(10, Math.floor(northFriezeSpan / 1.4));
+      const toothGeo = trackGeo(new THREE.BoxGeometry(0.4, 0.42, 0.24));
+      for (let t = 0; t < toothCount; t++) {
+        const tx =
+          -northFriezeSpan * 0.47 +
+          (t / Math.max(1, toothCount - 1)) * (northFriezeSpan * 0.94);
+        const tooth = new THREE.Mesh(toothGeo, friezeWhiteMat);
+        tooth.position.set(tx, friezeY - 0.38, friezeZ);
+        bpGroup.add(tooth);
+      }
+    }
+
+    // 4. Towering classic ballpark center-field scoreboard anchored directly into the East outfield stand rear wall
+    const boardX =
+      (dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX) + dims.standDepth + 0.32;
+    const boardBaseY = dims.awayHeight + 0.65;
+    const pylonBottomY = dims.awayHeight * 0.55;
+    const pylonTopY = boardBaseY + 2.6;
+    const pylonH = Math.max(2.6, pylonTopY - pylonBottomY);
+    for (const bz of [-3.3, 3.3]) {
+      const pylon = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.44, pylonH, 0.44)),
+        ballparkDarkMat
+      );
+      pylon.position.set(boardX, pylonBottomY + pylonH * 0.5, bz);
+      bpGroup.add(pylon);
+    }
+    const boardHousing = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.55, 2.95, 8.4)),
+      ballparkDarkMat
+    );
+    boardHousing.position.set(boardX, boardBaseY + 2.95, 0);
+    const boardTrim = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.62, 0.26, 8.6)),
+      friezeWhiteMat
+    );
+    boardTrim.position.set(boardX, boardBaseY + 4.48, 0);
+    const boardScreen = new THREE.Mesh(
+      trackGeo(new THREE.PlaneGeometry(7.6, 2.2)),
+      ballparkGlowMat
+    );
+    boardScreen.rotation.y = -Math.PI / 2;
+    boardScreen.position.set(boardX - 0.3, boardBaseY + 2.95, 0);
+    bpGroup.add(boardHousing, boardTrim, boardScreen);
+
+    scene.add(bpGroup);
   }
 
   // Smooth Lofted Curved Corner Bowl Connectors — exact height match under corner seats (ZERO clipping!)
@@ -7386,6 +7746,17 @@ export function buildStadiumWebGLScene(
     const isUltraStrike = rareType === 'ultra_strike';
     const isLegendMode = rareType === 'club_legend_testimonial';
 
+    // Exterior matchday walking fans: scale smoothly with occupancy; strictly 0 in Venue emptyBowl mode
+    const activeWalkers = computeExteriorWalkerCount({
+      maxWalkers: exteriorRig.maxWalkers,
+      occPct: opts.occPct,
+      emptyBowl: opts.emptyBowl,
+      isMatchdayActive: opts.isMatchdayActive,
+      isStadiumBan,
+      isUltraStrike,
+    });
+    exteriorRig.animateWalkers(tSec, activeWalkers);
+
     const isWC = currentWorldCupActive;
     const effectiveGoalSide: GoalCelebrationSide = opts.isGoal
       ? opts.goalSide === undefined
@@ -8200,6 +8571,7 @@ export function buildStadiumWebGLScene(
 
     // 4. Instanced stadium bowl seating colors (in-place buffer update, < 0.3ms)
     applySeatColorsInPlace(pal.seatPrimaryHex, pal.seatSecondaryHex, currentSeatPattern);
+    exteriorRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
   };
 
   const updateSeatAppearance = (pattern: StadiumSeatPattern, ultrasStanding: boolean) => {
@@ -8252,6 +8624,7 @@ export function buildStadiumWebGLScene(
     for (const p of awayPlayers) {
       if (!p.isGk && !p.jerseyMat.map) p.jerseyMat.color.copy(col);
     }
+    exteriorRig.updateAwayColor(resolvedHex);
   };
 
   let homeKitCanvas: HTMLCanvasElement | null = null;
@@ -8489,6 +8862,9 @@ export function buildStadiumWebGLScene(
     updateAwayKit,
     updateStadiumColors,
     updateSeatAppearance,
+    exteriorAmenityTier: exteriorPlan.tier,
+    exteriorAmenityCount: exteriorPlan.amenities.length,
+    getActiveExteriorWalkerCount: exteriorRig.getActiveWalkerCount,
     dispose,
   };
 

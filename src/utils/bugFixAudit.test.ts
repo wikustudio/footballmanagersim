@@ -497,16 +497,14 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
     const earlyPromoRes = promoteProspectToSenior(incubatingProspect, 75, 3, true);
     expect(earlyPromoRes.netGain).toBe(2); // 3 - 1 integrationCost = 2
 
-    // 4. Verify OvrModal delegates to buildSeasonOvrBreakdown and DashboardHeader share unified OVR fallback and matchday modifier display
+    // 4. Verify OvrModal delegates to buildSeasonOvrBreakdown and shares unified OVR fallback
     const ovrModalSrc = fs.readFileSync('src/components/OvrModal.tsx', 'utf-8');
     const ovrHelpersSrc = fs.readFileSync('src/engine/ovrAndYouthHelpers.ts', 'utf-8');
-    const headerSrc = fs.readFileSync('src/components/DashboardHeader.tsx', 'utf-8');
     const youthModalSrc = fs.readFileSync('src/components/YouthModal.tsx', 'utf-8');
 
     expect(ovrModalSrc).toContain('Effective Matchday OVR');
     expect(ovrModalSrc).toContain('buildSeasonOvrBreakdown(state)');
     expect(ovrHelpersSrc).toContain('state.lastOvr !== undefined');
-    expect(headerSrc).toContain('const prevOvrRaw = state.lastOvr !== undefined');
     expect(youthModalSrc).toContain('Call Up Early');
     expect(youthModalSrc).toContain('isSquadFull');
 

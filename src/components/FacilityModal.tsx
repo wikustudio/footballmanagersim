@@ -2,8 +2,9 @@ import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
 import { GameState, Language } from '../types';
 import { t as tr } from '../data/translations';
-import { formatMoney, getAcademyCallUpCap, getAcademyScoutCap, getLeagueScaledVal, getAcademySolidarityDividendK } from '../data/gameConstants';
+import { formatMoney, getAcademyCallUpCap, getAcademyScoutCap, getAcademySolidarityDividendK } from '../data/gameConstants';
 import { YOUTH_ACADEMY_MILESTONES, MEDICAL_CENTER_MILESTONES } from '../engine/seasonSimEngine';
+import { computeFacilityUpkeepPreview, getTotalSeasonFacilityProjects } from '../engine/facilityHelpers';
 
 export interface FacilityModalProps {
   type: 'academy' | 'medical';
@@ -37,25 +38,11 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
   }, []);
 
   const isAcademy = type === 'academy';
-  const currentLevel = isAcademy
-    ? Math.max(1, Math.min(5, state.club.academyLevel || 1))
-    : Math.max(1, Math.min(5, state.club.medicalLevel || 1));
-  const nextLevel = Math.min(5, currentLevel + 1);
-  const isMax = currentLevel >= 5;
-  const baseUpkeepUnit = getLeagueScaledVal(state.club.tier || 1, 250, state.club.country || 'GER');
-  const heritageMult = state.clubIdentity === 'heritage' ? 0.8 : 1.0;
-  const dialMult = isAcademy ? 1 + Math.max(0, Math.min(50, state.academyScoutingDial ?? 0)) / 100 : 1.0;
-  const currentUpkeep = Math.round(Math.floor(baseUpkeepUnit * Math.pow(1.5, currentLevel - 1) * dialMult) * heritageMult);
-  const newUpkeep = Math.round(Math.floor(baseUpkeepUnit * Math.pow(1.5, nextLevel - 1) * dialMult) * heritageMult);
+  const { currentLevel, nextLevel, isMax, currentUpkeep, newUpkeep } = computeFacilityUpkeepPreview(state, type);
   const thisFacilityUpgraded = isAcademy
     ? (state.academyUpgradedThisSeason || 0) >= 1
     : (state.medicalUpgradedThisSeason || 0) >= 1;
-  const totalProjects = Math.max(
-    state.facilitiesUpgradedThisSeason || 0,
-    (state.stadiumExpandedThisSeason || 0) +
-      (state.academyUpgradedThisSeason || 0) +
-      (state.medicalUpgradedThisSeason || 0)
-  );
+  const totalProjects = getTotalSeasonFacilityProjects(state);
   const callUpCap = getAcademyCallUpCap(currentLevel);
   const scoutCap = getAcademyScoutCap(currentLevel);
   const milestones = isAcademy ? YOUTH_ACADEMY_MILESTONES : MEDICAL_CENTER_MILESTONES;

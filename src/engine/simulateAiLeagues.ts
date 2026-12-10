@@ -338,7 +338,8 @@ function* simulateAiLeaguesGen(
       if (!isGiant && c.tier >= 2 && Math.random() < 0.08) {
         ovrShift += Math.floor(Math.random() * 3) + 1; // +1 to +3
       }
-      newOvr = Math.max(1, Math.min(96, c.baseOvr + ovrShift));
+      const minClubOvrFloor = Math.min(10, Math.max(8, c.baseOvr || 10));
+      newOvr = Math.max(minClubOvrFloor, Math.min(96, c.baseOvr + ovrShift));
     }
 
     const facProg = getAiFacilityProgression(newOvr, c.tier, isGiant, c.isInsolventGiant);

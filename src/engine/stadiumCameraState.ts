@@ -1,0 +1,246 @@
+import type { CameraAngle } from '../types';
+
+export interface Vec3Tuple {
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface OrthoPresetLike {
+  pos: Vec3Tuple;
+  target: Vec3Tuple;
+  zoom: number;
+}
+
+export interface PerspPresetLike {
+  pos: Vec3Tuple;
+  target: Vec3Tuple;
+}
+
+export interface PersistedStadiumCameraPose {
+  /** Whether the user has explicitly zoomed, orbited, or enabled auto-spin since last Reset View */
+  userModified: boolean;
+  /** User's chosen zoom relative to the stadium's default ortho preset zoom (1.0 = default) */
+  orthoZoomMultiplier: number;
+  /** Unit direction vector from target -> camera for orthographic view */
+  orthoDir: Vec3Tuple;
+  /** Orbit radius normalized by frustumScale for orthographic view */
+  orthoNormDist: number;
+  /** Target offset relative to preset target for orthographic view */
+  orthoTargetOffset: Vec3Tuple;
+  /** Unit direction vector from target -> camera for perspective endzone view */
+  perspDir: Vec3Tuple;
+  /** Distance multiplier relative to the default perspective preset distance (1.0 = default) */
+  perspDistMultiplier: number;
+  /** Whether 360° auto-spin is active */
+  autoSpin: boolean;
+  /** Last active camera angle when pose was saved */
+  cameraAngle: CameraAngle;
+}
+
+export interface ResolvedCameraSwapPose {
+  orthoPos: Vec3Tuple;
+  orthoTarget: Vec3Tuple;
+  orthoZoom: number;
+  perspPos: Vec3Tuple;
+  perspTarget: Vec3Tuple;
+  autoSpin: boolean;
+}
+
+const ORTHO_MIN_ZOOM = 0.52;
+const ORTHO_MAX_ZOOM = 2.8;
+
+/**
+ * Module-scoped session store keyed by view context ('matchday' | 'venue')
+ * so camera zoom & orbit settings persist across Home <-> Away fixture swaps,
+ * tab switches, and season transitions until the user explicitly resets the view.
+ */
+const persistedCameraByContext = new Map<string, PersistedStadiumCameraPose>();
+
+export function getPersistedStadiumCameraPose(
+  contextKey: string
+): PersistedStadiumCameraPose | null {
+  const existing = persistedCameraByContext.get(contextKey);
+  if (!existing) return null;
+  return {
+    ...existing,
+    orthoDir: { ...existing.orthoDir },
+    orthoTargetOffset: { ...existing.orthoTargetOffset },
+    perspDir: { ...existing.perspDir },
+  };
+}
+
+export function setPersistedStadiumCameraPose(
+  contextKey: string,
+  pose: PersistedStadiumCameraPose
+): void {
+  persistedCameraByContext.set(contextKey, {
+    ...pose,
+    orthoDir: { ...pose.orthoDir },
+    orthoTargetOffset: { ...pose.orthoTargetOffset },
+    perspDir: { ...pose.perspDir },
+  });
+}
+
+export function clearPersistedStadiumCameraPose(contextKey: string): void {
+  persistedCameraByContext.delete(contextKey);
+}
+
+export function clearAllPersistedStadiumCameraPoses(): void {
+  persistedCameraByContext.clear();
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, v));
+}
+
+function vecLen(v: Vec3Tuple): number {
+  return Math.hypot(v.x, v.y, v.z);
+}
+
+function subVec(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
+  return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z };
+}
+
+function addVec(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
+  return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z };
+}
+
+function normalizeVec(v: Vec3Tuple, fallback: Vec3Tuple): Vec3Tuple {
+  const len = vecLen(v);
+  if (len < 1e-5) return { ...fallback };
+  return { x: v.x / len, y: v.y / len, z: v.z / len };
+}
+
+/**
+ * Captures the live camera pose normalized against the active stadium's frustumScale and preset,
+ * so the exact visual framing & zoom level transfer seamlessly to any other stadium size (1k–150k).
+ */
+export function captureNormalizedCameraPose(params: {
+  orthoPos: Vec3Tuple;
+  orthoTarget: Vec3Tuple;
+  orthoZoom: number;
+  orthoPreset: OrthoPresetLike;
+  perspPos: Vec3Tuple;
+  perspTarget: Vec3Tuple;
+  perspPreset: PerspPresetLike;
+  frustumScale: number;
+  autoSpin: boolean;
+  cameraAngle: CameraAngle;
+  userModified: boolean;
+}): PersistedStadiumCameraPose {
+  const safeScale = Math.max(0.4, params.frustumScale);
+  const orthoOffset = subVec(params.orthoPos, params.orthoTarget);
+  const orthoDefaultOffset = subVec(params.orthoPreset.pos, params.orthoPreset.target);
+  const orthoDist = Math.max(4, vecLen(orthoOffset));
+  const orthoDir = normalizeVec(orthoOffset, normalizeVec(orthoDefaultOffset, { x: -0.25, y: 0.65, z: 0.71 }));
+  const orthoZoomMultiplier = clamp(
+    params.orthoZoom / Math.max(0.2, params.orthoPreset.zoom),
+    0.3,
+    3.5
+  );
+
+  const perspOffset = subVec(params.perspPos, params.perspTarget);
+  const perspDefaultOffset = subVec(params.perspPreset.pos, params.perspPreset.target);
+  const perspDefaultDist = Math.max(8, vecLen(perspDefaultOffset));
+  const perspDist = Math.max(8, vecLen(perspOffset));
+  const perspDir = normalizeVec(perspOffset, normalizeVec(perspDefaultOffset, { x: -0.92, y: 0.3, z: 0.24 }));
+  const perspDistMultiplier = clamp(perspDist / perspDefaultDist, 0.35, 3.0);
+
+  return {
+    userModified: params.userModified,
+    orthoZoomMultiplier,
+    orthoDir,
+    orthoNormDist: orthoDist / safeScale,
+    orthoTargetOffset: subVec(params.orthoTarget, params.orthoPreset.target),
+    perspDir,
+    perspDistMultiplier,
+    autoSpin: params.autoSpin,
+    cameraAngle: params.cameraAngle,
+  };
+}
+
+/**
+ * Resolves the target Orthographic & Perspective camera poses when swapping stadiums
+ * (e.g. Home <-> Away matchday swaps during live simulation, or stadium upgrades/style changes).
+ *
+ * - If the user has NOT modified the camera, cleanly frames the new stadium's default preset.
+ * - If the user HAS zoomed, orbited, or toggled auto-spin, preserves their exact zoom level,
+ *   orbit angle, and spin state scaled proportionally to the new stadium's footprint.
+ */
+export function resolveCameraPoseForStadiumSwap(params: {
+  savedPose: PersistedStadiumCameraPose | null;
+  nextOrthoPreset: OrthoPresetLike;
+  nextPerspPreset: PerspPresetLike;
+  nextFrustumScale: number;
+  minZoom?: number;
+  maxZoom?: number;
+  perspMinDistance?: number;
+  perspMaxDistance?: number;
+}): ResolvedCameraSwapPose {
+  const minZoom = params.minZoom ?? ORTHO_MIN_ZOOM;
+  const maxZoom = params.maxZoom ?? ORTHO_MAX_ZOOM;
+  const minDist = params.perspMinDistance ?? 12;
+  const maxDist = params.perspMaxDistance ?? 80;
+  const { savedPose, nextOrthoPreset, nextPerspPreset } = params;
+
+  if (!savedPose || !savedPose.userModified) {
+    return {
+      orthoPos: { ...nextOrthoPreset.pos },
+      orthoTarget: { ...nextOrthoPreset.target },
+      orthoZoom: clamp(nextOrthoPreset.zoom, minZoom, maxZoom),
+      perspPos: { ...nextPerspPreset.pos },
+      perspTarget: { ...nextPerspPreset.target },
+      autoSpin: false,
+    };
+  }
+
+  const safeScale = Math.max(0.4, params.nextFrustumScale);
+  const orthoTarget = addVec(nextOrthoPreset.target, savedPose.orthoTargetOffset);
+  const orthoDist = Math.max(12, savedPose.orthoNormDist * safeScale);
+  const orthoPos: Vec3Tuple = {
+    x: orthoTarget.x + savedPose.orthoDir.x * orthoDist,
+    y: Math.max(2, orthoTarget.y + savedPose.orthoDir.y * orthoDist),
+    z: orthoTarget.z + savedPose.orthoDir.z * orthoDist,
+  };
+  const orthoZoom = clamp(nextOrthoPreset.zoom * savedPose.orthoZoomMultiplier, minZoom, maxZoom);
+
+  const nextPerspDefaultDist = Math.max(
+    minDist,
+    vecLen(subVec(nextPerspPreset.pos, nextPerspPreset.target))
+  );
+  const perspDist = clamp(nextPerspDefaultDist * savedPose.perspDistMultiplier, minDist, maxDist);
+  const perspTarget = { ...nextPerspPreset.target };
+  const perspPos: Vec3Tuple = {
+    x: perspTarget.x + savedPose.perspDir.x * perspDist,
+    y: Math.max(2.5, perspTarget.y + savedPose.perspDir.y * perspDist),
+    z: perspTarget.z + savedPose.perspDir.z * perspDist,
+  };
+
+  return {
+    orthoPos,
+    orthoTarget,
+    orthoZoom,
+    perspPos,
+    perspTarget,
+    autoSpin: savedPose.autoSpin,
+  };
+}
+
+/**
+ * Computes the target zoom when switching between Orthographic camera angle presets
+ * (Broadcast / Top-Down / Inspection): preserves the user's current zoom multiplier
+ * instead of snapping back to 1.0x.
+ */
+export function resolvePresetSwitchOrthoZoom(params: {
+  nextPresetZoom: number;
+  userZoomMultiplier: number;
+  userModified: boolean;
+  minZoom?: number;
+  maxZoom?: number;
+}): number {
+  const minZoom = params.minZoom ?? ORTHO_MIN_ZOOM;
+  const maxZoom = params.maxZoom ?? ORTHO_MAX_ZOOM;
+  const mult = params.userModified ? params.userZoomMultiplier : 1;
+  return clamp(params.nextPresetZoom * mult, minZoom, maxZoom);
+}

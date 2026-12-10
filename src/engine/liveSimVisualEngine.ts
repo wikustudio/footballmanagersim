@@ -142,25 +142,36 @@ export const getClubCampusColors = (club?: Partial<Club> | null): ClubCampusPale
   let secondary = luma >= 195 ? '#18191F' : '#FFFFFF';
   let accent = luma >= 195 ? '#D97706' : '#F59E0B';
 
-  if (nameLower.includes('barcelona') || nameLower.includes('catalunya')) {
+  const country = (club?.country || '').toUpperCase();
+  const isEsp = !country || country === 'ESP';
+  const isGer = !country || country === 'GER';
+  const isIta = !country || country === 'ITA';
+  const isSco = !country || country === 'SCO';
+  const isPor = !country || country === 'POR';
+
+  if (isEsp && (nameLower === 'barcelona' || nameLower === 'fc barcelona' || nameLower.includes('catalunya'))) {
     secondary = '#A50044';
     accent = '#FBBF24';
-  } else if (nameLower.includes('real madrid') || nameLower.includes('madrid white')) {
+  } else if (isEsp && (nameLower.includes('real madrid') || nameLower.includes('madrid white') || nameLower.includes('madrid blancos'))) {
     secondary = '#00529F';
     accent = '#F59E0B';
-  } else if (nameLower.includes('athletic') || nameLower.includes('bilbao')) {
+  } else if (isEsp && (nameLower.includes('athletic bilbao') || nameLower.includes('athletic club') || nameLower.includes('bilbao'))) {
     secondary = '#FFFFFF';
     accent = '#18191F';
-  } else if (nameLower.includes('dortmund')) {
+  } else if (isGer && (nameLower.includes('borussia dortmund') || nameLower.includes('prussia dortmund') || nameLower === 'dortmund')) {
     secondary = '#18191F';
     accent = '#FDE100';
-  } else if (nameLower.includes('inter') || nameLower.includes('milan (b)')) {
+  } else if (isIta && (nameLower === 'inter' || nameLower.includes('inter milan') || nameLower.includes('internazionale') || nameLower.includes('milano nerazzurro') || nameLower.includes('milan (b)'))) {
     secondary = '#0F172A';
     accent = '#FBBF24';
-  } else if (nameLower.includes('ac milan') || nameLower.includes('milan (r)')) {
+  } else if (isIta && (nameLower.includes('ac milan') || nameLower.includes('milano rossonero') || nameLower.includes('milan (r)'))) {
     secondary = '#111827';
     accent = '#EF4444';
-  } else if (nameLower.includes('celtic') || nameLower.includes('sporting') || nameLower.includes('magdeburg')) {
+  } else if (
+    (isSco && (nameLower === 'celtic' || nameLower === 'celtic fc' || nameLower.includes('glasgow green'))) ||
+    (isPor && (nameLower.includes('sporting cp') || nameLower.includes('sporting clube de portugal') || nameLower.includes('lisboa verde'))) ||
+    (isGer && (nameLower.includes('elbe magdeburg') || /^1\.\s*fc\s*magdeburg(\s+ii)?$/i.test(nameLower)))
+  ) {
     secondary = '#FFFFFF';
     accent = '#F59E0B';
   }
@@ -195,77 +206,109 @@ const KNOWN_RESERVE_GROUNDS: Record<string, string> = {
   'porto b': 'Estádio Luís Filipe Menezes',
 };
 
-const KNOWN_CLUB_STADIUMS: Array<{ match: string; stadium: string }> = [
-  { match: 'belenenses', stadium: 'Estádio do Restelo' },
-  { match: 'benfica', stadium: 'Estádio da Luz' },
-  { match: 'fc porto', stadium: 'Estádio do Dragão' },
-  { match: 'sporting cp', stadium: 'Estádio José Alvalade' },
-  { match: 'sporting lisbon', stadium: 'Estádio José Alvalade' },
-  { match: 'sc braga', stadium: 'Estádio Municipal de Braga' },
-  { match: 'vitória sc', stadium: 'Estádio D. Afonso Henriques' },
-  { match: 'vitoria sc', stadium: 'Estádio D. Afonso Henriques' },
-  { match: 'boavista', stadium: 'Estádio do Bessa' },
-  { match: 'aucas', stadium: 'Estadio Gonzalo Pozo Ripalda' },
-  { match: 'barcelona sc', stadium: 'Estadio Monumental Isidro Romero Carbo' },
-  { match: 'ldu quito', stadium: 'Estadio Rodrigo Paz Delgado' },
-  { match: 'emelec', stadium: 'Estadio George Capwell' },
-  { match: 'bayern', stadium: 'Allianz Arena' },
-  { match: 'dortmund', stadium: 'Westfalenstadion' },
-  { match: 'schalke', stadium: 'Veltins-Arena' },
-  { match: 'hertha', stadium: 'Olympiastadion Berlin' },
-  { match: 'st. pauli', stadium: 'Millerntor-Stadion' },
-  { match: 'union berlin', stadium: 'An der Alten Försterei' },
-  { match: 'hamburger sv', stadium: 'Volksparkstadion' },
-  { match: 'werder bremen', stadium: 'Weserstadion' },
-  { match: 'eintracht frankfurt', stadium: 'Waldstadion' },
-  { match: '1. fc köln', stadium: 'RheinEnergieStadion' },
-  { match: '1. fc koln', stadium: 'RheinEnergieStadion' },
-  { match: 'stahl brandenburg', stadium: 'Stadion am Quenz' },
-  { match: 'fc brandenburg', stadium: 'Stadion am Quenz' },
-  { match: 'arsenal', stadium: 'Emirates Stadium' },
-  { match: 'liverpool', stadium: 'Anfield' },
-  { match: 'chelsea', stadium: 'Stamford Bridge' },
-  { match: 'manchester united', stadium: 'Old Trafford' },
-  { match: 'manchester city', stadium: 'Etihad Stadium' },
-  { match: 'tottenham', stadium: 'Tottenham Hotspur Stadium' },
-  { match: 'newcastle', stadium: "St James' Park" },
-  { match: 'aston villa', stadium: 'Villa Park' },
-  { match: 'everton', stadium: 'Goodison Park' },
-  { match: 'fc barcelona', stadium: 'Camp Nou' },
-  { match: 'real madrid', stadium: 'Santiago Bernabéu' },
-  { match: 'atlético madrid', stadium: 'Metropolitano' },
-  { match: 'atletico madrid', stadium: 'Metropolitano' },
-  { match: 'athletic club', stadium: 'San Mamés' },
-  { match: 'athletic bilbao', stadium: 'San Mamés' },
-  { match: 'sevilla', stadium: 'Ramón Sánchez-Pizjuán' },
-  { match: 'real betis', stadium: 'Benito Villamarín' },
-  { match: 'valencia', stadium: 'Mestalla' },
-  { match: 'ac milan', stadium: 'San Siro' },
-  { match: 'inter milan', stadium: 'San Siro' },
-  { match: 'internazionale', stadium: 'San Siro' },
-  { match: 'juventus', stadium: 'Allianz Stadium' },
-  { match: 'as roma', stadium: 'Stadio Olimpico' },
-  { match: 'lazio', stadium: 'Stadio Olimpico' },
-  { match: 'napoli', stadium: 'Stadio Diego Armando Maradona' },
-  { match: 'paris saint-germain', stadium: 'Parc des Princes' },
-  { match: 'marseille', stadium: 'Stade Vélodrome' },
-  { match: 'ajax', stadium: 'Johan Cruijff ArenA' },
-  { match: 'feyenoord', stadium: 'De Kuip' },
-  { match: 'psv', stadium: 'Philips Stadion' },
-  { match: 'celtic', stadium: 'Celtic Park' },
-  { match: 'rangers', stadium: 'Ibrox Stadium' },
-  { match: 'boca juniors', stadium: 'La Bombonera' },
-  { match: 'la boca', stadium: 'La Bombonera' },
-  { match: 'river plate', stadium: 'El Monumental' },
-  { match: 'flamengo', stadium: 'Maracanã' },
-  { match: 'fluminense', stadium: 'Maracanã' },
-  { match: 'ldu quito', stadium: 'Estadio Rodrigo Paz Delgado' },
-  { match: 'quito blanca', stadium: 'Estadio Rodrigo Paz Delgado' },
-  { match: 'barcelona sc', stadium: 'Estadio Monumental Banco Pichincha' },
-  { match: 'guayaquil amarilla', stadium: 'Estadio Monumental Banco Pichincha' },
-  { match: 'roma biancoceleste', stadium: 'Stadio Olimpico' },
-  { match: 'roma giallorosso', stadium: 'Stadio Olimpico' },
+interface KnownClubStadiumRule {
+  match: string;
+  stadium: string;
+  country?: string;
+  exclude?: string[];
+  wordBoundary?: boolean;
+  maxTier?: number;
+}
+
+const KNOWN_CLUB_STADIUMS: KnownClubStadiumRule[] = [
+  { match: 'belenenses', stadium: 'Estádio do Restelo', country: 'POR', wordBoundary: true },
+  { match: 'benfica', stadium: 'Estádio da Luz', country: 'POR', wordBoundary: true, maxTier: 2, exclude: ['arronches', 'abrantes', 'castelo branco'] },
+  { match: 'fc porto', stadium: 'Estádio do Dragão', country: 'POR', maxTier: 2 },
+  { match: 'sporting cp', stadium: 'Estádio José Alvalade', country: 'POR', maxTier: 2 },
+  { match: 'sporting lisbon', stadium: 'Estádio José Alvalade', country: 'POR', maxTier: 2 },
+  { match: 'sc braga', stadium: 'Estádio Municipal de Braga', country: 'POR', maxTier: 2 },
+  { match: 'vitória sc', stadium: 'Estádio D. Afonso Henriques', country: 'POR', maxTier: 2 },
+  { match: 'vitoria sc', stadium: 'Estádio D. Afonso Henriques', country: 'POR', maxTier: 2 },
+  { match: 'boavista', stadium: 'Estádio do Bessa', country: 'POR', wordBoundary: true, maxTier: 3 },
+  { match: 'aucas', stadium: 'Estadio Gonzalo Pozo Ripalda', country: 'ECU', wordBoundary: true },
+  { match: 'barcelona sc', stadium: 'Estadio Monumental Banco Pichincha', country: 'ECU' },
+  { match: 'guayaquil amarilla', stadium: 'Estadio Monumental Banco Pichincha', country: 'ECU' },
+  { match: 'ldu quito', stadium: 'Estadio Rodrigo Paz Delgado', country: 'ECU' },
+  { match: 'quito blanca', stadium: 'Estadio Rodrigo Paz Delgado', country: 'ECU' },
+  { match: 'emelec', stadium: 'Estadio George Capwell', country: 'ECU', wordBoundary: true },
+  { match: 'bayern', stadium: 'Allianz Arena', country: 'GER', wordBoundary: true, maxTier: 2, exclude: ['hof', 'alzenau'] },
+  { match: 'dortmund', stadium: 'Westfalenstadion', country: 'GER', wordBoundary: true, maxTier: 2, exclude: ['asc 09', 'west 08', 'türkspor', 'turkspor'] },
+  { match: 'schalke', stadium: 'Veltins-Arena', country: 'GER', wordBoundary: true, maxTier: 3 },
+  { match: 'hertha', stadium: 'Olympiastadion Berlin', country: 'GER', wordBoundary: true, maxTier: 3, exclude: ['06', 'zehlendorf', 'wiesbach'] },
+  { match: 'st. pauli', stadium: 'Millerntor-Stadion', country: 'GER', maxTier: 3 },
+  { match: 'union berlin', stadium: 'An der Alten Försterei', country: 'GER', maxTier: 3 },
+  { match: 'hamburger sv', stadium: 'Volksparkstadion', country: 'GER', maxTier: 3 },
+  { match: 'werder bremen', stadium: 'Weserstadion', country: 'GER', maxTier: 3 },
+  { match: 'eintracht frankfurt', stadium: 'Waldstadion', country: 'GER', maxTier: 3 },
+  { match: '1. fc köln', stadium: 'RheinEnergieStadion', country: 'GER', maxTier: 3 },
+  { match: '1. fc koln', stadium: 'RheinEnergieStadion', country: 'GER', maxTier: 3 },
+  { match: 'stahl brandenburg', stadium: 'Stadion am Quenz', country: 'GER' },
+  { match: 'fc brandenburg', stadium: 'Stadion am Quenz', country: 'GER' },
+  { match: 'arsenal', stadium: 'Emirates Stadium', country: 'ENG', wordBoundary: true, maxTier: 2 },
+  { match: 'liverpool blue', stadium: 'Goodison Park', country: 'ENG', maxTier: 2 },
+  { match: 'liverpool', stadium: 'Anfield', country: 'ENG', wordBoundary: true, maxTier: 2, exclude: ['blue', 'everton'] },
+  { match: 'chelsea', stadium: 'Stamford Bridge', country: 'ENG', wordBoundary: true, maxTier: 2 },
+  { match: 'manchester united', stadium: 'Old Trafford', country: 'ENG', maxTier: 2, exclude: ['fc united', 'united red'] },
+  { match: 'manchester city', stadium: 'Etihad Stadium', country: 'ENG', maxTier: 2 },
+  { match: 'tottenham', stadium: 'Tottenham Hotspur Stadium', country: 'ENG', wordBoundary: true, maxTier: 2 },
+  { match: 'newcastle', stadium: "St James' Park", country: 'ENG', wordBoundary: true, maxTier: 2, exclude: ['jets', 'hunter'] },
+  { match: 'aston villa', stadium: 'Villa Park', country: 'ENG', maxTier: 2 },
+  { match: 'everton', stadium: 'Goodison Park', country: 'ENG', wordBoundary: true, maxTier: 2 },
+  { match: 'fc barcelona', stadium: 'Camp Nou', country: 'ESP', maxTier: 2 },
+  { match: 'real madrid', stadium: 'Santiago Bernabéu', country: 'ESP', maxTier: 2 },
+  { match: 'atlético madrid', stadium: 'Metropolitano', country: 'ESP', maxTier: 2 },
+  { match: 'atletico madrid', stadium: 'Metropolitano', country: 'ESP', maxTier: 2 },
+  { match: 'athletic club', stadium: 'San Mamés', country: 'ESP', maxTier: 2 },
+  { match: 'athletic bilbao', stadium: 'San Mamés', country: 'ESP', maxTier: 2 },
+  { match: 'sevilla verde', stadium: 'Benito Villamarín', country: 'ESP', maxTier: 2 },
+  { match: 'sevilla', stadium: 'Ramón Sánchez-Pizjuán', country: 'ESP', wordBoundary: true, maxTier: 2, exclude: ['verde', 'betis'] },
+  { match: 'real betis', stadium: 'Benito Villamarín', country: 'ESP', maxTier: 2 },
+  { match: 'valencia', stadium: 'Mestalla', country: 'ESP', wordBoundary: true, maxTier: 2 },
+  { match: 'ac milan', stadium: 'San Siro', country: 'ITA', maxTier: 2 },
+  { match: 'inter milan', stadium: 'San Siro', country: 'ITA', maxTier: 2 },
+  { match: 'internazionale', stadium: 'San Siro', country: 'ITA', maxTier: 2 },
+  { match: 'juventus', stadium: 'Allianz Stadium', country: 'ITA', wordBoundary: true, maxTier: 2 },
+  { match: 'as roma', stadium: 'Stadio Olimpico', country: 'ITA', maxTier: 2 },
+  { match: 'lazio', stadium: 'Stadio Olimpico', country: 'ITA', wordBoundary: true, maxTier: 2 },
+  { match: 'napoli', stadium: 'Stadio Diego Armando Maradona', country: 'ITA', wordBoundary: true, maxTier: 2 },
+  { match: 'paris saint-germain', stadium: 'Parc des Princes', country: 'FRA', maxTier: 2 },
+  { match: 'marseille', stadium: 'Stade Vélodrome', country: 'FRA', wordBoundary: true, maxTier: 2, exclude: ['nord', 'marignane', 'consulat', 'athlético'] },
+  { match: 'ajax', stadium: 'Johan Cruijff ArenA', country: 'NED', wordBoundary: true, maxTier: 2 },
+  { match: 'feyenoord', stadium: 'De Kuip', country: 'NED', wordBoundary: true, maxTier: 2 },
+  { match: 'psv', stadium: 'Philips Stadion', country: 'NED', wordBoundary: true, maxTier: 2 },
+  { match: 'celtic', stadium: 'Celtic Park', country: 'SCO', wordBoundary: true, maxTier: 2 },
+  { match: 'rangers', stadium: 'Ibrox Stadium', country: 'SCO', wordBoundary: true, maxTier: 2, exclude: ['cove', 'queens park', 'berwick'] },
+  { match: 'boca juniors', stadium: 'La Bombonera', country: 'ARG', maxTier: 2 },
+  { match: 'la boca', stadium: 'La Bombonera', country: 'ARG', maxTier: 2 },
+  { match: 'river plate', stadium: 'El Monumental', country: 'ARG', maxTier: 2 },
+  { match: 'flamengo', stadium: 'Maracanã', country: 'BRA', wordBoundary: true, maxTier: 2 },
+  { match: 'fluminense', stadium: 'Maracanã', country: 'BRA', wordBoundary: true, maxTier: 2 },
+  { match: 'roma biancoceleste', stadium: 'Stadio Olimpico', country: 'ITA', maxTier: 2 },
+  { match: 'roma giallorosso', stadium: 'Stadio Olimpico', country: 'ITA', maxTier: 2 },
 ];
+
+const escapeRegExp = (str: string): string => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const matchesKnownClubStadiumRule = (
+  lowerName: string,
+  club: Partial<Club>,
+  rule: KnownClubStadiumRule
+): boolean => {
+  if (rule.country && club.country && club.country.toUpperCase() !== rule.country) {
+    return false;
+  }
+  if (rule.maxTier != null && typeof club.tier === 'number' && club.tier > rule.maxTier) {
+    return false;
+  }
+  if (rule.exclude && rule.exclude.some((ex) => lowerName.includes(ex))) {
+    return false;
+  }
+  if (rule.wordBoundary) {
+    const regex = new RegExp(`(^|[^a-z0-9])${escapeRegExp(rule.match)}($|[^a-z0-9])`, 'i');
+    return regex.test(lowerName);
+  }
+  return lowerName.includes(rule.match);
+};
 
 export const getEffectiveStadiumName = (
   club?: Partial<Club> | null,
@@ -300,7 +343,7 @@ export const getEffectiveStadiumName = (
   }
 
   const lowerName = name.toLowerCase();
-  const known = KNOWN_CLUB_STADIUMS.find((entry) => lowerName.includes(entry.match));
+  const known = KNOWN_CLUB_STADIUMS.find((entry) => matchesKnownClubStadiumRule(lowerName, club, entry));
   if (known) {
     return known.stadium;
   }

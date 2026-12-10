@@ -2471,7 +2471,12 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 </p>
               </div>
               <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">
-                {(state.academyUpgradedThisSeason || 0) + (state.medicalUpgradedThisSeason || 0)}/2 this yr
+                {Math.max(
+                  state.facilitiesUpgradedThisSeason || 0,
+                  (state.stadiumExpandedThisSeason || 0) +
+                    (state.academyUpgradedThisSeason || 0) +
+                    (state.medicalUpgradedThisSeason || 0)
+                )}/2 this yr
               </span>
             </div>
 

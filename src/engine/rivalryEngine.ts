@@ -1,5 +1,5 @@
 import { Club, GameState } from '../types';
-import { CANADIAN_MLS_CLUB_IDS } from '../data/gameConstants';
+import { CANADIAN_MLS_CLUB_IDS, isReserveClub } from '../data/gameConstants';
 import { simplifyClubName } from './moddingEngine';
 
 export type RivalState = NonNullable<GameState['currentRival']>;
@@ -17,15 +17,15 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'Revierderby',
     country: 'GER',
-    clubAKeywords: ['dortmund', 'westphalia yellow', 'bvb'],
+    clubAKeywords: ['borussia dortmund', 'prussia dortmund', 'westphalia yellow', 'bvb'],
     clubBKeywords: ['schalke', 'gelsenkirchen', 'ruhr royal'],
     descEn: 'The fiery Revierderby divides the Ruhr valley—supporters demand total supremacy over their closest foes.',
   },
   {
     derbyName: 'Der Klassiker',
     country: 'GER',
-    clubAKeywords: ['bayern', 'bavaria münchen', 'bavaria munchen', 'munich red'],
-    clubBKeywords: ['dortmund', 'westphalia yellow', 'bvb'],
+    clubAKeywords: ['fc bayern münchen', 'fc bayern munchen', 'bayern munich', 'bavaria münchen', 'bavaria munchen', 'munich red'],
+    clubBKeywords: ['borussia dortmund', 'prussia dortmund', 'westphalia yellow', 'bvb'],
     descEn: 'Germany’s marquee heavyweight showdown—national bragging rights and title momentum are always on the line.',
   },
   {
@@ -38,42 +38,42 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'Nordderby',
     country: 'GER',
-    clubAKeywords: ['werder bremen', 'weser bremen', 'bremen green', 'bremen'],
+    clubAKeywords: ['werder bremen', 'weser bremen', 'bremen green'],
     clubBKeywords: ['hamburger sv', 'hanseat hamburg', 'hsv', 'hamburg blue'],
     descEn: 'Northern Germany’s oldest and fiercest football rivalry—every duel echoes across the Weser and Elbe.',
   },
   {
     derbyName: 'Berliner Stadtderby',
     country: 'GER',
-    clubAKeywords: ['hertha', 'spree berlin', 'berlin blue'],
+    clubAKeywords: ['hertha bsc', 'spree berlin', 'berlin blue'],
     clubBKeywords: ['union berlin', 'köpenick', 'berlin iron'],
     descEn: 'East meets West in the German capital—an unforgettable clash of city pride and terrace passion.',
   },
   {
     derbyName: 'Rheinderby',
     country: 'GER',
-    clubAKeywords: ['köln', 'koln', 'cologne'],
+    clubAKeywords: ['1. fc köln', '1. fc koln', 'domstadt köln', 'domstadt koln', 'fc cologne'],
     clubBKeywords: ['gladbach', 'mönchengladbach', 'monchengladbach', 'leverkusen', 'rhine red-black'],
     descEn: 'A bitter Rhineland derby steeped in decades of history, noise, and local pride.',
   },
   {
     derbyName: 'Niedersachsen-Derby',
     country: 'GER',
-    clubAKeywords: ['hannover'],
+    clubAKeywords: ['hannover 96'],
     clubBKeywords: ['braunschweig'],
     descEn: 'Lower Saxony’s fiercest historical clash—bragging rights between Hannover and Braunschweig run generations deep.',
   },
   {
     derbyName: 'Münchner Stadtderby',
     country: 'GER',
-    clubAKeywords: ['1860', 'münchen 1860', 'munich 1860'],
-    clubBKeywords: ['bayern', 'bavaria münchen', 'bavaria munchen', 'munich red', 'unterhaching'],
+    clubAKeywords: ['1860', 'münchen 1860', 'munich 1860', 'münchen sechzig'],
+    clubBKeywords: ['fc bayern münchen', 'fc bayern munchen', 'bayern munich', 'bavaria münchen', 'bavaria munchen', 'munich red', 'unterhaching'],
     descEn: 'Blue versus Red in Bavaria’s capital—a fiercely contested city rivalry.',
   },
   {
     derbyName: 'Frankenderby',
     country: 'GER',
-    clubAKeywords: ['nürnberg', 'nurnberg', 'nuremberg'],
+    clubAKeywords: ['1. fc nürnberg', '1. fc nurnberg', 'franken nürnberg', 'franken nurnberg', 'nuremberg'],
     clubBKeywords: ['fürth', 'furth', 'greuther'],
     descEn: 'One of Germany’s oldest and most intense local derbies across Franconia.',
   },
@@ -89,27 +89,27 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
     derbyName: 'North London Derby',
     country: 'ENG',
     clubAKeywords: ['arsenal', 'north london red'],
-    clubBKeywords: ['tottenham', 'spurs', 'north east london'],
+    clubBKeywords: ['tottenham', 'spurs', 'north east london', 'north london white'],
     descEn: 'The ferocious North London Derby—supporters measure entire seasons by bragging rights across N5 and N17.',
   },
   {
     derbyName: 'Merseyside Derby',
     country: 'ENG',
-    clubAKeywords: ['liverpool', 'merseyside red'],
-    clubBKeywords: ['everton', 'merseyside blue'],
+    clubAKeywords: ['=liverpool', 'liverpool fc', 'liverpool red', 'merseyside red'],
+    clubBKeywords: ['everton', 'liverpool blue', 'merseyside blue'],
     descEn: 'Separated by Stanley Park, the Merseyside Derby divides families and fills both ends with relentless noise.',
   },
   {
     derbyName: 'North West Derby',
     country: 'ENG',
-    clubAKeywords: ['liverpool', 'merseyside red'],
-    clubBKeywords: ['manchester united', 'man united', 'manchester red'],
+    clubAKeywords: ['=liverpool', 'liverpool fc', 'liverpool red', 'merseyside red'],
+    clubBKeywords: ['=manchester united', '=manchester united fc', 'man united', '=manchester red'],
     descEn: 'English football’s titanic rivalry between its two most decorated clubs.',
   },
   {
     derbyName: 'Manchester Derby',
     country: 'ENG',
-    clubAKeywords: ['manchester united', 'man united', 'manchester red'],
+    clubAKeywords: ['=manchester united', '=manchester united fc', 'man united', '=manchester red'],
     clubBKeywords: ['manchester city', 'man city', 'manchester blue'],
     descEn: 'Red versus Blue for supremacy across Manchester—high stakes, loud away ends, and zero margin for error.',
   },
@@ -144,7 +144,7 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'East Midlands Derby',
     country: 'ENG',
-    clubAKeywords: ['nottingham forest', 'forest'],
+    clubAKeywords: ['nottingham forest', '=nottingham'],
     clubBKeywords: ['derby county', 'leicester'],
     descEn: 'A fierce East Midlands battle where local pride outweighs league position.',
   },
@@ -152,44 +152,44 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'El Clásico',
     country: 'ESP',
-    clubAKeywords: ['real madrid', 'madrid blancos', 'madrid white'],
-    clubBKeywords: ['fc barcelona', 'barcelona', 'catalunya fc'],
+    clubAKeywords: ['real madrid', 'madrid blancos', 'madrid blanco', 'madrid white'],
+    clubBKeywords: ['=barcelona', 'fc barcelona', 'barcelona rojo', 'catalunya fc'],
     descEn: 'The world’s most watched club rivalry—trophies, prestige, and history collide every single meeting.',
   },
   {
     derbyName: 'El Derbi Madrileño',
     country: 'ESP',
     clubAKeywords: ['atlético madrid', 'atletico madrid', 'madrid rojiblanco'],
-    clubBKeywords: ['real madrid', 'madrid blancos', 'madrid white'],
+    clubBKeywords: ['real madrid', 'madrid blancos', 'madrid blanco', 'madrid white'],
     descEn: 'A fierce Madrid capital battle of grit, pride, and city supremacy.',
   },
   {
     derbyName: 'El Gran Derbi',
     country: 'ESP',
-    clubAKeywords: ['sevilla', 'sevilla rojiblanco'],
+    clubAKeywords: ['=sevilla', 'sevilla fc', 'sevilla rojo', 'sevilla rojiblanco'],
     clubBKeywords: ['real betis', 'betis', 'sevilla verde'],
     descEn: 'Seville splits cleanly down the middle in Spain’s most passionate city derby.',
   },
   {
     derbyName: 'Euskal Derbia',
     country: 'ESP',
-    clubAKeywords: ['athletic club', 'athletic bilbao', 'bilbao'],
-    clubBKeywords: ['real sociedad', 'san sebastián', 'san sebastian'],
+    clubAKeywords: ['athletic club', 'athletic bilbao', '=bilbao'],
+    clubBKeywords: ['real sociedad', '=san sebastián', '=san sebastian', 'donostia'],
     descEn: 'The proud Basque Country derby uniting fierce sporting rivalry with electric stadium culture.',
   },
   {
     derbyName: 'Derbi Barceloní',
     country: 'ESP',
-    clubAKeywords: ['espanyol', 'barcelona blue'],
-    clubBKeywords: ['fc barcelona', 'catalunya fc'],
+    clubAKeywords: ['espanyol', 'barcelona azul', 'barcelona blue'],
+    clubBKeywords: ['=barcelona', 'fc barcelona', 'catalunya fc'],
     descEn: 'A tense Catalan city derby where underdogs relish spoiling the giant’s season.',
   },
   // Italy
   {
     derbyName: 'Derby della Madonnina',
     country: 'ITA',
-    clubAKeywords: ['ac milan', 'lombardia red-black', 'milan (r)'],
-    clubBKeywords: ['inter', 'internazionale', 'lombardia blue-black', 'milan (b)'],
+    clubAKeywords: ['ac milan', 'milano rossonero', 'lombardia red-black', 'milan (r)'],
+    clubBKeywords: ['inter milan', 'internazionale', 'milano nerazzurro', 'lombardia blue-black', 'milan (b)'],
     descEn: 'Shared home, divided city—San Siro roars under choreographed curva displays and pyro heat.',
   },
   {
@@ -202,37 +202,37 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: "Derby d'Italia",
     country: 'ITA',
-    clubAKeywords: ['juventus', 'piemonte black-white'],
-    clubBKeywords: ['inter', 'internazionale', 'lombardia blue-black'],
+    clubAKeywords: ['juventus', 'torino bianconero', 'piemonte black-white'],
+    clubBKeywords: ['inter milan', 'internazionale', 'milano nerazzurro', 'lombardia blue-black'],
     descEn: 'Italian football’s fierce northern clash between two historic title heavyweights.',
   },
   {
     derbyName: 'Derby della Mole',
     country: 'ITA',
-    clubAKeywords: ['torino', 'piemonte granata'],
-    clubBKeywords: ['juventus', 'piemonte black-white'],
+    clubAKeywords: ['=torino', 'torino fc', 'torino granata', 'piemonte granata'],
+    clubBKeywords: ['juventus', 'torino bianconero', 'piemonte black-white'],
     descEn: 'Turin’s proud historic city derby fought with relentless grit.',
   },
   {
     derbyName: 'Derby del Sole',
     country: 'ITA',
     clubAKeywords: ['napoli', 'campania blue'],
-    clubBKeywords: ['as roma', 'capitale red-yellow', 'juventus'],
+    clubBKeywords: ['as roma', 'roma giallorosso', 'capitale red-yellow', 'juventus', 'torino bianconero'],
     descEn: 'Passionate southern fire and volcanic stadium noise whenever these rivals meet.',
   },
   // France
   {
     derbyName: 'Le Classique',
     country: 'FRA',
-    clubAKeywords: ['paris saint-germain', 'psg', 'paris blue'],
-    clubBKeywords: ['marseille', 'olympique de marseille', 'marseille sky-blue'],
+    clubAKeywords: ['=paris', 'paris saint-germain', 'psg', 'paris blue'],
+    clubBKeywords: ['=marseille', 'olympique de marseille', 'marseille sky-blue'],
     descEn: 'Paris versus Marseille—France’s fiercest cultural and sporting collision.',
   },
   {
     derbyName: 'Derby Rhône-Alpes',
     country: 'FRA',
-    clubAKeywords: ['lyon', 'olympique lyonnais'],
-    clubBKeywords: ['saint-étienne', 'saint-etienne', 'marseille'],
+    clubAKeywords: ['=lyon', 'olympique lyonnais'],
+    clubBKeywords: ['saint-étienne', 'saint-etienne', '=marseille', 'olympique de marseille'],
     descEn: 'A thunderous French rivalry drenched in terrace banners, flares, and regional pride.',
   },
   // Netherlands
@@ -254,23 +254,23 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'Derby de Lisboa',
     country: 'POR',
-    clubAKeywords: ['benfica', 'lisbon red'],
-    clubBKeywords: ['sporting cp', 'sporting lisbon', 'lisbon green'],
+    clubAKeywords: ['s.l. benfica', 'sl benfica', '=benfica', 'lisboa vermelho', 'lisbon red'],
+    clubBKeywords: ['sporting cp', 'sporting lisbon', 'lisboa verde', 'lisbon green'],
     descEn: 'Lisbon turns Red and Green as Portugal’s capital rivals battle for eternal supremacy.',
   },
   {
     derbyName: 'O Clássico',
     country: 'POR',
-    clubAKeywords: ['fc porto', 'porto', 'douro blue'],
-    clubBKeywords: ['benfica', 'lisbon red'],
+    clubAKeywords: ['fc porto', '=porto', 'porto azul', 'douro blue'],
+    clubBKeywords: ['s.l. benfica', 'sl benfica', '=benfica', 'lisboa vermelho', 'lisbon red'],
     descEn: 'North versus South in Portugal’s defining title showdown.',
   },
   // Scotland
   {
     derbyName: 'Old Firm',
     country: 'SCO',
-    clubAKeywords: ['celtic', 'glasgow green'],
-    clubBKeywords: ['rangers', 'glasgow blue'],
+    clubAKeywords: ['=celtic', '=celtic fc', 'glasgow green'],
+    clubBKeywords: ['=rangers', '=rangers fc', 'glasgow blue'],
     descEn: 'Glasgow’s legendary Old Firm—one of the loudest, most pressurized derbies in world football.',
   },
   // Argentina
@@ -278,14 +278,14 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
     derbyName: 'Superclásico',
     country: 'ARG',
     clubAKeywords: ['boca juniors', 'la boca', 'buenos aires blue-gold'],
-    clubBKeywords: ['river plate', 'buenos aires red-white'],
+    clubBKeywords: ['river plate', '=núñez', '=nunez', 'buenos aires red-white'],
     descEn: 'World football’s ultimate cauldron—Buenos Aires shakes from kick-off to final whistle.',
   },
   {
     derbyName: 'Clásico de Avellaneda',
     country: 'ARG',
-    clubAKeywords: ['independiente', 'avellaneda red'],
-    clubBKeywords: ['racing club', 'racing', 'avellaneda sky'],
+    clubAKeywords: ['=ca independiente', '=independiente', 'avellaneda rojo', 'avellaneda red'],
+    clubBKeywords: ['racing club', '=racing', 'avellaneda celeste', 'avellaneda sky'],
     descEn: 'Two stadiums separated by just 300 meters—pure Argentine neighborhood passion.',
   },
   // Brazil
@@ -330,8 +330,8 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'Derby Polski',
     country: 'POL',
-    clubAKeywords: ['legia', 'warsaw'],
-    clubBKeywords: ['lech', 'poznan', 'poznań', 'wisla', 'wisła'],
+    clubAKeywords: ['legia', 'warszawa wojskowi', 'warsaw'],
+    clubBKeywords: ['lech poznań', 'lech poznan', 'poznań kolejorz', 'poznan kolejorz', 'wisła kraków', 'wisla krakow'],
     descEn: 'Thunderous Polish ultras culture, massive choreographies, and zero quarter asked or given.',
   },
   // Greece
@@ -368,8 +368,8 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
   {
     derbyName: 'Cascadia Cup Derby',
     country: 'USA',
-    clubAKeywords: ['seattle', 'sounders'],
-    clubBKeywords: ['portland', 'timbers', 'vancouver'],
+    clubAKeywords: ['seattle sounders', 'sounders', 'vancouver whitecaps', 'vancouver white'],
+    clubBKeywords: ['portland timbers', 'portland green', 'timbers'],
     descEn: 'The Pacific Northwest’s loudest supporter rivalry with towering tifos and electric away ends.',
   },
   // Japan
@@ -395,6 +395,10 @@ const matchesAnyKeyword = (name: string, keywords: string[]): boolean => {
   const simplified = simplifyClubName(lower);
   return keywords.some((kw) => {
     const k = kw.toLowerCase();
+    if (k.startsWith('=')) {
+      const exact = k.slice(1);
+      return lower === exact;
+    }
     return lower.includes(k) || simplified.includes(k);
   });
 };
@@ -403,6 +407,9 @@ export function findIconicDerbyMatch(
   currentClub: Club,
   allClubs: Club[]
 ): { rival: Club; derbyName: string; descEn: string } | null {
+  if (currentClub.isReserve || isReserveClub(currentClub.name)) {
+    return null;
+  }
   const country = (currentClub.country || 'GER').toUpperCase();
   const isCanadianMLS =
     country === 'USA' &&
@@ -424,6 +431,8 @@ export function findIconicDerbyMatch(
     const pool = allClubs.filter(
       (c) =>
         c.id !== currentClub.id &&
+        !c.isReserve &&
+        !isReserveClub(c.name) &&
         ((c.country || 'GER').toUpperCase() === country ||
           (entry.country === 'CAN' && isCanadianMLS)) &&
         matchesAnyKeyword(c.name, targetKeywords)
