@@ -3453,7 +3453,8 @@ export default function App() {
       country: params.club.country,
       starting_tier: params.club.tier,
       manager_name: params.managerName,
-      tactic: params.tactic
+      tactic: params.tactic,
+      is_mod_active: isModActive
     });
     trackEvent('club_chosen', { club_name: params.club.name, country: params.club.country });
     trackEvent('tactic_chosen', { tactic: params.tactic, context: 'start_career' });
@@ -6308,6 +6309,13 @@ export default function App() {
     setGameState(nextAcadState);
     setClubsDb(prevDb => prevDb.map(c => c.id === targetClubId ? { ...c, academyLevel: upgradedLevel } : c));
     setShowAcademyModal(false);
+    trackEvent('facility_upgraded', {
+      facility: 'academy',
+      new_level: upgradedLevel,
+      cost,
+      tier: latest.club.tier,
+      country: latest.club.country,
+    });
     showToast(lang === 'de' ? `Akademie auf Stufe ${upgradedLevel} ausgebaut!` : `Academy upgraded to Level ${upgradedLevel}!`, 'success');
   };
 
@@ -6438,6 +6446,13 @@ export default function App() {
     setGameState(nextMedState);
     setClubsDb(prevDb => prevDb.map(c => c.id === targetClubId ? { ...c, medicalLevel: upgradedLevel } : c));
     setShowMedicalModal(false);
+    trackEvent('facility_upgraded', {
+      facility: 'medical',
+      new_level: upgradedLevel,
+      cost,
+      tier: latest.club.tier,
+      country: latest.club.country,
+    });
     showToast(lang === 'de' ? `Med. Abteilung auf Stufe ${upgradedLevel} ausgebaut!` : `Medical Facility upgraded to Level ${upgradedLevel}!`, 'success');
   };
 
@@ -6608,6 +6623,13 @@ export default function App() {
     );
 
     setShowStadiumModal(false);
+    trackEvent('stadium_expanded', {
+      seats_added: seats,
+      new_capacity: finalStadium,
+      cost,
+      tier: latest.club.tier,
+      country: latest.club.country,
+    });
 
     showToast(
       lang === 'de'
@@ -7557,6 +7579,14 @@ export default function App() {
       budget: startingBudget,
       rivalName,
       boardVision: assignedBoardVision,
+    });
+
+    trackEvent('club_switched', {
+      from_club: currentSnap?.club?.name || '',
+      to_club: resolvedNewClub.name,
+      to_country: newClubCountry,
+      to_tier: targetTier,
+      year: currentSnap?.year || 2026,
     });
 
     // Keep new appointment modal only when joining a new club (no duplicate welcome event card)
@@ -16525,6 +16555,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 const safeguarded = mergeClubsDbSafeguards(newClubs, clubsDb, gameState);
                 setClubsDb(safeguarded);
                 setIsModActive(active);
+                trackEvent('mod_toggled', { enabled: active, source: 'mod_page' });
                 if (active) {
                   safeStorageSet('local', 'fms_real_mod_active', 'true');
                   safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
@@ -16559,6 +16590,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 const safeguarded = mergeClubsDbSafeguards(incoming, clubsDb, gameState);
                 setClubsDb(safeguarded);
                 setIsModActive(active);
+                trackEvent('mod_toggled', { enabled: active, source: 'onboarding' });
                 if (active) {
                   safeStorageSet('local', 'fms_real_mod_active', 'true');
                   if (customClubs) {
@@ -17621,6 +17653,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             const safeguarded = mergeClubsDbSafeguards(newClubs, clubsDb, gameState);
             setClubsDb(safeguarded);
             setIsModActive(active);
+            trackEvent('mod_toggled', { enabled: active, source: 'modal' });
             if (active) {
               safeStorageSet('local', 'fms_real_mod_active', 'true');
               safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);

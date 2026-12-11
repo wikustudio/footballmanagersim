@@ -45,6 +45,11 @@ import {
   resolveLive3DGoalSide,
 } from '../engine/stadiumWebGLCrowd';
 import {
+  disposeSceneResources,
+  safeDisposeWebGLRenderer,
+  safeRenderWebGL,
+} from '../utils/webglSafety';
+import {
   type PersistedStadiumCameraPose,
   captureNormalizedCameraPose,
   clearPersistedStadiumCameraPose,
@@ -589,7 +594,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         renderer.setSize(w, h, false);
         if (rigRef.current) {
           const isEndzone = liveRef.current.cameraAngle === 'endzone';
-          renderer.render(scene, isEndzone ? perspCam : orthoCam);
+          safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
         }
       });
       resizeObserver.observe(container);
@@ -954,14 +959,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           );
         }
 
-        renderer.render(scene, isEndzone ? perspCam : orthoCam);
+        safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
         afterDraw(tick);
       };
 
       forceRenderRef.current = () => {
         if (disposed || !rigRef.current) return;
         const isEndzone = liveRef.current.cameraAngle === 'endzone';
-        renderer.render(scene, isEndzone ? perspCam : orthoCam);
+        safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
       };
 
       // Start the animation loop (structural scene swap effect below builds rig & paints frame 0 synchronously)
@@ -985,11 +990,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         perspControls.removeEventListener('change', handleControlChange);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
-        orthoControls.dispose();
-        perspControls.dispose();
-        rigRef.current?.dispose();
+        const currentRig = rigRef.current;
         rigRef.current = null;
-        renderer.dispose();
+        safeDisposeWebGLRenderer(renderer, {
+          scene,
+          rig: currentRig,
+          extraDisposables: [orthoControls, perspControls],
+          label: 'StadiumWebGL3D',
+        });
         rendererRef.current = null;
         sceneRef.current = null;
         orthoCamRef.current = null;
@@ -1020,9 +1028,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
 
       // Cleanly dispose previous stadium meshes, geometries, materials, and textures in-place
       if (rigRef.current) {
-        rigRef.current.dispose();
+        try {
+          rigRef.current.dispose();
+        } catch (err) {
+          console.warn('[StadiumWebGL3D] Previous rig dispose failed:', err);
+        }
         rigRef.current = null;
       }
+      disposeSceneResources(scene);
 
       const cur = liveRef.current;
       let rig: StadiumWebGLSceneRig;
@@ -1059,6 +1072,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         );
       } catch (err) {
         console.warn('[StadiumWebGL3D] In-place stadium scene swap failed:', err);
+        disposeSceneResources(scene);
         return;
       }
 
@@ -1213,7 +1227,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
 
       // Render immediately so Home <-> Away swaps paint synchronously in 1 frame with zero blank flicker
       const isEndzone = cur.cameraAngle === 'endzone';
-      renderer.render(scene, isEndzone ? perspCam : orthoCam);
+      safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
       emitHudRef.current?.();
     }, [structuralKey, contextRestoreSeq]);
 

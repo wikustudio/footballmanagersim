@@ -1150,9 +1150,28 @@ export function buildTrainingPitchWebGLScene(
     updateLightingForTimeOfDay,
     animateFrame,
     dispose: () => {
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
-      textures.forEach((t) => t.dispose());
+      geometries.forEach((g) => {
+        try {
+          g.dispose();
+        } catch {
+          // Ignore already-disposed geometry
+        }
+      });
+      materials.forEach((m) => {
+        try {
+          m.dispose();
+        } catch {
+          // Ignore already-disposed material
+        }
+      });
+      textures.forEach((t) => {
+        try {
+          t.dispose();
+        } catch {
+          // Ignore already-disposed texture
+        }
+      });
+      scene.clear();
     },
   };
 }
@@ -1760,9 +1779,28 @@ export function buildCommercialHQWebGLScene(
     updateLightingForTimeOfDay,
     animateFrame,
     dispose: () => {
-      geometries.forEach((g) => g.dispose());
-      materials.forEach((m) => m.dispose());
-      textures.forEach((t) => t.dispose());
+      geometries.forEach((g) => {
+        try {
+          g.dispose();
+        } catch {
+          // Ignore already-disposed geometry
+        }
+      });
+      materials.forEach((m) => {
+        try {
+          m.dispose();
+        } catch {
+          // Ignore already-disposed material
+        }
+      });
+      textures.forEach((t) => {
+        try {
+          t.dispose();
+        } catch {
+          // Ignore already-disposed texture
+        }
+      });
+      scene.clear();
     },
   };
 }

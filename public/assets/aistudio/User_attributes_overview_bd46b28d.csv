@@ -1,0 +1,1182 @@
+# ----------------------------------------
+# User attributes overview
+# Account: Manager Sim Games 
+# Property: Football Manager Sim
+# ----------------------------------------
+#  
+# Start date: 20261112
+# End date: 20261209
+Country ID,Active users
+GB,432
+US,153
+ID,63
+IN,62
+AU,56
+BR,55
+ES,51
+DE,39
+SE,33
+IT,32
+NL,32
+BE,27
+FR,26
+PL,26
+VN,23
+CA,21
+IE,20
+MY,20
+PT,20
+PH,17
+SG,17
+ZA,17
+NO,15
+TR,15
+AE,11
+CH,10
+HU,10
+NG,9
+RU,9
+TH,9
+CL,8
+GR,8
+JM,8
+AR,7
+AT,7
+BD,7
+CZ,7
+JP,7
+KE,7
+RO,7
+CN,6
+DK,6
+DZ,6
+SK,6
+AZ,5
+HK,5
+IR,5
+BG,4
+FI,4
+MA,4
+NP,4
+SA,4
+BA,3
+DO,3
+HR,3
+IQ,3
+KH,3
+LU,3
+NZ,3
+PK,3
+QA,3
+TZ,3
+ZW,3
+CO,2
+GH,2
+IS,2
+KR,2
+KZ,2
+LK,2
+MK,2
+MX,2
+PY,2
+RS,2
+TN,2
+BW,1
+CI,1
+CR,1
+DM,1
+EC,1
+EE,1
+GA,1
+GE,1
+GT,1
+IL,1
+KW,1
+KY,1
+LV,1
+MG,1
+MO,1
+MT,1
+MU,1
+MW,1
+MZ,1
+NA,1
+OM,1
+PA,1
+PE,1
+PR,1
+SD,1
+SN,1
+UA,1
+UG,1
+UZ,1
+YE,1
+ZM,1
+
+#  
+# Start date: 20261112
+# End date: 20261209
+City,Active users
+Birmingham,65
+London,42
+Jakarta,19
+Brisbane,18
+Cambridge,17
+Singapore,17
+Bath,16
+Sydney,15
+Newcastle-under-Lyme,14
+Standish,14
+Leeds,13
+Uxbridge,13
+Hanoi,12
+Belfast,10
+Melbourne,9
+Milan,9
+Amsterdam,8
+Cartagena,8
+Dubai,8
+Lagos,8
+Lisbon,8
+Perth,8
+Stockholm,8
+Antwerp,7
+Barcelona,7
+Dublin,7
+Fernao Ferro,7
+Ho Chi Minh City,7
+Lincoln,7
+Madrid,7
+Philadelphia,7
+Slough,7
+Berlin,6
+Nairobi,6
+Baku,5
+Brussels,5
+Depok,5
+Ellesmere Port,5
+Hong Kong,5
+Kolkata,5
+Oslo Municipality,5
+Padre Las Casas,5
+Southampton,5
+Toronto,5
+Vasteras,5
+Vienna,5
+Ashburn,4
+Bangkok,4
+Bekasi,4
+Brighton and Hove,4
+Charlotte,4
+Dalkeith,4
+Dumbarton,4
+East Kilbride,4
+Frankfurt am Main,4
+Guwahati,4
+Kingswinford,4
+Kuala Lumpur,4
+Manchester,4
+Montreal,4
+Mumbai,4
+Newark,4
+Paris,4
+Petaling Jaya,4
+Semarang,4
+Surabaya,4
+Valencia,4
+Veenendaal,4
+Wolverhampton,4
+Wroclaw,4
+Zambrow,4
+Ankara,3
+Bengaluru,3
+Bergen Municipality,3
+Bologna,3
+Bristol,3
+Burnley,3
+Bursa,3
+Cape Town,3
+Chesterfield,3
+Crewe,3
+Dallas,3
+Delhi,3
+Essen,3
+Glen Ellyn,3
+Gold Coast,3
+Guildford,3
+Heidelberg,3
+Hyderabad,3
+Istanbul,3
+Kochi,3
+Liverpool,3
+Los Alcazares,3
+Los Angeles,3
+Luton,3
+Luxembourg,3
+Mandeville,3
+Moscow,3
+Municipality of Cartagena,3
+Naaldwijk,3
+New York,3
+Newcastle upon Tyne,3
+Palembang,3
+Patna,3
+Pekanbaru,3
+Phoenix,3
+Poole,3
+Prague,3
+Pretoria,3
+Riyadh,3
+Santiago,3
+Sao Paulo,3
+Seaham,3
+Sharjah,3
+St Helens,3
+Stoke Gifford,3
+Sultanbeyli,3
+Taby,3
+Warsaw,3
+Wesley Chapel,3
+Worsley,3
+Xanthi,3
+York,3
+72660,2
+A Coruna,2
+Aberdare,2
+Accra,2
+Adelaide,2
+Albany,2
+Alvechurch,2
+Asheville,2
+Ashton-under-Lyne,2
+Austin,2
+Bisley,2
+Boone,2
+Boston,2
+Bradford,2
+Brasschaat,2
+Brockton,2
+Bucharest,2
+Budapest,2
+Bukit Mertajam,2
+Cacak,2
+Caloocan,2
+Camborne,2
+Campinas,2
+Cardiff,2
+Celles,2
+Chatsworth,2
+Chennai,2
+Chiang Mai,2
+Copenhagen,2
+Coventry,2
+Croydon,2
+Curitiba,2
+Dar es Salaam,2
+Darlington,2
+Dayton,2
+Demak,2
+Derby,2
+Dhaka,2
+Doha,2
+Dortmund,2
+Durban,2
+Durham,2
+Edinburgh,2
+Fuenlabrada,2
+Gothenburg,2
+Grantham,2
+Graz,2
+Guaiba,2
+Gurugram,2
+Hamaroy,2
+Harare,2
+Harlow,2
+Hazel Grove,2
+Helsinki,2
+Hemel Hempstead,2
+Huntingdon,2
+Huntington,2
+Jakobsberg,2
+Jeddah,2
+Jonkoping,2
+Kanpur,2
+Karachi,2
+Kingston upon Hull,2
+Legazpi City,2
+Leiria,2
+Lyon,2
+Magdeburg,2
+Malang,2
+Malmo,2
+Manila,2
+Marbella,2
+Markham,2
+Morriston,2
+Naples,2
+Natal,2
+Nenagh,2
+Neumarkt in der Oberpfalz,2
+Newton Abbot,2
+Orpington,2
+Padua,2
+Petersburg,2
+Phnom Penh,2
+Plymouth,2
+Pontypool,2
+Portmore,2
+Porto,2
+Pune,2
+Rhyll,2
+Richards Bay,2
+Rio de Janeiro,2
+Royal Tunbridge Wells,2
+Runcorn,2
+Saint Petersburg,2
+Santiago de Compostela,2
+Santo Domingo,2
+Sanya,2
+Sao Jose dos Pinhais,2
+Seoul,2
+Setubal,2
+Sheffield,2
+Skopje,2
+Sofia,2
+Sollentuna,2
+South Tangerang,2
+Southampton Township,2
+Southend-on-Sea,2
+Springfield,2
+Strasbourg,2
+Sulaymaniyah,2
+Sundbyberg,2
+Tehran,2
+Thane,2
+Torrevieja,2
+Trujui,2
+Turin,2
+Turkistan,2
+Tuzla,2
+Uberlandia,2
+Van,2
+Vellinge,2
+Whitehaven,2
+Wishaw,2
+Aalter,1
+Aberdeen,1
+Abidjan,1
+Abu Dhabi,1
+Acailandia,1
+Aegina,1
+Agartala,1
+Ahangama,1
+Al-Rayyan,1
+Alassio,1
+Alblasserdam,1
+Aldershot,1
+Alexandra,1
+Algiers,1
+Alicante,1
+Alkmaar,1
+Allen,1
+Almelo,1
+Altstatten,1
+Amiens,1
+Ammanford,1
+Anaheim,1
+Andover,1
+Anjar,1
+Antananarivo,1
+Araraquara,1
+Ariana Superieur,1
+Arlington,1
+Armagh,1
+Assis,1
+Astatula,1
+Astley,1
+Athens,1
+Atlanta,1
+Auckland,1
+Aurora,1
+Bacolod,1
+Bacoor,1
+Baghdad,1
+Bajadero,1
+Baldwin,1
+Baleendah,1
+Balen,1
+Balikpapan,1
+Bandung,1
+Banjole,1
+Barnsley,1
+Barrancabermeja,1
+Bartlett,1
+Basel,1
+Basingstoke,1
+Batam,1
+Batu Ferringhi,1
+Bekasi Regency,1
+Belford Roxo,1
+Benin City,1
+Berkhamsted,1
+Berrechid,1
+Beverley,1
+Bexhill,1
+Bhubaneswar,1
+Bierton,1
+Bilbao,1
+Binangonan,1
+Black Diamond,1
+Blackburn,1
+Bloemfontein,1
+Bogor,1
+Bogota,1
+Bordeaux,1
+Borken,1
+Bothell,1
+Bourges,1
+Bournemouth,1
+Boxtel,1
+Braga,1
+Brampton,1
+Brasilia,1
+Bratislava,1
+Bretigny-sur-Orge,1
+Bridgnorth,1
+Bruges,1
+Brumado,1
+Caerphilly,1
+Caico,1
+Calamba,1
+Calp,1
+Cambuslang,1
+Camden,1
+Campo Belo,1
+Canakkale,1
+Canvey Island,1
+Carlton,1
+Casa Grande,1
+Castelldefels,1
+Castle Douglas,1
+Castleford,1
+Catania,1
+Cedar City,1
+Cham,1
+Chandigarh,1
+Charleville,1
+Charneca da Caparica,1
+Chatham,1
+Chattogram,1
+Chelmsford,1
+Chengdu,1
+Chernivtsi,1
+Chhatarpur,1
+Chicago,1
+Chobham,1
+Chorley,1
+Chula Vista,1
+Cicalengka,1
+Cileunyi,1
+Cirebon,1
+City of Johannesburg Metropolitan Municipality,1
+Cividale del Friuli,1
+Civitavecchia,1
+Clarion,1
+Clifton,1
+Cloppenburg,1
+Cluj-Napoca,1
+Coimbatore,1
+Coleraine,1
+Colmenar Viejo,1
+Colombo,1
+Columbus,1
+Craiova,1
+Cumilla,1
+Da Nang,1
+Dakar,1
+Dammam,1
+Damoh,1
+Dartford,1
+Dasmarinas,1
+Davao City,1
+DeKalb,1
+Debica,1
+Deinze,1
+Den Helder,1
+Denderleeuw,1
+Denpasar,1
+Donostia / San Sebastian,1
+Dordrecht,1
+Dorking,1
+Drean,1
+Dresden,1
+Drogheda,1
+Drummondville,1
+Duffryn,1
+Dunaujvaros,1
+Dundee,1
+Dunmurry,1
+Durmersheim,1
+Eindhoven,1
+El Khroub,1
+Ely,1
+Emmen,1
+Erkelenz,1
+Faro,1
+Fetcham,1
+Fincastle,1
+Fleming Island,1
+Florence,1
+Florianopolis,1
+Forfar,1
+Forney,1
+Fort Wayne,1
+Fort Worth,1
+Fort Wright,1
+Fredericia,1
+Freeport,1
+Fuengirola,1
+Fulton,1
+Gaborone,1
+Gardabaer,1
+Garwolin,1
+Gedling,1
+Geelong,1
+Geneva,1
+George Town,1
+Georgetown,1
+Gerakas,1
+Ghent,1
+Gif-sur-Yvette,1
+Gilroy,1
+Girona,1
+Gjovik Municipality,1
+Gland,1
+Glasgow,1
+Glengormley,1
+Glenrothes,1
+Glew,1
+Gloucester,1
+Goiania,1
+Gorgonzola,1
+Gorseinon,1
+Granada,1
+Gravata,1
+Gravatai,1
+Grays,1
+Great Sankey,1
+Greer,1
+Grenoble,1
+Groton,1
+Guadalajara,1
+Guangzhou,1
+Guatemala City,1
+Gumaca,1
+Gyomro,1
+Gyor,1
+Haines City,1
+Halden Municipality,1
+Halle,1
+Hamburg,1
+Hameenlinna,1
+Hamont-Achel,1
+Harlingen,1
+Harston,1
+Hartlepool,1
+Hasuda,1
+Heathrow,1
+Heinola,1
+Hialeah,1
+High Wycombe,1
+Highnam,1
+Hobart,1
+Hochstadt,1
+Hockessin,1
+Hounslow,1
+Huntsville,1
+Hutchinson,1
+Hythe,1
+Igualada,1
+Ijui,1
+Ilava,1
+Ilford,1
+Ilion,1
+Imperatriz,1
+Imus,1
+Indian Land,1
+Indianapolis,1
+Ipswich,1
+Iron River,1
+Iskandar Puteri,1
+Issy-les-Moulineaux,1
+Ituiutaba,1
+Jabriya,1
+Jacksonville,1
+Jaipur,1
+James City,1
+Jammu,1
+Jamshedpur,1
+Jelutong,1
+Johns Creek,1
+Johor Bahru,1
+Jos,1
+Kalety,1
+Kallur,1
+Kalyan,1
+Kampala,1
+Karmoy,1
+Kathmandu,1
+Katihar,1
+Katowice,1
+Kaufungen,1
+Keflavik,1
+Kentwood,1
+Kettering,1
+Kielczow,1
+Kilkenny,1
+Kimbolton,1
+Kingsburg,1
+Kingston,1
+Kingswells,1
+Kinsley,1
+Kippenheim,1
+Kirkland,1
+Kiskunhalas,1
+Kissimmee,1
+Knoxville,1
+Kokava nad Rimavicou,1
+Komarom,1
+Konstantynow Lodzki,1
+Kosice,1
+Kota Tinggi,1
+Krasnodar,1
+Krynica Morska,1
+Kulai,1
+Kumamoto,1
+Kumasi,1
+Kungsbacka,1
+Kupang,1
+Kuta Selatan,1
+Labis,1
+Laghouat,1
+Lalitpur,1
+Lamballe-Armor,1
+Langres,1
+Lauderdale Lakes,1
+Laval,1
+Le Havre,1
+Leander,1
+Lebach,1
+Leipzig,1
+Lelystad,1
+Lewisville,1
+Liege,1
+Lilburn,1
+Lilongwe,1
+Little Rock,1
+Littlehampton,1
+Livani,1
+Livingston,1
+Llanelli,1
+Lodz,1
+Lombard,1
+Longton,1
+Loughborough,1
+Lowestoft,1
+Lugoj,1
+Lulea,1
+Lynchburg,1
+Lytchett Matravers,1
+Lytham St Annes,1
+Maastricht,1
+Macau,1
+Macclesfield,1
+Maclean,1
+Madhyapur Thimi,1
+Mahlberg,1
+Maidenhead,1
+Maidstone,1
+Makassar,1
+Malaga,1
+Manaus,1
+Manokwari,1
+Manteca,1
+Maplewood,1
+Maputo,1
+March,1
+Marica,1
+Marton-in-Cleveland,1
+Matia Circle,1
+Mbeya,1
+Meadow Woods,1
+Mechelen,1
+Medan,1
+Medstead,1
+Meppel,1
+Merchtem,1
+Mersin,1
+Metter,1
+Mexico City,1
+Miami,1
+Middletown,1
+Mikolow,1
+Milford,1
+Milicz,1
+Milton Keynes,1
+Mkushi,1
+Mollina,1
+Monte Grande,1
+Montlucon,1
+Morecambe,1
+Munich,1
+Municipal District of Baltinglass,1
+Murcia,1
+Murgenthal,1
+Naga City,1
+Nagreg,1
+Nashik,1
+Nashville,1
+Nerja,1
+New Haven,1
+Newbridge,1
+Newlands East,1
+Newport,1
+Newton,1
+Nieuwstadt,1
+Nilai,1
+Niles,1
+Noida,1
+Nordenham,1
+Norrtalje,1
+North Bergen,1
+North Dumdum,1
+Northampton,1
+Nova Gradiska,1
+Nove Zamky,1
+Oadby,1
+Oeiras,1
+Oldbury,1
+Oldham,1
+Oliva,1
+Oliveira,1
+Olofstrom,1
+Omdurman,1
+Opfikon,1
+Orbassano,1
+Orebro,1
+Oroszlany,1
+Osaka,1
+Ostrow Wielkopolski,1
+Otley,1
+Ottawa,1
+Oued Ghir,1
+Oujda,1
+Ouled Moussa,1
+Overland Park,1
+Oxford,1
+Paintsville,1
+Paisley,1
+Palma,1
+Palmdale,1
+Pardubice,1
+Passo Fundo,1
+Patiala,1
+Patos de Minas,1
+Patras,1
+Pattaya City,1
+Pawlowice,1
+Pecs,1
+Penrith,1
+Petroupoli,1
+Pezinok,1
+Philippeville,1
+Pickerington,1
+Piedecuesta,1
+Pine Hills,1
+Pine Island,1
+Pistoia,1
+Pitea,1
+Plainview,1
+Pocos de Caldas,1
+Poitiers,1
+Pontian District,1
+Pontivy,1
+Popesti-Leordeni,1
+Portland,1
+Porto Alegre,1
+Pottstown,1
+Poznan,1
+Prayagraj,1
+Prineville,1
+Pszczyna,1
+Puchheim,1
+Purmerend,1
+Putten,1
+Qormi,1
+Quezon City,1
+Rabat,1
+Raisio,1
+Ramat Gan,1
+Randburg,1
+Ras Al-Khaimah,1
+Rawalpindi,1
+Rawang,1
+Real,1
+Regina,1
+Renfrew,1
+Reus,1
+Reykjavik,1
+Richfield,1
+Richlands,1
+Rimini,1
+Ringe,1
+Rio das Ostras,1
+Rochdale,1
+Rochester,1
+Rochester Hills,1
+Rodovre,1
+Rome,1
+Rosario,1
+Roseau,1
+Rotterdam,1
+Rouse Hill,1
+Roxboro,1
+Royal Leamington Spa,1
+Ruddington,1
+Ruislip,1
+Rumford,1
+Rustavi,1
+Saint Paul,1
+Saint Polten,1
+Saint-Martin-d'Heres,1
+Sale,1
+Salvador,1
+Salzburg,1
+Samarinda,1
+Sammamish,1
+San Bernardino,1
+San Francisco,1
+San Jose,1
+San Juan City,1
+San Miguelito,1
+San Pablo City,1
+Santa Cruz de Tenerife,1
+Santa Monica,1
+Santana de Parnaiba,1
+Santander,1
+Santo Angelo,1
+Santos,1
+Sao Benedito,1
+Sao Carlos,1
+Sapporo,1
+Sarajevo,1
+Sawbridgeworth,1
+Schonefeld,1
+Seabrook,1
+Seattle,1
+Secaucus,1
+Seeb,1
+Senai,1
+Setif,1
+Sevenoaks,1
+Seville,1
+Shah Alam,1
+Shenstone,1
+Shenzhen,1
+Shinjuku City,1
+Shiraz,1
+Sibiu,1
+Sidrolandia,1
+Sigtuna,1
+Sint-Truiden,1
+Situbondo,1
+Skawina,1
+Skelmersdale,1
+Slavonski Brod,1
+Solingen,1
+Sorocaba,1
+Sosnowiec,1
+Sousse,1
+Spartanburg,1
+Split,1
+St Albans,1
+Stamford,1
+Stavanger Municipality,1
+Stillwater,1
+Stoke-on-Trent,1
+Stratford-upon-Avon,1
+Stredokluky,1
+Stuttgart,1
+Sun City Center,1
+Sungai Petani,1
+Sutton,1
+Suzano,1
+Suzhou,1
+Swadlincote,1
+Swindon,1
+Sylvania,1
+Syracuse,1
+Tacoma,1
+Taguig,1
+Tallinn,1
+Tangerang,1
+Tangier,1
+Tanjung Pinang,1
+Tashkent,1
+Tasikmalaya,1
+Tatabanya,1
+Taytay,1
+Telukjambe,1
+Teresopolis,1
+Thessaloniki,1
+Thionville,1
+Thurcroft,1
+Timisoara,1
+Tiptree,1
+Toledo,1
+Tonbridge,1
+Tongi,1
+Torquay,1
+Tremelo,1
+Tres Cantos,1
+Trezzano sul Naviglio,1
+Trim,1
+Tromso Municipality,1
+Trondheim Municipality,1
+Udon Thani,1
+Ullensaker Municipality,1
+Ullo,1
+Umlazi,1
+Vacoas-Phoenix,1
+Vancouver,1
+Varde,1
+Varennes,1
+Varna,1
+Vaxjo,1
+Viana do Castelo,1
+Vicente de Carvalho,1
+Victoria,1
+Vienne,1
+Vila Verde,1
+Villeurbanne,1
+Vilvoorde,1
+Visakhapatnam,1
+Vitre,1
+Vladimir,1
+Walsall,1
+Waterford,1
+Wath upon Dearne,1
+Weinheim,1
+Wellington,1
+Wembley,1
+West Karawang,1
+Westfield,1
+Westford,1
+Weston-super-Mare,1
+Wettingen,1
+Weybridge,1
+Wicklow,1
+Wigan,1
+Wilmington,1
+Windhoek,1
+Winslow,1
+Wixom,1
+Wood Dale,1
+Wrexham,1
+Wuustwezel,1
+Yarm,1
+Yarmouth,1
+Yorba Linda,1
+Zaandam,1
+Zabrze,1
+Zandhoven,1
+Zaragoza,1
+Znojmo,1
+Zonnebeke,1
+Zoutleeuw,1
+Zurich,1
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Gender,Active users
+
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Interests,Active users
+
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Age,Active users
+
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Language,Active users
+English,1027
+Spanish,74
+Portuguese,70
+Dutch,47
+French,41
+German,41
+Italian,32
+Swedish,28
+Indonesian,26
+Polish,24
+Turkish,15
+Vietnamese,12
+Norwegian Bokmål,10
+Chinese,9
+Hungarian,8
+Thai,8
+Catalan,7
+Russian,7
+Czech,6
+Romanian,6
+Danish,5
+Greek,5
+Bulgarian,4
+Japanese,3
+Azerbaijani,2
+Croatian,2
+Finnish,2
+Hindi,2
+Serbian,2
+Slovak,2
+Arabic,1
+Bosnian,1
+Hebrew,1
+Icelandic,1
+Korean,1
+Latvian,1
+Malay,1
+
+#  
+# Start date: 20260812
+# End date: 20261209
+Cohort,Average 120d value
+0000,0
+0001,0
+0002,0
+0003,0
+0004,0
+0005,0
+0006,0
+0007,0
+0008,0
+0009,0
+0010,0
+0011,0
+0012,0
+0013,0
+0014,0
+0015,0
+0016,0
+0017,0
+0018,0
+0019,0
+0020,0
+0021,0
+0022,0
+0023,0
+0024,0
+0025,0
+0026,0
+0027,0
+0028,0
+0029,0
+0030,0
+0031,0
+0032,0
+0033,0
+0034,0
+0035,0
+0036,0
+0037,0
+0038,0
+0039,0
+0040,0
+0041,0
+0042,0
+0043,0
+0044,0
+0045,0
+0046,0
+0047,0
+0048,0
+0049,0
+0050,0
+0051,0
+0052,0
+0053,0
+0054,0
+0055,0
+0056,0
+0057,0
+0058,0
+0059,0
+0060,0
+0061,0
+0062,0
+0063,0
+0064,0
+0065,0
+0066,0
+0067,0
+0068,0
+0069,0
+0070,0
+0071,0
+0072,0
+0073,0
+0074,0
+0075,0
+0076,0
+0077,0
+0078,0
+0079,0
+0080,0
+0081,0
+0082,0
+0083,0
+0084,0
+0085,0
+0086,0
+0087,0
+0088,0
+0089,0
+0090,0
+0091,0
+0092,0
+0093,0
+0094,0
+0095,0
+0096,0
+0097,0
+0098,0
+0099,0
+0100,0
+0101,0
+0102,0
+0103,0
+0104,0
+0105,0
+0106,0
+0107,0
+0108,0
+0109,0
+0110,0
+0111,0
+0112,0
+0113,0
+0114,0
+0115,0
+0116,0
+0117,0
+0118,0
+0119,0

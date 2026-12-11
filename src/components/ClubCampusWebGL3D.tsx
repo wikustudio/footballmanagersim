@@ -14,6 +14,10 @@ import {
   resolveBoardroomMood,
 } from '../engine/boardroomWebGLBuilder';
 import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
+import {
+  safeDisposeWebGLRenderer,
+  safeRenderWebGL,
+} from '../utils/webglSafety';
 
 export interface ClubCampusWebGL3DProps {
   sceneKind: 'training' | 'hq' | 'boardroom';
@@ -242,13 +246,26 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     // Subtle studio PMREM reflections for architectural glass & metallic surfaces
     let envRT: THREE.WebGLRenderTarget | null = null;
     if (!isSoftwareGl) {
+      let pmrem: THREE.PMREMGenerator | null = null;
+      let roomEnv: RoomEnvironment | null = null;
       try {
-        const pmrem = new THREE.PMREMGenerator(renderer);
-        envRT = pmrem.fromScene(new RoomEnvironment(), 0.04);
+        pmrem = new THREE.PMREMGenerator(renderer);
+        roomEnv = new RoomEnvironment();
+        envRT = pmrem.fromScene(roomEnv, 0.04);
         scene.environment = envRT.texture;
-        pmrem.dispose();
       } catch {
         // Non-fatal fallback without PMREM
+      } finally {
+        try {
+          roomEnv?.dispose();
+        } catch {
+          // Ignore RoomEnvironment disposal error
+        }
+        try {
+          pmrem?.dispose();
+        } catch {
+          // Ignore PMREMGenerator disposal error
+        }
       }
     }
 
@@ -291,8 +308,14 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
             });
     } catch (err) {
       console.warn('[ClubCampusWebGL3D] Scene build failed:', err);
-      envRT?.dispose();
-      renderer.dispose();
+      safeDisposeWebGLRenderer(renderer, {
+        scene,
+        extraDisposables: [envRT],
+        label: 'ClubCampusWebGL3D',
+      });
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
       return;
     }
     rigRef.current = rig;
@@ -435,7 +458,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
 
       controls.update();
       rig.animateFrame(elapsedSec, dt, liveRef.current.isDaytime);
-      renderer.render(scene, cam);
+      safeRenderWebGL(renderer, scene, cam, 'ClubCampusWebGL3D');
       afterDraw(tick);
     };
 
@@ -479,7 +502,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
 
     forceRenderRef.current = () => {
       if (!disposed) {
-        renderer.render(scene, cam);
+        safeRenderWebGL(renderer, scene, cam, 'ClubCampusWebGL3D');
       }
     };
 
@@ -496,10 +519,12 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       controls.removeEventListener('start', handleControlStart);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
-      controls.dispose();
-      rig.dispose();
-      envRT?.dispose();
-      renderer.dispose();
+      safeDisposeWebGLRenderer(renderer, {
+        scene,
+        rig,
+        extraDisposables: [controls, envRT],
+        label: 'ClubCampusWebGL3D',
+      });
       rigRef.current = null;
       sceneRef.current = null;
       camRef.current = null;

@@ -8769,6 +8769,14 @@ export function buildStadiumWebGLScene(
   };
 
   const dispose = () => {
+    if (sceneDisposed) {
+      try {
+        scene.clear();
+      } catch {
+        // Ignore teardown errors
+      }
+      return;
+    }
     sceneDisposed = true;
     const seenGeos = new Set<THREE.BufferGeometry>(disposablesGeo);
     const seenMats = new Set<THREE.Material>(disposablesMat);
@@ -8797,9 +8805,27 @@ export function buildStadiumWebGLScene(
       }
     }
 
-    for (const g of seenGeos) g.dispose();
-    for (const m of seenMats) m.dispose();
-    for (const t of seenTex) t.dispose();
+    for (const g of seenGeos) {
+      try {
+        g.dispose();
+      } catch {
+        // Ignore already-disposed geometry
+      }
+    }
+    for (const m of seenMats) {
+      try {
+        m.dispose();
+      } catch {
+        // Ignore already-disposed material
+      }
+    }
+    for (const t of seenTex) {
+      try {
+        t.dispose();
+      } catch {
+        // Ignore already-disposed texture
+      }
+    }
     scene.clear();
   };
 

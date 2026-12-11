@@ -198,6 +198,7 @@
         } catch(e) {}
 
         gtag('consent', 'default', defaultConsent);
+        window.__fmsConsentBootstrapped = true;
       })();
     </script>
 
@@ -206,6 +207,8 @@
     <script>
       gtag('js', new Date());
       gtag('config', 'G-S92NGYEEEG');
+      window.__fmsGaConfiguredIds = window.__fmsGaConfiguredIds || {};
+      window.__fmsGaConfiguredIds['G-S92NGYEEEG'] = true;
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

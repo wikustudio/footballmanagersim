@@ -169,9 +169,12 @@ export function rejectAllConsent(): StoredConsentRecord {
 }
 
 /**
- * Synchronizes consent state on app load
+ * Synchronizes consent state on app load without emitting a redundant update if index.html already bootstrapped it
  */
 export function initializeConsentOnLoad(): void {
+  if (typeof window !== 'undefined' && (window as any).__fmsConsentBootstrapped) {
+    return;
+  }
   const existing = getStoredConsent();
   if (existing) {
     updateGoogleConsentMode(existing.preferences);

@@ -1,0 +1,1356 @@
+# ----------------------------------------
+# Events
+# Account: Manager Sim Games 
+# Property: Football Manager Sim
+# ----------------------------------------
+#  
+# Start date: 20261112
+# End date: 20261209
+Nth day,Event count
+0000,416
+0001,425
+0002,208
+0003,432
+0004,1271
+0005,730
+0006,672
+0007,947
+0008,1109
+0009,654
+0010,483
+0011,1614
+0012,1579
+0013,1227
+0014,1358
+0015,1488
+0016,1224
+0017,1204
+0018,1356
+0019,1820
+0020,2652
+0021,2279
+0022,2255
+0023,998
+0024,1079
+0025,1933
+0026,2136
+0027,1430
+
+# Start date: 20261112
+# End date: 20261209
+Nth day,Total users
+0000,19
+0001,24
+0002,17
+0003,27
+0004,36
+0005,32
+0006,37
+0007,43
+0008,42
+0009,23
+0010,25
+0011,61
+0012,47
+0013,40
+0014,47
+0015,56
+0016,42
+0017,40
+0018,54
+0019,76
+0020,70
+0021,69
+0022,83
+0023,31
+0024,53
+0025,66
+0026,72
+0027,60
+
+# Start date: 20261112
+# End date: 20261209
+Nth day,Event count per active user
+0000,21.894736842105264
+0001,17.708333333333332
+0002,12.235294117647058
+0003,16
+0004,36.31428571428572
+0005,22.8125
+0006,18.16216216216216
+0007,22.023255813953487
+0008,26.404761904761905
+0009,28.434782608695652
+0010,19.32
+0011,26.459016393442624
+0012,33.59574468085106
+0013,30.675
+0014,28.893617021276597
+0015,26.571428571428573
+0016,29.142857142857142
+0017,30.1
+0018,25.11111111111111
+0019,23.94736842105263
+0020,37.885714285714286
+0021,33.028985507246375
+0022,27.16867469879518
+0023,32.193548387096776
+0024,20.358490566037737
+0025,29.73846153846154
+0026,29.666666666666668
+0027,23.833333333333332
+
+# Start date: 20261112
+# End date: 20261209
+Nth day,Event value
+0000,0
+0001,0
+0002,0
+0003,0
+0004,0
+0005,0
+0006,0
+0007,0
+0008,0
+0009,0
+0010,0
+0011,0
+0012,0
+0013,0
+0014,0
+0015,0
+0016,0
+0017,0
+0018,0
+0019,0
+0020,0
+0021,0
+0022,0
+0023,0
+0024,0
+0025,0
+0026,0
+0027,0
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Country ID,Event count
+GB,9949
+US,3142
+ES,2208
+ID,1506
+NL,1414
+IN,1306
+SG,1230
+DE,1139
+GR,998
+SE,970
+VN,905
+AU,800
+CA,747
+FR,626
+BR,564
+BE,556
+PL,516
+IT,461
+TR,460
+AE,410
+DK,326
+ZA,310
+MY,306
+FI,298
+PT,232
+BG,226
+CL,216
+PH,212
+IE,210
+NO,210
+HU,206
+TH,164
+CZ,154
+RO,153
+GH,148
+HK,147
+CH,131
+JM,126
+NG,114
+SA,101
+JP,96
+MA,94
+SK,86
+LU,84
+AT,60
+RU,54
+KR,44
+LK,44
+CR,34
+IL,34
+KZ,34
+QA,32
+AZ,30
+CN,24
+AR,22
+CO,20
+GT,20
+NP,20
+BA,18
+IS,18
+BD,16
+EC,16
+GA,16
+MT,16
+DZ,12
+MG,12
+NA,12
+DO,10
+IQ,10
+IR,10
+NZ,10
+ZM,10
+GE,8
+KE,8
+TZ,8
+PE,6
+YE,6
+MU,4
+MW,4
+OM,4
+PY,4
+KH,2
+MK,2
+MX,2
+SN,2
+UA,2
+UZ,2
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Gender,Event count
+
+
+#  
+# Start date: 20261112
+# End date: 20261209
+Nth day,Events per session
+0000,7.428571428571429
+0001,7.87037037037037
+0002,4.622222222222222
+0003,7.081967213114754
+0004,13.378947368421052
+0005,8.295454545454545
+0006,8.727272727272727
+0007,10.074468085106384
+0008,10.663461538461538
+0009,13.08
+0010,8.327586206896552
+0011,11.955555555555556
+0012,14.62037037037037
+0013,11.912621359223301
+0014,9.985294117647058
+0015,14.732673267326733
+0016,13.909090909090908
+0017,12.412371134020619
+0018,9.755395683453237
+0019,12.465753424657533
+0020,18.164383561643834
+0021,15.092715231788079
+0022,13.034682080924856
+0023,9.596153846153847
+0024,8.701612903225806
+0025,11.858895705521473
+0026,12.491228070175438
+0027,9.47019867549669
+
+# Start date: 20261015
+# End date: 20261111
+Nth day,Events per session
+0000,7.2
+0001,12.555555555555555
+0002,9.31578947368421
+0003,16.642857142857142
+0004,10.727272727272727
+0005,6.972972972972973
+0006,8.055555555555555
+0007,10
+0008,11.463414634146341
+0009,16.914285714285715
+0010,8.571428571428571
+0011,8.790697674418604
+0012,5.428571428571429
+0013,11.11111111111111
+0014,6.2631578947368425
+0015,10.055555555555555
+0016,6
+0017,8.652173913043478
+0018,7.8
+0019,8.742857142857142
+0020,8.847826086956522
+0021,5.511111111111111
+0022,6.729166666666667
+0023,10.088888888888889
+0024,7.666666666666667
+0025,7.0476190476190474
+0026,7.541666666666667
+0027,7.589743589743589
+
+# Club Name
+# Start date: 20261112
+# End date: 20261209
+Custom parameter,Event count,Total users
+Woking,911,69
+Barcelona,838,57
+Real Madrid CF,758,34
+Manchester Red,689,60
+FC Bayern München,614,26
+Manchester United Red,562,41
+Bavaria München,463,29
+Madrid Blanco,457,41
+Manchester City,445,22
+FC Barcelona,422,28
+Manchester Blue,374,43
+Manchester United,370,20
+Tamworth,360,31
+Liverpool Red,358,38
+Sutton,322,34
+Liverpool FC,316,16
+Woking FC,295,26
+Boston,294,29
+Chelsea FC,272,20
+King's Lynn,260,19
+Paris,251,27
+FC United of Manchester,244,14
+Maidenhead,239,23
+Paris Saint-Germain,232,18
+Chester,230,24
+Milano Nerazzurro,223,11
+North London Red,222,21
+West London Blue,218,20
+Borussia Dortmund,208,10
+Ebbsfleet,208,24
+Southport,191,18
+Boston United,189,13
+Sutton United,184,15
+Arsenal FC,178,14
+Seestadt Bremerhaven,168,5
+Kidderminster,158,15
+Marseille,149,4
+Almendralejo,148,11
+Braintree,148,17
+FC Eddersheim,144,3
+Chorley,140,16
+Hereford,138,14
+Schloss Charlottenburg,138,5
+Juventus FC,134,5
+North London White,133,14
+Tamworth FC,132,10
+Wealdstone,121,18
+Darlington,114,13
+Wigry Suwałki,112,2
+Bergamo Nerazzurro,110,2
+Yeşil Bursa SK,110,4
+Maidenhead United,107,6
+West Ham United,107,6
+ACR Messina,106,4
+Messina Giallorosso,106,7
+Wigan,106,4
+AC Milan,103,7
+Accrington Stanley,100,2
+Bolton Wanderers,98,4
+Stoke,98,3
+Mar Menor FC,97,3
+Sestao,96,5
+Newcastle United,94,3
+Ebbsfleet United,92,8
+Peterborough,92,5
+CD Extremadura,86,5
+Giebichenstein Halle,86,3
+L'Aquila Rossoblu,86,5
+Nottingham,86,9
+Huddersfield,85,5
+Real Sociedad,85,2
+Brooklyn Nets,84,1
+Eimsbütteler TV,84,4
+Sestao River Club,84,4
+Vaqueros de Bayamón,84,1
+Westchester Blue,82,2
+Wrexham,82,6
+Águilas,82,7
+Newcastle Black-White,80,8
+Sporting CP,79,8
+Aston Villa,78,7
+Caldas da Rainha,78,1
+Middlesbrough FC,78,1
+Prussia Dortmund,78,10
+Blackpool,76,6
+Notts County,76,1
+Terrassa,76,10
+Darlington FC,74,5
+Birmingham Claret,72,11
+York,72,2
+Leeds,70,10
+Shimizu,70,1
+TSV Landsberg,70,1
+Bilbao,68,2
+CFC Hertha 06,68,1
+Crewe,68,6
+FC Memmingen,68,2
+Richmond,68,5
+SV Wacker Burghausen,68,1
+Leimbach Siegen,66,5
+Walsall,66,5
+Cardiff,64,7
+Criciúma Tigre,64,1
+Lech Landsberg,64,3
+Southampton FC,64,5
+Spennymoor,64,6
+Villagarcía,64,7
+Atlético de Madrid,62,6
+Burnley,62,5
+SSV Reutlingen 05,61,2
+Atalanta BC,60,2
+FC Porto,60,3
+Inter Milan,60,8
+Mosel Trier,60,5
+Crystal Palace,58,1
+Southport FC,58,6
+Zentrum Berlin Mitte,58,3
+Coria,56,2
+Derby City Cardinals,56,2
+King's Lynn Town,56,2
+Chorley FC,55,6
+Edinburgh Green,54,2
+Farsley,54,5
+Galatasaray SK,54,2
+RB Leipzig,54,5
+TSV Schwaben Augsburg,54,2
+West Bromwich,54,4
+Wigan Athletic,54,4
+Casademont Zaragoza,52,1
+East Lansing Spartans,52,3
+Rip City Remix,52,1
+Villarreal,52,3
+Gillingham,50,4
+Glasgow Green,50,4
+Hull,50,6
+Milton Keynes,50,3
+Morecambe,50,4
+Poznań Kolejorz,50,4
+Roubaix,50,4
+Gimnástica Segoviana CF,49,3
+Oldham,49,4
+Altmühl Eichstätt,48,4
+Dagenham,48,4
+Dortmund West 08,48,4
+Lahn Waldgirmes,48,4
+Minnesota Northwoods,48,3
+Rhein Engers Neuwied,48,2
+San Javier,48,5
+Sportfreunde Baumberg,48,2
+UConn Huskies,48,1
+Elbvorort Altona,47,6
+Borussia Neunkirchen,46,2
+Chester FC,46,5
+Mansfield,46,4
+Saint-Pryvé Saint-Hilaire FC,46,2
+Louisville Cardinals,44,1
+Villarreal CF,44,2
+Águilas FC,43,2
+Barnet,42,3
+Bayer 04 Leverkusen,42,5
+Bradford,42,2
+Crawley,42,3
+Ege İzmir FK,42,4
+Grêmio FBPA,42,1
+Kahltal Alzenau,42,5
+Swansea,42,5
+Wealdstone FC,42,5
+Kirkcaldy Blue,41,5
+Milano Rossonero,41,3
+Rumilly,41,4
+Andria Azzurro,40,5
+Blackpool FC,40,4
+East London Claret,40,6
+Edinburgh White,40,2
+Liverpool Blue,40,5
+London Ontario,40,2
+Madrid Rojo y Blanco,40,5
+Main-Taunus Hattersheim,40,4
+Pontivy,40,4
+VfL Halle 96,40,2
+Altınordu FK,38,4
+Bolton,38,4
+C.D. Arronches e Benfica,38,2
+CA Boca Juniors,38,1
+Castellammare Gialloblu,38,2
+Ceuta,38,1
+Charlton,38,3
+FC Bayern Alzenau,38,4
+Hannover 96,38,4
+Kidderminster Harriers,38,3
+Leicester City,38,4
+Nottingham Black-White,38,2
+SV Leverkusen 04,38,3
+SV Wolfsburg,38,2
+Sheffield Wednesday,38,2
+Shrewsbury Town,38,3
+Southampton,38,4
+Spennymoor Town,38,3
+Westphalia Bielefeld,38,1
+Aldershot,36,4
+Brose Bamberg,36,1
+CD Teruel,36,1
+Durham Blue Devils,36,2
+Fleetwood,36,2
+Galatasaray Ekmas,36,1
+Himmelblau Chemnitz,36,2
+Kampala Titans,36,1
+Las Palmas,36,2
+Montlouis,36,3
+Saint-Maur,36,4
+Storrs Huskies,36,1
+Warszawa Wojskowi,36,2
+Toledo,35,4
+Accrington,34,3
+Bundesstadt Bonn,34,3
+Büyük İzmir SK,34,3
+Celtic FC,34,2
+GSI Pontivy,34,1
+Illerstadion Memmingen,34,4
+Lincoln,34,3
+Mainz Gonsenheim SV,34,2
+SSC Napoli,34,3
+SV Dessau 05,34,1
+Sportfreunde Siegen,34,2
+Swindon Town,34,1
+VfB Eppingen,34,1
+ACD São Teotónio,32,2
+Curitiba Coxa,32,4
+Edinburgh Maroon,32,2
+Erzgebirge Aue,32,1
+Faro,32,2
+Funchal Amarelo,32,1
+Hohenstaufen Göppingen,32,3
+Ipswich Town,32,2
+Mantova Biancorosso,32,3
+RC Lens,32,2
+SC Paderborn 07,32,4
+SV Eintracht Trier 05,32,3
+Santa Cruz Warriors,32,1
+Syracuse Orange,32,1
+Watford,32,3
+Wolverhampton Wanderers,32,3
+Wimbledon,31,4
+Arminia Magdeburg,30,1
+Birkenhead White,30,1
+Bragança,30,3
+Brighton & Hove Albion,30,3
+Carrara Azzurro,30,2
+Chantilly,30,5
+Charlton Athletic,30,3
+Fortaleza Leão,30,1
+Kraichgau Eppingen,30,2
+Kurpfalz Walldorf,30,1
+Leyton,30,3
+Manta Celeste,30,1
+Racing Club de Ferrol,30,1
+Rochdale,30,3
+Roma Trastevere,30,3
+Rotherham,30,4
+Sheffield United,30,2
+Sunderland,30,5
+Swansea City,30,2
+Tromsø IL,30,1
+VfR Mannheim,30,1
+Zebra Duisburg,30,1
+İzmir Buca SK,30,2
+Arosa SC,28,2
+CD Toledo,28,3
+Detroit Stars,28,1
+Filmstadt Babelsberg,28,1
+Granada CF,28,1
+Hamburg Eimsbüttel TV,28,3
+Hanseat Hamburg,28,1
+Lincoln City,28,3
+Llanera,28,3
+Mortágua,28,1
+München Sechzig,28,2
+New Orleans Bayou,28,1
+Palermo Rosanero,28,1
+Podgorica Blues,28,1
+SD Logroñés,28,2
+SV Wernigerode,28,4
+Saint-Pryvé,28,2
+Utebo,28,2
+West Lafayette Makers,28,1
+Wolverhampton,28,2
+Yecla,28,1
+Alicante Azul y Blanco,26,2
+Alzira,26,3
+Anhalt Dessau,26,4
+CR Flamengo,26,6
+Colmar,26,3
+Coventry,26,2
+Doncaster,26,1
+Elvas,26,2
+Girona,26,2
+Goiás EC,26,2
+Kuzey Kastamonu,26,2
+La Boca,26,1
+Maceió Galo,26,3
+Millonarios FC,26,2
+Portsmouth,26,2
+Real Zaragoza,26,1
+San Sebastian,26,4
+Sheffield Red,26,3
+Tottenham Hotspur,26,5
+Valencia CF,26,2
+Östers IF,26,1
+Bauna Baunatal,25,3
+Ceará SC,25,2
+Merthyr Martyrs,25,2
+Sunderland AFC,25,3
+Altmark Stendal,24,3
+Augsburg Violett,24,3
+Boston Celtics,24,2
+Bradford City,24,4
+Braintree Town,24,1
+Bursaspor,24,2
+Charlotte Independence,24,3
+Enz Pforzheim,24,3
+Fulham FC,24,2
+Hamilton,24,1
+Horeb Pirmasens,24,3
+Júbilo Iwata,24,1
+Lech Poznań,24,2
+Lille,24,2
+Los Angeles FC,24,1
+Milton Keynes Dons,24,2
+Miranda de Ebro,24,1
+Monza Brianzolo,24,2
+Oberlausitz Bischofswerda,24,2
+Oceanside Clippers,24,1
+PSBS Biak,24,1
+Portugalete,24,2
+Regnitz Erlangen,24,2
+SG Dynamo Dresden,24,3
+Sevilla FC,24,1
+Spree Berlin West,24,1
+Vogtland Plauen,24,4
+Vorharz Halberstadt,24,2
+BSG Chemie Leipzig,23,1
+Biesheim,22,2
+Cambridge,22,2
+Carrazeda,22,2
+Casale FBC,22,1
+Chambly,22,1
+Cosenza Rossoblu,22,2
+Exeter,22,2
+FC Copenhagen,22,3
+Fulham,22,4
+Förde Mürwik,22,2
+Gernika,22,3
+Ipswich,22,2
+KSV Hessen Kassel,22,1
+Kaiserstadt Aachen,22,1
+Legia Warszawa,22,2
+Lepe,22,3
+Luton Town,22,3
+Montijo,22,3
+Nordheide Buchholz,22,2
+Ocean City Blue,22,2
+Olympique Lyonnais,22,2
+Reims,22,2
+S.L. Benfica,22,3
+SV Meppen,22,2
+South London Red-Blue,22,4
+Terrassa FC,22,3
+Tranmere Rovers,22,1
+TuS Koblenz,22,1
+Ammerland Jeddeloh,21,2
+Burslem White,21,2
+Gillingham FC,21,3
+AC Carpi,20,1
+Abrantes,20,1
+Annan Gold,20,2
+Barcelona Azul y Blanco,20,1
+Barracas,20,2
+Bayonne,20,3
+Birmingham Blue,20,2
+Birmingham City,20,3
+Bournemouth,20,4
+Boğaziçi Beşiktaş,20,1
+CA Rosario Central,20,1
+Cali Rojo,20,1
+Cangrejeros de Santurce,20,1
+Club Portugalete,20,2
+Corroios,20,1
+Forfar Blue,20,2
+Fortaleza EC,20,2
+Godoy Cruz,20,3
+Godoy Cruz Antonio Tomba,20,2
+Greenock Blue,20,2
+Grotenburg Krefeld,20,2
+Hartlepool,20,1
+IC Croix Football,20,2
+Knappen Gelsenkirchen,20,1
+Lamezia Terme,20,1
+Leicester,20,2
+Metz,20,1
+Mirandela,20,3
+Moto-Jelcz Oława,20,1
+Newport News,20,1
+Nisa,20,1
+Novara Azzurro,20,1
+Orlando Magic,20,1
+Pendik Sahil,20,1
+Perugia Biancorosso,20,1
+SD Eibar,20,1
+Schwarz-Weiß Essen Uhlenkrug,20,2
+Seixal 1925,20,1
+Taft Green Archers,20,1
+Telekom Baskets Bonn,20,1
+Valencia,20,2
+West Bromwich Albion,20,2
+Yeovil,20,3
+Fenerbahçe SK,19,2
+Murcia,19,2
+Vitória F.C.,19,1
+Amiens SC,18,1
+Atlas Delmenhorst,18,1
+Balkan Botevgrad,18,1
+Barnsley FC,18,2
+Blackburn Rovers,18,2
+Cambridge United,18,2
+Catanzaro Giallorosso,18,1
+Chapecó Verdão,18,2
+FC Bayern München II,18,1
+Farsley Celtic,18,2
+Fidelis Andria 2018,18,1
+Gozzano Rossoblu,18,1
+Grabfeld Aubstadt,18,1
+Göltzschtal Auerbach,18,1
+Hereford FC,18,2
+Hull City,18,1
+Inverness Caledonian Thistle FC,18,2
+Kreuzheide Wolfsburg,18,1
+Mainfranken Würzburg,18,2
+Middlesbrough,18,4
+Offenburger FV,18,2
+Rabo de Peixe,18,2
+Rheinufer Baumberg,18,1
+SV Stuttgarter Kickers,18,2
+Santa Marta,18,1
+Solihull,18,1
+Solihull Moors,18,1
+Southend United,18,2
+Stirling Red,18,1
+São Luís Bolívia,18,1
+TSV 1860 München,18,2
+Taranto Rossoblu,18,2
+The Strongest,18,1
+Tijuana,18,1
+TuS Bersenbrück,18,1
+Tudela,18,1
+Valois,18,1
+Verdão São Paulo,18,1
+VfB Osnabrück,18,1
+Yeovil Town,18,2
+Baltimore Black,17,1
+Le Puy,17,1
+AIK Solna,16,2
+Alberdi,16,1
+Allgäu Kottern,16,2
+Andorra la Vella,16,1
+Arronches,16,4
+Ascoli Bianconero,16,1
+Barrow,16,3
+Boston Shamrocks,16,2
+Breisgau Freiburg,16,2
+Brest,16,3
+Brisbane Milton,16,1
+Bucaramanga,16,1
+Cleveland Cavaliers,16,1
+Crewe Alexandra,16,1
+Dumfries Blue,16,1
+Elche,16,1
+FC Carl Zeiss Jena,16,1
+FC Luzern,16,1
+Figueira da Foz,16,1
+Florianópolis Leão,16,2
+Fläming Luckenwalde,16,1
+Gela Biancazzurro,16,2
+Glasgow Gladiators,16,1
+Guijuelo,16,2
+Haguenau,16,2
+Houston Cougars,16,1
+Jerusalem Lions,16,1
+L'Aquila 1927,16,2
+Lilien Darmstadt,16,3
+Llansawel Reds,16,2
+Lyon Duchère,16,2
+Manresa Catalans,16,1
+Mataderos,16,1
+Michigan State Spartans,16,1
+North Carolina Tar Heels,16,1
+Oxford,16,2
+PAOK Mateco Thessaloniki,16,1
+Persib Bandung,16,2
+Pisa Sporting Club,16,1
+Pistoia Arancione,16,1
+Porto Azul,16,3
+Reggio Calabria Amaranto,16,1
+Rio Flu,16,2
+S.C. Campomaiorense,16,1
+SC Düsseldorf West,16,2
+SE Palmeiras,16,4
+SK Sturm Graz,16,1
+SR Colmar,16,1
+Salzach Burghausen,16,1
+Schängel Koblenz,16,1
+Siracusa Calcio 1924,16,3
+Stockport,16,2
+Stockport County,16,1
+Stoke City,16,1
+São João da Madeira,16,1
+Talavera,16,1
+Torino Bianconero,16,3
+Torino Granata,16,1
+Trofa,16,2
+Varbergs BoIS,16,1
+Vegesack Bremen,16,2
+Wolfsberger AC,16,1
+Barrow AFC,15,1
+Gateshead,15,2
+Martigues,15,1
+Panserraikos,15,2
+Adelaide Hindmarsh,14,1
+Alanyaspor,14,1
+Atlético Clube Goianiense,14,1
+Atromitos FC,14,1
+Avellino Biancoverde,14,1
+Balıkesir İY,14,2
+Barrio Jardín,14,1
+Białystok Podlasie,14,1
+Bourg-en-Bresse,14,1
+Bremer SV,14,1
+Brentford FC,14,1
+Börde Heeslingen,14,1
+CA Osasuna,14,1
+Cheltenham Town,14,2
+Chieri Azzurro,14,2
+Ciudad de México Azul,14,1
+Concordia Frankfurt,14,2
+Croesoswallt Park,14,2
+Denizli Horoz SK,14,2
+Derby,14,2
+Domreiter Bamberg,14,1
+Donau Regensburg,14,1
+FC Cartagena,14,1
+FC Rasen Leipzig,14,3
+FCSR Haguenau,14,2
+Feignies,14,2
+Fernão Ferro,14,1
+Furiani,14,1
+Gakkoş Elazığ,14,1
+Goiânia Tigre,14,1
+Hamilton Academical FC,14,1
+Ibiza,14,1
+Ituano FC,14,2
+León,14,1
+Little Rock Black,14,1
+Lodi Bianconero,14,2
+Lohmühle Wattenscheid 09,14,2
+Lyon,14,3
+Mafra,14,1
+Moorbek Norderstedt,14,1
+Neuchâtel Maladière,14,1
+Olot,14,1
+Omaha Blue,14,1
+Plymouth,14,1
+Ribeira Grande,14,1
+Santa Maria,14,1
+Santos Peixe,14,2
+Schetters Busch Schonnebeck,14,2
+Seregno Azzurro,14,2
+SpVg Schonnebeck,14,1
+Stevenage,14,1
+UD Alzira,14,2
+Yamaguchi,14,1
+Prussia Magdeburg,13,1
+Zürich Hardturm,13,1
+América de Cali,12,1
+Asti Galletto,12,1
+Bonner SC,12,1
+Brighton,12,2
+Bristol,12,2
+Cagliari Rossoblu,12,1
+Cardiff City,12,2
+Christos FC,12,2
+Colchester,12,2
+Concarneau,12,1
+Coventry City,12,1
+Cruzeiro EC,12,1
+Curitiba Furacão,12,1
+Dumbarton Gold,12,3
+Ellerbach Neunkirchen,12,2
+FC Einheit Wernigerode,12,2
+Foligno Biancoazzurro,12,1
+Forest Green,12,1
+Frosinone Gialloazzurro,12,1
+Huesca,12,1
+IK Sirius,12,1
+Kadıköy FK,12,1
+Kinzig Offenburg,12,1
+Kraichgau Hoffenheim,12,1
+LDU Quito,12,1
+Las Palmas Islanders,12,1
+Le Poiré,12,2
+Le Poiré-sur-Vie VF,12,1
+Leeds United,12,1
+Lippeaue Schermbeck,12,2
+Lisboa Verde,12,2
+Manizales,12,1
+Mississauga 905,12,1
+Monte Carlo Roca,12,1
+Opieß Fernwald,12,2
+Orihuela CF,12,1
+Panathinaikos FC,12,1
+Portimão,12,1
+Porto Alegre Colorado,12,1
+Poststadion Moabit,12,1
+Purdue Boilermakers,12,1
+ROW 1964 Rybnik,12,1
+Ravenna Giallorosso,12,1
+Red Bull Bragantino,12,1
+Rio Fogão,12,1
+Rio Grande Valley Vipers,12,1
+SPAL,12,1
+Sacramento Royals,12,1
+Salford,12,2
+Santos FC,12,2
+Sapporo Greens,12,1
+Sertã,12,1
+Siracusa Azzurro,12,3
+Sochaux,12,1
+São Paulo Soberano,12,1
+Südharz Nordhausen,12,1
+Torino FC,12,1
+Ulm Sparrows,12,1
+VfR Mannheim Ost,12,2
+Washington Monuments,12,1
+West London Hoops,12,2
+Wrexham AFC,12,1
+Forge FC,11,1
+1. FC Heidenheim,10,1
+AC Reggiana 1919,10,1
+Achalm Reutlingen,10,2
+Airdrie Red,10,1
+Alanya Ege SK,10,1
+Anadolu Eskişehir,10,1
+Arezzo Amaranto,10,1
+Asheville Blue,10,1
+BSC Young Boys,10,1
+Bruk-Bet Termalica Nieciecza,10,1
+C.F. Estrela da Amadora,10,1
+CE Sabadell FC,10,1
+Campo Maior,10,1
+Carpi Biancorosso,10,1
+Casa Pia A.C.,10,1
+Chieti Neroverde,10,1
+Chorzów Batory,10,1
+Cosenza Calcio,10,1
+Cove Rangers FC,10,1
+Crema Nerobianco,10,1
+Cádiz,10,1
+Daejeon Korail FC,10,1
+Des Moines Red,10,1
+EC Vitória,10,1
+Eastleigh,10,1
+Esmeraldas,10,1
+Eyüp Merkez FK,10,1
+FSV Wacker 90 Nordhausen,10,1
+Fortaleza Vozão,10,2
+Galata SK,10,1
+Grimsby,10,1
+Halifax,10,1
+Karadeniz Ordu,10,1
+Kehdingen Drochtersen,10,1
+Kelty Maroon,10,1
+Kielce Złocisto-Krwiści,10,1
+Kiez Hamburg St. Pauli,10,1
+Leiria,10,1
+Lisboa Vermelho,10,2
+Main Offenbach,10,1
+Nagoya Grampus,10,1
+Napoli Azzurro,10,2
+Porto Alegre Imortal,10,1
+Prussia Münster II,10,1
+Quilmes,10,1
+Real Betis,10,2
+Rot-Schwarz Hasseldieksdamm,10,1
+SG Barockstadt Fulda-Lehnerz,10,1
+SK Rapid Wien,10,1
+SS Juve Stabia,10,1
+SV Arminia Hannover,10,1
+SV Elversberg,10,1
+San Jose Earthquakes,10,1
+Santander,10,1
+Segovia,10,2
+Sevilla Verde,10,2
+Sport Club do Recife,10,2
+TSG 1899 Hoffenheim,10,1
+Taunus Wiesbaden,10,1
+Teutonia Ottensen,10,1
+Toronto Red,10,1
+UD Llanera,10,1
+UE Sant Andreu,10,1
+Verona Gialloblu,10,1
+VfB Eichstätt,10,2
+VfB Stuttgart,10,1
+VfV 06 Hildesheim,10,1
+Watford FC,10,1
+West Chester Navy,10,1
+benchwamers united,10,1
+İstanbul Başakşehir FK,10,1
+Hyères,9,1
+Mulde Eilenburg,9,1
+Newport,9,2
+1. FC Magdeburg,8,1
+1. FC Magdeburg II,8,1
+AC Gozzano,8,2
+AS Roma,8,2
+Albino Celeste,8,1
+Amorebieta,8,1
+Annapolis Blue,8,1
+Blau Stuttgart Degerloch,8,2
+Bodden Greifswald,8,1
+C.D. Olivais e Moscavide,8,1
+C.D. Trofense,8,1
+CD Guijuelo,8,1
+CF Fuenlabrada,8,1
+CRB,8,1
+Campinas Bugre,8,1
+Campinas Macaca,8,1
+Campobasso Rossoblu,8,2
+Carlisle,8,1
+Dallas Red,8,1
+Dieppe,8,1
+Domstadt Köln,8,1
+Dumbarton FC,8,1
+Dundee United FC,8,1
+Everton FC,8,1
+FC Lamezia Terme,8,1
+FC Montlouis,8,1
+FC Seoul,8,1
+FSV Mainz 05,8,1
+Florida,8,1
+Getafe,8,1
+Glasgow Spiders,8,1
+Greenock Morton FC,8,1
+Huddersfield Town,8,1
+Hügel Buchbach,8,1
+Inverness Blue,8,1
+Jönköpings Södra IF,8,1
+Kongsvinger IL,8,1
+Kraków Biała Gwiazda,8,1
+Lausitz Cottbus,8,1
+Lexington Wildcats,8,1
+Los Angeles Clippers,8,1
+Madrid Royals,8,2
+Malmö FF,8,1
+Manila Gin Kings,8,1
+Millwall FC,8,1
+Moreirense F.C.,8,1
+New York Red,8,1
+Nogueira,8,1
+Northampton Town,8,1
+Norwich,8,1
+Norwich City,8,2
+Novo Horizonte Tigre,8,2
+Orihuela,8,1
+Ospitaletto Arancio,8,1
+Oxford United,8,1
+Paisley Black,8,1
+Peoria Green,8,1
+Porto Dragons,8,1
+Racing de Santander,8,1
+Real Valladolid CF,8,1
+Rodez,8,1
+SD Tarazona,8,1
+SG Sonnenhof Großaspach,8,1
+Sabadell,8,1
+Salt Lake City Stars,8,1
+San Sebastián de los Reyes,8,1
+Schwaben Augsburg,8,1
+Southend,8,1
+Sport Abrantes e Benfica,8,1
+Stevenage FC,8,1
+Strasbourg,8,1
+São Paulo Timão,8,3
+Thüringer Wald Suhl,8,2
+Torrelavega,8,1
+Trastevere Calcio,8,1
+US Lusitanos Saint-Maur,8,1
+VfL Osnabrück,8,1
+VfR Aalen,8,1
+Vila do Conde,8,1
+Villanova Wildcats,8,1
+Vorarlberg Rheindorf,8,1
+Winnipeg,8,1
+Nottingham Forest,7,2
+ACF Fiorentina,6,1
+AFC Bournemouth,6,1
+AS Furiani-Agliani,6,1
+AS Monaco FC,6,1
+AS Nancy Lorraine,6,1
+ASD Chieri,6,1
+Aberdeen FC,6,1
+Airdrieonians FC,6,1
+Blackburn,6,1
+C.D. Nacional,6,1
+CD San Roque de Lepe,6,1
+CF Pachuca,6,1
+Campbelltown Bulls,6,1
+Chicago Red,6,1
+Clermont,6,1
+Club Atlético Tigre,6,3
+Como 1907,6,1
+Coritiba FBC,6,2
+Corpus Christi Blue,6,1
+D.C. United,6,1
+Dachau Pipinsried,6,1
+Deportivo Aragón,6,2
+Deportivo Cali,6,1
+Edmonton,6,1
+Ege Afyon SK,6,1
+Esenler Semt SK,6,1
+FC Metz,6,1
+FC Schalke 04,6,1
+FV Engers 07,6,1
+Figueiró,6,1
+Firenze Viola,6,1
+Frosinone Calcio,6,1
+Förde Kiel,6,1
+G.D. Estoril Praia,6,1
+G.D. Fernão Ferro,6,1
+Gil Vicente F.C.,6,1
+Glasgow Blue,6,2
+Greenville Green,6,1
+Greifswalder FC,6,1
+Grenoble Foot 38,6,1
+Juventud de Torremolinos CF,6,1
+LB Châteauroux,6,1
+Lavanttal,6,1
+Merthyr Town FC,6,1
+Minneapolis Blue,6,1
+Mohun Bagan Super Giant,6,1
+Monaco,6,1
+Málaga,6,1
+Münsterland Bocholt,6,1
+New York City FC,6,1
+Nice,6,1
+Northampton,6,2
+Oita,6,1
+Palestino,6,1
+Palma,6,1
+Panoramastadt Nöttingen,6,1
+Pen-y-bont Bryntirion,6,1
+Peterhead FC,6,1
+Porto Salgueiros,6,1
+Rangers FC,6,1
+Recife Leão,6,1
+Rivers FC,6,1
+S.C. Praiense,6,1
+SC Rheindorf Altach,6,1
+SD Huesca,6,2
+SK Austria Klagenfurt,6,1
+SSV Ulm 1846,6,1
+Salt Lake Red,6,1
+Sapporo,6,1
+Schanzer Ingolstadt,6,1
+Sendai,6,1
+Sheffield Blue,6,2
+South Bermondsey,6,2
+SpVgg Ansbach 09,6,1
+Spree Berlin West II,6,1
+Stade Rennais FC,6,1
+Szczecin Portowcy,6,1
+Terni Rossoverde,6,2
+Trieste Alabardato,6,1
+UD Almería,6,1
+USL Dunkerque,6,1
+Valle Negra,6,1
+Vallecas,6,1
+VfL Wolfsburg,6,1
+Viking FK,6,1
+Vitória S.C.,6,1
+Vorderpfalz Mechtersheim,6,1
+Zamora,6,1
+Çotanak Giresun,6,1
+Évora B,6,1
+Ümraniye Anadolu,6,1
+Connah's Quay Nomads FC,5,1
+1. FC Bocholt,4,1
+1. FC Nürnberg II,4,1
+AFC Eskilstuna,4,1
+ASC 09 Dortmund,4,1
+Aberdeen Cove,4,1
+Asti Calcio FC,4,1
+Avellaneda Rojo,4,1
+Ballard FC,4,1
+Bauru Dragons,4,1
+Bayamón Cowboys,4,1
+Bergisch Wuppertal,4,1
+Berliner AK 07,4,1
+Bischofshol Hannover,4,1
+Bogotá Azul,4,1
+Bogotá Rojo,4,1
+Borgo,4,1
+Bra Giallorosso,4,1
+Braga Vermelho,4,1
+CA River Plate,4,1
+CD Coria,4,1
+CD Guadalajara Chivas,4,1
+Caminha,4,1
+Chesterfield,4,1
+Como Lariano,4,2
+Dampflok Leipzig,4,1
+Ejea de los Caballeros,4,1
+F.C. Vizela,4,1
+FC Pro Vercelli 1892,4,1
+FK Pirmasens,4,1
+Fatih Karagümrük SK,4,1
+Fautenhau Großaspach,4,1
+Ferrol,4,1
+Gefle IF,4,1
+Golden State Bay,4,1
+Gubbio Rossoblu,4,1
+Guimarães Branco,4,1
+Guimarães Branco B,4,1
+Haliç Kasımpaşa,4,1
+Hampton & Richmond Borough,4,1
+Hapoel Bank Yahav Jerusalem,4,1
+Huthgarten Vilzing,4,1
+Inter Miami CF,4,1
+Istanbul Canaries,4,1
+Kernberge Jena,4,1
+Kraków Pasy,4,1
+Levante,4,1
+Leyton Orient,4,2
+Livingston Amber,4,1
+Los Angeles Gold,4,1
+Louisville City FC,4,1
+Melbourne Victory FC,4,1
+Miami Pink,4,2
+Monterey Blue,4,1
+Montrose Blue,4,1
+Motherwell FC,4,1
+Münsterstadt Ulm,4,1
+Nájera,4,1
+OFI Crete,4,1
+OSC Bremerhaven,4,1
+Oldenburger Lohne,4,1
+PAOK FC,4,1
+Paris Charléty,4,1
+Paris Île-de-France,4,1
+Perth Glory FC,4,1
+Peterhead Blue,4,1
+Prussia Mönchengladbach,4,1
+Queen's Park FC,4,1
+Reading,4,1
+Real Avilés Industrial,4,1
+Szombierki Bytom,4,1
+Toronto North,4,1
+Toronto Raptors,4,1
+UD Ibiza,4,1
+Udine Bianconero,4,1
+Unterfranken Schweinfurt,4,1
+Versailles,4,1
+Villa Maipú,4,1
+ŠK Slovan Bratislava,4,1
+1. Göppinger SV,2,1
+AC Fanfulla 1874,2,1
+Aberdeen Red,2,1
+Académica de Coimbra,2,1
+Airbus UK Broughton FC,2,1
+Alcorcón,2,1
+Altona 93,2,1
+Altrincham,2,1
+Amiens,2,1
+Angerland Ratingen,2,1
+Annecy,2,1
+Atalanta,2,1
+Athletic Club,2,1
+Atlanta United FC,2,1
+Austin Bold FC,2,1
+Barito Putera,2,1
+Barnsley,2,1
+Belmore Olympic,2,1
+Borrusia Dortmund,2,1
+Brandenburger SC Süd 05,2,1
+Brisbane Roar,2,1
+Bristol City,2,1
+Burton,2,1
+C.S. Marítimo,2,1
+CA Independiente,2,1
+CA Unión,2,1
+CD Guadalajara,2,1
+CD Náxara,2,1
+Castellón,2,1
+Colo-Colo,2,1
+Eibar,2,1
+Empoli FC,2,1
+FC Elbe Magdeburg,2,1
+FC Nöttingen,2,1
+FC Versailles 78,2,1
+FSV Frankfurt,2,1
+FSV Jägersburg,2,1
+Florencio Varela,2,1
+Hallescher FC,2,1
+Hamburger SV,2,1
+Hase Bersenbrück,2,1
+Hvidovre IF,2,1
+IK Start,2,1
+Ischia Gialloblu,2,1
+Järvinkel,2,1
+KFC Uerdingen 05,2,1
+Kastamonuspor 1966,2,1
+Kawasaki,2,1
+Lech Poznan,2,1
+Manchester United F.C,2,1
+Marbella,2,1
+Martini  Blue,2,1
+Martini FC,2,1
+Montreal Blue,2,1
+Nibelungen Worms,2,1
+Nordhessen Kassel,2,1
+North Carolina FC,2,1
+Ost-Berlin Lichtenberg,2,1
+Pusamania Borneo ,2,1
+Queens Park Rangers,2,1
+Quito Blanca,2,1
+RC Deportivo de La Coruña,2,1
+Raków Częstochowa,2,1
+Ravenna FC 1913,2,1
+S.C.U. Torreense,2,1
+SC Frankfurt Bornheim,2,1
+SC Internacional,2,1
+SV Hannover 96,2,1
+Salford City,2,1
+Sanremo Biancazzurro,2,1
+Schaffhausen Munot,2,1
+Statesboro Navy,2,1
+Tokyo Green,2,1
+Valle Negra B,2,1
+Vamos,2,1
+Vanspor FK,2,1
+Vermont Green FC,2,1
+Walldorf Wolves,2,1
+Y Drenewydd Latham,2,1
+Zabrze Górnicy,2,1
+Zaragoza II,2,1
+bcafc,2,1
+real madrid,2,1
+Örgryte IS,2,1
