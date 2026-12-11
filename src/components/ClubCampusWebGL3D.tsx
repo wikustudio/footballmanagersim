@@ -360,27 +360,40 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     };
     controls.addEventListener('start', handleControlStart);
 
-    const resizeObserver = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (!entry) return;
-      const w = Math.max(1, Math.round(entry.contentRect.width));
-      const h = Math.max(1, Math.round(entry.contentRect.height));
-      const a = w / h;
-      renderer.setSize(w, h, false);
-      cam.left = -frustumHalf * a;
-      cam.right = frustumHalf * a;
-      cam.top = frustumHalf;
-      cam.bottom = -frustumHalf;
-      cam.updateProjectionMatrix();
-    });
-    resizeObserver.observe(container);
-
     // Pause animation loop offscreen or when tab is hidden
     let isVisible = true;
     let isDocHidden = typeof document !== 'undefined' && document.hidden;
     let disposed = false;
     let rafId = 0;
     let syncTimerId = 0;
+
+    const gl = renderer.getContext();
+    const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? gl : null;
+
+    const resizeObserver =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver((entries) => {
+            if (disposed) return;
+            const entry = entries[0];
+            if (!entry) return;
+            const w = Math.max(1, Math.round(entry.contentRect.width));
+            const h = Math.max(1, Math.round(entry.contentRect.height));
+            const a = w / h;
+            try {
+              if (!gl?.isContextLost?.()) {
+                renderer.setSize(w, h, false);
+              }
+            } catch {
+              // Ignore transient resize error on lost WebGL context
+            }
+            cam.left = -frustumHalf * a;
+            cam.right = frustumHalf * a;
+            cam.top = frustumHalf;
+            cam.bottom = -frustumHalf;
+            cam.updateProjectionMatrix();
+          })
+        : null;
+    resizeObserver?.observe(container);
 
     const stopLoop = () => {
       if (rafId) {
@@ -393,29 +406,47 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       }
     };
 
-    const gl = renderer.getContext();
-    const gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext ? gl : null;
     const afterDraw = (nextTick: () => void) => {
       if (disposed || !isVisible || isDocHidden) return;
-      if (isSoftwareGl && gl2) {
-        const sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (isSoftwareGl && gl2 && !gl2.isContextLost?.()) {
+        let sync: WebGLSync | null = null;
+        try {
+          sync = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
+          if (sync) gl2.flush();
+        } catch {
+          sync = null;
+        }
         if (!sync) {
           syncTimerId = window.setTimeout(() => {
             if (!disposed) rafId = requestAnimationFrame(nextTick);
           }, 90);
           return;
         }
-        gl2.flush();
+        let polls = 0;
         const poll = () => {
-          if (disposed) {
-            gl2.deleteSync(sync);
+          if (disposed || gl2.isContextLost?.()) {
+            try {
+              gl2.deleteSync(sync);
+            } catch {
+              // Ignore deleteSync on lost context
+            }
             return;
           }
-          const status = gl2.clientWaitSync(sync, 0, 0);
-          if (status === gl2.TIMEOUT_EXPIRED) {
+          polls += 1;
+          let status: number = gl2.CONDITION_SATISFIED;
+          try {
+            status = gl2.clientWaitSync(sync, 0, 0);
+          } catch {
+            status = gl2.CONDITION_SATISFIED;
+          }
+          if (status === gl2.TIMEOUT_EXPIRED && polls < 24) {
             syncTimerId = window.setTimeout(poll, 16);
           } else {
-            gl2.deleteSync(sync);
+            try {
+              gl2.deleteSync(sync);
+            } catch {
+              // Ignore deleteSync error
+            }
             syncTimerId = window.setTimeout(() => {
               if (!disposed && isVisible && !isDocHidden) rafId = requestAnimationFrame(nextTick);
             }, 60);
@@ -462,22 +493,25 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       afterDraw(tick);
     };
 
-    const intersectionObserver = new IntersectionObserver(
-      (entries) => {
-        const nowVis = entries.some((e) => e.isIntersecting);
-        if (nowVis !== isVisible) {
-          isVisible = nowVis;
-          if (isVisible && !isDocHidden && !disposed) {
-            lastTime = performance.now();
-            tick();
-          } else {
-            stopLoop();
-          }
-        }
-      },
-      { threshold: 0.05 }
-    );
-    intersectionObserver.observe(container);
+    const intersectionObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const nowVis = entries.some((e) => e.isIntersecting);
+              if (nowVis !== isVisible) {
+                isVisible = nowVis;
+                if (isVisible && !isDocHidden && !disposed) {
+                  lastTime = performance.now();
+                  tick();
+                } else {
+                  stopLoop();
+                }
+              }
+            },
+            { threshold: 0.05 }
+          )
+        : null;
+    intersectionObserver?.observe(container);
 
     const handleVisibilityChange = () => {
       isDocHidden = document.hidden;
@@ -513,8 +547,8 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       disposed = true;
       forceRenderRef.current = null;
       stopLoop();
-      resizeObserver.disconnect();
-      intersectionObserver.disconnect();
+      resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       controls.removeEventListener('start', handleControlStart);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);

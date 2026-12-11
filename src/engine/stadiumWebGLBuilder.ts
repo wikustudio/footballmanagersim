@@ -21,6 +21,7 @@ import {
   StadiumSeatPattern,
 } from '../types';
 import { renderKitPatternToCanvas, sanitizeKitHex } from './clubKitEngine';
+import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 import {
   PitchDesignConfig,
   SeatOccupancyProfile,
@@ -325,7 +326,13 @@ function createPitchTexture(
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, maxAnisotropy);
+    return tex;
+  }
 
   // Base turf fill
   ctx.fillStyle = design.turfPrimary;
@@ -497,7 +504,13 @@ function createAthleticsTrackTexture(
   const canvas = document.createElement('canvas');
   canvas.width = w;
   canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, maxAnisotropy);
+    return tex;
+  }
 
   const worldRx = ovalRx + 0.8;
   const worldRz = ovalRz + 0.8;
@@ -634,7 +647,15 @@ function createLedBoardTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(3, 1);
+    return tex;
+  }
 
   ctx.fillStyle = worldCupMode?.active ? '#0B132B' : '#0F172A';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -689,7 +710,12 @@ function createCurvaBannerTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
 
   ctx.fillStyle = primaryHex;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -868,7 +894,13 @@ function createClubFlagTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 160;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  }
   const pri = safeHex(primaryHex, '#1D4ED8');
   const sec = safeHex(secondaryHex, '#F8FAFC');
   const altSec = sec.toLowerCase() === pri.toLowerCase() ? '#F8FAFC' : sec;
@@ -973,7 +1005,13 @@ function createTwoStickBannerTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 256;
   canvas.height = 192;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  }
   const pri = safeHex(primaryHex, '#1D4ED8');
   const sec = safeHex(secondaryHex, '#F8FAFC');
   const altSec = sec.toLowerCase() === pri.toLowerCase() ? '#F8FAFC' : sec;
@@ -1036,7 +1074,13 @@ function createAwayFlagTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 128;
   canvas.height = 80;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  }
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, 128, 80);
   // Subtle tonal diagonal stripe + diamond emblem that tint cleanly with awayHex
@@ -1074,7 +1118,13 @@ function createAwayBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  }
   ctx.fillStyle = '#FFFFFF';
   ctx.fillRect(0, 0, 512, 96);
 
@@ -1123,7 +1173,15 @@ function createEtfeDiamondTexture(accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2.5, 1.2);
+    return tex;
+  }
 
   ctx.fillStyle = '#F1F5F9';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -8534,6 +8592,7 @@ export function buildStadiumWebGLScene(
       etfeShellMat.needsUpdate = true;
       if (currentEtfeTex) {
         currentEtfeTex.dispose();
+        releaseCanvasTextureMemory(currentEtfeTex);
       }
       currentEtfeTex = nextEtfeTex;
     } else if (!hasTexturedRegionalFacade || pal.hasCustom) {
@@ -8825,6 +8884,7 @@ export function buildStadiumWebGLScene(
       } catch {
         // Ignore already-disposed texture
       }
+      releaseCanvasTextureMemory(t);
     }
     scene.clear();
   };

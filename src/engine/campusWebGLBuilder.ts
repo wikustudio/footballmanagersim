@@ -19,6 +19,7 @@ import {
 import { HqScaleSpec } from './campusAndBowlGeometry';
 import { hashDeterministic } from './stadiumWebGLCrowd';
 import { resolveTacticalPhilosophyProfile } from './match3DSimEngine';
+import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 
 export interface CampusTrainingWebGLConfig {
   club: Club;
@@ -97,7 +98,13 @@ function createTrainingPitchTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 640;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
 
   const w = canvas.width;
   const h = canvas.height;
@@ -224,7 +231,14 @@ function createTouchlineBoardTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.repeat.set(2, 1);
+    return tex;
+  }
 
   ctx.fillStyle = '#0F172A';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -267,7 +281,14 @@ function createFacadeWindowTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
 
   // Base architectural cladding frame & dark mullions
   ctx.fillStyle = isNight ? '#0B1220' : '#E2E8F0';
@@ -352,7 +373,12 @@ function createClubSignTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 768;
   canvas.height = 160;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
 
   ctx.fillStyle = isNight ? '#0B1220' : '#18191F';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -402,7 +428,15 @@ function createHqTickerTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 80;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(1.6, 1);
+    return tex;
+  }
 
   ctx.fillStyle = '#090D16';
   ctx.fillRect(0, 0, 1024, 80);
@@ -1170,6 +1204,7 @@ export function buildTrainingPitchWebGLScene(
         } catch {
           // Ignore already-disposed texture
         }
+        releaseCanvasTextureMemory(t);
       });
       scene.clear();
     },
@@ -1799,6 +1834,7 @@ export function buildCommercialHQWebGLScene(
         } catch {
           // Ignore already-disposed texture
         }
+        releaseCanvasTextureMemory(t);
       });
       scene.clear();
     },

@@ -1299,7 +1299,11 @@ export default function App() {
       const sponsorStatus = params.get('sponsor_status');
       // Only clean up URL if it's a plain ?view=leaderboard link without a pending Stripe checkout return
       if (!sponsorStatus && params.get('view')) {
-        window.history.replaceState({}, document.title, window.location.pathname);
+        try {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        } catch {
+          // Ignore SecurityError in sandboxed iframes / restricted WebViews
+        }
       }
     }
   }, []);

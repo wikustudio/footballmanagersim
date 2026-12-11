@@ -13,6 +13,7 @@ import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 import { resolveBoardroomMood } from '../engine/boardroomWebGLBuilder';
 import { ClubLogo } from './ClubLogo';
 import { ClubCampusWebGL3D } from './ClubCampusWebGL3D';
+import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 
 export type CampusSceneType =
   | 'hq'
@@ -112,7 +113,9 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
     [effectiveBoardConfidence, hasUltimatum, activeRareStadiumEvent?.type]
   );
 
-  const useWebGL = useMemo(() => {
+  const [webglCrashed, setWebglCrashed] = useState(false);
+
+  const webglSupported = useMemo(() => {
     if (scene !== 'hq' && scene !== 'training' && scene !== 'boardroom') return false;
     if (typeof document === 'undefined') return false;
     try {
@@ -125,6 +128,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
       return false;
     }
   }, [scene]);
+  const useWebGL = webglSupported && !webglCrashed;
 
   const computedCommLevel = useMemo(() => {
     if (typeof commercialLevel === 'number') {
@@ -605,33 +609,38 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
               : 'boardroom-3d'
           }
         >
-          <ClubCampusWebGL3D
-            sceneKind={scene}
-            club={club}
-            pitchDesignId={pitchDesignId}
-            academyLevel={academyLevel}
-            medicalLevel={medicalLevel}
-            activeTactic={activeTactic}
-            youthCount={youthCount}
-            activeInjuryCount={activeInjuryCount}
-            hqSpec={hqSpec}
-            commercialLevel={effectiveCommLevel}
-            valuationLabel={formatMoney(valuationK)}
-            revenueLabel={formatMoney(estRevenueK)}
-            isPublic={isPublic}
-            activeRareStadiumEvent={activeRareStadiumEvent}
-            financialDistress={financialDistress}
-            isProsperous={isProsperous}
-            managerName={managerName}
-            clubImpactScore={clubImpactScore}
-            trophyCount={trophyCount}
-            roadmapGoalsDone={roadmapGoalsDone}
-            roadmapGoalsTotal={roadmapGoalsTotal}
-            boardConfidence={effectiveBoardConfidence}
-            hasUltimatum={hasUltimatum}
-            camIdx={camIdx}
-            isDaytime={isDaytime}
-          />
+          <WebGLErrorBoundary
+            label="ClubCampusWebGL3D"
+            onError={() => setWebglCrashed(true)}
+          >
+            <ClubCampusWebGL3D
+              sceneKind={scene}
+              club={club}
+              pitchDesignId={pitchDesignId}
+              academyLevel={academyLevel}
+              medicalLevel={medicalLevel}
+              activeTactic={activeTactic}
+              youthCount={youthCount}
+              activeInjuryCount={activeInjuryCount}
+              hqSpec={hqSpec}
+              commercialLevel={effectiveCommLevel}
+              valuationLabel={formatMoney(valuationK)}
+              revenueLabel={formatMoney(estRevenueK)}
+              isPublic={isPublic}
+              activeRareStadiumEvent={activeRareStadiumEvent}
+              financialDistress={financialDistress}
+              isProsperous={isProsperous}
+              managerName={managerName}
+              clubImpactScore={clubImpactScore}
+              trophyCount={trophyCount}
+              roadmapGoalsDone={roadmapGoalsDone}
+              roadmapGoalsTotal={roadmapGoalsTotal}
+              boardConfidence={effectiveBoardConfidence}
+              hasUltimatum={hasUltimatum}
+              camIdx={camIdx}
+              isDaytime={isDaytime}
+            />
+          </WebGLErrorBoundary>
         </div>
       ) : (
       <div className="w-full h-full flex items-center justify-center" style={camTransform}>

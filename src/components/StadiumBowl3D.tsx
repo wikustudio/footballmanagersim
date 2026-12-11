@@ -57,6 +57,7 @@ import {
   StadiumWebGL3DHandle,
   StadiumWebGLOrbitHudSnapshot,
 } from './StadiumWebGL3D';
+import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 import {
   buildBehindGoalBoardCopy,
   computeCurvaBannerWithLogoLayout,
@@ -329,9 +330,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     }
   }, [isLive, initialTimeOfDay]);
 
+  const [webglCrashed, setWebglCrashed] = useState(false);
+
   // Real-time WebGL2 Three.js stadium capability check (always active in modern browsers & Chromium;
-  // legacy 2D SVG stays as a non-mounted graceful fallback only when WebGL is unavailable).
-  const useWebGL = useMemo(() => {
+  // legacy 2D SVG stays as a non-mounted graceful fallback only when WebGL is unavailable or fails).
+  const webglSupported = useMemo(() => {
     if (typeof document === 'undefined') return false;
     try {
       const c = document.createElement('canvas');
@@ -343,6 +346,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       return false;
     }
   }, []);
+  const useWebGL = webglSupported && !webglCrashed;
 
   // Interactive Pinch-to-Zoom, Pan & 360° Stadium Spin/Orbit Engine
   const rootWrapRef = useRef<HTMLDivElement | null>(null);
@@ -3898,55 +3902,60 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           } ${isDaytime ? 'bg-[#ECEAE2]/55' : 'bg-[#0F172A]/45'}`}
         />
         {useWebGL ? (
-          <StadiumWebGL3D
-            ref={webglRef}
-            club={displayHostClub}
-            capacity={displayCapacity}
-            stadiumName={displayStadiumName}
-            arch={displayStandGeom}
-            iconicStadium={displayIconicStadium}
-            regionalStadium={displayRegionalStadium}
-            pitchDesignId={isViewingAwayStadium ? 'emerald_stripe' : pitchDesignId}
-            stadiumStyle={displayResolvedStyle}
-            roofType={isViewingAwayStadium ? 'auto' : roofType}
-            floodlightType={isViewingAwayStadium ? 'auto' : floodlightType}
-            scoreboardType={isViewingAwayStadium ? 'auto' : scoreboardType}
-            stadiumColor={isViewingAwayStadium ? undefined : stadiumColor}
-            stadiumSecondaryColor={isViewingAwayStadium ? undefined : stadiumSecondaryColor}
-            stadiumSeatPattern={displaySeatPattern}
-            ultrasStandingSection={displayUltrasStanding}
-            vipHospitalityActive={displayVipHospitality}
-            activeSponsorName={displaySponsorName}
-            isModActive={isModActive}
-            homeKit={displayHomeKit}
-            awayKit={displayAwayKit}
-            seatProfile={displayLiveSeatProfile}
-            occPct={displayOccPct}
-            stadiumPolicy={isViewingAwayStadium ? 'balanced' : stadiumPolicy}
-            emptyBowl={emptyBowl}
-            isMatchdayActive={isMatchdayActive}
-            isDaytime={isDaytime}
-            isLive={isLive}
-            currentOutcome={displayOutcome}
-            subTick={subTick}
-            forcedMatchPhase={forcedMatchPhase}
-            forcedGoalSide={displayForcedGoalSide}
-            shootoutState={shootoutState}
-            tacticLabel={tacticLabel}
-            userGoals={isViewingAwayStadium ? oppGoals : userGoals}
-            oppGoals={isViewingAwayStadium ? userGoals : oppGoals}
-            opponentName={isViewingAwayStadium ? club.name : effectiveOppName}
-            opponentColor={matchdayFanColors.awayFanColor}
-            cameraAngle={camera}
-            matchdaySpreadSeed={matchdaySpreadSeed}
-            allowPyro={displayAllowPyro}
-            isDerby={isDerbyFixture}
-            worldCupMode={worldCupMode}
-            activeRareStadiumEvent={isViewingAwayStadium ? null : activeRareStadiumEvent}
-            showTacticalOverlay={showTacticalOverlay}
-            matchdayWeather={matchdayWeather}
-            onOrbitHudChange={handleWebGLOrbitHudChange}
-          />
+          <WebGLErrorBoundary
+            label="StadiumWebGL3D"
+            onError={() => setWebglCrashed(true)}
+          >
+            <StadiumWebGL3D
+              ref={webglRef}
+              club={displayHostClub}
+              capacity={displayCapacity}
+              stadiumName={displayStadiumName}
+              arch={displayStandGeom}
+              iconicStadium={displayIconicStadium}
+              regionalStadium={displayRegionalStadium}
+              pitchDesignId={isViewingAwayStadium ? 'emerald_stripe' : pitchDesignId}
+              stadiumStyle={displayResolvedStyle}
+              roofType={isViewingAwayStadium ? 'auto' : roofType}
+              floodlightType={isViewingAwayStadium ? 'auto' : floodlightType}
+              scoreboardType={isViewingAwayStadium ? 'auto' : scoreboardType}
+              stadiumColor={isViewingAwayStadium ? undefined : stadiumColor}
+              stadiumSecondaryColor={isViewingAwayStadium ? undefined : stadiumSecondaryColor}
+              stadiumSeatPattern={displaySeatPattern}
+              ultrasStandingSection={displayUltrasStanding}
+              vipHospitalityActive={displayVipHospitality}
+              activeSponsorName={displaySponsorName}
+              isModActive={isModActive}
+              homeKit={displayHomeKit}
+              awayKit={displayAwayKit}
+              seatProfile={displayLiveSeatProfile}
+              occPct={displayOccPct}
+              stadiumPolicy={isViewingAwayStadium ? 'balanced' : stadiumPolicy}
+              emptyBowl={emptyBowl}
+              isMatchdayActive={isMatchdayActive}
+              isDaytime={isDaytime}
+              isLive={isLive}
+              currentOutcome={displayOutcome}
+              subTick={subTick}
+              forcedMatchPhase={forcedMatchPhase}
+              forcedGoalSide={displayForcedGoalSide}
+              shootoutState={shootoutState}
+              tacticLabel={tacticLabel}
+              userGoals={isViewingAwayStadium ? oppGoals : userGoals}
+              oppGoals={isViewingAwayStadium ? userGoals : oppGoals}
+              opponentName={isViewingAwayStadium ? club.name : effectiveOppName}
+              opponentColor={matchdayFanColors.awayFanColor}
+              cameraAngle={camera}
+              matchdaySpreadSeed={matchdaySpreadSeed}
+              allowPyro={displayAllowPyro}
+              isDerby={isDerbyFixture}
+              worldCupMode={worldCupMode}
+              activeRareStadiumEvent={isViewingAwayStadium ? null : activeRareStadiumEvent}
+              showTacticalOverlay={showTacticalOverlay}
+              matchdayWeather={matchdayWeather}
+              onOrbitHudChange={handleWebGLOrbitHudChange}
+            />
+          </WebGLErrorBoundary>
         ) : (
         <div
           ref={stageRef}

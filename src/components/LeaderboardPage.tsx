@@ -212,7 +212,11 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
         }
 
         const cleanUrl = window.location.pathname;
-        window.history.replaceState({}, document.title, cleanUrl);
+        try {
+          window.history.replaceState({}, document.title, cleanUrl);
+        } catch {
+          // Ignore SecurityError in sandboxed iframes / restricted WebViews
+        }
       })();
     } else if (sponsorStatus === 'cancelled') {
       hasProcessedCheckoutReturn.current = true;
@@ -221,7 +225,11 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
         type: 'info'
       });
       const cleanUrl = window.location.pathname;
-      window.history.replaceState({}, document.title, cleanUrl);
+      try {
+        window.history.replaceState({}, document.title, cleanUrl);
+      } catch {
+        // Ignore SecurityError in sandboxed iframes / restricted WebViews
+      }
     }
   }, [loadSponsors]);
 

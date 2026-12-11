@@ -639,8 +639,14 @@ export const applyFacilityUpgradeToBoardVision = (
   type: 'stadium' | 'academy' | 'medical',
   newAcademyLevel?: number
 ): BoardVision => {
+  if (!vision || typeof vision !== 'object') return vision;
   const cloned = JSON.parse(JSON.stringify(vision)) as BoardVision;
+  if (!Array.isArray(cloned.objectives)) {
+    cloned.objectives = [];
+    return cloned;
+  }
   for (const obj of cloned.objectives) {
+    if (!obj || typeof obj !== 'object') continue;
     if (obj.type === 'upgrade_facilities') {
       if (obj.id === 'obj_academy_lvl' && newAcademyLevel !== undefined) {
         obj.currentValue = newAcademyLevel;
@@ -657,8 +663,14 @@ export const applyYouthGraduationToBoardVision = (
   vision: BoardVision,
   count: number = 1
 ): BoardVision => {
+  if (!vision || typeof vision !== 'object') return vision;
   const cloned = JSON.parse(JSON.stringify(vision)) as BoardVision;
+  if (!Array.isArray(cloned.objectives)) {
+    cloned.objectives = [];
+    return cloned;
+  }
   for (const obj of cloned.objectives) {
+    if (!obj || typeof obj !== 'object') continue;
     if (obj.type === 'graduate_youth') {
       obj.currentValue = Math.min(obj.targetValue, (obj.currentValue || 0) + count);
       obj.isCompleted = obj.currentValue >= obj.targetValue;

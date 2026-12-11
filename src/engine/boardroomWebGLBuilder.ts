@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import type { ActiveRareStadiumEvent, Club } from '../types';
 import { getClubCampusColors } from './liveSimVisualEngine';
 import type { CampusWebGLSceneRig } from './campusWebGLBuilder';
+import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 
 export type BoardroomMood = 'confident' | 'neutral' | 'tense';
 
@@ -74,7 +75,15 @@ function createHerringboneOakTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2.2, 2.2);
+    return tex;
+  }
 
   ctx.fillStyle = '#B8895A';
   ctx.fillRect(0, 0, 512, 512);
@@ -112,7 +121,12 @@ function createStadiumPanoramaTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 1024;
   canvas.height = 384;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
 
   const grad = ctx.createLinearGradient(0, 0, 0, 384);
   if (!isDaytime) {
@@ -210,7 +224,12 @@ function createBoardroomScreenTexture(
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
 
   ctx.fillStyle = '#0B1220';
   ctx.fillRect(0, 0, 512, 256);
@@ -761,6 +780,7 @@ export function buildBoardroomWebGLScene(
         } catch {
           // Ignore already-disposed texture
         }
+        releaseCanvasTextureMemory(t);
       });
       scene.clear();
     },

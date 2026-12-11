@@ -576,29 +576,6 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       perspControls.addEventListener('end', handleControlEnd);
       perspControls.addEventListener('change', handleControlChange);
 
-      // Resize observer for crisp aspect/frustum sync using the active stadium's frustumHalfRef
-      const resizeObserver = new ResizeObserver((entries) => {
-        const entry = entries[0];
-        if (!entry) return;
-        const w = Math.max(1, Math.round(entry.contentRect.width));
-        const h = Math.max(1, Math.round(entry.contentRect.height));
-        const asp = w / h;
-        const fh = frustumHalfRef.current;
-        orthoCam.left = -fh * asp;
-        orthoCam.right = fh * asp;
-        orthoCam.top = fh;
-        orthoCam.bottom = -fh;
-        orthoCam.updateProjectionMatrix();
-        perspCam.aspect = asp;
-        perspCam.updateProjectionMatrix();
-        renderer.setSize(w, h, false);
-        if (rigRef.current) {
-          const isEndzone = liveRef.current.cameraAngle === 'endzone';
-          safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
-        }
-      });
-      resizeObserver.observe(container);
-
       // Viewport & Tab Visibility GPU Protection (pauses loop completely when scrolled off-screen or tab hidden)
       let isInViewport = true;
       let isTabVisible = typeof document === 'undefined' || !document.hidden;
@@ -612,30 +589,82 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       let lastActionAttr = '';
       let lastExteriorWalkersAttr = '';
 
-      const gl = renderer.getContext() as WebGL2RenderingContext;
+      const gl = renderer.getContext() as WebGL2RenderingContext | null;
+
+      // Resize observer for crisp aspect/frustum sync using the active stadium's frustumHalfRef
+      const resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver((entries) => {
+              if (disposed) return;
+              const entry = entries[0];
+              if (!entry) return;
+              const w = Math.max(1, Math.round(entry.contentRect.width));
+              const h = Math.max(1, Math.round(entry.contentRect.height));
+              const asp = w / h;
+              const fh = frustumHalfRef.current;
+              orthoCam.left = -fh * asp;
+              orthoCam.right = fh * asp;
+              orthoCam.top = fh;
+              orthoCam.bottom = -fh;
+              orthoCam.updateProjectionMatrix();
+              perspCam.aspect = asp;
+              perspCam.updateProjectionMatrix();
+              try {
+                if (!gl?.isContextLost?.()) {
+                  renderer.setSize(w, h, false);
+                }
+              } catch {
+                // Ignore transient resize error on lost WebGL context
+              }
+              if (rigRef.current) {
+                const isEndzone = liveRef.current.cameraAngle === 'endzone';
+                safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
+              }
+            })
+          : null;
+      resizeObserver?.observe(container);
 
       // Software-GL GPU completion fence pacer (prevents SwiftShader backlog & browser timeouts)
       const afterDraw = (next: () => void) => {
+        if (disposed) return;
         if (!isSoftwareGl) {
           rafId = window.requestAnimationFrame(next);
           return;
         }
-        if (typeof gl.fenceSync === 'function') {
-          const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-          gl.flush();
+        if (gl && !gl.isContextLost?.() && typeof gl.fenceSync === 'function') {
+          let sync: WebGLSync | null = null;
+          try {
+            sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+            gl.flush();
+          } catch {
+            sync = null;
+          }
           if (sync) {
             let polls = 0;
             const poll = () => {
-              if (disposed) {
-                gl.deleteSync(sync);
+              if (disposed || gl.isContextLost?.()) {
+                try {
+                  gl.deleteSync(sync);
+                } catch {
+                  // Ignore deleteSync on lost context
+                }
                 return;
               }
               polls += 1;
-              const status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+              let status: number = gl.SIGNALED;
+              try {
+                status = gl.getSyncParameter(sync, gl.SYNC_STATUS);
+              } catch {
+                status = gl.SIGNALED;
+              }
               if (status === gl.UNSIGNALED && polls < 24) {
                 syncTimerId = window.setTimeout(poll, 8);
               } else {
-                gl.deleteSync(sync);
+                try {
+                  gl.deleteSync(sync);
+                } catch {
+                  // Ignore deleteSync error
+                }
                 // Pace gently under software rasterizer so main-thread UI clicks stay snappy
                 syncTimerId = window.setTimeout(() => {
                   if (!disposed) next();
@@ -682,20 +711,23 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
       renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
 
-      const intersectionObserver = new IntersectionObserver(
-        (entries) => {
-          const visible = entries[0]?.isIntersecting ?? true;
-          if (visible === isInViewport) return;
-          isInViewport = visible;
-          if (isInViewport && isTabVisible) {
-            scheduleLoop();
-          } else {
-            stopLoop();
-          }
-        },
-        { threshold: 0.04 }
-      );
-      intersectionObserver.observe(container);
+      const intersectionObserver =
+        typeof IntersectionObserver !== 'undefined'
+          ? new IntersectionObserver(
+              (entries) => {
+                const visible = entries[0]?.isIntersecting ?? true;
+                if (visible === isInViewport) return;
+                isInViewport = visible;
+                if (isInViewport && isTabVisible) {
+                  scheduleLoop();
+                } else {
+                  stopLoop();
+                }
+              },
+              { threshold: 0.04 }
+            )
+          : null;
+      intersectionObserver?.observe(container);
 
       const handleVisibilityChange = () => {
         isTabVisible = !document.hidden;
@@ -979,8 +1011,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         disposed = true;
         forceRenderRef.current = null;
         stopLoop();
-        resizeObserver.disconnect();
-        intersectionObserver.disconnect();
+        resizeObserver?.disconnect();
+        intersectionObserver?.disconnect();
         document.removeEventListener('visibilitychange', handleVisibilityChange);
         orthoControls.removeEventListener('start', handleControlStart);
         orthoControls.removeEventListener('end', handleControlEnd);

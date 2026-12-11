@@ -19,6 +19,31 @@ const MATERIAL_TEXTURE_SLOTS = [
 ] as const;
 
 /**
+ * Shrinks an HTMLCanvasElement backing store to 0x0 after its Three.js Texture
+ * is disposed so iOS Safari / WebKit immediately reclaims 2D canvas GPU memory
+ * instead of accumulating toward WebKit's ~250-380 MB total canvas limit.
+ */
+export function releaseCanvasTextureMemory(tex: THREE.Texture | null | undefined): void {
+  if (!tex) return;
+  try {
+    const img = (tex as unknown as { image?: unknown }).image;
+    if (
+      img &&
+      typeof img === 'object' &&
+      typeof (img as HTMLCanvasElement).getContext === 'function' &&
+      'width' in img &&
+      'height' in img
+    ) {
+      const canvas = img as HTMLCanvasElement;
+      if (canvas.width !== 0) canvas.width = 0;
+      if (canvas.height !== 0) canvas.height = 0;
+    }
+  } catch {
+    // Ignore read-only or detached image objects
+  }
+}
+
+/**
  * Safely disposes every BufferGeometry, Material, and Texture reachable in a
  * THREE.Scene before clearing it. Wrapping each disposal independently prevents
  * a single stale/already-disposed resource from aborting teardown and leaving
@@ -81,6 +106,7 @@ export function disposeSceneResources(scene: THREE.Scene | null | undefined): vo
     } catch {
       // Ignore already-disposed texture
     }
+    releaseCanvasTextureMemory(tex);
   }
   try {
     scene.clear();
