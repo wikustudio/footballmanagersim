@@ -11,7 +11,13 @@ import {
   rand,
 } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
-import { resolveDivisionClubs, syncScheduleRunningPositions } from './standingsEngine';
+import { getBaseModClubs } from './moddingEngine';
+import {
+  buildSeasonArchetypeCurve,
+  healSyntheticScheduleOpponents,
+  resolveDivisionClubs,
+  syncScheduleRunningPositions,
+} from './standingsEngine';
 import {
   arrangeDivisionFixtureOrder,
   computeDerbyAttendanceBoost,
@@ -512,7 +518,7 @@ export function rollGrassrootsTvCupDraw(
   if (Math.random() > 0.25) {
     return { triggered: false, drawn: false };
   }
-  const giant = pickTier1CupGiant(country, clubsDb);
+  const giant = pickTier1CupGiant(country, clubsDb, undefined, isModActive);
   return {
     triggered: true,
     drawn: true,
@@ -535,11 +541,22 @@ export const FOREIGN_IMPORT_NATIONS: { code: string; name: string; flag: string;
   { code: 'CRO', name: 'Croatia', flag: '🇭🇷', firstNames: ['Martin', 'Joško', 'Luka', 'Lovro', 'Petar', 'Gabriel', 'Anton', 'Roko'], lastNames: ['Baturina', 'Gvardiol', 'Sučić', 'Majer', 'Vidović', 'Matković', 'Šimić', 'Kovačić'] },
 ];
 
-export function pickTier1CupGiant(country: string = 'GER', clubsDb: Club[] = [], userClubId?: number): Club {
-  const safeDb = Array.isArray(clubsDb) && clubsDb.length > 0 ? clubsDb : ALL_CLUBS;
-  const domesticTier1 = safeDb
+export function pickTier1CupGiant(country: string = 'GER', clubsDb: Club[] = [], userClubId?: number, isModActive: boolean = false): Club {
+  const safeDb =
+    Array.isArray(clubsDb) && clubsDb.length > 0
+      ? clubsDb
+      : isModActive
+      ? getBaseModClubs()
+      : ALL_CLUBS;
+  let domesticTier1 = safeDb
     .filter((c) => (c.country || 'GER') === country && c.tier === 1 && c.id !== userClubId)
     .sort((a, b) => (b.baseOvr || 80) - (a.baseOvr || 80));
+
+  if (domesticTier1.length === 0 && isModActive) {
+    domesticTier1 = getBaseModClubs()
+      .filter((c) => (c.country || 'GER') === country && c.tier === 1 && c.id !== userClubId)
+      .sort((a, b) => (b.baseOvr || 80) - (a.baseOvr || 80));
+  }
 
   if (domesticTier1.length > 0) {
     const topPool = domesticTier1.slice(0, Math.min(5, domesticTier1.length));
@@ -713,6 +730,98 @@ export function buildFluctuatingMatchdayAttendances(params: {
   }
 
   return attendances;
+}
+
+/**
+ * Orders a fixed W/D/L matchday pool with authentic football form momentum (winning streaks,
+ * brief rough patches, early-season pacing waves) and gentle opponent-strength / home-advantage
+ * correlation while strictly preserving the exact total W, D, and L counts.
+ */
+export function orderMatchdayOutcomesRealistically(
+  outcomesPool: ('W' | 'D' | 'L')[],
+  opponents: Club[],
+  userOvr: number,
+  startMd: number = 1,
+  rng: () => number = Math.random
+): ('W' | 'D' | 'L')[] {
+  const n = outcomesPool.length;
+  if (n <= 1) return [...outcomesPool];
+
+  let remW = 0;
+  let remD = 0;
+  let remL = 0;
+  for (let i = 0; i < n; i++) {
+    if (outcomesPool[i] === 'W') remW += 1;
+    else if (outcomesPool[i] === 'D') remD += 1;
+    else remL += 1;
+  }
+
+  // Give each season/half a subtle natural pacing wave (hot start, slow start, or neutral)
+  const waveRoll = rng();
+  const waveMode: 'hot_start' | 'slow_start' | 'neutral' =
+    waveRoll < 0.30 ? 'hot_start' : waveRoll < 0.58 ? 'slow_start' : 'neutral';
+
+  const ordered: ('W' | 'D' | 'L')[] = [];
+  let prev: 'W' | 'D' | 'L' | null = null;
+  let streakLen = 0;
+
+  for (let i = 0; i < n; i++) {
+    const md = startMd + i;
+    const isHome = md % 2 === 1;
+    const opp = opponents[i];
+    const oppOvr = opp?.baseOvr ?? userOvr;
+    // Positive edge => easier match; negative edge => tougher match
+    const edge = Math.max(-12, Math.min(12, userOvr - oppOvr + (isHome ? 2.2 : -1.4)));
+    const winOppMult = Math.max(0.55, Math.min(1.65, 1 + edge * 0.045));
+    const lossOppMult = Math.max(0.55, Math.min(1.65, 1 - edge * 0.045));
+
+    const progress = n > 1 ? i / (n - 1) : 0.5;
+    let waveWMult = 1;
+    let waveLMult = 1;
+    if (waveMode === 'hot_start') {
+      waveWMult = progress < 0.40 ? 1.48 : progress > 0.70 ? 0.78 : 1.0;
+      waveLMult = progress < 0.40 ? 0.68 : progress > 0.70 ? 1.25 : 1.0;
+    } else if (waveMode === 'slow_start') {
+      waveWMult = progress < 0.35 ? 0.70 : progress > 0.55 ? 1.38 : 1.0;
+      waveLMult = progress < 0.35 ? 1.42 : progress > 0.55 ? 0.74 : 1.0;
+    }
+
+    let wWeight = remW * winOppMult * waveWMult;
+    let dWeight = remD * 1.0;
+    let lWeight = remL * lossOppMult * waveLMult;
+
+    // Gentle streak momentum (3-4 game runs feel lifelike without locking out variance)
+    if (prev && streakLen < 4) {
+      if (prev === 'W' && remW > 0) wWeight *= 1.45;
+      else if (prev === 'L' && remL > 0) lWeight *= 1.45;
+      else if (prev === 'D' && remD > 0 && streakLen < 2) dWeight *= 1.2;
+    }
+
+    const totalW = wWeight + dWeight + lWeight;
+    let pick: 'W' | 'D' | 'L' = 'D';
+    if (totalW <= 0) {
+      pick = remW > 0 ? 'W' : remL > 0 ? 'L' : 'D';
+    } else {
+      const r = rng() * totalW;
+      if (r < wWeight && remW > 0) pick = 'W';
+      else if (r < wWeight + dWeight && remD > 0) pick = 'D';
+      else if (remL > 0) pick = 'L';
+      else pick = remW > 0 ? 'W' : 'D';
+    }
+
+    if (pick === 'W') remW -= 1;
+    else if (pick === 'D') remD -= 1;
+    else remL -= 1;
+
+    if (pick === prev) streakLen += 1;
+    else {
+      prev = pick;
+      streakLen = 1;
+    }
+    ordered.push(pick);
+  }
+
+  return ordered;
 }
 
 /**
@@ -1126,28 +1235,9 @@ export function calculateProbabilisticSeason(
     }
   }
 
-  const posPointsMap: Record<number, number> = {
-    1: rand(76, 85),
-    2: rand(68, 75),
-    3: rand(61, 67),
-    4: rand(55, 60),
-    5: rand(51, 54),
-    6: rand(48, 51),
-    7: rand(45, 48),
-    8: rand(42, 45),
-    9: rand(40, 42),
-    10: rand(38, 40),
-    11: rand(35, 38),
-    12: rand(33, 35),
-    13: rand(31, 33),
-    14: rand(28, 31),
-    15: rand(26, 28),
-    16: rand(23, 26),
-    17: rand(19, 23),
-    18: rand(12, 19),
-  };
-
-  const targetPts = posPointsMap[approxPos] || 45;
+  const { curve: seasonCurve } = buildSeasonArchetypeCurve(year, clubCountry, seasonLeague);
+  const archetypeBasePts = seasonCurve[approxPos] ?? 45;
+  const targetPts = Math.max(10, Math.min(94, archetypeBasePts + rand(-1, 1)));
   let totalWins = Math.min(34, Math.max(1, Math.floor(targetPts / 3)));
   let totalDraws = targetPts - totalWins * 3;
   if (totalDraws < 5 && totalWins > 2) {
@@ -1253,7 +1343,12 @@ export function calculateProbabilisticSeason(
 
   // Build canonical 17 division opponents via single shared roster resolver,
   // then arrange deterministically per season so derbies land cleanly mid-half (MD 4–14 & 21–31)
-  const safeDb = Array.isArray(clubsDb) && clubsDb.length > 0 ? clubsDb : ALL_CLUBS;
+  const safeDb =
+    Array.isArray(clubsDb) && clubsDb.length > 0
+      ? clubsDb
+      : isModActive
+      ? getBaseModClubs()
+      : ALL_CLUBS;
   const rawDivisionOpponents = resolveDivisionClubs({
     clubsDb: safeDb,
     country: clubCountry,
@@ -1281,7 +1376,7 @@ export function calculateProbabilisticSeason(
       : existing?.schedule && existing.schedule.length >= 17
       ? existing.schedule.slice(0, 17)
       : undefined;
-  const lockedFirstHalf =
+  const rawLockedFirstHalf =
     existing &&
     existing.year === year &&
     existing.tier === seasonLeague &&
@@ -1289,6 +1384,17 @@ export function calculateProbabilisticSeason(
     candidateFirstHalf.length === 17
       ? candidateFirstHalf
       : undefined;
+  const lockedFirstHalf = rawLockedFirstHalf
+    ? healSyntheticScheduleOpponents(rawLockedFirstHalf, {
+        clubsDb: safeDb,
+        country: clubCountry,
+        tier: seasonLeague,
+        year,
+        userClub: state.club,
+        isModActive,
+        rivalClub: state.currentRival,
+      }).schedule
+    : undefined;
 
   let schedule: MatchdayOutcome[] = [];
 
@@ -1340,16 +1446,20 @@ export function calculateProbabilisticSeason(
       shGf = Math.max(shWins, shGa + shMinGd);
     }
 
-    const shOutcomesPool: ('W' | 'D' | 'L')[] = [
-      ...Array(shWins).fill('W'),
-      ...Array(shDraws).fill('D'),
-      ...Array(shLosses).fill('L'),
-    ];
-    // Deterministic shuffle
-    for (let i = shOutcomesPool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [shOutcomesPool[i], shOutcomesPool[j]] = [shOutcomesPool[j], shOutcomesPool[i]];
-    }
+    const shOpponents = Array.from(
+      { length: 17 },
+      (_, idx) => divisionOpponents[idx % divisionOpponents.length] || divisionOpponents[0]
+    );
+    const shOutcomesPool = orderMatchdayOutcomesRealistically(
+      [
+        ...Array(shWins).fill('W'),
+        ...Array(shDraws).fill('D'),
+        ...Array(shLosses).fill('L'),
+      ],
+      shOpponents,
+      effectiveOvrForSim,
+      18
+    );
 
     const shScores = buildExactFootballScorelines(shOutcomesPool, shGf, shGa);
 
@@ -1417,16 +1527,21 @@ export function calculateProbabilisticSeason(
     gf = rGf;
     ga = rGa;
   } else {
-    // Full 34-matchday schedule generation
-    const outcomesPool: ('W' | 'D' | 'L')[] = [
-      ...Array(totalWins).fill('W'),
-      ...Array(totalDraws).fill('D'),
-      ...Array(totalLosses).fill('L'),
-    ];
-    for (let i = outcomesPool.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
-      [outcomesPool[i], outcomesPool[j]] = [outcomesPool[j], outcomesPool[i]];
-    }
+    // Full 34-matchday schedule generation with authentic form waves & opponent-difficulty correlation
+    const fullOpponents = Array.from(
+      { length: 34 },
+      (_, idx) => divisionOpponents[idx % divisionOpponents.length] || divisionOpponents[0]
+    );
+    const outcomesPool = orderMatchdayOutcomesRealistically(
+      [
+        ...Array(totalWins).fill('W'),
+        ...Array(totalDraws).fill('D'),
+        ...Array(totalLosses).fill('L'),
+      ],
+      fullOpponents,
+      effectiveOvrForSim,
+      1
+    );
 
     const allScores = buildExactFootballScorelines(outcomesPool, gf, ga);
 
@@ -1492,26 +1607,15 @@ export function calculateProbabilisticSeason(
   const finalPts = totalWins * 3 + totalDraws;
   const netFinalPts = Math.max(0, finalPts - predictedDeduction);
   const finalGd = gf - ga;
-  // Re-harmonize approxPos with netFinalPts if 2nd half recalculated
+  // Re-harmonize approxPos with netFinalPts using the division's active season archetype curve
   if (lockedFirstHalf) {
-    if (netFinalPts >= 76) approxPos = 1;
-    else if (netFinalPts >= 68) approxPos = 2;
-    else if (netFinalPts >= 61) approxPos = 3;
-    else if (netFinalPts >= 55) approxPos = 4;
-    else if (netFinalPts >= 51) approxPos = 5;
-    else if (netFinalPts >= 48) approxPos = 6;
-    else if (netFinalPts >= 45) approxPos = 7;
-    else if (netFinalPts >= 42) approxPos = 8;
-    else if (netFinalPts >= 40) approxPos = 9;
-    else if (netFinalPts >= 38) approxPos = 10;
-    else if (netFinalPts >= 35) approxPos = 11;
-    else if (netFinalPts >= 33) approxPos = 12;
-    else if (netFinalPts >= 31) approxPos = 13;
-    else if (netFinalPts >= 28) approxPos = 14;
-    else if (netFinalPts >= 26) approxPos = 15;
-    else if (netFinalPts >= 23) approxPos = 16;
-    else if (netFinalPts >= 19) approxPos = 17;
-    else approxPos = 18;
+    approxPos = 18;
+    for (let p = 1; p <= 18; p++) {
+      if (netFinalPts >= (seasonCurve[p] ?? 16)) {
+        approxPos = p;
+        break;
+      }
+    }
     if (isCursed && currentOvr < 96) {
       if (seasonLeague === 1 && approxPos === 1 && Math.random() < 0.65) {
         approxPos = rand(2, 3);

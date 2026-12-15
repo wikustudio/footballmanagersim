@@ -134,7 +134,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
 
   return (
     <>
-    <header className="fixed top-0 inset-x-0 z-40 bg-[#F5F3EE]/98 backdrop-blur-md border-b border-[#E5E1D8] shadow-[0_1px_12px_rgba(24,25,31,0.04)] transition-colors">
+    <header className="fixed top-0 inset-x-0 z-40 bg-[#F5F3EE] border-b border-[#E5E1D8] shadow-[0_1px_12px_rgba(24,25,31,0.04)] transition-colors">
       <div className="max-w-[1440px] mx-auto w-full px-3 sm:px-6 py-1.5 sm:py-2">
         {/* Main Single Row */}
         <div className="flex items-center justify-between gap-2 sm:gap-3">
@@ -673,9 +673,9 @@ export const Header: React.FC<HeaderProps> = React.memo(({
       <nav
         aria-label="Mobile workspace navigation"
         data-testid="mobile-bottom-nav"
-        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#F5F3EE]/98 backdrop-blur-md border-t border-[#DCD8CE] shadow-[0_-4px_20px_rgba(24,25,31,0.08)] pb-[env(safe-area-inset-bottom)]"
+        className="fixed bottom-0 inset-x-0 z-40 lg:hidden bg-[#F5F3EE] border-t border-[#DCD8CE] shadow-[0_-4px_20px_rgba(24,25,31,0.08)] pb-[env(safe-area-inset-bottom)]"
       >
-        <div className="max-w-xl mx-auto grid grid-cols-5 gap-1 px-2 py-1.5">
+        <div className="max-w-[1440px] mx-auto grid grid-cols-5 gap-1.5 px-3 sm:px-6 py-1.5">
           {WORKSPACE_TABS.map((tab) => {
             const isActive = activeTab === tab.id;
             return (

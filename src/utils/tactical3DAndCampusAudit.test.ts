@@ -178,11 +178,17 @@ describe('Tactical Philosophy 3D Match Engine, Weather & Boardroom Logic', () =>
     }
   });
 
-  it('maps legacy and coach tactic aliases (Wing Play, Catenaccio, Park the Bus, Possession) cleanly and stays NaN-free across 300 frames', () => {
+  it('maps legacy, halftime, and Supercup tactic aliases cleanly and stays NaN-free across 300 frames', () => {
     expect(resolveTacticalPhilosophyProfile('Wing Play').key).toBe('direct_counter');
     expect(resolveTacticalPhilosophyProfile('Catenaccio').key).toBe('low_block');
     expect(resolveTacticalPhilosophyProfile('Park the Bus').key).toBe('low_block');
     expect(resolveTacticalPhilosophyProfile('Possession').key).toBe('tiki_taka');
+    expect(resolveTacticalPhilosophyProfile('HT: Push Higher').key).toBe('gegenpress');
+    expect(resolveTacticalPhilosophyProfile('HT: Lock Down').key).toBe('low_block');
+    expect(resolveTacticalPhilosophyProfile('All Out Attack').key).toBe('gegenpress');
+    expect(resolveTacticalPhilosophyProfile('High Press').key).toBe('gegenpress');
+    expect(resolveTacticalPhilosophyProfile('Balanced Control').key).toBe('tiki_taka');
+    expect(resolveTacticalPhilosophyProfile('Counter Block').key).toBe('direct_counter');
     expect(resolveTacticalPhilosophyProfile(undefined).key).toBe('total_football');
 
     const tactics = ['Total Football', 'Gegenpressing', 'Tiki-Taka', 'Direct Counter', 'Defensive'];

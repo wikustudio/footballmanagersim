@@ -9,7 +9,11 @@
  *    automatic LRU pruning to stay safely within browser storage quotas (< 2 MB).
  */
 
-const VERIFIED_URLS_STORAGE_KEY = 'fms_logo_verified_urls_v1';
+const VERIFIED_URLS_STORAGE_KEY = 'fms_logo_verified_urls_v3';
+const LEGACY_VERIFIED_URLS_STORAGE_KEYS = [
+  'fms_logo_verified_urls_v1',
+  'fms_logo_verified_urls_v2',
+];
 const DATA_URLS_STORAGE_KEY = 'fms_logo_data_cache_v1';
 const MAX_CACHED_DATA_URLS = 80; // Keep up to 80 clubs (~1.2 MB max)
 
@@ -22,6 +26,9 @@ const lruOrder: string[] = [];
 // Initialize from localStorage safely once on startup
 if (typeof window !== 'undefined' && window.localStorage) {
   try {
+    for (const legacyKey of LEGACY_VERIFIED_URLS_STORAGE_KEYS) {
+      localStorage.removeItem(legacyKey);
+    }
     const savedUrls = localStorage.getItem(VERIFIED_URLS_STORAGE_KEY);
     if (savedUrls) {
       const parsed = JSON.parse(savedUrls);

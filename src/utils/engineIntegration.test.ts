@@ -216,7 +216,8 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const { TEAMS } = await import('../mod-data/teams');
     const { REAL_CLUB_ALIASES } = await import('../engine/moddingEngine');
     const atletico = TEAMS.find(t => t.name.includes('Atlético de Madrid') || t.id === 503);
-    expect(atletico?.logo).toMatch(/\/assets\/logos\/atletico_madrid\.svg|Atletico_Madrid_logo\.svg/);
+    expect(atletico?.logo).toMatch(/Atl%C3%A9tico%20de%20Madrid\.png|Atletico_Madrid_logo\.svg/);
+    expect(atletico?.logo).not.toContain('/assets/logos/');
     expect(atletico?.logo).not.toContain('Bianco_e_Rosso');
 
     // Test aliases
@@ -1537,14 +1538,14 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const expectedCountries = [
       { code: 'KOR', name: 'South Korea', region: 'AFC', cup: 'Korea Cup', flag: '🇰🇷', t1: 'K League 1', t2: 'K League 2', maxT: 2 },
       { code: 'BOL', name: 'Bolivia', region: 'CONMEBOL', cup: 'Copa Bolivia', flag: '🇧🇴', t1: 'División Profesional', maxT: 1 },
-      { code: 'PER', name: 'Peru', region: 'CONMEBOL', cup: 'Copa Bicentenario', flag: '🇵🇪', t1: 'Liga 1 Perú', t2: 'Liga 2 Perú', maxT: 2 },
+      { code: 'PER', name: 'Peru', region: 'CONMEBOL', cup: 'Copa Bicentenario', flag: '🇵🇪', t1: 'Liga 1 Perú', t2: 'Liga 2 Perú', maxT: 1 },
       { code: 'PAR', name: 'Paraguay', region: 'CONMEBOL', cup: 'Copa Paraguay', flag: '🇵🇾', t1: 'Primera División de Paraguay', maxT: 1 },
-      { code: 'CHI', name: 'Chile', region: 'CONMEBOL', cup: 'Copa Chile', flag: '🇨🇱', t1: 'Primera División de Chile', t2: 'Primera B de Chile', maxT: 2 },
-      { code: 'SVK', name: 'Slovakia', region: 'UEFA', cup: 'Slovnaft Cup', flag: '🇸🇰', t1: 'Niké Liga', t2: '2. Liga', maxT: 2 },
-      { code: 'CRO', name: 'Croatia', region: 'UEFA', cup: 'Hrvatski kup', flag: '🇭🇷', t1: 'SuperSport HNL', t2: 'Prva NL', maxT: 2 },
-      { code: 'GRE', name: 'Greece', region: 'UEFA', cup: 'Kypello Elladas', flag: '🇬🇷', t1: 'Super League Greece', t2: 'Super League 2', maxT: 2 },
+      { code: 'CHI', name: 'Chile', region: 'CONMEBOL', cup: 'Copa Chile', flag: '🇨🇱', t1: 'Primera División de Chile', t2: 'Primera B de Chile', maxT: 1 },
+      { code: 'SVK', name: 'Slovakia', region: 'UEFA', cup: 'Slovnaft Cup', flag: '🇸🇰', t1: 'Niké Liga', t2: '2. Liga', maxT: 1 },
+      { code: 'CRO', name: 'Croatia', region: 'UEFA', cup: 'Hrvatski kup', flag: '🇭🇷', t1: 'SuperSport HNL', t2: 'Prva NL', maxT: 1 },
+      { code: 'GRE', name: 'Greece', region: 'UEFA', cup: 'Kypello Elladas', flag: '🇬🇷', t1: 'Super League Greece', t2: 'Super League 2', maxT: 1 },
       { code: 'IDN', name: 'Indonesia', region: 'AFC', cup: 'Piala Indonesia', flag: '🇮🇩', t1: 'Liga 1 Indonesia', maxT: 1 },
-      { code: 'IND', name: 'India', region: 'AFC', cup: 'Indian Super Cup', flag: '🇮🇳', t1: 'Indian Super League', t2: 'I-League', maxT: 2 },
+      { code: 'IND', name: 'India', region: 'AFC', cup: 'Indian Super Cup', flag: '🇮🇳', t1: 'Indian Super League', t2: 'I-League', maxT: 1 },
       { code: 'DEN', name: 'Denmark', region: 'UEFA', cup: 'DBU Pokalen', flag: '🇩🇰', t1: 'Superligaen', t2: '1. Division', maxT: 2 },
       { code: 'NOR', name: 'Norway', region: 'UEFA', cup: 'NM Cupen', flag: '🇳🇴', t1: 'Eliteserien', t2: '1. Divisjon', maxT: 2 },
       { code: 'SWE', name: 'Sweden', region: 'UEFA', cup: 'Svenska Cupen', flag: '🇸🇪', t1: 'Allsvenskan', t2: 'Superettan', maxT: 2 },

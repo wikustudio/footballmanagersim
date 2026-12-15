@@ -12,7 +12,9 @@ import { ChampionsAlmanacView, TrophyLeadersChartView } from './HistoryAndAlmana
 import { CompetitionLogo } from './CompetitionLogo';
 import {
   buildDeterministicDivisionTable,
+  buildNeutralFallbackClubName,
   estimateDebtPointDeduction,
+  getCountryFallbackClubNames,
   resolveDivisionClubs,
   resolveStandingsRowPresentation,
 } from '../engine/standingsEngine';
@@ -322,54 +324,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
     }
   }
 
-  // Country authentic fallbacks for extra fillers
-  const engFallbackNames = effectiveSelectedTier === 1 ? [
-    'Leeds United', 'Leicester City', 'Southampton', 'Norwich City', 'West Bromwich Albion',
-    'Middlesbrough', 'Coventry City', 'Sunderland', 'Watford', 'Stoke City'
-  ] : [
-    'Scunthorpe United', 'Torquay United', 'Yeovil Town', 'Rochdale', 'Oldham Athletic',
-    'Southend United', 'Maidstone United', 'Kidderminster Harriers', 'Dorking Wanderers', 'York City'
-  ];
-
-  const gerFallbackNames = effectiveSelectedTier === 1 ? [
-    'FC Schalke 04', 'Hertha BSC', '1. FC Nürnberg', 'Hannover 96', 'Fortuna Düsseldorf',
-    'Hamburger SV', 'SpVgg Greuther Fürth', 'SC Paderborn 07', '1. FC Magdeburg', 'Eintracht Braunschweig'
-  ] : [
-    'VfR Aalen', 'Kickers Offenbach', 'Wuppertaler SV', 'FC Homburg', 'Chemnitzer FC',
-    'Carl Zeiss Jena', 'SV Meppen', 'FSV Zwickau', 'Fortuna Köln', 'Alemannia Aachen'
-  ];
-
-  const espFallbackNames = effectiveSelectedTier === 1 ? [
-    'RCD Espanyol', 'Real Valladolid', 'Levante UD', 'Sporting Gijón', 'Real Oviedo',
-    'Real Zaragoza', 'Elche CF', 'CD Tenerife', 'SD Eibar', 'Albacete Balompié'
-  ] : [
-    'CE Europa', 'UE Sant Andreu', 'Marbella FC', 'SD Logroñés', 'Real Avilés Industrial',
-    'CD Guadalajara', 'Yeclano Deportivo', 'CD Tudelano', 'CF Talavera', 'CF Badalona'
-  ];
-
-  const itaFallbackNames = effectiveSelectedTier === 1 ? [
-    'Parma Calcio', 'Palermo', 'Sampdoria', 'Bari', 'Brescia',
-    'Venezia', 'Spezia', 'Cremonese', 'Modena', 'Catanzaro'
-  ] : [
-    'Virtus Entella', 'Pro Vercelli', 'Triestina', 'Vicenza Calcio', 'Lucchese',
-    'Pescara', 'Foggia', 'SPAL', 'Novara', 'Ancona'
-  ];
-
-  const fraFallbackNames = effectiveSelectedTier === 1 ? [
-    'Girondins de Bordeaux', 'AS Saint-Étienne', 'AJ Auxerre', 'Angers SCO', 'SM Caen',
-    'EA Guingamp', 'Paris FC', 'Grenoble Foot', 'Rodez AF', 'Pau FC'
-  ] : [
-    'Le Mans FC', 'FC Villefranche', 'LB Chateuroux', 'SAS Épinal', 'GOAL FC',
-    'FC Rouen', 'Red Star FC', 'US Avranches', 'SO Cholet', 'Nîmes Olympique'
-  ];
-
-  const fallbackList =
-    currentCountry === 'ENG' ? engFallbackNames :
-    currentCountry === 'ESP' ? espFallbackNames :
-    currentCountry === 'ITA' ? itaFallbackNames :
-    currentCountry === 'FRA' ? fraFallbackNames :
-    currentCountry === 'GER' ? gerFallbackNames :
-    [];
+  const fallbackList = getCountryFallbackClubNames(currentCountry, effectiveSelectedTier);
 
   const neededFillers = Math.max(0, targetAiCount - leagueClubs.length);
   const allKnownDbNames = new Set([
@@ -384,7 +339,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
     ]);
     const availableFallback =
       fallbackList.find((n) => !existingNames.has(n.toLowerCase().trim())) ||
-      `${COUNTRIES[currentCountry]?.name || currentCountry} Club ${i + 1}`;
+      buildNeutralFallbackClubName(currentCountry, effectiveSelectedTier, i);
 
     leagueClubs.push({
       id: 9900 + i,
@@ -402,7 +357,7 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
     const idx = leagueClubs.length;
     leagueClubs.push({
       id: 9900 + idx,
-      name: `${COUNTRIES[currentCountry]?.name || currentCountry} Club ${idx + 1}`,
+      name: buildNeutralFallbackClubName(currentCountry, effectiveSelectedTier, idx),
       tier: effectiveSelectedTier,
       baseOvr: currentLeagueInfo.avgOvr + seededRand((state.year || 2024) + idx, -4, 4),
       color: '#' + Math.floor(seededRandom((state.year || 2024) * 10 + idx) * 16777215).toString(16).padStart(6, '0'),

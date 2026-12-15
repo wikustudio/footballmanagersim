@@ -39,8 +39,8 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
         isForced: false
       };
     } else {
-      const prCost = getLeagueScaledVal(tier, 5000, clubCountry);
-      const budgetPenalty = getLeagueScaledVal(tier, 25000, clubCountry);
+      const prCost = getLeagueScaledVal(tier, 1800, clubCountry);
+      const budgetPenalty = getLeagueScaledVal(tier, 5500, clubCountry);
       return {
         id: 'event_' + Date.now(),
         type: 'relegation_sponsors',

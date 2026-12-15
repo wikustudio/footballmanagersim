@@ -16,6 +16,7 @@ import {
   resolveArenaMediaLevel,
   resolveFanGoalReaction,
   resolveLive3DGoalSide,
+  resolveUltraChantPhase,
 } from './stadiumWebGLCrowd';
 import {
   computeSeatOccupancyProfile,
@@ -1199,3 +1200,147 @@ test('Home and Away stadium switches strictly invert Home stands and Away fan se
   assert.ok(builderSrc.includes('awayBannerMaterials'), 'updateAwayTeamColors must tint away banners in-place');
   assert.ok(!builderSrc.includes('if (dims.hasTopStand && !dims.isAmateurGround) {\n      const awayFlagCount'), 'Away waving flags must render on amateur grounds too');
 });
+
+test('Ultra fan section cycles smoothly through bounce, arm-in-arm sway, scarf wall, and call-response with grounded jump physics', () => {
+  // 1. Routine cycle & smooth crossfade normalization
+  const sampleTimes = [4.0, 16.0, 28.0, 40.0];
+  const expectedRoutines = ['bounce', 'sway', 'scarf_wall', 'call_response'] as const;
+  for (let i = 0; i < sampleTimes.length; i++) {
+    const ph = resolveUltraChantPhase(sampleTimes[i], true, false);
+    assert.equal(ph.routine, expectedRoutines[i], `t=${sampleTimes[i]}s should be in ${expectedRoutines[i]}`);
+    const sum = ph.bounceWeight + ph.swayWeight + ph.scarfWeight + ph.callResponseWeight;
+    assert.ok(Math.abs(sum - 1) < 1e-6, `Routine weights must sum to 1 (got ${sum})`);
+    assert.ok(ph.drumBeatPulse >= 0 && ph.drumBeatPulse <= 1, 'Drum pulse must stay in [0, 1]');
+  }
+  // Crossfade boundary at t = 12.8s (halfway through 1.6s fade from bounce -> sway)
+  const fadeState = resolveUltraChantPhase(12.8, true, false);
+  assert.ok(fadeState.bounceWeight > 0.3 && fadeState.swayWeight > 0.3, 'Routine transitions must crossfade smoothly without snapping');
+
+  // 2. Compare physical movement signatures across routines for HomeCurva fans
+  const measureRoutine = (tStart: number) => {
+    let maxJump = 0;
+    let maxSway = 0;
+    let avgScarf = 0;
+    let groundedSamples = 0;
+    let airborneSamples = 0;
+    let total = 0;
+    for (let s = 0; s < 80; s++) {
+      const t = tStart + s * 0.05; // 4s window inside routine
+      const res = evaluateInstancedFanWave(0.1, 0.4, 1.0, CrowdSection.HomeCurva, t, true, false, true, 0.3);
+      if (res.jumpY > maxJump) maxJump = res.jumpY;
+      if (Math.abs(res.bodySway) > maxSway) maxSway = Math.abs(res.bodySway);
+      avgScarf += res.scarfLift;
+      if (res.jumpY === 0) groundedSamples++;
+      else airborneSamples++;
+      total++;
+    }
+    return { maxJump, maxSway, avgScarf: avgScarf / total, groundedFrac: groundedSamples / total, airborneFrac: airborneSamples / total };
+  };
+
+  const bounce = measureRoutine(3.0);
+  const sway = measureRoutine(15.0);
+  const scarfWall = measureRoutine(27.0);
+
+  // Grounded jump physics: fans must spend realistic grounded dwell time between jumps (not perpetually mid-air)
+  assert.ok(
+    bounce.groundedFrac >= 0.35 && bounce.airborneFrac >= 0.35,
+    `Grounded bounce must alternate real foot-plant dwell (${bounce.groundedFrac.toFixed(2)}) and airborne arc (${bounce.airborneFrac.toFixed(2)})`
+  );
+  // Arm-in-arm sway produces substantially larger lateral torso sway than pure bounce
+  assert.ok(
+    sway.maxSway > bounce.maxSway * 2.5,
+    `Arm-in-arm sway (${sway.maxSway.toFixed(3)} rad) must clearly exceed bounce sway (${bounce.maxSway.toFixed(3)} rad)`
+  );
+  // Scarf wall elevates overhead scarves substantially above normal bounce
+  assert.ok(
+    scarfWall.avgScarf > bounce.avgScarf + 0.15 && scarfWall.avgScarf >= 0.85,
+    `Scarf wall routine must hold dense overhead scarves (scarfWall=${scarfWall.avgScarf.toFixed(2)}, bounce=${bounce.avgScarf.toFixed(2)})`
+  );
+});
+
+test('General seated fan section stays calm at rest, leans on attacking danger, contrasts sharply with Ultras, and erupts on goals', () => {
+  const sampleSection = (
+    section: CrowdSection,
+    isLive: boolean,
+    isGoal: boolean,
+    ballDanger: number = 0
+  ) => {
+    let jumpSum = 0;
+    let scarfSum = 0;
+    let leanSum = 0;
+    let count = 0;
+    for (let k = 0; k < 40; k++) {
+      const angle = -1.2 + k * 0.06;
+      const phase = (k * 1.91) % (Math.PI * 2);
+      const freq = 0.72 + ((k * 5) % 13) * 0.05;
+      const rowFrac = (k % 5) / 4;
+      for (let s = 0; s < 20; s++) {
+        const t = 2.0 + s * 0.15;
+        const res = evaluateInstancedFanWave(
+          angle,
+          phase,
+          freq,
+          section,
+          t,
+          isLive,
+          isGoal,
+          false,
+          rowFrac,
+          isGoal ? 'home' : null,
+          undefined,
+          ballDanger
+        );
+        jumpSum += res.jumpY;
+        scarfSum += res.scarfLift;
+        leanSum += res.pitchLean;
+        count++;
+      }
+    }
+    return {
+      avgJump: jumpSum / count,
+      avgScarf: scarfSum / count,
+      avgLean: leanSum / count,
+    };
+  };
+
+  // 1. Pre-match / Idle: general stands are calmly seated while HomeCurva ultras are lively
+  const idleGeneral = sampleSection(CrowdSection.NorthMain, false, false, 0);
+  const idleUltra = sampleSection(CrowdSection.HomeCurva, false, false, 0);
+  assert.ok(idleGeneral.avgJump < 0.025, `Idle general stands must stay calmly seated (avgJump=${idleGeneral.avgJump.toFixed(4)})`);
+  assert.ok(idleGeneral.avgScarf < 0.08, `Idle general stands should keep scarves mostly lowered (avgScarf=${idleGeneral.avgScarf.toFixed(3)})`);
+  assert.ok(
+    idleUltra.avgJump > idleGeneral.avgJump * 4.0,
+    `Idle HomeCurva ultras (${idleUltra.avgJump.toFixed(3)}) must be dramatically livelier than seated general stands (${idleGeneral.avgJump.toFixed(3)})`
+  );
+
+  // 2. Live play: general stands stay calmer on average than ultras, and lean forward noticeably on attacking danger
+  const liveGeneralCalm = sampleSection(CrowdSection.NorthMain, true, false, 0);
+  const liveGeneralDanger = sampleSection(CrowdSection.NorthMain, true, false, 0.95);
+  const liveUltra = sampleSection(CrowdSection.HomeCurva, true, false, 0);
+  assert.ok(
+    liveUltra.avgJump > liveGeneralCalm.avgJump * 1.45,
+    `Live HomeCurva ultras (${liveUltra.avgJump.toFixed(3)}) must stay noticeably more active than general seated stands (${liveGeneralCalm.avgJump.toFixed(3)})`
+  );
+  assert.ok(
+    liveGeneralDanger.avgLean > liveGeneralCalm.avgLean + 0.06,
+    `General seated fans must lean forward when play enters attacking danger (calm=${liveGeneralCalm.avgLean.toFixed(3)}, danger=${liveGeneralDanger.avgLean.toFixed(3)})`
+  );
+
+  // 3. Home Goal: general seated stands erupt onto their feet!
+  const goalGeneral = sampleSection(CrowdSection.NorthMain, true, true, 1.0);
+  assert.ok(
+    goalGeneral.avgJump > liveGeneralCalm.avgJump * 3.0,
+    `General stands must erupt onto their feet on goals (live=${liveGeneralCalm.avgJump.toFixed(3)}, goal=${goalGeneral.avgJump.toFixed(3)})`
+  );
+
+  // 4. Away End runs an independent chant cycle from HomeCurva (never in lockstep with rivals)
+  let diffSum = 0;
+  for (let s = 0; s < 30; s++) {
+    const t = s * 0.25;
+    const h = evaluateInstancedFanWave(0.2, 0.5, 1.0, CrowdSection.HomeCurva, t, true, false, false, 0.4);
+    const a = evaluateInstancedFanWave(0.2, 0.5, 1.0, CrowdSection.AwayEnd, t, true, false, false, 0.4);
+    diffSum += Math.abs(h.jumpY - a.jumpY) + Math.abs(h.bodySway - a.bodySway);
+  }
+  assert.ok(diffSum / 30 > 0.04, 'AwayEnd must move on its own independent chant rhythm rather than mirroring HomeCurva');
+});
+

@@ -278,7 +278,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
   );
 
   return (
-    <div className="editorial-card flex flex-col overflow-hidden flex-1 lg:min-h-[535px] lg:max-h-[612px] w-full relative">
+    <div className="editorial-card flex flex-col overflow-hidden flex-1 w-full relative">
       {/* Editorial Top Header */}
       <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2 shrink-0">
         <div>
@@ -556,10 +556,11 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
         </div>
       </div>
 
+      <div className="relative flex-1 min-h-[240px] lg:min-h-[280px] bg-[#FAF9F6]">
       <div
         ref={containerRef}
         data-testid="season-archive-scroll"
-        className="overflow-y-auto px-3 pb-3 flex-1 min-h-0 max-h-[310px] lg:max-h-[360px] scroll-smooth custom-scrollbar bg-[#FAF9F6]"
+        className="overflow-y-auto px-3 pb-3 max-h-[310px] lg:max-h-none lg:absolute lg:inset-0 scroll-smooth custom-scrollbar bg-[#FAF9F6]"
       >
         {subView === 'trophies' && (state.trophyHistory || []).length > 0 && (
           <div className="pt-2 space-y-1.5 mb-2">
@@ -912,6 +913,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
             </div>
           </div>
         )}
+      </div>
       </div>
     </div>
   );

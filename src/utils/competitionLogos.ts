@@ -315,19 +315,37 @@ const COUNTRY_FALLBACK_COLORS: Record<string, [string, string, string]> = {
   ITA: ['#0F172A', '#1D4ED8', '#22C55E'],
   FRA: ['#0F172A', '#1E40AF', '#EF4444'],
   POR: ['#14532D', '#991B1B', '#FACC15'],
+  NED: ['#1E293B', '#EA580C', '#FFFFFF'],
+  BEL: ['#18181B', '#B91C1C', '#FACC15'],
   ECU: ['#1E3A8A', '#B45309', '#EF4444'],
   USA: ['#1E293B', '#1D4ED8', '#EF4444'],
   CAN: ['#7F1D1D', '#B91C1C', '#FFFFFF'],
+  MEX: ['#14532D', '#991B1B', '#FFFFFF'],
   BRA: ['#064E3B', '#15803D', '#FACC15'],
   ARG: ['#0369A1', '#0284C7', '#FDE68A'],
+  COL: ['#1E3A8A', '#CA8A04', '#EF4444'],
+  PER: ['#7F1D1D', '#B91C1C', '#FFFFFF'],
+  BOL: ['#14532D', '#15803D', '#FACC15'],
+  PAR: ['#1E3A8A', '#B91C1C', '#FFFFFF'],
+  CHI: ['#1E3A8A', '#B91C1C', '#FFFFFF'],
   SCO: ['#0F172A', '#1D4ED8', '#FFFFFF'],
   WAL: ['#14532D', '#B91C1C', '#FFFFFF'],
+  POL: ['#7F1D1D', '#BE123C', '#FFFFFF'],
+  AUT: ['#7F1D1D', '#B91C1C', '#FFFFFF'],
+  SUI: ['#7F1D1D', '#DC2626', '#FFFFFF'],
   TUR: ['#7F1D1D', '#B91C1C', '#FFFFFF'],
   DEN: ['#7F1D1D', '#991B1B', '#FFFFFF'],
   NOR: ['#1E3A8A', '#991B1B', '#FFFFFF'],
   SWE: ['#1E3A8A', '#0284C7', '#FACC15'],
+  SVK: ['#1E3A8A', '#1D4ED8', '#EF4444'],
   GRE: ['#0C4A6E', '#0369A1', '#FFFFFF'],
   CRO: ['#1E3A8A', '#B91C1C', '#FFFFFF'],
+  JPN: ['#0F172A', '#1D4ED8', '#EF4444'],
+  KOR: ['#1E3A8A', '#B91C1C', '#FFFFFF'],
+  AUS: ['#064E3B', '#15803D', '#FACC15'],
+  KSA: ['#064E3B', '#15803D', '#FDE047'],
+  IND: ['#1E3A8A', '#EA580C', '#22C55E'],
+  IDN: ['#7F1D1D', '#DC2626', '#FACC15'],
 };
 
 /**
@@ -351,7 +369,7 @@ export const getFallbackCompetitionLogo = ({
   }
 
   if (kind === 'supercup') {
-    return makeEmblem('#312E81', '#1E1B4B', '#DDD6FE', '#FBBF24', 'crown', 'SUPER');
+    return makeEmblem(cTop, cBot, '#FDE68A', '#FACC15', 'crown', `${c} SC`);
   }
 
   if (kind === 'world_cup' || id === 'wc' || id === 'world-cup') {
@@ -417,7 +435,8 @@ export const getOfficialSvgFallback = ({
   }
 
   if (kind === 'supercup') {
-    return OFFICIAL_COMPETITION_SVG_LOGOS.supercup;
+    const [cTop, cBot] = COUNTRY_FALLBACK_COLORS[c] || ['#18191F', '#6D28D9'];
+    return makeEmblem(cTop, cBot, '#FDE68A', '#FACC15', 'crown', `${c} SC`);
   }
 
   if (kind === 'world_cup' || id === 'wc' || id === 'world-cup') {
@@ -508,8 +527,8 @@ export const getCompetitionLogoSourcePair = (query: CompetitionLogoQuery): Compe
   }
 
   if (kind === 'supercup') {
-    const real = REAL_SUPERCUP_URLS[c] || REAL_SUPERCUP_URLS.UEFA;
-    return { primary: real, fallback: svgFallback, isReal: true };
+    const real = REAL_SUPERCUP_URLS[c] || svgFallback;
+    return { primary: real, fallback: svgFallback, isReal: Boolean(REAL_SUPERCUP_URLS[c]) };
   }
 
   if (kind === 'world_cup' || id === 'wc' || id === 'world-cup') {

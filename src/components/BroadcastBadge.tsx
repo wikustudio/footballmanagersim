@@ -598,7 +598,7 @@ export const BroadcastBadge: React.FC<BroadcastBadgeProps> = ({
 
   return (
     <div
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border backdrop-blur-md shadow-sm ${network.badgeBg} ${network.borderColor} ${className}`}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md border shadow-sm ${network.badgeBg} ${network.borderColor} ${className}`}
       title={`${network.name} Broadcast Feed (Community Pack Active)`}
     >
       {/* Blinking Live Indicator */}

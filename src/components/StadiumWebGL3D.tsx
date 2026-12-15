@@ -48,6 +48,7 @@ import {
   disposeSceneResources,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
+  subscribeBackgroundWebGLPause,
 } from '../utils/webglSafety';
 import {
   type PersistedStadiumCameraPose,
@@ -420,7 +421,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         typeof window !== 'undefined' &&
         (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
       renderer.setPixelRatio(
-        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.5 : 2)
+        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2)
       );
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.NoToneMapping;
@@ -576,9 +577,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       perspControls.addEventListener('end', handleControlEnd);
       perspControls.addEventListener('change', handleControlChange);
 
-      // Viewport & Tab Visibility GPU Protection (pauses loop completely when scrolled off-screen or tab hidden)
+      // Viewport, Tab & Modal-Coverage GPU Protection (pauses loop completely when off-screen, hidden, or covered by a modal)
       let isInViewport = true;
       let isTabVisible = typeof document === 'undefined' || !document.hidden;
+      let isModalCovering = false;
       let disposed = false;
       let rafId = 0;
       let syncTimerId = 0;
@@ -624,11 +626,26 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           : null;
       resizeObserver?.observe(container);
 
-      // Software-GL GPU completion fence pacer (prevents SwiftShader backlog & browser timeouts)
+      // Software-GL GPU completion fence pacer + mobile idle frame pacing (~30fps idle, 60fps live/interactive)
       const afterDraw = (next: () => void) => {
-        if (disposed) return;
+        if (disposed || !isInViewport || !isTabVisible || isModalCovering) return;
         if (!isSoftwareGl) {
-          rafId = window.requestAnimationFrame(next);
+          const cur = liveRef.current;
+          const isIdleMobile =
+            isMobileTouch &&
+            !cur.isLive &&
+            !userInteracting &&
+            !transitionRef.current.active &&
+            !autoSpinRef.current;
+          if (isIdleMobile) {
+            syncTimerId = window.setTimeout(() => {
+              if (!disposed && isInViewport && isTabVisible && !isModalCovering) {
+                rafId = window.requestAnimationFrame(next);
+              }
+            }, 34);
+          } else {
+            rafId = window.requestAnimationFrame(next);
+          }
           return;
         }
         if (gl && !gl.isContextLost?.() && typeof gl.fenceSync === 'function') {
@@ -679,7 +696,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       };
 
       const scheduleLoop = () => {
-        if (disposed || !isInViewport || !isTabVisible) return;
+        if (disposed || !isInViewport || !isTabVisible || isModalCovering) return;
+        if (rafId || syncTimerId) return;
         lastFrameMs = performance.now();
         if (isSoftwareGl) {
           syncTimerId = window.setTimeout(tick, 16);
@@ -718,7 +736,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
                 const visible = entries[0]?.isIntersecting ?? true;
                 if (visible === isInViewport) return;
                 isInViewport = visible;
-                if (isInViewport && isTabVisible) {
+                if (isInViewport && isTabVisible && !isModalCovering) {
                   scheduleLoop();
                 } else {
                   stopLoop();
@@ -731,7 +749,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
 
       const handleVisibilityChange = () => {
         isTabVisible = !document.hidden;
-        if (isTabVisible && isInViewport) {
+        if (isTabVisible && isInViewport && !isModalCovering) {
           scheduleLoop();
         } else {
           stopLoop();
@@ -744,7 +762,9 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       let lastGoalSideAttr = 'none';
 
       const tick = () => {
-        if (disposed || !isInViewport || !isTabVisible) return;
+        rafId = 0;
+        syncTimerId = 0;
+        if (disposed || !isInViewport || !isTabVisible || isModalCovering) return;
 
         const rig = rigRef.current;
         if (!rig) {
@@ -856,7 +876,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             cur.stadiumPolicy === 'ultras' &&
               cur.activeRareStadiumEvent?.type !== 'ultra_strike' &&
               cur.activeRareStadiumEvent?.type !== 'stadium_ban',
-            goalSide
+            goalSide,
+            {
+              x: matchSim.ball.x,
+              z: matchSim.ball.z,
+              active: isMatchPitchActive,
+            }
           );
         }
 
@@ -1001,6 +1026,16 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
       };
 
+      // Pause background stadium loop automatically whenever any full-screen modal covers the dashboard
+      const unsubscribeModalPause = subscribeBackgroundWebGLPause(container, (paused) => {
+        isModalCovering = paused;
+        if (isModalCovering) {
+          stopLoop();
+        } else if (isTabVisible && isInViewport) {
+          scheduleLoop();
+        }
+      });
+
       // Start the animation loop (structural scene swap effect below builds rig & paints frame 0 synchronously)
       scheduleLoop();
 
@@ -1011,6 +1046,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         disposed = true;
         forceRenderRef.current = null;
         stopLoop();
+        unsubscribeModalPause();
         resizeObserver?.disconnect();
         intersectionObserver?.disconnect();
         document.removeEventListener('visibilitychange', handleVisibilityChange);
@@ -1122,6 +1158,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         isMatchdayActive: cur.isMatchdayActive,
         opponentColor: cur.opponentColor,
         isDaytime: cur.isDaytime,
+        isDerby: Boolean(cur.isDerby),
         matchdaySpreadSeed: cur.matchdaySpreadSeed,
         worldCupMode: cur.worldCupMode,
         rareStadiumEvent: cur.activeRareStadiumEvent,
@@ -1173,6 +1210,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       container.setAttribute('data-exterior-tier', rig.exteriorAmenityTier);
       container.setAttribute('data-exterior-amenities', String(rig.exteriorAmenityCount));
       container.setAttribute('data-exterior-walkers', String(rig.getActiveExteriorWalkerCount()));
+      const secDep = rig.getSecurityDeployment();
+      container.setAttribute('data-security-home', String(secDep.homeCount));
+      container.setAttribute('data-security-away', String(secDep.awayCount));
+      container.setAttribute('data-security-total', String(secDep.totalCount));
+      container.setAttribute(
+        'data-security-vests',
+        `orange:${secDep.homeOrangeCount + secDep.awayOrangeCount},black:${secDep.homeBlackCount + secDep.awayBlackCount}`
+      );
 
       const homeColors = getClubCampusColors(cur.club);
       container.setAttribute('data-home-fan-color', homeColors.primary);
@@ -1285,6 +1330,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         isMatchdayActive: props.isMatchdayActive,
         opponentColor: props.opponentColor,
         isDaytime: props.isDaytime,
+        isDerby: Boolean(props.isDerby),
         matchdaySpreadSeed: props.matchdaySpreadSeed,
         worldCupMode: props.worldCupMode,
         rareStadiumEvent: props.activeRareStadiumEvent,
@@ -1296,6 +1342,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         mountRef.current.setAttribute('data-world-cup-mode', props.worldCupMode?.active ? 'true' : 'false');
         mountRef.current.setAttribute('data-home-fan-color', getClubCampusColors(props.club).primary);
         mountRef.current.setAttribute('data-away-fan-color', props.opponentColor);
+        const secDep = rig.getSecurityDeployment();
+        mountRef.current.setAttribute('data-security-home', String(secDep.homeCount));
+        mountRef.current.setAttribute('data-security-away', String(secDep.awayCount));
+        mountRef.current.setAttribute('data-security-total', String(secDep.totalCount));
+        mountRef.current.setAttribute(
+          'data-security-vests',
+          `orange:${secDep.homeOrangeCount + secDep.awayOrangeCount},black:${secDep.homeBlackCount + secDep.awayBlackCount}`
+        );
       }
     }, [
       occTotalKey,
@@ -1310,6 +1364,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       props.activeRareStadiumEvent?.type,
       props.emptyBowl,
       props.isMatchdayActive,
+      props.isDerby,
       props.opponentColor,
     ]);
 

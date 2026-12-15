@@ -873,3 +873,75 @@ export function mergeClubsDbSafeguards(
 
   return finalMerged;
 }
+
+/**
+ * Reconciles a loaded/cached modded club list against the canonical baseModClubs (getBaseModClubs()).
+ * Preserves user edits/overrides while restoring any canonical mod countries or tiers
+ * (e.g. Poland Tiers 2-5 or mod-added nations) that were missing from an older or truncated cached DB.
+ */
+export function reconcileModClubsWithBase(
+  loadedClubs: Club[],
+  baseModClubs: Club[],
+  options?: { isExplicitCustomJson?: boolean }
+): Club[] {
+  if (!Array.isArray(baseModClubs) || baseModClubs.length === 0) {
+    return Array.isArray(loadedClubs) ? loadedClubs : [];
+  }
+  if (!Array.isArray(loadedClubs) || loadedClubs.length === 0) {
+    return baseModClubs.map((b) => ({ ...b }));
+  }
+
+  const baseById = new Map<number, Club>();
+  for (const b of baseModClubs) {
+    if (b && b.id != null) {
+      baseById.set(b.id, b);
+    }
+  }
+
+  const seenIds = new Set<number>();
+  const seenCountryNames = new Set<string>();
+
+  const reconciled: Club[] = loadedClubs.map((c) => {
+    const base = c && c.id != null ? baseById.get(c.id) : undefined;
+    const merged: Club = base
+      ? {
+          ...base,
+          ...c,
+          country: c.country || base.country,
+          logo: c.logo || base.logo,
+          fallbackLogo: c.fallbackLogo || base.fallbackLogo,
+          historicContext: c.historicContext || base.historicContext,
+          narrative: c.narrative || base.narrative,
+        }
+      : { ...c };
+
+    if (merged.id != null) seenIds.add(merged.id);
+    if (merged.name) {
+      seenCountryNames.add(
+        `${normalizeCountryCode(merged.country || 'GER')}_${merged.name.toLowerCase().trim()}`
+      );
+    }
+    return merged;
+  });
+
+  // Preserve small standalone custom fantasy JSON leagues (< 100 clubs) when explicitly uploaded,
+  // while always backfilling missing canonical mod clubs for full/cached/edited world databases.
+  const isStandaloneMiniPack = Boolean(options?.isExplicitCustomJson) && loadedClubs.length < 100;
+  if (!isStandaloneMiniPack) {
+    for (const b of baseModClubs) {
+      if (!b) continue;
+      const bKey = b.name
+        ? `${normalizeCountryCode(b.country || 'GER')}_${b.name.toLowerCase().trim()}`
+        : '';
+      if ((b.id != null && seenIds.has(b.id)) || (bKey && seenCountryNames.has(bKey))) {
+        continue;
+      }
+      reconciled.push({ ...b });
+      if (b.id != null) seenIds.add(b.id);
+      if (bKey) seenCountryNames.add(bKey);
+    }
+  }
+
+  return reconciled;
+}
+

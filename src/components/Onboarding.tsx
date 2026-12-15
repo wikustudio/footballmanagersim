@@ -574,9 +574,9 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           lang={lang}
           clubsDb={clubsDb}
           isModActive={isModActive}
-          onUpdateClubsDb={(newClubs, active) => {
+          onUpdateClubsDb={(newClubs, active, isCustomJson) => {
             if (onToggleMod) {
-              onToggleMod(active, newClubs);
+              onToggleMod(active, isCustomJson ? newClubs : undefined);
             } else if (setClubsDb) {
               setClubsDb(newClubs);
             }
@@ -672,16 +672,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <button 
               onClick={() => onShowAbout && onShowAbout()} 
               className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
-              title="Explore v3.3 Club Kit Designer, Living 3D Ultras, Side-Aware Celebrations & Patch Notes"
+              title="Explore v3.4 Competition Broadcast Branding, Capo-Led 3D Crowds, Dynamic AI Leagues & Patch Notes"
             >
               <span 
                 className="bg-[#18191F] text-white font-mono font-bold text-[10px] px-2 py-0.5 rounded-full tracking-wider shadow-2xs whitespace-nowrap shrink-0"
               >
-                v 3.3
+                v 3.4
               </span>
               <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-[11px] sm:text-xs font-semibold pr-0.5 sm:pr-1 tracking-tight flex items-center gap-1">
-                <span className="sm:hidden">Kit Designer &amp; 3D Ultras</span>
-                <span className="hidden sm:inline">Club Kit Designer &amp; Living 3D Ultras</span>
+                <span className="sm:hidden">Broadcast, Crowds &amp; AI Leagues</span>
+                <span className="hidden sm:inline">Competition Branding, Living Crowds &amp; AI Leagues</span>
                 <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
               </span>
             </button>
@@ -1152,7 +1152,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
 
                 {/* Sticky Mobile Action Bar */}
-                <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-md border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none sm:backdrop-blur-none flex items-center justify-center gap-3">
+                <div className="sticky bottom-0 z-40 bg-[#F5F3EE] border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none flex items-center justify-center gap-3">
                   <button
                     type="button"
                     onClick={() => setStep(1)}
@@ -1423,7 +1423,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
 
                 {/* Sticky Mobile Action Bar */}
-                <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-md border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none sm:backdrop-blur-none flex items-center justify-center gap-2.5 sm:gap-3">
+                <div className="sticky bottom-0 z-40 bg-[#F5F3EE] border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none flex items-center justify-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => {
@@ -2243,7 +2243,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           })()}
 
           {/* Sticky Mobile Action Bar */}
-          <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-md border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:backdrop-blur-none mt-6 sm:mt-8 flex gap-2.5 sm:gap-3">
+          <div className="sticky bottom-0 z-40 bg-[#F5F3EE] border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 mt-6 sm:mt-8 flex gap-2.5 sm:gap-3">
             <button 
               type="button" 
               onClick={() => setStep(3)} 

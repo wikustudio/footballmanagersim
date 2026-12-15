@@ -6,7 +6,7 @@ import { ALL_CLUBS as CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
 import { getRegion, UEFA_COUNTRIES, CONMEBOL_COUNTRIES, CONCACAF_COUNTRIES, AFC_COUNTRIES } from '../utils/regionHelpers';
 import { ClubLogo } from './ClubLogo';
-import { simplifyClubName } from '../engine/moddingEngine';
+import { getBaseModClubs, simplifyClubName } from '../engine/moddingEngine';
 import { PrestigeTrophy } from './PrestigeTrophy';
 import { getCompetitionTheme } from '../utils/prestigeTheme';
 import { BroadcastBadge } from './BroadcastBadge';
@@ -30,6 +30,10 @@ import {
   simulateFirstHalf,
 } from '../engine/halftimeTacticsEngine';
 import { HalftimeTacticalBar } from './HalftimeTacticalBar';
+import { ClubLiveMatchArena } from './ClubLiveMatchArena';
+import { ClubLiveEvent, buildClubShootoutSequence } from '../engine/clubLiveArenaHelpers';
+import { resolveCompetitionBroadcastBrand } from '../engine/competitionBroadcastBrand';
+import { WorldCupShootoutKick } from '../types';
 
 interface CupRunModalProps {
   clubsDb?: Club[];
@@ -376,10 +380,21 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
   const playedOpponentsRef = useRef<string[]>(cupRun.initialPlayedOpponents || []);
   const [matchResult, setMatchResult] = useState<{won: boolean, score: string, description: string} | null>(null);
   const [matchMinute, setMatchMinute] = useState(0);
+  const [liveEndMinute, setLiveEndMinute] = useState(90);
   const [liveScore, setLiveScore] = useState({ me: 0, opp: 0 });
   const [isShootout, setIsShootout] = useState(false);   
   const [regularScore, setRegularScore] = useState<{ me: number; opp: number } | null>(null);
   const [recentEvent, setRecentEvent] = useState<string | null>(null);
+  const [liveEvents, setLiveEvents] = useState<ClubLiveEvent[]>([]);
+  const [liveArenaPhase, setLiveArenaPhase] = useState<'match' | 'halftime' | 'extra_time_banner' | 'shootout' | 'finished'>('match');
+  const [shootoutSequence, setShootoutSequence] = useState<WorldCupShootoutKick[]>([]);
+  const [shootoutKickIndex, setShootoutKickIndex] = useState<number>(0);
+  const [speedMultiplier, setSpeedMultiplier] = useState<1 | 3>(1);
+  const speedMultiplierRef = useRef<1 | 3>(1);
+  const handleSpeedChange = (speed: 1 | 3) => {
+    speedMultiplierRef.current = speed;
+    setSpeedMultiplier(speed);
+  };
   const pendingMatchFinishRef = useRef<(() => void) | null>(null);
   const [halftimeContext, setHalftimeContext] = useState<{
     firstHalfMe: number;
@@ -444,7 +459,12 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     const baseCountry = gameState.club.country || 'GER';
     const country = isCanadian && isDomesticCupRun ? 'CAN' : baseCountry;
     
-    const dbSource = clubsDb.length > 0 ? clubsDb : CLUBS;
+    const rawDbSource = clubsDb.length > 0 ? clubsDb : (isModActive ? getBaseModClubs() : CLUBS);
+    const hasDomesticInRaw = rawDbSource.some((c) => (c.country || 'GER') === country && c.id !== gameState.club.id);
+    const dbSource =
+      isModActive && !hasDomesticInRaw
+        ? [...rawDbSource, ...getBaseModClubs().filter((b) => (b.country || 'GER') === country)]
+        : rawDbSource;
 
     const isCONCACAF = CONCACAF_COUNTRIES.includes(country);
     const isCONMEBOL = CONMEBOL_COUNTRIES.includes(country);
@@ -751,10 +771,15 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     setStage('tactics');
     setMatchResult(null);
     setMatchMinute(0);
+    setLiveEndMinute(90);
     setLiveScore({ me: 0, opp: 0 });
     setIsShootout(false);
     setRegularScore(null);
     setRecentEvent(null);
+    setLiveEvents([]);
+    setLiveArenaPhase('match');
+    setShootoutSequence([]);
+    setShootoutKickIndex(0);
     setAppliedDirective('');
     setHalftimeContext(null);
     isResolvedRef.current = false;
@@ -1144,6 +1169,62 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     
     eventTimeline.sort((a, b) => a.min - b.min);
 
+    const runShootoutSequence = (
+      penMeTarget: number,
+      penOppTarget: number,
+      regMe: number,
+      regOpp: number,
+      onDone: () => void
+    ) => {
+      const seq = buildClubShootoutSequence(penMeTarget, penOppTarget);
+      setMatchMinute(120);
+      setIsShootout(true);
+      setRegularScore({ me: regMe, opp: regOpp });
+      setLiveScore({ me: regMe, opp: regOpp });
+      setShootoutSequence(seq);
+      setShootoutKickIndex(0);
+      setLiveArenaPhase('shootout');
+      setRecentEvent('Full Time (AET). Penalty shootout commences!');
+      setLiveEvents((prev) => [
+        ...prev,
+        { minute: 120, text: '120 minutes played — Penalty Shootout underway!' },
+      ]);
+
+      let idx = 0;
+      const stepKick = () => {
+        if (idx >= seq.length) {
+          safeVibrate([50, 50, 100]);
+          timeoutRef.current = setTimeout(() => {
+            setLiveArenaPhase('finished');
+            onDone();
+          }, speedMultiplierRef.current === 3 ? 280 : 650);
+          return;
+        }
+        const kick = seq[idx];
+        idx += 1;
+        setShootoutKickIndex(idx);
+        const takerName = kick.taker === 'user' ? club.name : opponent.name;
+        const msg = kick.scored
+          ? `Penalty Rd ${kick.round}: ${takerName} converts from the spot!`
+          : `Penalty Rd ${kick.round}: ${takerName} denied from 12 yards!`;
+        setRecentEvent(msg);
+        setLiveEvents((prev) => [
+          ...prev,
+          { minute: 120, text: msg, isGoal: false, forUser: kick.taker === 'user' },
+        ]);
+        safeVibrate([30, 50, 30]);
+        timeoutRef.current = setTimeout(
+          stepKick,
+          speedMultiplierRef.current === 3 ? 250 : 580
+        );
+      };
+
+      timeoutRef.current = setTimeout(
+        stepKick,
+        speedMultiplierRef.current === 3 ? 260 : 580
+      );
+    };
+
     const useHalftimeCall = !instant && shouldPauseForHalftimeCall({ kind: 'cup', round });
 
     if (useHalftimeCall) {
@@ -1197,7 +1278,8 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
           setMatchMinute(hasPenHt ? 120 : 90);
           setIsShootout(hasPenHt);
           setRegularScore(hasPenHt ? { me: finalScoreMeHt, opp: finalScoreOppHt } : null);
-          setLiveScore(hasPenHt ? { me: penScoreMeHt, opp: penScoreOppHt } : { me: finalScoreMeHt, opp: finalScoreOppHt });
+          setLiveScore({ me: finalScoreMeHt, opp: finalScoreOppHt });
+          setLiveArenaPhase('finished');
           setMatchResult({ won: isWinHt, score: scoreStrHt, description: magicText + '\n' + descHt });
           setStage('result');
         };
@@ -1211,78 +1293,87 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         const callLabel =
           call === 'push_higher' ? 'HT: Push Higher' : call === 'lock_down' ? 'HT: Lock Down' : 'HT: Hold Shape';
         setAppliedDirective(callLabel);
+        setLiveEndMinute(hasPenHt ? 120 : 90);
+        setLiveArenaPhase('match');
         setRecentEvent(`46' - ${sh.tacticSummary}`);
+        setLiveEvents((prev) => [...prev, { minute: 46, text: sh.tacticSummary }]);
 
+        const targetMinuteHt = hasPenHt ? 120 : 90;
         let currentMin = 45;
         let currentMe = fh.meGoals;
         let currentOpp = fh.oppGoals;
+        let etTriggered = false;
         clearAllTimers();
-        intervalRef.current = setInterval(() => {
-          currentMin += 1;
-          setMatchMinute(currentMin);
 
-          const eventsThisMin = sh.events.filter((e) => e.min === currentMin);
-          if (eventsThisMin.length > 0) {
-            eventsThisMin.forEach((e) => {
-              if (e.isMe) currentMe++;
-              else currentOpp++;
-              setRecentEvent(`${e.min}' - ${e.text}`);
-            });
-            setLiveScore({ me: currentMe, opp: currentOpp });
-            safeVibrate(20);
-          }
+        const startSecondHalfLoop = () => {
+          intervalRef.current = setInterval(() => {
+            const prevMin = currentMin;
+            const step = speedMultiplierRef.current;
+            currentMin = Math.min(targetMinuteHt, currentMin + step);
+            setMatchMinute(currentMin);
 
-          if (currentMin >= 90) {
-            if (intervalRef.current) clearInterval(intervalRef.current);
-            intervalRef.current = null;
-
-            if (hasPenHt) {
-              setMatchMinute(120);
-              setIsShootout(true);
-              setRegularScore({ me: finalScoreMeHt, opp: finalScoreOppHt });
-              setLiveScore({ me: 0, opp: 0 });
-              setRecentEvent('Full Time (AET). Penalty shootout commences!');
-
-              let pMe = 0;
-              let pOpp = 0;
-              let turn = 0;
-              penIntervalRef.current = setInterval(() => {
-                if (pMe < penScoreMeHt || pOpp < penScoreOppHt) {
-                  if (turn % 2 === 0) {
-                    if (pMe < penScoreMeHt) {
-                      pMe++;
-                      setRecentEvent(`Spot kick converted for ${club.name}!`);
-                    } else {
-                      setRecentEvent(`${club.name} misses from the spot!`);
-                    }
-                  } else {
-                    if (pOpp < penScoreOppHt) {
-                      pOpp++;
-                      setRecentEvent(`Spot kick converted for ${opponent.name}!`);
-                    } else {
-                      setRecentEvent(`${opponent.name} misses from the spot!`);
-                    }
-                  }
-                  turn++;
-                  setLiveScore({ me: pMe, opp: pOpp });
-                  safeVibrate([30, 50, 30]);
-                } else {
-                  if (penIntervalRef.current) clearInterval(penIntervalRef.current);
-                  penIntervalRef.current = null;
-                  safeVibrate([50, 50, 100]);
-                  timeoutRef.current = setTimeout(() => {
-                    finishFinalImmediately();
-                  }, 700);
-                }
-              }, 320);
-            } else {
-              safeVibrate([50, 50, 100]);
-              timeoutRef.current = setTimeout(() => {
-                finishFinalImmediately();
-              }, 700);
+            const eventsThisStep = sh.events.filter((e) => e.min > prevMin && e.min <= currentMin);
+            if (eventsThisStep.length > 0) {
+              eventsThisStep.forEach((e) => {
+                if (e.isMe) currentMe++;
+                else currentOpp++;
+                setRecentEvent(`${e.min}' - ${e.text}`);
+              });
+              setLiveEvents((prev) => [
+                ...prev,
+                ...eventsThisStep.map((e) => ({
+                  minute: e.min,
+                  text: e.text,
+                  isGoal: true,
+                  forUser: e.isMe,
+                })),
+              ]);
+              setLiveScore({ me: currentMe, opp: currentOpp });
+              safeVibrate(20);
             }
-          }
-        }, 40);
+
+            if (hasPenHt && !etTriggered && prevMin < 90 && currentMin >= 90) {
+              etTriggered = true;
+              currentMin = 90;
+              setMatchMinute(90);
+              if (intervalRef.current) clearInterval(intervalRef.current);
+              intervalRef.current = null;
+              setLiveArenaPhase('extra_time_banner');
+              setLiveEvents((prev) => [
+                ...prev,
+                { minute: 90, text: 'Deadlock after 90 minutes — Extra Time under the floodlights!' },
+              ]);
+              timeoutRef.current = setTimeout(() => {
+                setLiveArenaPhase('match');
+                startSecondHalfLoop();
+              }, speedMultiplierRef.current === 3 ? 400 : 900);
+              return;
+            }
+
+            if (currentMin >= targetMinuteHt) {
+              if (intervalRef.current) clearInterval(intervalRef.current);
+              intervalRef.current = null;
+
+              if (hasPenHt) {
+                runShootoutSequence(
+                  penScoreMeHt,
+                  penScoreOppHt,
+                  finalScoreMeHt,
+                  finalScoreOppHt,
+                  finishFinalImmediately
+                );
+              } else {
+                safeVibrate([50, 50, 100]);
+                setLiveArenaPhase('finished');
+                timeoutRef.current = setTimeout(() => {
+                  finishFinalImmediately();
+                }, speedMultiplierRef.current === 3 ? 280 : 650);
+              }
+            }
+          }, 72);
+        };
+
+        startSecondHalfLoop();
       };
 
       // Wire Skip escape hatch during 1st half or halftime pause
@@ -1291,28 +1382,44 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         resolveAndFinalizeFromHalftime(call, false);
 
       setStage('match');
-      setMatchMinute(0);
+      setMatchMinute(1);
+      setLiveEndMinute(90);
       setLiveScore({ me: 0, opp: 0 });
       setIsShootout(false);
       setRegularScore(null);
+      setShootoutSequence([]);
+      setShootoutKickIndex(0);
+      setLiveArenaPhase('match');
       setHalftimeContext(null);
       setRecentEvent('Kickoff whistle blown. The Final is underway!');
+      setLiveEvents([{ minute: 1, text: `Kickoff at ${stadium.name} — The Final is underway!` }]);
 
-      let currentMin = 0;
+      let currentMin = 1;
       let currentMe = 0;
       let currentOpp = 0;
       clearAllTimers();
       intervalRef.current = setInterval(() => {
-        currentMin += 1;
+        const prevMin = currentMin;
+        const step = speedMultiplierRef.current;
+        currentMin = Math.min(45, currentMin + step);
         setMatchMinute(currentMin);
 
-        const eventsThisMin = fh.events.filter((e) => e.min === currentMin);
-        if (eventsThisMin.length > 0) {
-          eventsThisMin.forEach((e) => {
+        const eventsThisStep = fh.events.filter((e) => e.min > prevMin && e.min <= currentMin);
+        if (eventsThisStep.length > 0) {
+          eventsThisStep.forEach((e) => {
             if (e.isMe) currentMe++;
             else currentOpp++;
             setRecentEvent(`${e.min}' - ${e.text}`);
           });
+          setLiveEvents((prev) => [
+            ...prev,
+            ...eventsThisStep.map((e) => ({
+              minute: e.min,
+              text: e.text,
+              isGoal: true,
+              forUser: e.isMe,
+            })),
+          ]);
           setLiveScore({ me: currentMe, opp: currentOpp });
           safeVibrate(20);
         }
@@ -1322,7 +1429,12 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
           intervalRef.current = null;
           setMatchMinute(45);
           setLiveScore({ me: fh.meGoals, opp: fh.oppGoals });
+          setLiveArenaPhase('halftime');
           setRecentEvent(`45' HT — Halftime in the Final. Make your touchline call!`);
+          setLiveEvents((prev) => [
+            ...prev,
+            { minute: 45, text: 'Half-Time whistle — Choose your touchline adjustment!' },
+          ]);
           setHalftimeContext({
             firstHalfMe: fh.meGoals,
             firstHalfOpp: fh.oppGoals,
@@ -1331,7 +1443,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
             magicText,
           });
         }
-      }, 40);
+      }, 72);
       return;
     }
 
@@ -1349,7 +1461,8 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
       setMatchMinute(hasPenalties ? 120 : 90);
       setIsShootout(hasPenalties);
       setRegularScore(hasPenalties ? { me: finalScoreMe, opp: finalScoreOpp } : null);
-      setLiveScore(hasPenalties ? { me: penScoreMe, opp: penScoreOpp } : { me: finalScoreMe, opp: finalScoreOpp });
+      setLiveScore({ me: finalScoreMe, opp: finalScoreOpp });
+      setLiveArenaPhase('finished');
       setMatchResult({ won: isWin, score: scoreStr, description: magicText + '\n' + desc });
       setStage('result');
     };
@@ -1361,92 +1474,97 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
 
     pendingMatchFinishRef.current = finalizeMatchImmediately;
 
-    // Begin match unfolding
+    // Begin match unfolding in World Cup-style 3D Stadium Broadcast Arena
+    const targetMinute = hasPenalties ? 120 : 90;
     setStage('match');
-    setMatchMinute(0);
+    setMatchMinute(1);
+    setLiveEndMinute(targetMinute);
     setLiveScore({ me: 0, opp: 0 });
     setIsShootout(false);
     setRegularScore(null);
+    setShootoutSequence([]);
+    setShootoutKickIndex(0);
+    setLiveArenaPhase('match');
     setRecentEvent('Kickoff whistle blown. Game underway!');
+    setLiveEvents([{ minute: 1, text: `Kickoff at ${stadium.name} — Cup tie underway!` }]);
 
-    let currentMin = 0;
+    let currentMin = 1;
     let currentMe = 0;
     let currentOpp = 0;
+    let etTriggered = false;
 
     clearAllTimers();
-    intervalRef.current = setInterval(() => {
-      currentMin += 1;
-      setMatchMinute(currentMin);
+    const startMainLoop = () => {
+      intervalRef.current = setInterval(() => {
+        const prevMin = currentMin;
+        const step = speedMultiplierRef.current;
+        currentMin = Math.min(targetMinute, currentMin + step);
+        setMatchMinute(currentMin);
 
-      const eventsThisMin = eventTimeline.filter(e => e.min === currentMin);
-      if (eventsThisMin.length > 0) {
-        eventsThisMin.forEach(e => {
-          if (e.isMe) currentMe++;
-          else currentOpp++;
-          setRecentEvent(`${e.min}' - ${e.text}`);
-        });
-        setLiveScore({ me: currentMe, opp: currentOpp });
-        safeVibrate(20);
-      }
-
-      if (currentMin >= 90) {
-        if (intervalRef.current) clearInterval(intervalRef.current);
-        intervalRef.current = null;
-        
-        if (hasPenalties) {
-          setMatchMinute(120);
-          setIsShootout(true);
-          setRegularScore({ me: finalScoreMe, opp: finalScoreOpp });
-          setLiveScore({ me: 0, opp: 0 });
-          setRecentEvent('Full Time (AET). Penalty shootout commences!');
-          
-          let pMe = 0;
-          let pOpp = 0;
-          let turn = 0;
-          
-          penIntervalRef.current = setInterval(() => {
-            if (pMe < penScoreMe || pOpp < penScoreOpp) {
-              if (turn % 2 === 0) {
-                if (pMe < penScoreMe) {
-                  pMe++;
-                  setRecentEvent(`Spot kick converted for ${club.name}!`);
-                } else {
-                  setRecentEvent(`${club.name} misses from the spot!`);
-                }
-              } else {
-                if (pOpp < penScoreOpp) {
-                  pOpp++;
-                  setRecentEvent(`Spot kick converted for ${opponent.name}!`);
-                } else {
-                  setRecentEvent(`${opponent.name} misses from the spot!`);
-                }
-              }
-              turn++;
-              
-              setLiveScore({ me: pMe, opp: pOpp });
-              safeVibrate([30, 50, 30]);
-            } else {
-              if (penIntervalRef.current) clearInterval(penIntervalRef.current);
-              penIntervalRef.current = null;
-              safeVibrate([50, 50, 100]);
-              timeoutRef.current = setTimeout(() => {
-                pendingMatchFinishRef.current = null;
-                setMatchResult({ won: isWin, score: scoreStr, description: magicText + '\n' + desc });
-                setStage('result');
-              }, 700);
-            }
-          }, 320);
-
-        } else {
-          safeVibrate([50, 50, 100]);
-          timeoutRef.current = setTimeout(() => {
-            pendingMatchFinishRef.current = null;
-            setMatchResult({ won: isWin, score: scoreStr, description: magicText + '\n' + desc });
-            setStage('result');
-          }, 700);
+        const eventsThisStep = eventTimeline.filter(e => e.min > prevMin && e.min <= currentMin);
+        if (eventsThisStep.length > 0) {
+          eventsThisStep.forEach(e => {
+            if (e.isMe) currentMe++;
+            else currentOpp++;
+            setRecentEvent(`${e.min}' - ${e.text}`);
+          });
+          setLiveEvents((prev) => [
+            ...prev,
+            ...eventsThisStep.map((e) => ({
+              minute: e.min,
+              text: e.text,
+              isGoal: true,
+              forUser: e.isMe,
+            })),
+          ]);
+          setLiveScore({ me: currentMe, opp: currentOpp });
+          safeVibrate(20);
         }
-      }
-    }, 40);
+
+        if (hasPenalties && !etTriggered && prevMin < 90 && currentMin >= 90) {
+          etTriggered = true;
+          currentMin = 90;
+          setMatchMinute(90);
+          if (intervalRef.current) clearInterval(intervalRef.current);
+          intervalRef.current = null;
+          setLiveArenaPhase('extra_time_banner');
+          setLiveEvents((prev) => [
+            ...prev,
+            { minute: 90, text: 'Level after 90 minutes — Extra Time under the floodlights!' },
+          ]);
+          timeoutRef.current = setTimeout(() => {
+            setLiveArenaPhase('match');
+            startMainLoop();
+          }, speedMultiplierRef.current === 3 ? 400 : 900);
+          return;
+        }
+
+        if (currentMin >= targetMinute) {
+          if (intervalRef.current) clearInterval(intervalRef.current);
+          intervalRef.current = null;
+
+          if (hasPenalties) {
+            runShootoutSequence(
+              penScoreMe,
+              penScoreOpp,
+              finalScoreMe,
+              finalScoreOpp,
+              finalizeMatchImmediately
+            );
+          } else {
+            safeVibrate([50, 50, 100]);
+            setLiveArenaPhase('finished');
+            timeoutRef.current = setTimeout(() => {
+              pendingMatchFinishRef.current = null;
+              setMatchResult({ won: isWin, score: scoreStr, description: magicText + '\n' + desc });
+              setStage('result');
+            }, speedMultiplierRef.current === 3 ? 280 : 650);
+          }
+        }
+      }, 72);
+    };
+
+    startMainLoop();
   };
 
   const handleNext = () => {
@@ -1489,56 +1607,102 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
 
   const stadium = currentStadium || (opponent ? getStadiumInfo(opponent.name, round, isDe, cupRun.id, effectiveCountry, clubsDb) : { name: 'Stadium', capacity: 45000 });
 
+  const liveBrand = useMemo(
+    () =>
+      resolveCompetitionBroadcastBrand({
+        competitionKind: ['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup',
+        competitionId: cupRun.id,
+        competitionName: displayNameEn || cupRun.nameEn,
+        country: effectiveCountry,
+        tier: gameState.club.tier,
+        isFinal: round === 'final',
+      }),
+    [cupRun.id, cupRun.nameEn, displayNameEn, effectiveCountry, gameState.club.tier, round]
+  );
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-start sm:justify-center p-2.5 sm:p-4 pt-3.5 sm:pt-4 pb-6 bg-[#18191F]/50 backdrop-blur-sm overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-start sm:justify-center p-2.5 sm:p-4 pt-3.5 sm:pt-4 pb-6 bg-[#070B14]/82 overflow-y-auto overscroll-contain"
     >
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.98, opacity: 0 }}
         transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-2xl bg-white rounded-[20px] sm:rounded-[32px] border border-[#E6E3DC] p-3.5 sm:p-7 my-auto shadow-[0_24px_64px_rgba(24,25,31,0.16)] relative overflow-hidden text-left shrink-0"
+        data-competition-brand={liveBrand.id}
+        className={`w-full ${stage === 'match' ? 'max-w-3xl p-2 sm:p-3' : 'max-w-2xl bg-white border-[#E6E3DC] p-3.5 sm:p-5 max-h-[92vh] overflow-y-auto overscroll-contain'} rounded-[20px] sm:rounded-[32px] border my-auto shadow-[0_24px_64px_rgba(24,25,31,0.22)] relative text-left shrink-0`}
+        style={
+          stage === 'match'
+            ? {
+                backgroundColor: liveBrand.shellBgHex,
+                borderColor: liveBrand.borderHex,
+                boxShadow: `0 24px 64px rgba(0, 0, 0, 0.55), 0 0 0 1px ${liveBrand.borderHex}`,
+              }
+            : undefined
+        }
       >
-        {/* Subtle Ambient Prestige Accent Tint */}
+        {/* Competition Brand Top Signature Hairline */}
+        {stage !== 'match' && (
+          <div
+            className="absolute top-0 inset-x-0 h-1.5 z-20"
+            style={{ background: liveBrand.topStripeGradient }}
+          />
+        )}
+
+        {/* Subtle Ambient Competition Accent Tint */}
         <div
           className="absolute -top-28 -right-28 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-15"
-          style={{ background: theme.accentHex }}
+          style={{ background: liveBrand.accentHex }}
         />
 
         {/* ========================================================================= */}
         {/* STAGE 1: TACTICAL RECOMMENDATIONS FOR HEAD COACH                          */}
         {/* ========================================================================= */}
         {stage === 'tactics' && opponent && (
-          <div className="flex flex-col gap-3.5 sm:gap-5 relative z-10 animate-in fade-in duration-300">
-            {/* Header: Trophy Presentation & Tournament Title */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 sm:gap-4 border-b border-[#E6E3DC] pb-3 sm:pb-4">
-              <div className="flex items-center gap-3 sm:gap-4 text-center sm:text-left">
+          <div className="flex flex-col gap-3 sm:gap-3.5 relative z-10 animate-in fade-in duration-300">
+            {/* Competition-Branded Broadcast Header */}
+            <div
+              className="relative overflow-hidden rounded-2xl border px-3.5 py-2.5 sm:px-4 sm:py-3 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 text-white shadow-md"
+              style={{
+                background: `linear-gradient(135deg, ${liveBrand.topBarBgHex} 0%, ${liveBrand.shellBgHex} 62%, ${liveBrand.accentDarkHex} 100%)`,
+                borderColor: liveBrand.borderHex,
+              }}
+            >
+              {/* Subtle Competition Geometric Accent Glow */}
+              <div
+                className="absolute -right-12 -top-12 w-48 h-48 rounded-full blur-2xl pointer-events-none opacity-30"
+                style={{ background: liveBrand.accentHex }}
+              />
+              <div className="relative z-10 flex items-center gap-3 text-center sm:text-left min-w-0">
                 {/* Prestige Trophy Sized by Prestige Level */}
                 <div className="relative shrink-0 flex items-center justify-center">
                   <PrestigeTrophy
                     type={cupRun.id}
                     size={responsiveTrophyHeight}
-                    className="drop-shadow-sm max-h-16 sm:max-h-none w-auto"
+                    className="drop-shadow-[0_4px_12px_rgba(0,0,0,0.45)] max-h-14 sm:max-h-16 w-auto"
                   />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 mb-1 flex-wrap">
-                    <span className={`text-[10px] font-semibold uppercase tracking-wider px-2.5 py-0.5 rounded-full ${theme.tagPillBg}`}>
-                      {theme.badgeLabel.en}
+                    <span
+                      className={`text-[10px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full border ${liveBrand.badgeBgClass} ${liveBrand.badgeTextClass}`}
+                    >
+                      {liveBrand.tagline}
                     </span>
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-0.5 rounded-full">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-white/95 bg-white/12 border border-white/20 px-2.5 py-0.5 rounded-full">
                       {round === 'quarter' ? 'Quarter-Final' : round === 'semi' ? 'Semi-Final' : 'Grand Final'}
                     </span>
-                    <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
-                      <BroadcastBadge country={effectiveCountry} competitionId={broadcastComp} isModActive={isModActive} tier={gameState.club.tier} />
-                    </div>
+                    {isModActive && (
+                      <div className="bg-black/45 border border-white/15 rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
+                        <BroadcastBadge country={effectiveCountry} competitionId={broadcastComp} isModActive={isModActive} tier={gameState.club.tier} />
+                      </div>
+                    )}
                   </div>
-                  <h2 className="text-lg sm:text-2xl font-bold text-[#18191F] tracking-tight flex items-center justify-center sm:justify-start gap-2">
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-tight flex items-center justify-center sm:justify-start gap-2">
                     <CompetitionLogo
                       kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
                       competitionId={cupRun.id}
@@ -1546,27 +1710,28 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                       tier={gameState.club.tier}
                       isModActive={isModActive}
                       alt={displayNameEn}
-                      className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0"
+                      showTierBadgeFallback={true}
+                      className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]"
                       data-testid="cup-run-comp-logo"
                     />
-                    <span>{displayNameEn}</span>
+                    <span className="break-words">{displayNameEn}</span>
                   </h2>
-                  <p className="text-xs text-[#6B7280] flex items-center justify-center sm:justify-start gap-1.5 mt-0.5 sm:mt-1 font-normal">
-                    <i className="fa-solid fa-location-dot text-[#6B7280] text-[10px]" />
-                    <span>{stadium.name}</span>
-                    <span className="text-[#D1CEC7]">·</span>
-                    <span className="tabular-nums text-[#4B5563] font-medium">{(stadium?.capacity ?? 15000).toLocaleString()}</span> capacity
+                  <p className="text-xs text-white/75 flex items-center justify-center sm:justify-start gap-1.5 mt-0.5 font-normal">
+                    <i className="fa-solid fa-location-dot text-[10px]" style={{ color: liveBrand.accentLightHex }} />
+                    <span className="truncate">{stadium.name}</span>
+                    <span className="text-white/35">·</span>
+                    <span className="tabular-nums text-white/90 font-medium">{(stadium?.capacity ?? 15000).toLocaleString()}</span> capacity
                   </p>
                 </div>
               </div>
 
               {/* Head Coach Pill */}
-              <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl px-3.5 py-2 text-right shrink-0 hidden sm:block">
-                <div className="text-[10px] text-[#6B7280] uppercase tracking-wider font-semibold">Head Coach</div>
-                <div className="text-xs font-bold text-[#18191F] truncate max-w-[140px] mt-0.5">
+              <div className="relative z-10 bg-white/12 border border-white/15 rounded-xl px-3 py-1.5 text-right shrink-0 hidden sm:block">
+                <div className="text-[9px] text-white/65 uppercase tracking-wider font-semibold">Head Coach</div>
+                <div className="text-xs font-bold text-white truncate max-w-[125px] mt-0.5">
                   {gameState.currentCoach?.name || 'Head Coach'}
                 </div>
-                <div className="text-[10px] text-[#6B7280] truncate max-w-[140px]">
+                <div className="text-[10px] text-white/70 truncate max-w-[125px]">
                   {gameState.currentCoach?.role || 'Staff Lead'}
                 </div>
               </div>
@@ -1725,75 +1890,75 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                   <>
                     <button
                       onClick={() => handleTacticalDuelChoice('Gegenpressing')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between group cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
                           ⚡ Gegenpressing
                         </div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Tiki-Taka · Vulnerable to Direct Counter</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${getRpsColor('Gegenpressing')}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Gegenpressing')}`}>
                         {canSeeOdds ? `${getRpsWinProb('Gegenpressing')}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticalDuelChoice('Direct Counter')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between group cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
                           🎯 Direct Counter
                         </div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Gegenpress · Vulnerable to Catenaccio</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${getRpsColor('Direct Counter')}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Direct Counter')}`}>
                         {canSeeOdds ? `${getRpsWinProb('Direct Counter')}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticalDuelChoice('Catenaccio')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between group cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
                           🛡️ Catenaccio (Park the Bus)
                         </div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Direct Counter · Vulnerable to Tiki-Taka</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${getRpsColor('Catenaccio')}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Catenaccio')}`}>
                         {canSeeOdds ? `${getRpsWinProb('Catenaccio')}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticalDuelChoice('Tiki-Taka')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between group cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
                           🧠 Tiki-Taka
                         </div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Catenaccio · Vulnerable to Gegenpress</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${getRpsColor('Tiki-Taka')}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Tiki-Taka')}`}>
                         {canSeeOdds ? `${getRpsWinProb('Tiki-Taka')}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticalDuelChoice('Total Football')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between group cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors">
                           ⚖️ Total Football
                         </div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Fluid positional play · Dependent on philosophy &amp; coach</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${getRpsColor('Total Football')}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Total Football')}`}>
                         {canSeeOdds ? `${getRpsWinProb('Total Football')}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
@@ -1802,65 +1967,65 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                   <>
                     <button
                       onClick={() => handleTacticChoice('strengths')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs">Play to Squad Strengths ({gameState.tactic || 'Club Identity'})</div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Execute your established club philosophy &amp; coach alignment</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
                         {canSeeOdds ? `${netSafe}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticChoice('high_press')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs">High Press Gamble (Gegenpressing Direction)</div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Relentless high line · Thrives on Pressing identity, clashes with Low Block</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
                         {canSeeOdds ? `${netPress}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticChoice('attack')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs">All Out Attack (Possession / Total Football)</div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Maximum offensive overload · Favors attacking &amp; possession setups</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
                         {canSeeOdds ? `${netAttack}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticChoice('bus')}
-                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-[#18191F] text-xs">Park the Bus (Catenaccio Low Block)</div>
                         <div className="text-[11px] text-[#6B7280] mt-0.5">Ultra-defensive posture · Severe penalty if club/coach play High Press</div>
                       </div>
-                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
+                      <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
                         {canSeeOdds ? `${netBus}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
 
                     <button
                       onClick={() => handleTacticChoice('set_pieces')}
-                      className="w-full bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between cursor-pointer active:scale-[0.99]"
+                      className="w-full bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
                     >
-                      <div>
+                      <div className="min-w-0">
                         <div className="font-semibold text-emerald-900 text-xs">Set-Piece Focus (Underdog Strategy)</div>
                         <div className="text-[11px] text-emerald-700 mt-0.5">Pin all hope on corners and free-kicks</div>
                       </div>
-                      <div className="text-xs tabular-nums font-semibold text-emerald-800 px-2.5 py-1 rounded-xl bg-white border border-emerald-200 shrink-0">
+                      <div className="text-xs tabular-nums font-semibold text-emerald-800 px-2.5 py-1 rounded-xl bg-white border border-emerald-200 shrink-0 whitespace-nowrap">
                         {canSeeOdds ? `${setPiecePct}% Win Prob` : '???% Odds'}
                       </div>
                     </button>
@@ -1889,145 +2054,68 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         )}
 
         {/* ========================================================================= */}
-        {/* STAGE 2: THE GAME UNFOLDS (BROADCAST SCOREBOARD SIMULATION)               */}
+        {/* STAGE 2: THE GAME UNFOLDS (WORLD CUP 3D STADIUM BROADCAST FORMAT)         */}
         {/* ========================================================================= */}
         {stage === 'match' && opponent && (
-          <div className="flex flex-col items-center justify-center min-h-[360px] animate-in fade-in duration-300 py-2 relative z-10">
-            {/* Broadcast Scoreboard Header */}
-            <div className="w-full max-w-md shrink-0 rounded-[24px] border border-[#E6E3DC] overflow-hidden shadow-[0_12px_32px_rgba(24,25,31,0.08)] bg-[#F6F5F1]">
-              {/* Competition Banner */}
-              <div className="px-4 py-2.5 border-b border-[#E6E3DC] flex items-center justify-between bg-white gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CompetitionLogo
-                    kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
-                    competitionId={cupRun.id}
-                    country={effectiveCountry}
-                    tier={gameState.club.tier}
-                    isModActive={isModActive}
-                    alt={cupRun.nameEn}
-                    className="w-5 h-5 object-contain shrink-0"
+          <div className="flex flex-col gap-3 animate-in fade-in duration-300 relative z-10 w-full">
+            <ClubLiveMatchArena
+              competitionName={displayNameEn || cupRun.nameEn}
+              competitionId={cupRun.id}
+              competitionKind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
+              stageLabel={round === 'quarter' ? 'Quarter-Final' : round === 'semi' ? 'Semi-Final' : 'Grand Final'}
+              country={effectiveCountry}
+              tier={gameState.club.tier}
+              broadcastCompetitionId={broadcastComp}
+              gameState={gameState}
+              homeClub={{
+                id: club.id,
+                name: club.name,
+                ovr: playerOvr,
+                color: club.color,
+                logo: club.logo,
+                fallbackLogo: club.fallbackLogo,
+              }}
+              awayClub={{
+                id: opponent.id,
+                name: opponent.name,
+                ovr: opponent.ovr,
+                color: opponent.color,
+                logo: opponent.logo,
+                fallbackLogo: opponent.fallbackLogo,
+              }}
+              isHomeMatch={false}
+              isFinal={round === 'final'}
+              isDerby={Boolean(opponent.isDerby)}
+              isModActive={Boolean(isModActive)}
+              stadiumOverride={stadium}
+              minute={matchMinute}
+              endMinute={liveEndMinute}
+              userGoals={isShootout && regularScore ? regularScore.me : liveScore.me}
+              oppGoals={isShootout && regularScore ? regularScore.opp : liveScore.opp}
+              phase={liveArenaPhase}
+              appliedDirective={appliedDirective}
+              events={liveEvents}
+              shootoutSequence={shootoutSequence}
+              shootoutKickIndex={shootoutKickIndex}
+              speedMultiplier={speedMultiplier}
+              onSpeedChange={handleSpeedChange}
+              onSkip={handleSkipBroadcast}
+              halftimeSlot={
+                halftimeContext ? (
+                  <HalftimeTacticalBar
+                    scoreMe={halftimeContext.firstHalfMe}
+                    scoreOpp={halftimeContext.firstHalfOpp}
+                    isKnockout={true}
+                    brand={liveBrand}
+                    onSelect={(call) => {
+                      const resume = (pendingMatchFinishRef as any)._resumeHalftime;
+                      if (typeof resume === 'function') resume(call);
+                    }}
                   />
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#18191F] truncate">
-                    {cupRun.nameEn}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <div className="flex items-center gap-1.5 text-[10px] text-[#6B7280] tabular-nums">
-                    <span className="text-sky-700 font-semibold">{round === 'quarter' ? 'QF' : round === 'semi' ? 'SF' : 'FINAL'}</span>
-                    <span className="text-[#D1CEC7] hidden sm:inline">·</span>
-                    <span className="truncate max-w-[120px] hidden sm:inline">{stadium.name}</span>
-                  </div>
-                  <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
-                    <BroadcastBadge country={effectiveCountry} competitionId={broadcastComp} isModActive={isModActive} tier={gameState.club.tier} />
-                  </div>
-                </div>
-              </div>
-
-              {/* Ticking Clock & Directive Bar */}
-              <div className="px-6 pt-4 pb-2 flex items-center justify-between border-b border-[#E6E3DC] bg-white">
-                <div className="flex items-center gap-2">
-                  <span className="relative flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-500 opacity-75" />
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-600" />
-                  </span>
-                  <span className="text-2xl font-bold tabular-nums tracking-wider text-[#18191F]">
-                    {matchMinute}'
-                  </span>
-                  {isShootout && (
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
-                      PENS
-                    </span>
-                  )}
-                </div>
-                {appliedDirective && (
-                  <div className="text-[10px] font-medium text-[#4B5563] bg-[#F6F5F1] border border-[#E6E3DC] px-2.5 py-1 rounded-full truncate max-w-[190px]">
-                    {appliedDirective}
-                  </div>
-                )}
-              </div>
-
-              {/* Scoreboard Teams & Live Score */}
-              <div className="flex items-center justify-between p-3.5 sm:p-6 gap-2 sm:gap-4 bg-white">
-                {/* Home (Player) */}
-                <div className="flex-1 min-w-0 flex flex-col items-center text-center">
-                  <ClubLogo
-                    name={club.name}
-                    id={club.id}
-                    color={club.color}
-                    logo={club.logo}
-                    fallbackLogo={club.fallbackLogo}
-                    isModActive={isModActive}
-                    className="w-12 h-12 sm:w-16 sm:h-16 object-contain mb-1.5 sm:mb-2 drop-shadow-sm"
-                    fallbackClassName="w-12 h-12 sm:w-16 sm:h-16 text-sm sm:text-base rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5 sm:mb-2"
-                  />
-                  <div className="text-xs font-bold text-[#18191F] truncate max-w-[95px] sm:max-w-[130px] py-0.5 leading-normal">{club.name}</div>
-                  <div className="text-[10px] text-[#6B7280] tabular-nums mt-0.5">OVR {playerOvr}</div>
-                </div>
-
-                {/* Score */}
-                <div className="shrink-0 px-1 sm:px-3 flex flex-col items-center justify-center min-w-[80px] sm:min-w-[110px]">
-                  <div className="bg-[#10131C] border border-[#232736] rounded-2xl px-3 sm:px-4 py-1.5 sm:py-2 flex items-center justify-center gap-1 sm:gap-2 shadow-sm">
-                    <span className={`text-2xl sm:text-3xl font-black tabular-nums tracking-tight min-w-[16px] sm:min-w-[22px] text-center ${theme.scoreboardScoreColor}`}>
-                      {isShootout && regularScore ? regularScore.me : liveScore.me}
-                    </span>
-                    <span className="text-zinc-400 font-bold text-sm sm:text-lg select-none px-0.5 leading-none">–</span>
-                    <span className={`text-2xl sm:text-3xl font-black tabular-nums tracking-tight min-w-[16px] sm:min-w-[22px] text-center ${theme.scoreboardScoreColor}`}>
-                      {isShootout && regularScore ? regularScore.opp : liveScore.opp}
-                    </span>
-                  </div>
-                  {isShootout && (
-                    <div className="text-[10px] font-semibold tabular-nums text-[#4B5563] mt-1 whitespace-nowrap bg-[#F6F5F1] px-2 py-0.5 rounded-full border border-[#E6E3DC]">
-                      Shootout ({liveScore.me}-{liveScore.opp})
-                    </div>
-                  )}
-                </div>
-
-                {/* Away (Opponent) */}
-                <div className="flex-1 min-w-0 flex flex-col items-center text-center">
-                  <ClubLogo
-                    name={opponent.name}
-                    id={opponent.id}
-                    color={opponent.color}
-                    logo={opponent.logo}
-                    fallbackLogo={opponent.fallbackLogo}
-                    isModActive={isModActive}
-                    className="w-12 h-12 sm:w-16 sm:h-16 object-contain mb-1.5 sm:mb-2 drop-shadow-sm"
-                    fallbackClassName="w-12 h-12 sm:w-16 sm:h-16 text-sm sm:text-base rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5 sm:mb-2"
-                  />
-                  <div className="text-xs font-bold text-[#18191F] truncate max-w-[95px] sm:max-w-[130px] py-0.5 leading-normal">{opponent.name}</div>
-                  <div className="text-[10px] text-[#6B7280] tabular-nums mt-0.5">OVR {opponent.ovr}</div>
-                </div>
-              </div>
-
-              {/* Live Match Ticker / Event */}
-              {recentEvent && (
-                <div className="bg-[#FAF9F6] border-t border-[#E6E3DC] px-4 py-2.5 text-center text-xs font-medium text-[#18191F]">
-                  <i className="fa-regular fa-futbol text-sky-600 mr-1.5" />
-                  {recentEvent}
-                </div>
-              )}
-            </div>
-
-            {halftimeContext && (
-              <HalftimeTacticalBar
-                scoreMe={halftimeContext.firstHalfMe}
-                scoreOpp={halftimeContext.firstHalfOpp}
-                isKnockout={true}
-                onSelect={(call) => {
-                  const resume = (pendingMatchFinishRef as any)._resumeHalftime;
-                  if (typeof resume === 'function') resume(call);
-                }}
-              />
-            )}
-
-            <button
-              type="button"
-              onClick={handleSkipBroadcast}
-              className="mt-3 px-4 py-1.5 rounded-xl bg-white hover:bg-[#F6F5F1] border border-[#E6E3DC] text-[#4B5563] hover:text-[#18191F] text-xs font-semibold transition flex items-center gap-1.5 cursor-pointer active:scale-95"
-            >
-              <i className="fa-solid fa-forward text-[10px]" />
-              <span>Skip to Full-Time</span>
-            </button>
+                ) : null
+              }
+              testIdPrefix="cup-live"
+            />
           </div>
         )}
 
@@ -2042,16 +2130,35 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               </span>
             </div>
 
-            {isModActive && (
-              <div className="flex items-center justify-center gap-2 mb-3">
+            <div className="flex items-center justify-center gap-2 mb-3">
+              <div
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[10px] font-bold uppercase tracking-wider text-white shadow-sm"
+                style={{
+                  backgroundColor: liveBrand.topBarBgHex,
+                  borderColor: liveBrand.borderHex,
+                }}
+              >
+                <CompetitionLogo
+                  kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
+                  competitionId={cupRun.id}
+                  country={effectiveCountry}
+                  tier={gameState.club.tier}
+                  isModActive={isModActive}
+                  alt={displayNameEn}
+                  showTierBadgeFallback={true}
+                  className="w-3.5 h-3.5 object-contain shrink-0"
+                />
+                <span>{displayNameEn}</span>
+              </div>
+              {isModActive && (
                 <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
                   <BroadcastBadge country={effectiveCountry} competitionId={broadcastComp} isModActive={isModActive} tier={gameState.club.tier} />
                 </div>
-                <span className="text-[10px] font-bold tracking-widest text-[#4B5563] uppercase bg-[#F6F5F1] border border-[#E6E3DC] px-2 py-0.5 rounded-md">
-                  Full-Time
-                </span>
-              </div>
-            )}
+              )}
+              <span className="text-[10px] font-bold tracking-widest text-[#4B5563] uppercase bg-[#F6F5F1] border border-[#E6E3DC] px-2 py-0.5 rounded-md">
+                Full-Time
+              </span>
+            </div>
 
             <div className="flex items-center justify-center gap-3 sm:gap-4 mb-3">
               <ClubLogo
@@ -2065,7 +2172,13 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
               />
               <div className="flex flex-col items-center justify-center shrink-0 px-1">
-                <div className="bg-[#10131C] border border-[#232736] rounded-2xl px-4 sm:px-5 py-1.5 sm:py-2 text-2xl sm:text-3xl font-black tabular-nums text-white tracking-wider whitespace-nowrap shadow-sm">
+                <div
+                  className="border rounded-2xl px-4 sm:px-5 py-1.5 sm:py-2 text-2xl sm:text-3xl font-black tabular-nums text-white tracking-wider whitespace-nowrap shadow-sm"
+                  style={{
+                    backgroundColor: liveBrand.scoreboardBgHex,
+                    borderColor: liveBrand.scorebugBorderHex,
+                  }}
+                >
                   {matchResult.score.includes(' ') ? matchResult.score.split(' ')[0].replace('-', ' – ') : matchResult.score.replace('-', ' – ')}
                 </div>
                 {matchResult.score.includes(' ') && (

@@ -546,6 +546,7 @@ export function applyPressureMomentResolution(
   let coachDismissed = false;
   let headline = '';
   let summary = '';
+  let firedCoachName = '';
 
   if (choiceId === 'back_coach') {
     pressureDelta = -8;
@@ -555,15 +556,13 @@ export function applyPressureMomentResolution(
     headline = updated.currentCoach
       ? `Vote of Confidence Issued for ${updated.currentCoach.name}`
       : 'Interim Staff Publicly Backed';
-    summary = updated.currentCoach
-      ? `You stood firm alongside ${updated.currentCoach.name}. Players rallied behind the clear backing (+8 Morale, +1 Grit OVR), though skeptics in the press remain unconvinced.`
-      : `You publicly steadied the touchline setup (+8 Morale, +1 Grit OVR).`;
   } else if (choiceId === 'demand_coach_change') {
     if (updated.currentCoach) {
       const firedCoach = updated.currentCoach;
+      firedCoachName = firedCoach.name;
       const severanceK = computeCoachSeveranceK(firedCoach);
       if (severanceK > 0) {
-        const annualSev = Math.max(100, Math.round(severanceK / Math.max(1, firedCoach.contractYearsLeft || 1)));
+        const annualSev = Math.max(1, Math.round(severanceK / Math.max(1, firedCoach.contractYearsLeft || 1)));
         updated.severances = [
           ...(updated.severances || []),
           { amount: annualSev, yearsLeft: Math.max(1, firedCoach.contractYearsLeft || 1) },
@@ -581,13 +580,11 @@ export function applyPressureMomentResolution(
       moraleDelta = -8;
       impactDelta = 5;
       headline = `${firedCoach.name} Dismissed Under Intense Media Heat`;
-      summary = `You yielded to mounting pressure and relieved ${firedCoach.name} of duties. Press scrutiny eased (-18 Heat, +5 Board Trust), but the dressing room is shaken (-8 Morale) until you appoint a successor.`;
     } else {
       pressureDelta = -12;
       moraleDelta = 2;
       impactDelta = 3;
       headline = 'Coaching Overhaul Promised';
-      summary = `With no Head Coach in place, you pledged an urgent touchline rebuild to satisfy the board and media (-12 Heat, +3 Board Trust).`;
     }
   } else if (choiceId === 'take_gm_accountability') {
     pressureDelta = -10;
@@ -600,7 +597,6 @@ export function applyPressureMomentResolution(
       choice: 'take_gm_accountability',
     };
     headline = `${updated.managerName} Stakes Reputation on ${clubName} Turnaround`;
-    summary = `You absorbed the press firestorm yourself. The squad responded with siege-mentality grit (+12 Morale, +2 OVR Focus), while the board expects Top ${assessment.expectedRank} delivery.`;
   } else {
     const prCostK = getLeagueScaledVal(tier, 3500, country);
     const fanBoost = getLeagueScaledFans(tier, 1200, country, updated.club.originalStartLeague || tier);
@@ -611,7 +607,6 @@ export function applyPressureMomentResolution(
     impactDelta = 7;
     boostOvrDelta = 1;
     headline = `Supporter Summit & PR Offensive Calms ${clubName}`;
-    summary = `Open training and direct boardroom briefings cooled the media temperature (-24 Heat, +7 Board Trust, +6 Morale).`;
   }
 
   updated.mediaPressure = clamp(prevPressure + pressureDelta, 0, 100);
@@ -621,6 +616,33 @@ export function applyPressureMomentResolution(
   updated.pressureBoostOvr = clamp((updated.pressureBoostOvr || 0) + boostOvrDelta, -2, 3);
   updated.pressureMomentResolvedYear = updated.year;
   updated.pressureChoiceThisSeason = choiceId;
+
+  const actualPressureDelta = updated.mediaPressure - prevPressure;
+  const actualMoraleDelta = (updated.club.morale ?? prevMorale) - prevMorale;
+  const actualImpactDelta = (updated.clubImpactScore ?? prevImpact) - prevImpact;
+
+  const formatPositiveMoraleNote = (delta: number) =>
+    delta > 0 ? `+${delta} Morale` : 'Peak Morale Held';
+
+  if (choiceId === 'back_coach') {
+    const moraleNote = formatPositiveMoraleNote(actualMoraleDelta);
+    summary = updated.currentCoach
+      ? `You stood firm alongside ${updated.currentCoach.name}. Players rallied behind the clear backing (${moraleNote}, +1 Grit OVR), though skeptics in the press remain unconvinced.`
+      : `You publicly steadied the touchline setup (${moraleNote}, +1 Grit OVR).`;
+  } else if (choiceId === 'demand_coach_change') {
+    if (coachDismissed) {
+      const moraleNote = actualMoraleDelta < 0 ? `${actualMoraleDelta} Morale` : 'Morale Already Bottomed';
+      summary = `You yielded to mounting pressure and relieved ${firedCoachName} of duties. Press scrutiny eased (${actualPressureDelta} Heat, ${actualImpactDelta >= 0 ? '+' : ''}${actualImpactDelta} Board Trust), but the dressing room is shaken (${moraleNote}) until you appoint a successor.`;
+    } else {
+      summary = `With no Head Coach in place, you pledged an urgent touchline rebuild to satisfy the board and media (${actualPressureDelta} Heat, ${actualImpactDelta >= 0 ? '+' : ''}${actualImpactDelta} Board Trust).`;
+    }
+  } else if (choiceId === 'take_gm_accountability') {
+    const moraleNote = formatPositiveMoraleNote(actualMoraleDelta);
+    summary = `You absorbed the press firestorm yourself. The squad responded with siege-mentality grit (${moraleNote}, +2 OVR Focus), while the board expects Top ${assessment.expectedRank} delivery.`;
+  } else {
+    const moraleNote = formatPositiveMoraleNote(actualMoraleDelta);
+    summary = `Open training and direct boardroom briefings cooled the media temperature (${actualPressureDelta} Heat, ${actualImpactDelta >= 0 ? '+' : ''}${actualImpactDelta} Board Trust, ${moraleNote}).`;
+  }
 
   const refreshed = evaluatePerformancePressure(
     updated,
@@ -643,9 +665,9 @@ export function applyPressureMomentResolution(
     updatedState: updated,
     headline,
     summary,
-    pressureDelta: updated.mediaPressure - prevPressure,
-    moraleDelta: (updated.club.morale ?? prevMorale) - prevMorale,
-    impactDelta: (updated.clubImpactScore ?? prevImpact) - prevImpact,
+    pressureDelta: actualPressureDelta,
+    moraleDelta: actualMoraleDelta,
+    impactDelta: actualImpactDelta,
     coachDismissed,
   };
 }

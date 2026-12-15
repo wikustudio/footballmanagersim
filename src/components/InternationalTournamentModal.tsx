@@ -1791,30 +1791,30 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                           <i className="fas fa-bullhorn"></i>
                           <span>Halftime Locker Room Mandate (45')</span>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 items-stretch">
                           <button
                             type="button"
                             onClick={() => resolveGrandFinalSecondHalf('steady')}
-                            className="p-3 rounded-xl bg-white hover:bg-[#18191F] text-[#18191F] hover:text-white border border-[#E6E3DC] text-left transition cursor-pointer group"
+                            className="h-full min-h-[44px] p-3 rounded-xl bg-white hover:bg-[#18191F] text-[#18191F] hover:text-white border border-[#E6E3DC] text-left transition cursor-pointer group flex flex-col justify-start"
                           >
-                            <div className="text-xs font-black">Stay the Course</div>
-                            <div className="text-[10px] text-[#6B7280] group-hover:text-zinc-300">Trust {appointedCoach?.name}'s gameplan</div>
+                            <div className="text-xs font-black whitespace-nowrap">Stay the Course</div>
+                            <div className="text-[10.5px] leading-snug text-[#6B7280] group-hover:text-zinc-300 mt-1">Trust {appointedCoach?.name}&apos;s gameplan</div>
                           </button>
                           <button
                             type="button"
                             onClick={() => resolveGrandFinalSecondHalf('all_out_attack')}
-                            className="p-3 rounded-xl bg-white hover:bg-[#18191F] text-[#18191F] hover:text-white border border-[#E6E3DC] text-left transition cursor-pointer group"
+                            className="h-full min-h-[44px] p-3 rounded-xl bg-white hover:bg-[#18191F] text-[#18191F] hover:text-white border border-[#E6E3DC] text-left transition cursor-pointer group flex flex-col justify-start"
                           >
-                            <div className="text-xs font-black">All-Out Press ⚡</div>
-                            <div className="text-[10px] text-[#6B7280] group-hover:text-zinc-300">+Goal Surge / Counter Risk</div>
+                            <div className="text-xs font-black whitespace-nowrap">All-Out Press ⚡</div>
+                            <div className="text-[10.5px] leading-snug text-[#6B7280] group-hover:text-zinc-300 mt-1">+Goal Surge / Counter Risk</div>
                           </button>
                           <button
                             type="button"
                             onClick={() => resolveGrandFinalSecondHalf('park_the_bus')}
-                            className="p-3 rounded-xl bg-white hover:bg-[#18191F] text-[#18191F] hover:text-white border border-[#E6E3DC] text-left transition cursor-pointer group"
+                            className="h-full min-h-[44px] p-3 rounded-xl bg-white hover:bg-[#18191F] text-[#18191F] hover:text-white border border-[#E6E3DC] text-left transition cursor-pointer group flex flex-col justify-start"
                           >
-                            <div className="text-xs font-black">Lock Down &amp; Pens 🛡️</div>
-                            <div className="text-[10px] text-[#6B7280] group-hover:text-zinc-300">Suppress Opp &amp; +15% Shootout</div>
+                            <div className="text-xs font-black whitespace-nowrap">Lock Down &amp; Pens 🛡️</div>
+                            <div className="text-[10.5px] leading-snug text-[#6B7280] group-hover:text-zinc-300 mt-1">Suppress Opp &amp; +15% Shootout</div>
                           </button>
                         </div>
                       </div>

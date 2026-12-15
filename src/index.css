@@ -812,5 +812,13 @@ textarea,
   }
 }
 
-
-
+/* Mobile & touch GPU optimization: disable expensive full-screen backdrop-filter blur on phones/tablets */
+@media (max-width: 1023px), (pointer: coarse) {
+  .backdrop-blur-sm,
+  .backdrop-blur-md,
+  .backdrop-blur-lg,
+  .glass {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}

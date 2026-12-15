@@ -4610,16 +4610,16 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
           de: 'Dein Klub erhlt eine Einladung zu einem traditionsreichen spanischen Sommer-Pokal mit hohen TV-Einnahmen.',
         },
         opt1: {
-          title: { en: `Participate in Gala Match (+${formatMoney(getLeagueScaledVal(tier, 25000, clubCountry))})`, de: `Am Gala-Spiel teilnehmen (+${formatMoney(getLeagueScaledVal(tier, 25000, clubCountry))})` },
+          title: { en: `Participate in Gala Match (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry), clubCountry)})`, de: `Am Gala-Spiel teilnehmen (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry), clubCountry)})` },
           goodPct: 100,
-          goodTxt: { en: `+${formatMoney(getLeagueScaledVal(tier, 25000, clubCountry))} Cash, +${getLeagueScaledFans(tier, 1500, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans`, de: `+${formatMoney(getLeagueScaledVal(tier, 25000, clubCountry))} Einnahmen, +${getLeagueScaledFans(tier, 1500, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans` },
+          goodTxt: { en: `+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry), clubCountry)} Cash, +${getLeagueScaledFans(tier, 1500, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans`, de: `+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry), clubCountry)} Einnahmen, +${getLeagueScaledFans(tier, 1500, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans` },
         },
         opt2: {
           title: { en: 'Focus Exclusively on Pre-season Training', de: 'Fokus rein auf Saisonvorbereitung' },
           goodPct: 100,
           goodTxt: { en: 'Squad Fitness (+1 Squad OVR)', de: 'Optimale Fitness (+1 GES)' },
         },
-        saleVal: getLeagueScaledVal(tier, 25000, clubCountry),
+        saleVal: getLeagueScaledVal(tier, 5000, clubCountry),
       },
       {
         type: 'esp_event_cantera_gem',
@@ -4629,17 +4629,17 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
           de: 'Ein 16-jhriges Ausnahmetalent aus deiner Akademie (*La Cantera*) sorgt mit spektakulrer Technik fr Schlagzeilen.',
         },
         opt1: {
-          title: { en: `Promote to First Team (-${formatMoney(getLeagueScaledVal(tier, 18000, clubCountry))})`, de: `In die Profi-Elf befrdern (-${formatMoney(getLeagueScaledVal(tier, 18000, clubCountry))})` },
+          title: { en: `Promote to First Team (-${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry), clubCountry)})`, de: `In die Profi-Elf befrdern (-${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry), clubCountry)})` },
           goodPct: 100,
           goodTxt: { en: `Academy Wonderkid (+2 OVR, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Akademie-Star (+2 GES, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
           title: { en: 'Sell Priority Rights to Premier League Giant', de: 'Vorkaufsrecht nach England verkaufen' },
           goodPct: 100,
-          goodTxt: { en: `Transfer Payout (+${formatMoney(getLeagueScaledVal(tier, 55000, clubCountry))})`, de: `Ablse-Einnahme (+${formatMoney(getLeagueScaledVal(tier, 55000, clubCountry))})` },
+          goodTxt: { en: `Transfer Payout (+${formatMoney(getLeagueScaledVal(tier, 12000, clubCountry), clubCountry)})`, de: `Ablse-Einnahme (+${formatMoney(getLeagueScaledVal(tier, 12000, clubCountry), clubCountry)})` },
         },
-        cost: getLeagueScaledVal(tier, 18000, clubCountry),
-        saleVal: getLeagueScaledVal(tier, 55000, clubCountry),
+        cost: getLeagueScaledVal(tier, 3000, clubCountry),
+        saleVal: getLeagueScaledVal(tier, 12000, clubCountry),
       },
       // Ecuador Specific Events
       {

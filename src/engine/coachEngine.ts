@@ -1,5 +1,5 @@
 import { Coach, CoachArchetype, CoachHiddenAttributes } from '../types';
-import { COUNTRIES, getLeagueScaledVal } from '../data/gameConstants';
+import { COUNTRIES, getCountryMult, getLeagueScaledVal } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
@@ -219,9 +219,12 @@ export const generateName = (country: string, isElite: boolean = false): string 
 
   const fList = GENERIC_FIRST[c] || GENERIC_FIRST['ENG'];
   const lList = GENERIC_LAST[c] || GENERIC_LAST['ENG'];
-  const f = fList[Math.floor(Math.random() * fList.length)];
-  const l = lList[Math.floor(Math.random() * lList.length)];
-  return `${f} ${l}`;
+  const eliteSet = new Set(Object.values(ELITE_COACH_NAMES).flat());
+  let fullName = `${fList[Math.floor(Math.random() * fList.length)]} ${lList[Math.floor(Math.random() * lList.length)]}`;
+  for (let guard = 0; guard < 8 && !isElite && eliteSet.has(fullName); guard++) {
+    fullName = `${fList[Math.floor(Math.random() * fList.length)]} ${lList[Math.floor(Math.random() * lList.length)]}`;
+  }
+  return fullName;
 };
 
 const STYLES = ['Total Football', 'Gegenpressing', 'Tiki-Taka', 'Defensive', 'Direct Counter'];
@@ -903,19 +906,6 @@ export const generateCoachMarket = (
     else if (coachQuality > 70 && effectiveRep > 60) ovrBoost = Math.max(1, maxBoost - 1);
     else if (coachQuality < 20) ovrBoost = -1; // Toxic/Bad coach!
     
-    // Prioritize domestic coaches with healthy regional diversity
-    let randomNat = (country && Math.random() < 0.65) 
-      ? country 
-      : regionalPool[Math.floor(Math.random() * regionalPool.length)];
-    let randomName = generateName(randomNat, tier <= 3 && coachQuality > 75);
-    let attempts = 0;
-    while (usedNames.has(randomName) && attempts < 10) {
-      randomNat = regionalPool[Math.floor(Math.random() * regionalPool.length)];
-      randomName = generateName(randomNat, tier <= 3 && coachQuality > 75);
-      attempts++;
-    }
-    usedNames.add(randomName);
-    
     const randomStyle = STYLES[Math.floor(Math.random() * STYLES.length)];
 
     let availableArchetypes: CoachArchetype[] = [];
@@ -937,6 +927,36 @@ export const generateCoachMarket = (
       }
     }
     const coachArchetype: CoachArchetype = availableArchetypes[i % availableArchetypes.length];
+
+    // Prioritize domestic coaches with healthy regional diversity
+    let randomNat = (country && Math.random() < 0.65) 
+      ? country 
+      : regionalPool[Math.floor(Math.random() * regionalPool.length)];
+
+    // Restrict world-class foreign elite manager names to major-stature Tier 1/elite Tier 2 clubs
+    // (or clubs whose director built 82+ global rep), while still allowing authentic domestic legends in Tier 1.
+    const countryMult = getCountryMult(country);
+    const isEliteEligibleForNat = (nat: string): boolean => {
+      if (coachArchetype === 'low_tier_veteran') return false;
+      const isDomestic = Boolean(country && nat === country);
+      const allowForeignElite = (effectiveRep >= 74 && countryMult >= 0.25) || effectiveRep >= 82;
+      if (tier === 1 && coachQuality > 70) {
+        return isDomestic || allowForeignElite;
+      }
+      if (tier === 2 && effectiveRep >= 70 && coachQuality > 82) {
+        return isDomestic || allowForeignElite;
+      }
+      return false;
+    };
+
+    let randomName = generateName(randomNat, isEliteEligibleForNat(randomNat));
+    let attempts = 0;
+    while (usedNames.has(randomName) && attempts < 10) {
+      randomNat = regionalPool[Math.floor(Math.random() * regionalPool.length)];
+      randomName = generateName(randomNat, isEliteEligibleForNat(randomNat));
+      attempts++;
+    }
+    usedNames.add(randomName);
 
     // Realistic contract durations based on European professional football standards:
     // Elite / Prestige / Top-Tier: 3-4 years (stability and long-term project)
@@ -983,8 +1003,9 @@ export const generateCoachMarket = (
       }
     }
 
-    // Cost scaling
-    let baseCost = getLeagueScaledVal(tier, 6500, country);
+    // Cost scaling (lower divisions and small-market Tier 1 nations run tighter staff wage ratios)
+    const lowerTierCostDampener = tier >= 5 ? 0.35 : tier === 4 ? 0.50 : (tier === 1 && countryMult <= 0.08 ? 0.72 : 1.0);
+    let baseCost = getLeagueScaledVal(tier, Math.round(6500 * lowerTierCostDampener), country);
     baseCost = baseCost * (0.8 + Math.random() * 0.4);
 
     // Deceiving coaches demand wages matching their "perceived" quality before flipping to negative
@@ -1016,11 +1037,14 @@ export const generateCoachMarket = (
 
     // Realistic division-scaled wage calibration across all tiers:
     // Prevent stacked Limited Tenure + Award Winner multipliers from exceeding an entire club's payroll or opening budget
-    const divBudgetBaseline = Math.max(5, getLeagueScaledVal(tier, 30000, country));
+    const baselineScale = tier >= 5 ? 7500 : tier === 4 ? 12000 : (tier === 1 && countryMult <= 0.08 ? 16000 : 30000);
+    const divBudgetBaseline = Math.max(5, getLeagueScaledVal(tier, baselineScale, country));
     const isPremiumCoach = randomStrength === 'Limited Tenure' || coachArchetype === 'award_winner';
     const maxSalaryShare = tier >= 4
-      ? (isPremiumCoach ? 0.55 : 0.35)
-      : (isPremiumCoach ? 0.65 : 0.45);
+      ? (isPremiumCoach ? 0.50 : 0.35)
+      : (tier === 1 && countryMult <= 0.08)
+        ? (isPremiumCoach ? 0.52 : 0.38)
+        : (isPremiumCoach ? 0.65 : 0.45);
     const tierCeiling = Math.max(4, Math.round(divBudgetBaseline * maxSalaryShare));
     baseCost = Math.min(baseCost, tierCeiling);
     baseCost = Math.max(2, Math.round(baseCost));
@@ -1095,9 +1119,11 @@ export const generateCoachMarket = (
   const reserveBoost = Math.min(tier > 4 ? 2 : tier > 2 ? 3 : 4, Math.floor(Math.random() * 6) - 2);
   const reserveQuality = Math.random() * 100;
   const reserveNat = (country && Math.random() < 0.85) ? country : regionalPool[Math.floor(Math.random() * regionalPool.length)];
-  const reserveName = generateName(reserveNat, tier <= 3 && reserveQuality > 75);
+  const reserveName = generateName(reserveNat, false);
   
   const reserveContract = Math.random() < 0.25 ? 2 : 1;
+  const staffFallbackCountryMult = getCountryMult(country);
+  const staffFallbackDampener = tier >= 5 ? 0.20 : tier === 4 ? 0.35 : (tier === 1 && staffFallbackCountryMult <= 0.08 ? 0.55 : 1.0);
   
   if (seasonPhase !== 'mid') {
     const reserveArch: CoachArchetype = 'youth_visionary';
@@ -1106,7 +1132,7 @@ export const generateCoachMarket = (
         id: 'coach_reserve_' + Date.now(),
         name: reserveName,
         ovrBoost: reserveBoost,
-        cost: Math.floor(getLeagueScaledVal(tier, 2500, country)), // Extremely cheap wage
+        cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(2500 * staffFallbackDampener), country))), // Extremely cheap wage
         repReq: 0,
         style: STYLES[Math.floor(Math.random() * STYLES.length)],
         country,
@@ -1148,7 +1174,7 @@ export const generateCoachMarket = (
         id: 'coach_fallback',
         name: 'Desperate Interim',
         ovrBoost: 0,
-        cost: Math.floor(getLeagueScaledVal(tier, 5000, country)),
+        cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(3500 * staffFallbackDampener), country))),
         repReq: 0,
         style: 'Defensive',
         country,

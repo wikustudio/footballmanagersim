@@ -9,6 +9,7 @@ import {
 } from '../engine/stadiumAtmosphereEngine';
 
 import type { GoalCelebrationSide } from '../engine/stadiumWebGLCrowd';
+import { subscribeBackgroundWebGLPause } from '../utils/webglSafety';
 
 export interface StadiumAtmosphereCanvasProps {
   layer: 'back' | 'front';
@@ -45,14 +46,19 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
   stateRef.current = { scene, isLive, isGoal, goalSide, isDaytime, commercialGoalLightShow, enabled };
 
   useEffect(() => {
+    if (!enabled) return;
     const canvas = canvasRef.current;
     if (!canvas || typeof window === 'undefined') return;
     const ctx = canvas.getContext('2d', { alpha: true });
     if (!ctx) return;
 
+    const isMobileTouch =
+      window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768;
+    const maxDpr = isMobileTouch ? 1.25 : 2;
+
     let cssW = canvas.clientWidth || 800;
     let cssH = canvas.clientHeight || 500;
-    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+    let dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
 
     const syncSize = () => {
       const rect = canvas.getBoundingClientRect();
@@ -60,7 +66,7 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         cssW = rect.width;
         cssH = rect.height;
       }
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
       const targetW = Math.max(1, Math.round(cssW * dpr));
       const targetH = Math.max(1, Math.round(cssH * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -78,10 +84,12 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
 
     let rafId = 0;
     let disposed = false;
+    let isModalCovering = false;
+    let lastDrawMs = 0;
     const startMs = performance.now();
 
     const drawFrame = (nowMs: number) => {
-      if (disposed) return;
+      if (disposed || isModalCovering) return;
       rafId = window.requestAnimationFrame(drawFrame);
 
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -91,6 +99,10 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         return;
       }
+      if (isMobileTouch && !cur.isLive && !cur.isGoal && nowMs - lastDrawMs < 33) {
+        return;
+      }
+      lastDrawMs = nowMs;
 
       const { scene: sc, isLive: live, isGoal: goal, goalSide: activeGoalSide, isDaytime: daytime, commercialGoalLightShow } = cur;
       const effectiveGoalSide: GoalCelebrationSide = goal ? (activeGoalSide ?? 'home') : null;
@@ -391,14 +403,29 @@ export const StadiumAtmosphereCanvas: React.FC<StadiumAtmosphereCanvasProps> = R
       }
     };
 
-    rafId = window.requestAnimationFrame(drawFrame);
+    const unsubscribeModalPause = subscribeBackgroundWebGLPause(canvas, (paused) => {
+      isModalCovering = paused;
+      if (isModalCovering) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!disposed && !rafId) {
+        rafId = window.requestAnimationFrame(drawFrame);
+      }
+    });
+
+    if (!isModalCovering) {
+      rafId = window.requestAnimationFrame(drawFrame);
+    }
 
     return () => {
       disposed = true;
-      window.cancelAnimationFrame(rafId);
+      unsubscribeModalPause();
+      if (rafId) window.cancelAnimationFrame(rafId);
       if (ro) ro.disconnect();
     };
-  }, [layer]);
+  }, [layer, enabled]);
 
   if (!enabled) return null;
 

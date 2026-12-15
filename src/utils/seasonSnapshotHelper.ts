@@ -328,13 +328,47 @@ export const resolveSeasonSnapshotView = ({
   };
 };
 
-const sliceStandingsPreviewWindow = (rows: LiveStandingsRow[]): LiveStandingsRow[] => {
+/**
+ * Computes how many clubs to display in the Overview Standings card based on the
+ * user's viewport dimensions:
+ * - Wide desktop (>= 1280px): full league table (all 18-24 teams) to fill vertical card space cleanly
+ * - Standard desktop / 3-column laptop (1024-1279px): full 18-20 teams on >=740px tall screens, 14 on shorter laptops
+ * - Tablet (768-1023px): 12 teams
+ * - Mobile (< 768px): compact 9-team preview to keep vertical scroll tight
+ */
+export const resolveStandingsPreviewMaxRows = (
+  viewportWidth: number,
+  viewportHeight = 900
+): number => {
+  if (!Number.isFinite(viewportWidth) || viewportWidth <= 0) return 9;
+  if (viewportWidth >= 1280) return 24;
+  if (viewportWidth >= 1024) return viewportHeight >= 740 ? 20 : 14;
+  if (viewportWidth >= 768) return 12;
+  return 9;
+};
+
+export const sliceStandingsPreviewWindow = (
+  rows: LiveStandingsRow[],
+  maxRows = 9
+): LiveStandingsRow[] => {
+  const safeMax = Math.max(5, Math.floor(maxRows || 9));
+  if (rows.length <= safeMax) return rows;
+
   const userIdx = rows.findIndex((r) => r.isUser);
-  if (userIdx <= 8) return rows.slice(0, 9);
-  return [
-    ...rows.slice(0, 5),
-    ...rows.slice(Math.max(5, userIdx - 2), userIdx + 2),
-  ].slice(0, 9);
+  if (userIdx < 0 || userIdx < safeMax) {
+    return rows.slice(0, safeMax);
+  }
+
+  const topCount = Math.min(5, Math.max(3, safeMax - 4));
+  const tailQuota = Math.max(1, safeMax - topCount);
+  let tailStart = Math.max(topCount, userIdx - Math.floor((tailQuota - 1) / 2));
+  let tailEnd = tailStart + tailQuota;
+  if (tailEnd > rows.length) {
+    tailEnd = rows.length;
+    tailStart = Math.max(topCount, tailEnd - tailQuota);
+  }
+
+  return [...rows.slice(0, topCount), ...rows.slice(tailStart, tailEnd)];
 };
 
 const formatGdString = (gd: string | number | undefined, gf = 0, ga = 0): string => {
@@ -360,6 +394,7 @@ export const resolveStandingsForSeasonSnapshot = ({
   playedMatchdays,
   clubsDb,
   isModActive = false,
+  maxPreviewRows = 9,
 }: {
   state: GameState;
   snapshot: ResolvedSeasonSnapshot;
@@ -367,6 +402,7 @@ export const resolveStandingsForSeasonSnapshot = ({
   playedMatchdays: number;
   clubsDb: Club[];
   isModActive?: boolean;
+  maxPreviewRows?: number;
 }): ResolvedStandingsCardData => {
   if (!snapshot.isHistorical || snapshot.historyIndex === null) {
     const subtitle =
@@ -382,7 +418,7 @@ export const resolveStandingsForSeasonSnapshot = ({
       leagueName: snapshot.leagueName,
       subtitle,
       rows: liveStandings,
-      previewRows: sliceStandingsPreviewWindow(liveStandings),
+      previewRows: sliceStandingsPreviewWindow(liveStandings, maxPreviewRows),
     };
   }
 
@@ -573,7 +609,7 @@ export const resolveStandingsForSeasonSnapshot = ({
     leagueName: histLeagueName,
     subtitle: `${histLeagueName} · ${formatSeasonYearSpan(histYear)} Final`,
     rows,
-    previewRows: sliceStandingsPreviewWindow(rows),
+    previewRows: sliceStandingsPreviewWindow(rows, maxPreviewRows),
   };
 };
 

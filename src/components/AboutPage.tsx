@@ -8,7 +8,7 @@ interface AboutPageProps {
   lang: Language;
   hasActiveGame?: boolean;
   onStartCareer?: () => void;
-  onUpdateClubsDb?: (clubs: Club[], isModActive: boolean) => void;
+  onUpdateClubsDb?: (clubs: Club[], isModActive: boolean, isCustomJson?: boolean) => void;
 }
 
 export const AboutPage: React.FC<AboutPageProps> = ({
@@ -60,7 +60,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <i className="fa-solid fa-compass text-sky-700"></i>
           <span>{isDe ? 'Kompendium & Spielmechaniken' : 'Rulebook & Game Mechanics'}</span>
           <span className="text-[#9A9890]">·</span>
-          <span className="text-[#6B7280] tabular-nums">v3.3</span>
+          <span className="text-[#6B7280] tabular-nums">v3.4</span>
         </div>
 
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-[#18191F] tracking-tight leading-[1.1] mb-5">
@@ -118,21 +118,119 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
       {/* Main Bento Grid */}
       <div className="space-y-6">
-        {/* v3.3 Spotlight Bento Box */}
+        {/* v3.4 Spotlight Bento Box */}
         {(activeSection === 'all' || activeSection === 'updates') && (
-          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden" data-testid="about-v33-spotlight">
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden" data-testid="about-v34-spotlight">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
               <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
                 <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
-                  v3.3 Spotlight
+                  v3.4 Spotlight
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight leading-snug">
-                  Club Kit Designer, Living 3D Ultras &amp; Matchday Atmosphere
+                  Competition Broadcast Branding, Capo-Led 3D Crowds &amp; Dynamic AI Leagues
                 </h2>
               </div>
               <span className="shrink-0 whitespace-nowrap text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5">
                 <i className="fa-solid fa-sparkles text-amber-600"></i>
                 <span>Latest Release</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* 1. Competition Broadcast Identity */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-sm mb-3 border border-sky-200">
+                    <i className="fa-solid fa-tv"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Competition Broadcast Identity
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Champions League, Europa League, Conference League, Domestic Cups, Supercups, and Decision Day now carry bespoke broadcast scorebugs, LED ribbons, and authentic branding across all 34 countries and tiers.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-sky-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Cups, Supercups &amp; Finals Identity</span>
+                </div>
+              </div>
+
+              {/* 2. Capo-Led 3D Ultras & Seated Crowds */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-sm mb-3 border border-amber-200">
+                    <i className="fa-solid fa-drum"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Capo-Led Ultras &amp; Seated Crowds
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Home ultras cycle through grounded bouncing, arm-in-arm swaying, overhead scarf walls, pulsing capo drums, and synced banners—while seated stands stay calm, track the ball, ripple in waves, and leap on goals.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-amber-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Authentic Terrace &amp; Stand Physics</span>
+                </div>
+              </div>
+
+              {/* 3. Dynamic AI Leagues & Responsive Tables */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm mb-3 border border-emerald-200">
+                    <i className="fa-solid fa-chart-line"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Dynamic AI Leagues &amp; Full Tables
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Upgraded AI league simulation delivers realistic fluctuations, early surprise pacemakers, photo-finish title races, and breakaways—paired with desktop standings that scale to show all 18 clubs cleanly.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-emerald-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Evolving Races &amp; 18-Club View</span>
+                </div>
+              </div>
+
+              {/* 4. Small Oval Venues, Halftime Calls & Polish */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center text-sm mb-3 border border-purple-200">
+                    <i className="fa-solid fa-compass-drafting"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Small Oval Venues &amp; Edge Polish
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Lower-tier Continental grounds now feature authentic small-scale oval and track venues, daytime/floodlit Decision Day variety, aligned Halftime Touchline Calls, flush desktop/tablet edges, and snappy mobile play.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-purple-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Oval Grounds, Day/Night &amp; Mobile</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* v3.3 Historical Archive Bento Box */}
+        {activeSection === 'updates' && (
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm transition-all relative overflow-hidden" data-testid="about-v33-archive">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+              <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-[#4B5563] bg-[#F5F4F0] border border-[#E6E3DC] px-2.5 py-1 rounded-xl">
+                  v3.3 Archive
+                </span>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#18191F] tracking-tight leading-snug">
+                  Club Kit Designer, Living 3D Ultras &amp; Matchday Atmosphere
+                </h2>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-xs text-[#6B7280] font-semibold flex items-center gap-1.5">
+                <i className="fa-solid fa-clock-rotate-left text-[#9A9890]"></i>
+                <span>Archived Milestone</span>
               </span>
             </div>
 

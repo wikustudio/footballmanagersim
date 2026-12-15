@@ -205,7 +205,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(errorBoundarySrc).toContain('Boolean(navigator.webdriver)');
   }, 40000);
 
-  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.3', () => {
+  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.4', () => {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
     const indexHtml = fs.readFileSync('index.html', 'utf-8');
     const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
@@ -215,23 +215,24 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     const serverSrc = fs.readFileSync('server.ts', 'utf-8');
     const netlifyFeedbackSrc = fs.readFileSync('netlify/functions/feedback.ts', 'utf-8');
 
-    expect(pkg.version).toBe('3.3.0');
-    expect(indexHtml).toContain('"softwareVersion": "3.3"');
-    expect(onboardingSrc).toContain('v 3.3');
-    expect(onboardingSrc).not.toContain('v 3.1');
-    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.3</span>');
-    expect(aboutSrc).toContain('v3.3 Spotlight');
+    expect(pkg.version).toBe('3.4.0');
+    expect(indexHtml).toContain('"softwareVersion": "3.4"');
+    expect(onboardingSrc).toContain('v 3.4');
+    expect(onboardingSrc).not.toContain('v 3.3');
+    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.4</span>');
+    expect(aboutSrc).toContain('v3.4 Spotlight');
+    expect(aboutSrc).toContain('v3.3 Archive');
     expect(aboutSrc).toContain('v3.1 Archive');
     expect(aboutSrc).toContain('v3.0 Archive');
     expect(aboutSrc).toContain('v2.6 Archive');
     expect(aboutSrc).toContain('v2.3 Archive');
     expect(aboutSrc).toContain('v2.2 Archive');
-    expect(feedbackSrc).toContain('[FMS v3.3');
-    expect(errorBoundarySrc).toContain('[FMS v3.3 Auto Crash Report]');
-    expect(serverSrc).toContain('[FMS v3.3');
-    expect(serverSrc).toContain('FootballManagerSim/3.3');
-    expect(netlifyFeedbackSrc).toContain('[FMS v3.3');
-    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.3');
+    expect(feedbackSrc).toContain('[FMS v3.4');
+    expect(errorBoundarySrc).toContain('[FMS v3.4 Auto Crash Report]');
+    expect(serverSrc).toContain('[FMS v3.4');
+    expect(serverSrc).toContain('FootballManagerSim/3.4');
+    expect(netlifyFeedbackSrc).toContain('[FMS v3.4');
+    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.4');
 
     // Verify handleAcceptJobOffer strips temporary coach/loan/ringer boosts from departing club,
     // aligns lastOvr with boostedNewClubOvr, and saves state immediately
@@ -265,8 +266,9 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     const feedbackModalSrc = fs.readFileSync('src/components/FeedbackModal.tsx', 'utf-8');
     expect(feedbackModalSrc).toContain('role="dialog"');
 
-    // 3. SeasonHistoryTable scroll container uses bounded scrollable viewport and removes the Almanac tab switcher
-    expect(historyTableSrc).toContain('overflow-y-auto px-3 pb-3 flex-1 min-h-0 max-h-[310px] lg:max-h-[360px]');
+    // 3. SeasonHistoryTable scroll container uses bounded scrollable viewport (fixed max-h on mobile, flush inset scroll on desktop) and removes the Almanac tab switcher
+    expect(historyTableSrc).toContain('data-testid="season-archive-scroll"');
+    expect(historyTableSrc).toContain('overflow-y-auto px-3 pb-3 max-h-[310px] lg:max-h-none lg:absolute lg:inset-0');
     expect(historyTableSrc).not.toContain('Champions Almanac');
 
     // 4. SeasonFinishModal Enter shortcut ignores focused SELECT/INPUT/BUTTON controls

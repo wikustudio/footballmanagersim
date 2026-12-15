@@ -471,9 +471,9 @@ const TACTICAL_PROFILES: Record<TacticalPhilosophy3DKey, TacticalPhilosophy3DPro
 
 export function resolveTacticalPhilosophyProfile(tacticLabel?: string): TacticalPhilosophy3DProfile {
   const s = (tacticLabel || '').trim().toLowerCase();
-  if (/gegen|press/.test(s)) return TACTICAL_PROFILES.gegenpress;
+  if (/gegen|press|push\s*higher|all[\s-]*out\s*attack/.test(s)) return TACTICAL_PROFILES.gegenpress;
+  if (/park|bus|low|catenaccio|defens|lock\s*down/.test(s)) return TACTICAL_PROFILES.low_block;
   if (/tiki|control|possess/.test(s)) return TACTICAL_PROFILES.tiki_taka;
-  if (/park|bus|low|catenaccio|defens/.test(s)) return TACTICAL_PROFILES.low_block;
   if (/counter|direct|vertical|lethal|wing/.test(s)) return TACTICAL_PROFILES.direct_counter;
   return TACTICAL_PROFILES.total_football;
 }

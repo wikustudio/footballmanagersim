@@ -8,7 +8,7 @@ import {
   isReserveClub,
 } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
-import { REAL_CLUB_ALIASES, simplifyClubName } from './moddingEngine';
+import { getBaseModClubs, REAL_CLUB_ALIASES, simplifyClubName } from './moddingEngine';
 import { evaluateSeasonDebtSanctions } from './financialHealthEngine';
 
 export interface LiveStandingsRow extends TableRow {
@@ -16,25 +16,145 @@ export interface LiveStandingsRow extends TableRow {
   isRelegationZone?: boolean;
 }
 
-const DEFAULT_MD34_CURVE: Record<number, number> = {
-  1: 81,
-  2: 73,
-  3: 64,
-  4: 58,
-  5: 53,
-  6: 49,
-  7: 46,
-  8: 43,
-  9: 41,
-  10: 39,
-  11: 37,
-  12: 34,
-  13: 32,
-  14: 30,
-  15: 27,
-  16: 24,
-  17: 21,
-  18: 16,
+export type SeasonArchetype =
+  | 'tight_title_race'
+  | 'two_horse_duel'
+  | 'runaway_breakaway'
+  | 'chaotic_parity'
+  | 'balanced_classic';
+
+export type PeerPacingProfile =
+  | 'early_breakaway'
+  | 'slow_starter_surge'
+  | 'streaky_rollercoaster'
+  | 'steady_pace';
+
+const ARCHETYPE_BASE_CURVES: Record<SeasonArchetype, Record<number, number>> = {
+  tight_title_race: {
+    1: 77, 2: 76, 3: 74, 4: 68, 5: 61, 6: 56,
+    7: 51, 8: 47, 9: 44, 10: 41, 11: 39, 12: 37,
+    13: 34, 14: 32, 15: 30, 16: 28, 17: 24, 18: 18,
+  },
+  two_horse_duel: {
+    1: 85, 2: 83, 3: 68, 4: 62, 5: 56, 6: 52,
+    7: 48, 8: 45, 9: 42, 10: 40, 11: 37, 12: 35,
+    13: 32, 14: 29, 15: 27, 16: 24, 17: 20, 18: 15,
+  },
+  runaway_breakaway: {
+    1: 88, 2: 74, 3: 68, 4: 62, 5: 56, 6: 51,
+    7: 47, 8: 44, 9: 41, 10: 38, 11: 36, 12: 34,
+    13: 31, 14: 28, 15: 25, 16: 22, 17: 18, 18: 13,
+  },
+  chaotic_parity: {
+    1: 70, 2: 68, 3: 66, 4: 64, 5: 60, 6: 57,
+    7: 53, 8: 50, 9: 47, 10: 45, 11: 42, 12: 40,
+    13: 38, 14: 35, 15: 33, 16: 31, 17: 27, 18: 22,
+  },
+  balanced_classic: {
+    1: 80, 2: 74, 3: 66, 4: 60, 5: 54, 6: 50,
+    7: 46, 8: 43, 9: 41, 10: 39, 11: 36, 12: 34,
+    13: 31, 14: 29, 15: 27, 16: 24, 17: 20, 18: 16,
+  },
+};
+
+const DEFAULT_MD34_CURVE: Record<number, number> = ARCHETYPE_BASE_CURVES.balanced_classic;
+
+/**
+ * Deterministically assigns an authentic football season narrative archetype per (year, country, tier)
+ * so every division organically varies between photo-finish title races, two-horse duels,
+ * runaway champions, chaotic parity promotion scraps, and classic balanced campaigns.
+ */
+export const getSeasonArchetype = (
+  year: number,
+  country: string,
+  tier: number
+): SeasonArchetype => {
+  const roll = deterministicHash(`season-archetype-${year}-${country}-${tier}`);
+  if (tier === 1) {
+    if (roll < 0.25) return 'tight_title_race';
+    if (roll < 0.48) return 'two_horse_duel';
+    if (roll < 0.68) return 'runaway_breakaway';
+    if (roll < 0.84) return 'chaotic_parity';
+    return 'balanced_classic';
+  }
+  // Lower tiers naturally lean slightly more toward chaotic parity & multi-club promotion scrambles
+  if (roll < 0.30) return 'chaotic_parity';
+  if (roll < 0.56) return 'tight_title_race';
+  if (roll < 0.72) return 'two_horse_duel';
+  if (roll < 0.86) return 'runaway_breakaway';
+  return 'balanced_classic';
+};
+
+/**
+ * Builds a deterministic 18-position MD 34 points curve for a specific season, country, and tier.
+ * Allows natural point ties (GD tiebreakers) and varied relegation battles / runaway leads.
+ */
+export const buildSeasonArchetypeCurve = (
+  year: number,
+  country: string,
+  tier: number,
+  forcedArchetype?: SeasonArchetype
+): { archetype: SeasonArchetype; curve: Record<number, number> } => {
+  const archetype = forcedArchetype ?? getSeasonArchetype(year, country, tier);
+  const base = ARCHETYPE_BASE_CURVES[archetype] || DEFAULT_MD34_CURVE;
+  const curve: Record<number, number> = {};
+
+  const relegScrapRoll = deterministicHash(`rel-profile-${year}-${country}-${tier}`);
+  const isFierceRelegScrap = relegScrapRoll < 0.28;
+  const isCellarCollapse = relegScrapRoll > 0.80;
+
+  // Pick 1-3 deterministic positions where a natural point tie (GD tiebreaker) can occur
+  const tieSlotA = seededInt(`tie-a-${year}-${country}-${tier}`, 4, 9);
+  const tieSlotB = seededInt(`tie-b-${year}-${country}-${tier}`, 10, 15);
+  const topTieRoll = deterministicHash(`tie-top-${year}-${country}-${tier}`);
+  const hasTopTie = (archetype === 'tight_title_race' || archetype === 'chaotic_parity') && topTieRoll < 0.22;
+
+  for (let pos = 1; pos <= 18; pos++) {
+    const jitterBound = pos <= 3 || pos >= 16 ? 2 : 1;
+    let pts = (base[pos] ?? Math.max(12, 34 - pos)) + seededInt(`arch-pts-${year}-${country}-${tier}-${pos}`, -jitterBound, jitterBound);
+    if (isFierceRelegScrap && pos >= 14 && pos <= 17) {
+      pts += seededInt(`rel-lift-${year}-${country}-${tier}-${pos}`, 2, 4);
+    } else if (isCellarCollapse && pos === 18) {
+      pts -= seededInt(`cellar-drop-${year}-${country}-${tier}`, 3, 5);
+    }
+    curve[pos] = Math.max(9, Math.min(95, pts));
+  }
+
+  // Enforce archetype-authentic top-2 separation
+  if (archetype === 'runaway_breakaway') {
+    const minLead = seededInt(`runaway-lead-${year}-${country}-${tier}`, 10, 14);
+    curve[1] = Math.min(94, Math.max(curve[1], curve[2] + minLead));
+  } else if (archetype === 'tight_title_race') {
+    const maxLead = hasTopTie ? 0 : seededInt(`tight-lead-${year}-${country}-${tier}`, 1, 3);
+    curve[2] = Math.max(curve[1] - maxLead, Math.min(curve[1], curve[2]));
+    curve[3] = Math.max(curve[2] - seededInt(`tight-3rd-${year}-${country}-${tier}`, 1, 3), Math.min(curve[2], curve[3]));
+  } else if (archetype === 'two_horse_duel') {
+    const duelLead = seededInt(`duel-lead-${year}-${country}-${tier}`, 1, 3);
+    curve[2] = Math.min(curve[1] - 1, Math.max(curve[2], curve[1] - duelLead));
+    curve[3] = Math.min(curve[2] - 8, curve[3]);
+  } else if (archetype === 'chaotic_parity') {
+    const parityLead = hasTopTie ? 0 : seededInt(`parity-lead-${year}-${country}-${tier}`, 1, 3);
+    curve[2] = Math.max(curve[1] - parityLead, Math.min(curve[1], curve[2]));
+  }
+
+  // Enforce non-increasing order while preserving natural point ties (GD tiebreakers)
+  for (let pos = 2; pos <= 18; pos++) {
+    if (pos === tieSlotA || pos === tieSlotB) {
+      // Allow a realistic GD tiebreaker if within 3 points of the team above
+      if (curve[pos - 1] - curve[pos] <= 3 && (pos <= 2 || curve[pos - 1] < curve[pos - 2])) {
+        curve[pos] = curve[pos - 1];
+      }
+    }
+    if (curve[pos] > curve[pos - 1]) {
+      curve[pos] = curve[pos - 1];
+    }
+    // Prevent 3+ consecutive clubs from tying on the exact same points
+    if (pos >= 3 && curve[pos] === curve[pos - 1] && curve[pos - 1] === curve[pos - 2]) {
+      curve[pos] = Math.max(8, curve[pos] - 1);
+    }
+  }
+
+  return { archetype, curve };
 };
 
 const COUNTRY_FALLBACK_NAMES: Record<string, { top: string[]; lower: string[] }> = {
@@ -102,6 +222,113 @@ const COUNTRY_FALLBACK_NAMES: Record<string, { top: string[]; lower: string[] }>
     top: ['Bursaspor', 'Eskişehirspor', 'Altay SK', 'Giresunspor', 'Menemenspor', 'Tuzlaspor', 'Boluspor', 'Adanaspor', 'Bandırmaspor', 'Keçiörengücü'],
     lower: ['Bursaspor', 'Eskişehirspor', 'Altay SK', 'Giresunspor', 'Menemenspor', 'Tuzlaspor', 'Boluspor', 'Adanaspor', 'Bandırmaspor', 'Keçiörengücü'],
   },
+  POL: {
+    top: ['Odra Opole', 'Chrobry Głogów', 'GKS Tychy', 'Znicz Pruszków', 'Polonia Warszawa', 'Stal Rzeszów', 'Górnik Łęczna', 'Resovia Rzeszów', 'Sandecja Nowy Sącz', 'Podbeskidzie Bielsko-Biała', 'Pogoń Siedlce', 'Kotwica Kołobrzeg', 'Stomil Olsztyn', 'Garbarnia Kraków', 'Olimpia Elbląg', 'Błękitni Stargard', 'Wigry Suwałki', 'Bytovia Bytów'],
+    lower: ['Odra Opole', 'Chrobry Głogów', 'Znicz Pruszków', 'Stal Rzeszów', 'Resovia Rzeszów', 'Sandecja Nowy Sącz', 'Stomil Olsztyn', 'Garbarnia Kraków', 'Błękitni Stargard', 'Wigry Suwałki', 'Bytovia Bytów', 'Siarka Tarnobrzeg', 'Sokół Ostróda', 'Pogoń Grodzisk', 'Radunia Stężyca', 'Ślęza Wrocław', 'Avia Świdnik', 'Chełmianka Chełm'],
+  },
+  AUT: {
+    top: ['SV Ried', 'Admira Wacker', 'First Vienna FC', 'SKN St. Pölten', 'Kapfenberger SV', 'FAC Wien', 'SV Lafnitz', 'SKU Amstetten', 'SV Horn', 'SC Austria Lustenau'],
+    lower: ['SV Stripfing', 'SW Bregenz', 'ASK Voitsberg', 'DSV Leoben', 'FC Dornbirn', 'SC Wiener Neustadt', 'Kremser SC', 'SV Oberwart', 'USV St. Anna', 'Union Gurten'],
+  },
+  SUI: {
+    top: ['FC Aarau', 'FC Thun', 'Neuchâtel Xamax', 'FC Vaduz', 'AC Bellinzona', 'FC Wil', 'Stade Nyonnais', 'FC Schaffhausen', 'Étoile Carouge', 'Stade Lausanne Ouchy'],
+    lower: ['SC Kriens', 'FC Rapperswil-Jona', 'FC Biel-Bienne', 'SC Cham', 'FC Breitenrain', 'SC Brühl', 'FC Bavois', 'SR Delémont', 'FC Baden', 'FC Paradiso'],
+  },
+  WAL: {
+    top: ['Airbus UK Broughton', 'Llanelli Town', 'Carmarthen Town', 'Colwyn Bay', 'Pontypridd United', 'Aberystwyth Town', 'Bangor 1876', 'Holywell Town', 'Cambrian United', 'Ammanford AFC'],
+    lower: ['Prestatyn Town', 'Ruthin Town', 'Gresford Athletic', 'Denbigh Town', 'Buckley Town', 'Llandudno FC', 'Taffs Well', 'Afan Lido', 'Goytre United', 'Trefelin BGC'],
+  },
+  AUS: {
+    top: ['South Melbourne FC', 'Sydney Olympic', 'Marconi Stallions', 'APIA Leichhardt', 'Avondale FC', 'Heidelberg United', 'Oakleigh Cannons', 'Wollongong Wolves', 'Preston Lions', 'Gold Coast Knights'],
+    lower: ['Bentleigh Greens', 'Hume City FC', 'Rockdale Ilinden', 'Blacktown City', 'Olympic FC', 'Lions FC', 'Adelaide City', 'Campbelltown City', 'Perth SC', 'Bayswater City'],
+  },
+  BOL: {
+    top: ['San José de Oruro', 'Real Potosí', 'Sport Boys Warnes', 'Universitario de Sucre', 'Destroyers SC', 'Ciclon de Tarija', 'Petrolero Yacuiba', 'Guabirá Montero', 'Vaca Díez', 'Libertad Gran Mamoré'],
+    lower: ['Stormers San Lorenzo', 'Fatic La Paz', 'Torre Fuerte', 'Ciudad Nueva Santa Cruz', 'Sur-Car Oruro', 'Deportivo FATIC', 'Empresa Minera Huanuni', 'García Ágreda', 'ABB La Paz', 'Real Oruro'],
+  },
+  CHI: {
+    top: ['Santiago Wanderers', 'Deportes Temuco', 'Rangers de Talca', 'San Luis de Quillota', 'Deportes Antofagasta', 'San Marcos de Arica', 'Universidad de Concepción', 'Deportes Santa Cruz', 'Magallanes', 'Barnechea'],
+    lower: ['Deportes Recoleta', 'Santiago Morning', 'Deportes Puerto Montt', 'Fernández Vial', 'Deportes Concepción', 'Provincial Osorno', 'Deportes Melipilla', 'San Antonio Unido', 'General Velásquez', 'Trasandino'],
+  },
+  CRO: {
+    top: ['NK Rudeš', 'HNK Cibalia', 'NK Dugopolje', 'NK Solin', 'BSK Bijelo Brdo', 'NK Croatia Zmijavci', 'NK Jarun', 'NK Dubrava', 'NK Sesvete', 'HNK Orijent'],
+    lower: ['NK Zrinski Osječko', 'NK Bjelovar', 'NK Kustošija', 'NK Karlovac 1919', 'NK Mladost Ždralovi', 'NK Radnik Križevci', 'NK Marsonia', 'NK Jadran Poreč', 'NK Hrvace', 'NK Uljanik'],
+  },
+  DEN: {
+    top: ['AC Horsens', 'Esbjerg fB', 'HB Køge', 'Hobro IK', 'Kolding IF', 'B.93 København', 'Hillerød Fodbold', 'FC Roskilde', 'Næstved BK', 'Fremad Amager'],
+    lower: ['AB Gladsaxe', 'Skive IK', 'Aarhus Fremad', 'Middelfart BK', 'Thisted FC', 'Nykøbing FC', 'BK Frem', 'Ishøj IF', 'Hellerup IK', 'Brabrand IF'],
+  },
+  GRE: {
+    top: ['AE Larissa', 'Iraklis Thessaloniki', 'PAS Giannina', 'Panionios', 'Kalamata FC', 'AO Chania', 'Niki Volos', 'Apollon Smyrnis', 'Ionikos Nikeas', 'Makedonikos'],
+    lower: ['Egaleo FC', 'Diagoras Rodos', 'Ilioupoli FC', 'Panachaiki', 'Anagennisi Karditsas', 'Kampaniakos', 'Kavala FC', 'Ethnikos Neo Keramidi', 'Kifisia FC', 'Chania Kissamikos'],
+  },
+  IDN: {
+    top: ['PSMS Medan', 'Sriwijaya FC', 'Persela Lamongan', 'PSIM Yogyakarta', 'Persiraja Banda Aceh', 'Persijap Jepara', 'Bekasi City FC', 'Deltras Sidoarjo', 'Persipal Palu', 'Persipura Jayapura'],
+    lower: ['PSKC Cimahi', 'Persekat Tegal', 'Nusantara United', 'Persikas Subang', 'PSPS Pekanbaru', 'Persikabo 1973', 'Bhayangkara FC', 'Persikab Bandung', 'Persewar Waropen', 'Persiba Balikpapan'],
+  },
+  IND: {
+    top: ['Churchill Brothers', 'Gokulam Kerala', 'Sreenidi Deccan', 'Real Kashmir', 'Aizawl FC', 'Shillong Lajong', 'Rajasthan United', 'Namdhari FC', 'Inter Kashi', 'Dempo SC'],
+    lower: ['Sporting Clube de Goa', 'Kenkre FC', 'Delhi FC', 'Bengaluru United', 'TRAU FC', 'NEROCA FC', 'Sudeva Delhi', 'Chanmari FC', 'United SC Kolkata', 'Bhawanipore FC'],
+  },
+  KOR: {
+    top: ['Busan IPark', 'Seongnam FC', 'Seoul E-Land', 'Bucheon FC 1995', 'Jeonnam Dragons', 'Chungnam Asan', 'Gyeongnam FC', 'Ansan Greeners', 'Cheongju FC', 'Cheonan City'],
+    lower: ['Gimpo FC', 'Hwaseong FC', 'Siheung Citizen', 'Gyeongju KHNP', 'Changwon City', 'Paju Citizen', 'Mokpo City', 'Ulsan Citizen', 'Yangpyeong FC', 'Pocheon Citizen'],
+  },
+  NOR: {
+    top: ['Stabæk Fotball', 'Start Kristiansand', 'Aalesunds FK', 'Sogndal Fotball', 'Kongsvinger IL', 'Ranheim Fotball', 'Åsane Fotball', 'Mjøndalen IF', 'Raufoss IL', 'Moss FK'],
+    lower: ['IL Hødd', 'Skeid Fotball', 'Sandnes Ulf', 'Levanger FK', 'Egersunds IK', 'Lyn 1896', 'Arendal Fotball', 'Jerv Grimstad', 'Kjelsås Fotball', 'Strømmen IF'],
+  },
+  PAR: {
+    top: ['Deportivo Recoleta', 'Atlético Tembetary', 'Sportivo Carapeguá', 'San Lorenzo PY', 'Deportivo Santaní', 'Fernando de la Mora', 'Independiente CG', 'Resistencia SC', 'Rubio Ñu', 'Guaireña FC'],
+    lower: ['Encarnación FC', 'Pastoreo FC', 'Martín Ledesma', '12 de Junio VH', 'Atlético Colegiales', 'River Plate Asunción', '3 de Febrero CDE', 'Sportivo Iteño', 'Atyrá FC', 'Cristóbal Colón'],
+  },
+  PER: {
+    top: ['Juan Aurich', 'Deportivo Municipal', 'Carlos Stein', 'Unión Huaral', 'Alianza Universidad', 'Santos de Nasca', 'Deportivo Llacuabamba', 'Comerciantes FC', 'Cantolao', 'San Martín'],
+    lower: ['Pirata FC', 'Deportivo Coopsol', 'Juan Pablo II College', 'FC San Marcos', 'UCV Moquegua', 'Binacional', 'Ayacucho FC', 'ADA Jaén', 'Carlos A. Mannucci', 'Universidad César Vallejo'],
+  },
+  SVK: {
+    top: ['FC Petržalka', 'Tatran Prešov', 'MŠK Považská Bystrica', 'MFK Tatran Liptovský Mikuláš', 'FK Pohronie', 'FC ViOn Zlaté Moravce', 'MŠK Púchov', 'FK Humenné', 'FC ŠTK 1914 Šamorín', 'OFK Malženice'],
+    lower: ['Slavoj Trebišov', 'MFK Dolný Kubín', 'Spartak Myjava', 'FK Rača', 'Inter Bratislava', 'MŠK Rimavská Sobota', 'FK Spišská Nová Ves', 'Partizán Bardejov', 'TJ Baník Kalinovo', 'FK Slovan Duslo Šaľa'],
+  },
+  SWE: {
+    top: ['Helsingborgs IF', 'Örebro SK', 'GIF Sundsvall', 'Östersunds FK', 'Landskrona BoIS', 'Trelleborgs FF', 'Varbergs BoIS', 'IK Brage', 'Sandvikens IF', 'Skövde AIK'],
+    lower: ['Utsiktens BK', 'IK Oddevold', 'Gefle IF', 'Falkenbergs FF', 'Umeå FC', 'FC Stockholm Internazionale', 'Norrby IF', 'Jönköpings Södra', 'AFC Eskilstuna', 'Vasalunds IF'],
+  },
+};
+
+const REGIONAL_SYNTH_PREFIXES = [
+  'FC', 'SC', 'SK', 'AC', 'SV', 'KS', 'FK', 'CF', 'CD', 'NK', 'IF', 'BK',
+  'Sporting', 'Athletic', 'Union', 'Victoria', 'Concordia', 'Olympia',
+];
+
+const REGIONAL_SYNTH_CITIES = [
+  'Nord', 'Süd', 'Ost', 'West', 'Zentrum', 'Hafen', 'Berg', 'Tal',
+  'Stadt', 'Krone', 'Stern', 'Adler', 'Vanguard', 'Metropol', 'Harbour', 'Valley', 'Crest', 'Park',
+];
+
+export const getCountryFallbackClubNames = (country: string, tier: number): string[] => {
+  const entry = COUNTRY_FALLBACK_NAMES[country];
+  if (!entry) return [];
+  return tier === 1 ? entry.top : entry.lower;
+};
+
+export const buildNeutralFallbackClubName = (country: string, tier: number, idx: number): string => {
+  const prefix = REGIONAL_SYNTH_PREFIXES[(idx + tier) % REGIONAL_SYNTH_PREFIXES.length];
+  const city = REGIONAL_SYNTH_CITIES[(idx * 3 + tier * 5 + country.charCodeAt(0)) % REGIONAL_SYNTH_CITIES.length];
+  return `${prefix} ${city} ${idx + 1}`;
+};
+
+export const isSyntheticPlaceholderOpponent = (name?: string, id?: number | string, country?: string): boolean => {
+  if (typeof id === 'number' && id >= 99000) return true;
+  const trimmed = (name || '').trim();
+  if (!trimmed) return true;
+  if (/\bClub\s+\d+$/i.test(trimmed)) return true;
+  if (trimmed === 'League Rival') return true;
+  if (country) {
+    const countryName = COUNTRIES[country]?.name;
+    if (countryName && trimmed.toLowerCase() === countryName.toLowerCase()) return true;
+  }
+  return false;
 };
 
 export const deterministicHash = (seed: string): number => {
@@ -182,7 +409,12 @@ export const resolveDivisionClubs = (params: {
     rivalClub,
   } = params;
 
-  const safeDb = Array.isArray(clubsDb) && clubsDb.length > 0 ? clubsDb : ALL_CLUBS;
+  const safeDb =
+    Array.isArray(clubsDb) && clubsDb.length > 0
+      ? clubsDb
+      : isModActive
+      ? getBaseModClubs()
+      : ALL_CLUBS;
   const leagueInfo = getLeagueInfo(tier, country);
   const minReserveTier = getMinAllowedTierForReserve(country);
   const isMajorPyramid = ['GER', 'ENG', 'ESP', 'ITA', 'FRA'].includes(country);
@@ -235,6 +467,30 @@ export const resolveDivisionClubs = (params: {
     divisionPeers = divisionPeers.slice(0, targetCount);
   }
 
+  // If Real-Name Mod is active and clubsDb is missing peers for a mod-expanded country/tier
+  // (e.g. legacy cached custom_db lacking Poland T2-T5 or mod-only nations), supplement from canonical getBaseModClubs().
+  if (isModActive && divisionPeers.length < targetCount) {
+    const baseModSameTier = getBaseModClubs()
+      .filter(
+        (c) =>
+          (c.country || 'GER') === country &&
+          c.tier === tier &&
+          !seenClubIds.has(c.id) &&
+          (!shouldExcludeUser || (c.id !== userClub?.id && c.name.toLowerCase().trim() !== userClub?.name.toLowerCase().trim())) &&
+          !(tier < minReserveTier && isReserveTeam(c.name))
+      )
+      .map((c) => ({ ...c }));
+
+    for (const c of baseModSameTier) {
+      if (divisionPeers.length >= targetCount) break;
+      const key = isMajorPyramid ? getCanonicalDedupeKey(c.name) : c.name.toLowerCase().trim();
+      if (seenIdentities.has(key)) continue;
+      seenIdentities.add(key);
+      if (c.id != null) seenClubIds.add(c.id);
+      divisionPeers.push(c);
+    }
+  }
+
   if (divisionPeers.length < targetCount) {
     const rivalNameLower = (rivalClub?.name || '').toLowerCase().trim();
     const candidates = safeDb
@@ -262,12 +518,7 @@ export const resolveDivisionClubs = (params: {
   }
 
   if (divisionPeers.length < targetCount) {
-    const countryFallbacks = COUNTRY_FALLBACK_NAMES[country];
-    const fallbackList = countryFallbacks
-      ? tier === 1
-        ? countryFallbacks.top
-        : countryFallbacks.lower
-      : [];
+    const fallbackList = getCountryFallbackClubNames(country, tier);
     const allKnownDbNames = new Set([
       ...safeDb.map((c) => c.name.toLowerCase().trim()),
       ...(userClub ? [userClub.name.toLowerCase().trim()] : []),
@@ -282,7 +533,7 @@ export const resolveDivisionClubs = (params: {
       ]);
       const availableFallback =
         fallbackList.find((n) => !existingNames.has(n.toLowerCase().trim())) ||
-        `${COUNTRIES[country]?.name || country} Club ${idx + 1}`;
+        buildNeutralFallbackClubName(country, tier, idx);
       const synthColor =
         '#' +
         Math.floor(deterministicHash(`col-${country}-${tier}-${idx}`) * 16777215)
@@ -304,6 +555,83 @@ export const resolveDivisionClubs = (params: {
   return divisionPeers.slice(0, targetCount);
 };
 
+/**
+ * Auto-heals any saved pendingSeasonState matchdaySchedule that previously recorded synthetic
+ * placeholder opponents (e.g. "Poland Club 1" or id >= 99000) by mapping them cleanly onto real
+ * division peers from resolveDivisionClubs while preserving scores, results, and running points.
+ */
+export const healSyntheticScheduleOpponents = (
+  schedule: MatchdayOutcome[] | undefined,
+  params: {
+    clubsDb: Club[];
+    country: string;
+    tier: number;
+    year: number;
+    userClub?: Club | null;
+    isModActive?: boolean;
+    rivalClub?: { id?: number | string; name?: string } | null;
+  }
+): { schedule: MatchdayOutcome[]; healed: boolean } => {
+  if (!Array.isArray(schedule) || schedule.length === 0) {
+    return { schedule: schedule || [], healed: false };
+  }
+  const hasSynthetic = schedule.some((m) =>
+    isSyntheticPlaceholderOpponent(m.opponentName, m.opponentId, params.country)
+  );
+  if (!hasSynthetic) {
+    return { schedule, healed: false };
+  }
+
+  const realPeers = resolveDivisionClubs({
+    clubsDb: params.clubsDb,
+    country: params.country,
+    tier: params.tier,
+    year: params.year,
+    userClub: params.userClub,
+    excludeUserClub: true,
+    isModActive: params.isModActive,
+    rivalClub: params.rivalClub,
+  });
+  if (realPeers.length === 0) {
+    return { schedule, healed: false };
+  }
+
+  const syntheticToReal = new Map<string, Club>();
+  const usedRealIds = new Set<number>();
+  for (const m of schedule) {
+    if (!isSyntheticPlaceholderOpponent(m.opponentName, m.opponentId, params.country) && typeof m.opponentId === 'number') {
+      usedRealIds.add(m.opponentId);
+    }
+  }
+  const availablePeers = realPeers.filter((p) => !usedRealIds.has(p.id));
+  const peerPool = availablePeers.length > 0 ? availablePeers : realPeers;
+  let nextPeerIdx = 0;
+
+  const healedSchedule = schedule.map((m, idx) => {
+    if (!isSyntheticPlaceholderOpponent(m.opponentName, m.opponentId, params.country)) {
+      return m;
+    }
+    const synthKey = `${m.opponentId ?? ''}:${(m.opponentName || '').trim().toLowerCase()}`;
+    let replacement = syntheticToReal.get(synthKey);
+    if (!replacement) {
+      replacement = peerPool[nextPeerIdx % peerPool.length] || realPeers[idx % realPeers.length];
+      nextPeerIdx += 1;
+      syntheticToReal.set(synthKey, replacement);
+    }
+    return {
+      ...m,
+      opponentId: replacement.id,
+      opponentName: replacement.name,
+      opponentColor: replacement.color || m.opponentColor,
+      opponentLogo: params.isModActive ? replacement.logo : undefined,
+      opponentFallbackLogo: replacement.fallbackLogo,
+      opponentOvr: replacement.baseOvr || m.opponentOvr,
+    };
+  });
+
+  return { schedule: healedSchedule, healed: true };
+};
+
 interface TargetRecord34 {
   pts: number;
   w: number;
@@ -313,7 +641,7 @@ interface TargetRecord34 {
   ga: number;
 }
 
-const deriveWdLFromPts = (pts: number, totalGames: number = 34): { w: number; d: number; l: number } => {
+export const deriveWdLFromPts = (pts: number, totalGames: number = 34): { w: number; d: number; l: number } => {
   const clampedPts = Math.max(0, Math.min(totalGames * 3, pts));
   let w = Math.min(totalGames, Math.floor(clampedPts / 3));
   let d = Math.max(0, clampedPts - w * 3);
@@ -334,55 +662,211 @@ interface PeerMatchResult {
   ga: number;
 }
 
+/**
+ * Assigns an authentic season trajectory profile to each club slot so leagues feature
+ * genuine early breakaways, surprise autumn pacemakers, slow-starting contenders that surge
+ * in the spring, and streaky mid-table rollercoasters.
+ */
+const resolvePeerPacingProfile = (
+  year: number,
+  country: string,
+  tier: number,
+  targetPos34: number,
+  archetype: SeasonArchetype
+): PeerPacingProfile => {
+  if (archetype === 'runaway_breakaway' && targetPos34 === 1) {
+    return 'early_breakaway';
+  }
+  // Pick 1-2 surprise early pacemakers from ranks 4..9 who storm out of the gate in MD 1..11
+  const pacemakerPosA = seededInt(`pacemaker-a-${year}-${country}-${tier}`, 4, 8);
+  const pacemakerPosB =
+    archetype === 'chaotic_parity' || archetype === 'tight_title_race'
+      ? seededInt(`pacemaker-b-${year}-${country}-${tier}`, 5, 10)
+      : -1;
+  if (targetPos34 === pacemakerPosA || (pacemakerPosB !== -1 && targetPos34 === pacemakerPosB)) {
+    return 'early_breakaway';
+  }
+
+  // Pick 1-2 slow-starting contenders from top 4 who sit 6th-11th early then surge after MD 12
+  const slowTopSlot = seededInt(`slow-top-${year}-${country}-${tier}`, 1, 3);
+  const slowTopSlot2 =
+    archetype === 'tight_title_race' || archetype === 'chaotic_parity'
+      ? seededInt(`slow-top2-${year}-${country}-${tier}`, 2, 4)
+      : -1;
+  if (
+    (targetPos34 === slowTopSlot && !(archetype === 'runaway_breakaway' && targetPos34 === 1)) ||
+    (slowTopSlot2 !== -1 && targetPos34 === slowTopSlot2)
+  ) {
+    return 'slow_starter_surge';
+  }
+
+  const roll = deterministicHash(`pace-prof-${year}-${country}-${tier}-${targetPos34}`);
+  if (roll < 0.58) return 'streaky_rollercoaster';
+  return 'steady_pace';
+};
+
+/**
+ * Arranges a fixed pool of W/D/L outcomes with authentic football form momentum
+ * (streaks, hot starts, slow starts, and slumps) while keeping exact counts 100% invariant.
+ */
+const arrangeHalfPoolWithMomentum = (
+  seedPrefix: string,
+  wCount: number,
+  dCount: number,
+  lCount: number,
+  length: number,
+  mode: 'front_load_wins' | 'back_load_wins' | 'streaky' | 'steady'
+): ('W' | 'D' | 'L')[] => {
+  let remW = Math.max(0, wCount);
+  let remD = Math.max(0, dCount);
+  let remL = Math.max(0, lCount);
+  while (remW + remD + remL < length) remD += 1;
+
+  const out: ('W' | 'D' | 'L')[] = [];
+  let prev: 'W' | 'D' | 'L' | null = null;
+  let streakLen = 0;
+
+  for (let i = 0; i < length; i++) {
+    const progress = length > 1 ? i / (length - 1) : 0.5;
+    let weightW = remW;
+    let weightD = remD;
+    let weightL = remL;
+
+    if (mode === 'front_load_wins') {
+      // Strong opening burst in first 60% of the half, cooling slightly later
+      const earlyBoost = progress < 0.62 ? 2.55 : 0.48;
+      weightW *= earlyBoost;
+      weightL *= progress < 0.55 ? 0.35 : 1.95;
+    } else if (mode === 'back_load_wins') {
+      // Sluggish start in opening 55%, building into a ferocious winning run
+      const lateBoost = progress < 0.52 ? 0.42 : 2.5;
+      weightW *= lateBoost;
+      weightL *= progress < 0.52 ? 2.0 : 0.38;
+    }
+
+    // Streak inertia (caps around 4-5 games so streaks feel human, not infinite)
+    const streakFactor = mode === 'streaky' ? 2.05 : mode === 'steady' ? 1.08 : 1.45;
+    if (prev && streakLen < 4) {
+      if (prev === 'W' && remW > 0) weightW *= streakFactor;
+      else if (prev === 'L' && remL > 0) weightL *= streakFactor;
+      else if (prev === 'D' && remD > 0 && streakLen < 2) weightD *= 1.25;
+    }
+
+    const totalWeight = weightW + weightD + weightL;
+    let pick: 'W' | 'D' | 'L' = 'D';
+    if (totalWeight <= 0) {
+      pick = remW > 0 ? 'W' : remL > 0 ? 'L' : 'D';
+    } else {
+      const r = deterministicHash(`${seedPrefix}-mom-${i}`) * totalWeight;
+      if (r < weightW && remW > 0) pick = 'W';
+      else if (r < weightW + weightD && remD > 0) pick = 'D';
+      else if (remL > 0) pick = 'L';
+      else pick = remW > 0 ? 'W' : 'D';
+    }
+
+    if (pick === 'W') remW -= 1;
+    else if (pick === 'D') remD -= 1;
+    else remL -= 1;
+
+    if (pick === prev) streakLen += 1;
+    else {
+      prev = pick;
+      streakLen = 1;
+    }
+    out.push(pick);
+  }
+
+  return out;
+};
+
 const buildDeterministicPeerSchedule = (
   seedPrefix: string,
   target: TargetRecord34,
-  totalMds: number
+  totalMds: number,
+  pacingProfile: PeerPacingProfile = 'steady_pace',
+  targetPos34: number = 9
 ): PeerMatchResult[] => {
   const halfMds = Math.floor(totalMds / 2);
   const secondHalfMds = totalMds - halfMds;
 
-  // Split season W/D/L proportionally across 1st and 2nd half with realistic form variance (±1 win max)
-  // so mid-season tables reflect authentic football point curves while preserving exact MD 34 totals.
-  const winSwing = seededInt(`${seedPrefix}-hswing-w`, -1, 1);
-  const drawSwing = seededInt(`${seedPrefix}-hswing-d`, -1, 1);
+  // Dynamic half-season splits tailored to each club's pacing profile while strictly preserving
+  // exact MD 34 totals AND realistic MD 17 point ceilings (<= 44 pts for runaway leaders, <= 32 for mid-table pacemakers).
+  let winSwing = seededInt(`${seedPrefix}-hswing-w`, -1, 1);
+  let drawSwing = seededInt(`${seedPrefix}-hswing-d`, -1, 1);
+
+  if (pacingProfile === 'early_breakaway') {
+    winSwing = targetPos34 === 1 ? seededInt(`${seedPrefix}-eb-w`, 1, 3) : seededInt(`${seedPrefix}-eb-w`, 2, 3);
+    drawSwing = seededInt(`${seedPrefix}-eb-d`, -1, 1);
+  } else if (pacingProfile === 'slow_starter_surge') {
+    winSwing = -seededInt(`${seedPrefix}-ss-w`, 2, 3);
+    drawSwing = seededInt(`${seedPrefix}-ss-d`, -1, 1);
+  } else if (pacingProfile === 'streaky_rollercoaster') {
+    winSwing = seededInt(`${seedPrefix}-sr-w`, -2, 2);
+  }
+
   const baseFirstW = Math.round((target.w * halfMds) / Math.max(1, totalMds));
   const minFirstW = Math.max(0, target.w - secondHalfMds);
   const maxFirstW = Math.min(target.w, halfMds);
-  const firstW = Math.max(minFirstW, Math.min(maxFirstW, baseFirstW + winSwing));
+  let firstW = Math.max(minFirstW, Math.min(maxFirstW, baseFirstW + winSwing));
 
   const baseFirstD = Math.round((target.d * halfMds) / Math.max(1, totalMds));
   const minFirstD = Math.max(0, target.d - (secondHalfMds - (target.w - firstW)));
   const maxFirstD = Math.min(target.d, halfMds - firstW);
-  const firstD = Math.max(minFirstD, Math.min(maxFirstD, baseFirstD + drawSwing));
-  const firstL = Math.max(0, halfMds - firstW - firstD);
+  let firstD = Math.max(minFirstD, Math.min(maxFirstD, baseFirstD + drawSwing));
 
+  // Realism guard on MD 17 totals: cap #1 at <= 44 pts (14W-2D-1L) and surprise mid-table pacemakers (pos >= 4) at <= 32 pts
+  // so hot starters genuinely lead around MD 6-12 and begin feeling pressure by Winter Break.
+  const md17PtsCap = targetPos34 === 1 ? 44 : targetPos34 <= 3 ? 40 : 32;
+  while (firstW * 3 + firstD > md17PtsCap && firstW > minFirstW) {
+    firstW -= 1;
+    // Re-clamp firstD so second half remains feasible
+    const nextMinFirstD = Math.max(0, target.d - (secondHalfMds - (target.w - firstW)));
+    const nextMaxFirstD = Math.min(target.d, halfMds - firstW);
+    firstD = Math.max(nextMinFirstD, Math.min(nextMaxFirstD, firstD));
+  }
+  while (firstW * 3 + firstD > md17PtsCap && firstD > Math.max(0, target.d - (secondHalfMds - (target.w - firstW)))) {
+    firstD -= 1;
+  }
+
+  const firstL = Math.max(0, halfMds - firstW - firstD);
   const secondW = Math.max(0, target.w - firstW);
   const secondD = Math.max(0, target.d - firstD);
   const secondL = Math.max(0, secondHalfMds - secondW - secondD);
 
-  const firstHalfPool: ('W' | 'D' | 'L')[] = [
-    ...Array(firstW).fill('W'),
-    ...Array(firstD).fill('D'),
-    ...Array(firstL).fill('L'),
-  ];
-  while (firstHalfPool.length < halfMds) firstHalfPool.push('D');
+  const firstHalfMode: 'front_load_wins' | 'back_load_wins' | 'streaky' | 'steady' =
+    pacingProfile === 'early_breakaway'
+      ? 'front_load_wins'
+      : pacingProfile === 'slow_starter_surge'
+      ? 'back_load_wins'
+      : pacingProfile === 'streaky_rollercoaster'
+      ? 'streaky'
+      : 'steady';
 
-  const secondHalfPool: ('W' | 'D' | 'L')[] = [
-    ...Array(secondW).fill('W'),
-    ...Array(secondD).fill('D'),
-    ...Array(secondL).fill('L'),
-  ];
-  while (secondHalfPool.length < secondHalfMds) secondHalfPool.push('D');
+  const secondHalfMode: 'front_load_wins' | 'back_load_wins' | 'streaky' | 'steady' =
+    pacingProfile === 'early_breakaway' && targetPos34 >= 4
+      ? 'back_load_wins' // Mid-table surprise pacemaker fades after winter break then steadies late
+      : pacingProfile === 'slow_starter_surge'
+      ? 'front_load_wins' // Contender explodes out of winter break
+      : pacingProfile === 'streaky_rollercoaster'
+      ? 'streaky'
+      : 'steady';
 
-  for (let i = firstHalfPool.length - 1; i > 0; i--) {
-    const j = Math.floor(deterministicHash(`${seedPrefix}-shuf1-${i}`) * (i + 1));
-    [firstHalfPool[i], firstHalfPool[j]] = [firstHalfPool[j], firstHalfPool[i]];
-  }
-  for (let i = secondHalfPool.length - 1; i > 0; i--) {
-    const j = Math.floor(deterministicHash(`${seedPrefix}-shuf2-${i}`) * (i + 1));
-    [secondHalfPool[i], secondHalfPool[j]] = [secondHalfPool[j], secondHalfPool[i]];
-  }
+  const firstHalfPool = arrangeHalfPoolWithMomentum(
+    `${seedPrefix}-fh`,
+    firstW,
+    firstD,
+    firstL,
+    halfMds,
+    firstHalfMode
+  );
+  const secondHalfPool = arrangeHalfPoolWithMomentum(
+    `${seedPrefix}-sh`,
+    secondW,
+    secondD,
+    secondL,
+    secondHalfMds,
+    secondHalfMode
+  );
 
   const sliced = [...firstHalfPool.slice(0, halfMds), ...secondHalfPool.slice(0, secondHalfMds)];
 
@@ -530,6 +1014,99 @@ const buildHalfPeerMatchList = (
   }));
 };
 
+const computePeerTargetPoints = (params: {
+  year: number;
+  country: string;
+  tier: number;
+  userInTier: boolean;
+  anchorPos: number;
+  anchorFinalNetPts: number;
+  peersAbove: Club[];
+  peersBelow: Club[];
+  directRivalOverride?: {
+    id?: number | string;
+    name: string;
+    pts: number;
+    gd: number;
+    targetPos?: number;
+  } | null;
+}): {
+  archetype: SeasonArchetype;
+  curve: Record<number, number>;
+  aboveTargetPts: number[];
+  belowTargetPts: number[];
+} => {
+  const {
+    year,
+    country,
+    tier,
+    userInTier,
+    anchorPos,
+    anchorFinalNetPts,
+    peersAbove,
+    peersBelow,
+    directRivalOverride,
+  } = params;
+
+  const { archetype, curve } = buildSeasonArchetypeCurve(year, country, tier);
+
+  const aboveTargetPts: number[] = new Array(peersAbove.length).fill(0);
+  if (peersAbove.length > 0) {
+    let minAllowedPts = anchorFinalNetPts + 1;
+    for (let i = peersAbove.length - 1; i >= 0; i--) {
+      const posNum = i + 1;
+      const peer = peersAbove[i];
+      const isDirectRival =
+        directRivalOverride &&
+        peer.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim();
+      if (isDirectRival && directRivalOverride.pts >= anchorFinalNetPts) {
+        aboveTargetPts[i] = Math.min(98, Math.max(anchorFinalNetPts, directRivalOverride.pts));
+      } else {
+        const baseCurvePts = curve[posNum] ?? DEFAULT_MD34_CURVE[posNum] ?? 50;
+        aboveTargetPts[i] = Math.min(98, Math.max(minAllowedPts, baseCurvePts));
+      }
+      // Allow natural point ties (GD tiebreakers) between adjacent AI clubs when curve lands equal
+      const curveTiedWithAbove = i > 0 && curve[posNum] === curve[posNum - 1];
+      minAllowedPts = curveTiedWithAbove ? aboveTargetPts[i] : aboveTargetPts[i] + 1;
+    }
+  }
+
+  const belowTargetPts: number[] = new Array(peersBelow.length).fill(0);
+  if (peersBelow.length > 0) {
+    let maxAllowedPts = userInTier ? Math.max(6, anchorFinalNetPts - 1) : 95;
+    for (let i = 0; i < peersBelow.length; i++) {
+      const posNum = userInTier ? anchorPos + 1 + i : i + 1;
+      const peer = peersBelow[i];
+      const isDirectRival =
+        directRivalOverride &&
+        peer.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim();
+      if (isDirectRival && directRivalOverride.pts <= anchorFinalNetPts) {
+        belowTargetPts[i] = Math.max(6, Math.min(anchorFinalNetPts, directRivalOverride.pts));
+      } else {
+        const baseCurvePts = curve[posNum] ?? DEFAULT_MD34_CURVE[posNum] ?? Math.max(10, 30 - i * 2);
+        if (userInTier && i === 0 && anchorPos === 1 && !directRivalOverride) {
+          // Archetype-responsive runner-up gap behind a #1 user champion:
+          // tight race/two-horse duel => 1-3 pts, runaway => 8-14 pts, classic => 3-7 pts
+          const gapMin =
+            archetype === 'runaway_breakaway' ? 8 : archetype === 'tight_title_race' || archetype === 'two_horse_duel' ? 1 : 3;
+          const gapMax =
+            archetype === 'runaway_breakaway' ? 14 : archetype === 'tight_title_race' || archetype === 'two_horse_duel' ? 3 : 7;
+          const desiredGap = seededInt(`gap-${year}-${country}-${tier}`, gapMin, gapMax);
+          const desiredSecond = Math.min(maxAllowedPts, Math.max(baseCurvePts, anchorFinalNetPts - desiredGap));
+          belowTargetPts[i] = Math.max(6, Math.min(maxAllowedPts, archetype === 'runaway_breakaway' ? Math.min(baseCurvePts, anchorFinalNetPts - gapMin) : desiredSecond));
+        } else {
+          belowTargetPts[i] = Math.max(6, Math.min(maxAllowedPts, baseCurvePts));
+        }
+      }
+      const nextPosNum = posNum + 1;
+      const curveTiedWithNext = nextPosNum <= 18 && curve[nextPosNum] === curve[posNum];
+      maxAllowedPts = curveTiedWithNext ? belowTargetPts[i] : Math.max(6, belowTargetPts[i] - 1);
+    }
+  }
+
+  return { archetype, curve, aboveTargetPts, belowTargetPts };
+};
+
 const buildLockedFirstHalfPeerMap = (params: {
   orderedPeers: Club[];
   year: number;
@@ -559,38 +1136,16 @@ const buildLockedFirstHalfPeerMap = (params: {
   const peersAbove = peerList.slice(0, aboveCount);
   const peersBelow = peerList.slice(aboveCount);
 
-  const abovePts: number[] = new Array(peersAbove.length).fill(0);
-  if (peersAbove.length > 0) {
-    let minAllowed = lockedAnchorNetPts + 1;
-    for (let i = peersAbove.length - 1; i >= 0; i--) {
-      const posNum = i + 1;
-      const baseCurve =
-        (DEFAULT_MD34_CURVE[posNum] || 50) + seededInt(`pts-${year}-${country}-${tier}-${posNum}`, -1, 1);
-      abovePts[i] = Math.min(98, Math.max(minAllowed, baseCurve));
-      minAllowed = abovePts[i] + 1;
-    }
-  }
-
-  const belowPts: number[] = new Array(peersBelow.length).fill(0);
-  if (peersBelow.length > 0) {
-    let maxAllowed = Math.max(6, lockedAnchorNetPts - 1);
-    for (let i = 0; i < peersBelow.length; i++) {
-      const posNum = clampedPos + 1 + i;
-      const baseCurve =
-        (DEFAULT_MD34_CURVE[posNum] || Math.max(12, 30 - i * 2)) +
-        seededInt(`pts-${year}-${country}-${tier}-${posNum}`, -1, 1);
-      if (i === 0 && clampedPos === 1) {
-        const compSecond = Math.min(
-          maxAllowed,
-          Math.max(baseCurve, lockedAnchorNetPts - seededInt(`gap-${year}-${country}`, 2, 6))
-        );
-        belowPts[i] = Math.max(6, compSecond);
-      } else {
-        belowPts[i] = Math.max(6, Math.min(maxAllowed, baseCurve));
-      }
-      maxAllowed = Math.max(6, belowPts[i] - 1);
-    }
-  }
+  const { archetype, aboveTargetPts, belowTargetPts } = computePeerTargetPoints({
+    year,
+    country,
+    tier,
+    userInTier: true,
+    anchorPos: clampedPos,
+    anchorFinalNetPts: lockedAnchorNetPts,
+    peersAbove,
+    peersBelow,
+  });
 
   const map = new Map<string, PeerMatchResult[]>();
   const addPeer = (
@@ -614,19 +1169,22 @@ const buildLockedFirstHalfPeerMap = (params: {
     } else if (mustTrailGd && gf34 - ga34 >= lockedAnchorGd) {
       ga34 = Math.max(l34 + d34, gf34 - (lockedAnchorGd - 1));
     }
+    const pacingProfile = resolvePeerPacingProfile(year, country, tier, targetPos34, archetype);
     const sched = buildDeterministicPeerSchedule(
       `${year}-${country}-${tier}-${club.id}-${club.name}`,
       { pts: targetPts34, w: w34, d: d34, l: l34, gf: gf34, ga: ga34 },
-      totalMatchdays
+      totalMatchdays,
+      pacingProfile,
+      targetPos34
     );
     map.set(`${club.id}-${club.name}`, sched.slice(0, halfMds));
   };
 
   peersAbove.forEach((club, idx) =>
-    addPeer(club, idx + 1, abovePts[idx], abovePts[idx] === lockedAnchorNetPts, false)
+    addPeer(club, idx + 1, aboveTargetPts[idx], aboveTargetPts[idx] === lockedAnchorNetPts, false)
   );
   peersBelow.forEach((club, idx) =>
-    addPeer(club, clampedPos + 1 + idx, belowPts[idx], false, belowPts[idx] === lockedAnchorNetPts)
+    addPeer(club, clampedPos + 1 + idx, belowTargetPts[idx], false, belowTargetPts[idx] === lockedAnchorNetPts)
   );
 
   return map;
@@ -636,10 +1194,12 @@ const composePeerScheduleWithLockedFirstHalf = (
   seedPrefix: string,
   target: TargetRecord34,
   totalMds: number,
-  lockedFirstHalf?: PeerMatchResult[]
+  lockedFirstHalf?: PeerMatchResult[],
+  pacingProfile: PeerPacingProfile = 'steady_pace',
+  targetPos34: number = 9
 ): PeerMatchResult[] => {
   if (!lockedFirstHalf || lockedFirstHalf.length === 0 || lockedFirstHalf.length >= totalMds) {
-    return buildDeterministicPeerSchedule(seedPrefix, target, totalMds);
+    return buildDeterministicPeerSchedule(seedPrefix, target, totalMds, pacingProfile, targetPos34);
   }
   const fhW = lockedFirstHalf.filter((m) => m.res === 'W').length;
   const fhD = lockedFirstHalf.filter((m) => m.res === 'D').length;
@@ -712,17 +1272,26 @@ const getSeasonalPeerStrengthScore = (
   const formSwing = seededInt(`str-${year}-${country}-${tier}-${club.id}-${club.name}`, -7, 7);
   let arcDelta = 0;
 
-  if (tier === 1 && !club.isInsolventGiant) {
+  if (!club.isInsolventGiant) {
     const arcRoll = deterministicHash(`arc-${year}-${country}-${tier}-${club.id}-${club.name}`);
-    if (rawOvr >= 83 && arcRoll < 0.12) {
-      // Transitional slump / injury wave (-8 to -14)
-      arcDelta = -seededInt(`slump-${year}-${club.id}`, 8, 14);
-    } else if (rawOvr >= 78 && arcRoll >= 0.78) {
-      // Title challenger breakthrough (+5 to +11)
-      arcDelta = seededInt(`surge-${year}-${club.id}`, 5, 11);
-    } else if (rawOvr >= 72 && rawOvr < 80 && arcRoll >= 0.64 && arcRoll < 0.78) {
-      // Dark-horse European push (+7 to +12)
-      arcDelta = seededInt(`dark-${year}-${club.id}`, 7, 12);
+    if (tier === 1) {
+      if (rawOvr >= 83 && arcRoll < 0.12) {
+        // Transitional slump / injury wave (-8 to -14)
+        arcDelta = -seededInt(`slump-${year}-${club.id}`, 8, 14);
+      } else if (rawOvr >= 78 && arcRoll >= 0.78) {
+        // Title challenger breakthrough (+5 to +11)
+        arcDelta = seededInt(`surge-${year}-${club.id}`, 5, 11);
+      } else if (rawOvr >= 72 && rawOvr < 80 && arcRoll >= 0.64 && arcRoll < 0.78) {
+        // Dark-horse European push (+7 to +12)
+        arcDelta = seededInt(`dark-${year}-${club.id}`, 7, 12);
+      }
+    } else {
+      // Lower tiers (T2-T5): authentic promotion dark-horses and relegation-threatened favourites
+      if (arcRoll < 0.10) {
+        arcDelta = -seededInt(`lt-slump-${year}-${club.id}`, 5, 9);
+      } else if (arcRoll >= 0.86) {
+        arcDelta = seededInt(`lt-surge-${year}-${club.id}`, 5, 9);
+      }
     }
   }
 
@@ -898,54 +1467,18 @@ export const buildDeterministicDivisionTable = (
   const peersAbove = userInTier ? peerListForTable.slice(0, aboveCount) : [];
   const peersBelow = userInTier ? peerListForTable.slice(aboveCount) : peerListForTable;
 
-  // Assign full-season MD 34 target points strictly ordered relative to user's anchorFinalNetPts
-  const aboveTargetPts: number[] = new Array(peersAbove.length).fill(0);
-  if (peersAbove.length > 0) {
-    let minAllowedPts = anchorFinalNetPts + 1;
-    // Allow same points on tiebreak if anchorPos > 1 and margin is tight, otherwise strictly higher
-    for (let i = peersAbove.length - 1; i >= 0; i--) {
-      const posNum = i + 1;
-      const peer = peersAbove[i];
-      const isDirectRival =
-        directRivalOverride &&
-        peer.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim();
-      if (isDirectRival && directRivalOverride.pts >= anchorFinalNetPts) {
-        aboveTargetPts[i] = Math.min(98, Math.max(anchorFinalNetPts, directRivalOverride.pts));
-      } else {
-        const baseCurvePts =
-          (DEFAULT_MD34_CURVE[posNum] || 50) + seededInt(`pts-${year}-${country}-${tier}-${posNum}`, -1, 1);
-        aboveTargetPts[i] = Math.min(98, Math.max(minAllowedPts, baseCurvePts));
-      }
-      minAllowedPts = aboveTargetPts[i] + 1;
-    }
-  }
-
-  const belowTargetPts: number[] = new Array(peersBelow.length).fill(0);
-  if (peersBelow.length > 0) {
-    let maxAllowedPts = userInTier ? Math.max(6, anchorFinalNetPts - 1) : 95;
-    for (let i = 0; i < peersBelow.length; i++) {
-      const posNum = userInTier ? anchorPos + 1 + i : i + 1;
-      const peer = peersBelow[i];
-      const isDirectRival =
-        directRivalOverride &&
-        peer.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim();
-      if (isDirectRival && directRivalOverride.pts <= anchorFinalNetPts) {
-        belowTargetPts[i] = Math.max(6, Math.min(anchorFinalNetPts, directRivalOverride.pts));
-      } else {
-        const baseCurvePts =
-          (DEFAULT_MD34_CURVE[posNum] || Math.max(12, 30 - i * 2)) +
-          seededInt(`pts-${year}-${country}-${tier}-${posNum}`, -1, 1);
-        // For user finishing #1, allow a realistic competitive #2 gap (within 2-7 pts unless extreme pts)
-        if (userInTier && i === 0 && anchorPos === 1 && !directRivalOverride) {
-          const competitiveSecond = Math.min(maxAllowedPts, Math.max(baseCurvePts, anchorFinalNetPts - seededInt(`gap-${year}-${country}`, 2, 6)));
-          belowTargetPts[i] = Math.max(6, competitiveSecond);
-        } else {
-          belowTargetPts[i] = Math.max(6, Math.min(maxAllowedPts, baseCurvePts));
-        }
-      }
-      maxAllowedPts = Math.max(6, belowTargetPts[i] - 1);
-    }
-  }
+  // Assign full-season MD 34 target points via season archetype curve (allowing natural GD tiebreakers)
+  const { archetype, aboveTargetPts, belowTargetPts } = computePeerTargetPoints({
+    year,
+    country,
+    tier,
+    userInTier,
+    anchorPos,
+    anchorFinalNetPts,
+    peersAbove,
+    peersBelow,
+    directRivalOverride,
+  });
 
   const lockedFhAnchorPos = pendingSeasonState?._meta?.lockedFirstHalfAnchorPos;
   const lockedFhHalfMds = pendingSeasonState?.dilemmaMatchday || Math.floor(totalMatchdays / 2);
@@ -1000,11 +1533,14 @@ export const buildDeterministicDivisionTable = (
       ga34 = Math.max(l34 + d34, gf34 - (anchorFinalGd - 1));
     }
 
+    const pacingProfile = resolvePeerPacingProfile(year, country, tier, targetPos34, archetype);
     const peerSched = composePeerScheduleWithLockedFirstHalf(
       `${year}-${country}-${tier}-${club.id}-${club.name}`,
       { pts: targetPts34, w: w34, d: d34, l: l34, gf: gf34, ga: ga34 },
       totalMatchdays,
-      lockedFirstHalfPeerMap?.get(`${club.id}-${club.name}`)
+      lockedFirstHalfPeerMap?.get(`${club.id}-${club.name}`),
+      pacingProfile,
+      targetPos34
     );
 
     const slice = peerSched.slice(0, effectiveMd);
@@ -1242,38 +1778,16 @@ export const syncScheduleRunningPositions = (params: {
   const peersAbove = peerListForTable.slice(0, aboveCount);
   const peersBelow = peerListForTable.slice(aboveCount);
 
-  const aboveTargetPts: number[] = new Array(peersAbove.length).fill(0);
-  if (peersAbove.length > 0) {
-    let minAllowedPts = anchorFinalNetPts + 1;
-    for (let i = peersAbove.length - 1; i >= 0; i--) {
-      const posNum = i + 1;
-      const baseCurvePts =
-        (DEFAULT_MD34_CURVE[posNum] || 50) + seededInt(`pts-${year}-${country}-${tier}-${posNum}`, -1, 1);
-      aboveTargetPts[i] = Math.min(98, Math.max(minAllowedPts, baseCurvePts));
-      minAllowedPts = aboveTargetPts[i] + 1;
-    }
-  }
-
-  const belowTargetPts: number[] = new Array(peersBelow.length).fill(0);
-  if (peersBelow.length > 0) {
-    let maxAllowedPts = Math.max(6, anchorFinalNetPts - 1);
-    for (let i = 0; i < peersBelow.length; i++) {
-      const posNum = anchorPos + 1 + i;
-      const baseCurvePts =
-        (DEFAULT_MD34_CURVE[posNum] || Math.max(12, 30 - i * 2)) +
-        seededInt(`pts-${year}-${country}-${tier}-${posNum}`, -1, 1);
-      if (i === 0 && anchorPos === 1) {
-        const competitiveSecond = Math.min(
-          maxAllowedPts,
-          Math.max(baseCurvePts, anchorFinalNetPts - seededInt(`gap-${year}-${country}`, 2, 6))
-        );
-        belowTargetPts[i] = Math.max(6, competitiveSecond);
-      } else {
-        belowTargetPts[i] = Math.max(6, Math.min(maxAllowedPts, baseCurvePts));
-      }
-      maxAllowedPts = Math.max(6, belowTargetPts[i] - 1);
-    }
-  }
+  const { archetype, aboveTargetPts, belowTargetPts } = computePeerTargetPoints({
+    year,
+    country,
+    tier,
+    userInTier: true,
+    anchorPos,
+    anchorFinalNetPts,
+    peersAbove,
+    peersBelow,
+  });
 
   // Pre-build cumulative MD stats for all 17 peers ONCE (O(17 * 34) -> < 0.2ms total)
   interface PeerCumStats {
@@ -1327,11 +1841,14 @@ export const syncScheduleRunningPositions = (params: {
       ga34 = Math.max(l34 + d34, gf34 - (anchorFinalGd - 1));
     }
 
+    const pacingProfile = resolvePeerPacingProfile(year, country, tier, targetPos34, archetype);
     const peerSched = composePeerScheduleWithLockedFirstHalf(
       `${year}-${country}-${tier}-${club.id}-${club.name}`,
       { pts: targetPts34, w: w34, d: d34, l: l34, gf: gf34, ga: ga34 },
       totalMatchdays,
-      lockedSyncPeerMap?.get(`${club.id}-${club.name}`)
+      lockedSyncPeerMap?.get(`${club.id}-${club.name}`),
+      pacingProfile,
+      targetPos34
     );
 
     const ptsArr = new Array<number>(totalMatchdays);

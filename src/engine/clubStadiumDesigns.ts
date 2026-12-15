@@ -493,15 +493,18 @@ export const resolveAuthenticFallbackStadiumStyle = (
   }
 
   // Germany, Austria, Switzerland, Poland:
-  // Real-world German venues skew heavily toward athletics stadiums with running tracks (Leichtathletikstadion)
-  // and rectangular 4-stand football arenas (non-bowls), with curved bowls reserved mainly for modern mega arenas.
+  // Real-world Central & Eastern European lower-tier venues skew strongly toward municipal athletics ovals
+  // (Leichtathletikstadion / Stadion Miejski) and compact curved bowls alongside classic terraces.
   if (country === 'GER' || country === 'AUT' || country === 'SUI' || country === 'POL') {
     if (cap < 4500) {
-      return bucket < 50 ? 'open_terrace' : 'olympic_track';
+      if (bucket < 44) return 'olympic_track';
+      if (bucket < 64) return 'continental_bowl';
+      return 'open_terrace';
     }
     if (cap < 15000) {
-      if (bucket < 40) return 'olympic_track';
-      if (bucket < 62) return 'open_terrace';
+      if (bucket < 42) return 'olympic_track';
+      if (bucket < 62) return 'continental_bowl';
+      if (bucket < 80) return 'open_terrace';
       return 'english_box';
     }
     if (cap < 36000) {
@@ -514,23 +517,24 @@ export const resolveAuthenticFallbackStadiumStyle = (
     return 'continental_bowl';
   }
 
-  // France & Turkey: small open terraces, medium football boxes, modern bowls
+  // France & Turkey: small open terraces, small municipal ovals, medium football boxes, modern bowls
   if (country === 'FRA' || country === 'TUR') {
-    if (cap < 5000) return 'open_terrace';
-    if (cap < 16000) return bucket < 18 ? 'olympic_track' : bucket < 45 ? 'open_terrace' : 'english_box';
+    if (cap < 5000) return bucket < 35 ? 'olympic_track' : 'open_terrace';
+    if (cap < 16000) return bucket < 26 ? 'olympic_track' : bucket < 42 ? 'continental_bowl' : bucket < 64 ? 'open_terrace' : 'english_box';
     if (cap >= 28000) return 'continental_bowl';
     return 'english_box';
   }
 
-  // Italy, Japan, Ecuador (higher authentic share of municipal athletics-track venues)
+  // Italy, Japan, Ecuador (higher authentic share of municipal athletics-track oval venues)
   if (country === 'ITA' || country === 'JPN' || country === 'ECU') {
-    if (cap < 4500) return bucket < 55 ? 'open_terrace' : 'olympic_track';
-    if (cap < 20000) return bucket < 38 ? 'olympic_track' : 'english_box';
+    if (cap < 4500) return bucket < 52 ? 'olympic_track' : 'open_terrace';
+    if (cap < 20000) return bucket < 44 ? 'olympic_track' : bucket < 60 ? 'continental_bowl' : 'english_box';
     return bucket < 42 ? 'olympic_track' : 'continental_bowl';
   }
 
-  // Default global fallback
-  if (cap < 5000) return 'open_terrace';
+  // Default global fallback (includes Eastern/Northern Europe, Asia, Africa small municipal ovals)
+  if (cap < 5000) return bucket < 42 ? 'olympic_track' : 'open_terrace';
+  if (cap < 15000) return bucket < 36 ? 'olympic_track' : bucket < 56 ? 'continental_bowl' : 'english_box';
   if (cap < 25000) return 'english_box';
   return 'continental_bowl';
 };

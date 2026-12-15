@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 220" width="200" height="220">
+  <defs>
+    <clipPath id="shieldClip">
+      <path d="M18,22 Q100,6 182,22 L182,116 C182,168 140,198 100,210 C60,198 18,168 18,116 Z"/>
+    </clipPath>
+    <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="48%" stop-color="#ffffff" stop-opacity="0"/>
+      <stop offset="100%" stop-color="#000000" stop-opacity="0.28"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#shieldClip)">
+    <rect x="0" y="0" width="200" height="220" fill="#0f172a"/>
+      <rect x="0" y="42" width="200" height="28" fill="#eab308"/>
+      <rect x="0" y="102" width="200" height="28" fill="#eab308"/>
+      <rect x="0" y="162" width="200" height="28" fill="#eab308"/>
+    <rect x="0" y="0" width="200" height="220" fill="url(#gloss)"/>
+    <rect x="18" y="84" width="164" height="50" fill="#0b1220" fill-opacity="0.88"/>
+    <line x1="18" y1="84" x2="182" y2="84" stroke="#ffffff" stroke-width="3"/>
+    <line x1="18" y1="134" x2="182" y2="134" stroke="#ffffff" stroke-width="3"/>
+  </g>
+  <path d="M18,22 Q100,6 182,22 L182,116 C182,168 140,198 100,210 C60,198 18,168 18,116 Z" fill="none" stroke="#ffffff" stroke-width="8"/>
+  <path d="M24,27 Q100,12 176,27 L176,115 C176,162 137,191 100,202 C63,191 24,162 24,115 Z" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="2"/>
+  <circle cx="100" cy="54" r="14" fill="#ffffff" stroke="#0b1220" stroke-width="2.5"/>
+  <polygon points="100,45 106,50 104,58 96,58 94,50" fill="#0b1220"/>
+  <text x="100" y="119" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-weight="900" font-size="36" letter-spacing="1.5" fill="#ffffff">FCD</text>
+  <text x="100" y="168" text-anchor="middle" font-family="system-ui,-apple-system,Segoe UI,sans-serif" font-weight="800" font-size="16" letter-spacing="2" fill="#ffffff" stroke="#0b1220" stroke-width="3" paint-order="stroke">1997</text>
+</svg>

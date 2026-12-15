@@ -2,8 +2,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { getInitials, getMonogramHex, isReserveClub } from '../data/gameConstants';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
-import { TEAMS } from '../mod-data/teams';
-import { REAL_CLUB_ALIASES, simplifyClubName } from '../engine/moddingEngine';
+import { buildClubLogoSources } from '../utils/clubLogoResolver';
 import {
   getClubLogoKey,
   getCachedLogo,
@@ -13,85 +12,13 @@ import {
   cacheLogoBlob
 } from '../utils/logoCache';
 
-interface ModLogoEntry {
-  logo?: string;
-  fallbackLogo?: string;
-}
-
-// Pre-index mod logos by exact name, clean name, real aliases, and canonical IDs for instant O(1) fallback resolution
-const modLogoMap = new Map<string, ModLogoEntry>();
-const idToModEntry = new Map<number, ModLogoEntry>();
-
-for (let i = 0; i < TEAMS.length; i++) {
-  const t = TEAMS[i];
-  if (t.name) {
-    const entry: ModLogoEntry = { logo: t.logo, fallbackLogo: t.fallbackLogo };
-    modLogoMap.set(t.name.toLowerCase().trim(), entry);
-    
-    const clean = t.name.replace(/\s+II$/, '').replace(/\s+\(?B\)?$/, '').replace(/\s+Castilla$/, '').replace(/\s+B$/, '').replace(/\s+2$/, '').trim();
-    if (clean && !modLogoMap.has(clean.toLowerCase())) {
-      modLogoMap.set(clean.toLowerCase(), entry);
-    }
-    const unaccented = t.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-    if (!modLogoMap.has(unaccented)) {
-      modLogoMap.set(unaccented, entry);
-    }
-    const unaccentedNoDe = unaccented.replace(/\bde\b\s*/g, '').replace(/\s+/g, ' ').trim();
-    if (!modLogoMap.has(unaccentedNoDe)) {
-      modLogoMap.set(unaccentedNoDe, entry);
-    }
-    const simp = simplifyClubName(t.name);
-    if (simp && !modLogoMap.has(simp)) {
-      modLogoMap.set(simp, entry);
-    }
-    const simpUnaccented = simplifyClubName(unaccented);
-    if (simpUnaccented && !modLogoMap.has(simpUnaccented)) {
-      modLogoMap.set(simpUnaccented, entry);
-    }
-  }
-}
-
-// Map canonical ALL_CLUBS IDs to their verified real-world TEAMS crest entries
-for (const [alias, clubId] of Object.entries(REAL_CLUB_ALIASES)) {
-  const lowerAlias = alias.toLowerCase().trim();
-  const cleanAlias = lowerAlias.replace(/\s+ii$/, '').replace(/\s+\(?b\)?$/, '').replace(/\s+b$/, '').replace(/\s+2$/, '').trim();
-  const team = TEAMS.find(t => 
-    t.name.toLowerCase().trim() === lowerAlias ||
-    simplifyClubName(t.name) === simplifyClubName(alias)
-  ) || TEAMS.find(t =>
-    t.name.toLowerCase().trim() === cleanAlias ||
-    simplifyClubName(t.name) === simplifyClubName(cleanAlias)
-  );
-  if (team && !idToModEntry.has(clubId)) {
-    idToModEntry.set(clubId, { logo: team.logo, fallbackLogo: team.fallbackLogo });
-  }
-}
-
-// Map default unmodded aliases (e.g. "bavaria münchen" -> Bayern München logos, "kleeblatt fürth" -> Fürth)
-for (const [alias, clubId] of Object.entries(REAL_CLUB_ALIASES)) {
-  const entry = idToModEntry.get(clubId);
-  if (entry) {
-    const lowerAlias = alias.toLowerCase().trim();
-    if (!modLogoMap.has(lowerAlias)) {
-      modLogoMap.set(lowerAlias, entry);
-    }
-    const unaccAlias = alias.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-    if (!modLogoMap.has(unaccAlias)) {
-      modLogoMap.set(unaccAlias, entry);
-    }
-    const simpAlias = simplifyClubName(alias);
-    if (simpAlias && !modLogoMap.has(simpAlias)) {
-      modLogoMap.set(simpAlias, entry);
-    }
-  }
-}
-
 interface ClubLogoProps {
   name?: string;
-  club?: { name?: string; id?: number; color?: string; logo?: string; fallbackLogo?: string };
+  club?: { name?: string; id?: number; color?: string; country?: string; logo?: string; fallbackLogo?: string };
   size?: number;
   id?: number;
   color?: string;
+  country?: string;
   logo?: string | string[];
   fallbackLogo?: string;
   className?: string;
@@ -325,6 +252,7 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
   size,
   id: idProp,
   color: colorProp,
+  country: countryProp,
   logo: logoProp,
   fallbackLogo: fallbackLogoProp,
   className = "w-8 h-8 object-contain shrink-0",
@@ -361,165 +289,21 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
     .replace(/\s+Res\.?$/i, '')
     .trim();
 
-  // Helper to sanitize Wikipedia File / Datei links and trim URLs
-  const sanitizeLogoUrl = (url: string): string => {
-    if (!url || typeof url !== 'string') return '';
-    const trimmed = url.trim();
-    if (trimmed.includes('wikipedia.org/wiki/File:') || trimmed.includes('wikipedia.org/wiki/Datei:')) {
-      const fileName = trimmed.split(/wiki\/(?:File|Datei):/)[1]?.split(/[?#]/)[0];
-      if (fileName) {
-        return `https://commons.wikimedia.org/wiki/Special:FilePath/${fileName}`;
-      }
-    }
-    return trimmed;
-  };
-
-  // Compute all candidate logo sources
+  // Compute all candidate logo sources via collision-safe resolver
+  const resolvedCountry = countryProp ?? club?.country;
   const sources = useMemo(() => {
-    // STRICT CHECK: If mod is OFF (fallback/unmodded clubs mode), NEVER load official crests,
-    // mod assets, or cached mod URLs!
-    // Only manual user custom uploads (data:image/ or blob:) from club customization are permitted.
-    if (!isModActive) {
-      if (typeof logo === 'string' && (logo.startsWith('data:image/') || logo.startsWith('blob:'))) {
-        return [logo];
-      }
-      return [];
-    }
-
-    const list: string[] = [];
-
-    // Check localStorage cache only when community mod is active
-    const cached = getCachedLogo(clubKey);
-    // 1. If we have an offline base64 Data URL cached in localStorage, place it first!
-    if (cached.dataUrl && !list.includes(cached.dataUrl)) {
-      list.push(cached.dataUrl);
-    }
-    // 2. If we have a verified working URL from localStorage, place it next!
-    if (cached.workingUrl && !list.includes(cached.workingUrl)) {
-      list.push(cached.workingUrl);
-    }
-
-    const addUrl = (u?: string) => {
-      if (!u || typeof u !== 'string') return;
-      const clean = sanitizeLogoUrl(u);
-      if (!clean) return;
-      // Local /assets/logos/ folder is not bundled in public/assets/; skip so valid HTTP fallbackLogo loads immediately
-      if (clean.startsWith('/assets/logos/') || clean.startsWith('./assets/logos/')) return;
-
-      // For Wikimedia / Wikipedia SVG assets, prioritize high-res pre-rendered PNG thumbnails via Special:FilePath
-      // to ensure 100% browser decoding compatibility across all desktop and mobile browsers
-      if (clean.includes('wikimedia.org') || clean.includes('wikipedia.org')) {
-        let fileName = '';
-        const langMatch = clean.match(/\/wikipedia\/([a-z]{2,3})\//i);
-        const hostLangMatch = clean.match(/https?:\/\/([a-z]{2,3})\.wikipedia\.org/i);
-        const wikiLang = (langMatch?.[1] || hostLangMatch?.[1] || '').toLowerCase();
-        let wikiDomain =
-          wikiLang && wikiLang !== 'commons'
-            ? `${wikiLang}.wikipedia.org`
-            : 'commons.wikimedia.org';
-
-        if (clean.includes('/wiki/Special:FilePath/')) {
-          fileName = clean.split('/wiki/Special:FilePath/')[1]?.split(/[?#]/)[0];
-        } else if (clean.includes('/wikipedia/')) {
-          const parts = clean.split('/');
-          fileName = parts[parts.length - 1]?.split(/[?#]/)[0];
-        }
-        if (fileName) {
-          try {
-            const decoded = decodeURIComponent(fileName);
-            const pngThumb = `https://${wikiDomain}/wiki/Special:FilePath/${encodeURIComponent(decoded)}?width=240`;
-            if (!list.includes(pngThumb)) list.push(pngThumb);
-          } catch {
-            const pngThumb = `https://${wikiDomain}/wiki/Special:FilePath/${fileName}?width=240`;
-            if (!list.includes(pngThumb)) list.push(pngThumb);
-          }
-        }
-      }
-
-      if (!list.includes(clean)) list.push(clean);
-
-      if (clean && clean.includes('upload.wikimedia.org/wikipedia/')) {
-        const parts = clean.split('/');
-        const fileName = parts[parts.length - 1];
-        const langMatch = clean.match(/\/wikipedia\/([a-z]{2,3})\//i);
-        const wikiLang = (langMatch?.[1] || '').toLowerCase();
-        const wikiDomain =
-          wikiLang && wikiLang !== 'commons'
-            ? `${wikiLang}.wikipedia.org`
-            : 'commons.wikimedia.org';
-        if (fileName) {
-          try {
-            const decoded = decodeURIComponent(fileName);
-            const filePath = `https://${wikiDomain}/wiki/Special:FilePath/${encodeURIComponent(decoded)}`;
-            if (!list.includes(filePath)) list.push(filePath);
-          } catch {
-            const filePath = `https://${wikiDomain}/wiki/Special:FilePath/${fileName}`;
-            if (!list.includes(filePath)) list.push(filePath);
-          }
-        }
-      }
-    };
-
-    const lowerName = (name || '').toLowerCase().trim();
-    const lowerClean = (cleanName || '').toLowerCase().trim();
-    const lowerNoRes = lowerName ? lowerName.replace(/\s+res\.?$/i, '').trim() : '';
-    const simp = name ? simplifyClubName(name) : '';
-    const simpClean = cleanName ? simplifyClubName(cleanName) : '';
-
-    // Look up in order of precision:
-    // 1. Exact name match in mod database or alias dictionary
-    // 2. Name without "Res."
-    // 3. Clean parent name match (crucial for reserve teams sharing parent crest)
-    // 4. Simplified name match
-    // 5. Clean simplified name match
-    // 6. Canonical ID lookup (only if verified or name is empty)
-    let idEntry: ModLogoEntry | undefined = undefined;
-    if (id != null && idToModEntry.has(id)) {
-      if (!name || name.trim() === '' || REAL_CLUB_ALIASES[lowerName] === id || REAL_CLUB_ALIASES[lowerClean] === id || REAL_CLUB_ALIASES[lowerNoRes] === id) {
-        idEntry = idToModEntry.get(id);
-      }
-    }
-
-    const modded = modLogoMap.get(lowerName) ||
-                   modLogoMap.get(lowerNoRes) ||
-                   modLogoMap.get(lowerClean) ||
-                   (simp ? modLogoMap.get(simp) : undefined) ||
-                   (simpClean ? modLogoMap.get(simpClean) : undefined) ||
-                   idEntry;
-
-    const isCustomUpload = (u: any) => typeof u === 'string' && (u.startsWith('data:image/') || u.startsWith('blob:'));
-
-    // 1. Manual user custom image uploads have absolute top priority
-    if (Array.isArray(logo)) {
-      logo.filter(isCustomUpload).forEach(addUrl);
-    } else if (isCustomUpload(logo)) {
-      addUrl(logo as string);
-    }
-
-    // 2. When mod is active, verified authentic mod crest takes priority over stale/corrupted external URLs from saves
-    if (isModActive && modded) {
-      if (modded.logo) addUrl(modded.logo);
-      if (modded.fallbackLogo) addUrl(modded.fallbackLogo);
-    }
-
-    // 3. External HTTP/HTTPS URLs from props
-    if (Array.isArray(logo)) {
-      logo.filter(u => !isCustomUpload(u)).forEach(addUrl);
-    } else if (logo && typeof logo === 'string' && !isCustomUpload(logo)) {
-      addUrl(logo);
-    }
-    if (fallbackLogo && typeof fallbackLogo === 'string' && !isCustomUpload(fallbackLogo)) {
-      addUrl(fallbackLogo);
-    }
-
-    // 4. Fallback mod logo if mod was inactive
-    if (!isModActive && modded) {
-      if (modded.logo) addUrl(modded.logo);
-      if (modded.fallbackLogo) addUrl(modded.fallbackLogo);
-    }
-
-    return list.filter(Boolean);
-  }, [logo, fallbackLogo, name, cleanName, id, isModActive, clubKey]);
+    const cached = isModActive ? getCachedLogo(clubKey) : {};
+    return buildClubLogoSources({
+      isModActive,
+      id,
+      name,
+      country: resolvedCountry,
+      logo,
+      fallbackLogo,
+      cachedDataUrl: cached.dataUrl,
+      cachedWorkingUrl: cached.workingUrl
+    });
+  }, [logo, fallbackLogo, name, resolvedCountry, id, isModActive, clubKey]);
 
   const [sourceIndex, setSourceIndex] = useState(0);
   const [imgError, setImgError] = useState(false);
@@ -664,7 +448,7 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
           src={currentSrc}
           referrerPolicy="no-referrer"
           decoding="async"
-          loading="eager"
+          loading={isLoaded ? 'eager' : 'lazy'}
           alt={alt || name}
           onLoad={() => {
             if (currentSrc) {

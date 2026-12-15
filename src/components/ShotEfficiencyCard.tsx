@@ -65,18 +65,18 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
 
   return (
     <div
-      className="editorial-card p-4"
+      className="editorial-card p-3.5 xl:p-4 h-full flex flex-col justify-between"
       data-testid="tactical-outcome-card"
       data-tactic={outcome.tacticKey}
       data-heat-posture={isDefensiveRelaxed ? 'relaxed' : 'active'}
     >
-      <div className="flex items-start justify-between gap-2 mb-2">
+      <div className="flex items-start justify-between gap-2 mb-2 shrink-0">
         <div className="min-w-0">
           <div className="flex items-center gap-1.5">
-            <h3 className="text-sm font-extrabold text-[#18191F] tracking-tight truncate">
+            <h3 className="text-xs xl:text-sm font-extrabold text-[#18191F] tracking-tight truncate">
               Tactical Outcome
             </h3>
-            <span className="text-[10px] font-semibold text-[#6B7280] shrink-0">
+            <span className="hidden 2xl:inline text-[10px] font-semibold text-[#6B7280] shrink-0">
               · {isDefensiveRelaxed ? 'Low block' : 'Active model'}
             </span>
           </div>
@@ -102,7 +102,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
 
       {/* 5-Philosophy Status Strip — Only Active Philosophy Highlighted, Inactive Philosophies Grayed Out */}
       <div
-        className="flex flex-wrap items-center gap-1 mb-2.5"
+        className="flex flex-wrap items-center gap-1 mb-2.5 shrink-0"
         data-testid="tactical-outcome-selector"
       >
         {TACTICAL_SYSTEMS.map((sys) => {
@@ -134,7 +134,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
       </div>
 
       {/* Projected Match Outcome Probability Strip */}
-      <div className="mb-2.5 bg-[#F6F5F1] border border-[#EAE6DE] rounded-xl p-2.5">
+      <div className="mb-2.5 bg-[#F6F5F1] border border-[#EAE6DE] rounded-xl p-2.5 shrink-0">
         <div className="flex items-center justify-between text-[10px] font-mono font-bold mb-1.5 tabular-nums">
           <span className="text-emerald-700">Win {outcome.winProb}%</span>
           <span className="text-[#6B7280]">Draw {outcome.drawProb}%</span>
@@ -162,13 +162,13 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
 
       {/* Full-Pitch Fluctuating Spatial Tactical Heatmap (Clean without Attacking Direction arrow) */}
       <div
-        className="w-full rounded-xl overflow-hidden border border-[#1E6E3E]/40 bg-[#1D6B3D] mb-2.5 relative"
+        className="w-full rounded-xl overflow-hidden border border-[#1E6E3E]/40 bg-[#1D6B3D] mb-2.5 relative flex-1 min-h-[144px]"
         data-testid="tactical-heatmap-svg"
       >
         <svg
           viewBox="0 0 100 62"
           preserveAspectRatio="none"
-          className="w-full aspect-[100/62] max-h-44 block"
+          className="w-full aspect-[100/62] max-h-44 lg:max-h-none lg:aspect-auto lg:absolute lg:inset-0 lg:h-full block"
         >
           <defs>
             <clipPath id="tacticalPitchClip">
@@ -255,20 +255,29 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
 
       {/* 3 Tactical Output Index Tiles */}
       <div className="grid grid-cols-3 gap-1.5">
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center min-w-0">
+        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0">
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Attack</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.attackIndex}</div>
-          <div className="text-[10px] font-medium text-[#6B7280] truncate">Threat idx</div>
+          <div className="text-[10px] font-medium text-[#6B7280] truncate">
+            <span className="lg:inline xl:hidden">Threat</span>
+            <span className="hidden xl:inline">Threat idx</span>
+          </div>
         </div>
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center min-w-0">
+        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0">
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Press</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.pressIntensity}</div>
-          <div className="text-[10px] font-medium text-[#6B7280] truncate">PPDA tempo</div>
+          <div className="text-[10px] font-medium text-[#6B7280] truncate">
+            <span className="lg:inline xl:hidden">Tempo</span>
+            <span className="hidden xl:inline">PPDA tempo</span>
+          </div>
         </div>
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl p-2 text-center min-w-0">
+        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0">
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Control</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.controlIndex}</div>
-          <div className="text-[10px] font-medium text-[#6B7280] truncate">Compactness</div>
+          <div className="text-[10px] font-medium text-[#6B7280] truncate">
+            <span className="lg:inline xl:hidden">Shape</span>
+            <span className="hidden xl:inline">Compactness</span>
+          </div>
         </div>
       </div>
     </div>

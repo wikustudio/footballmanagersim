@@ -979,7 +979,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 44,
     "fanBase": 128854,
     "currentBudget": 50000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/DEU_G%C3%BCtersloh_COA.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/df/FC_Gutersloh_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/de/0/0c/FC_G%C3%BCtersloh_2000_Logo.svg",
     "historicContext": "The Heidewaldstadion traditionalists who famously held their own in the 2. Bundesliga during the late 1990s."
   },
   {
@@ -1372,8 +1373,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 99260,
     "currentBudget": 94000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e3/BSG_Chemie_Leipzig_Logo.svg",
-    "historicContext": "The cult working-class heroes of Alfred-Kunze-Sportpark in Leutzsch, immortalized by the impossible 1964 'Miracle of Leutzsch' GDR championship.",
-    "fallbackLogo": "/assets/logos/chemie_leipzig.svg"
+    "historicContext": "The cult working-class heroes of Alfred-Kunze-Sportpark in Leutzsch, immortalized by the impossible 1964 'Miracle of Leutzsch' GDR championship."
   },
   {
     "id": 96,
@@ -2136,7 +2136,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 24,
     "fanBase": 9093,
     "currentBudget": 3000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fc/Heeslinger_SC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/43/Heeslinger_SC_logo.png",
     "historicContext": "The Lower Saxony village warriors from the Waldstadion, famous for fierce community spirit in the Oberliga Niedersachsen."
   },
   {
@@ -2290,7 +2290,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 33,
     "fanBase": 12547,
     "currentBudget": 18000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/77/SC_D%C3%BCsseldorf-West_logo.svg",
+    "logo": "https://image.fupa.net/club/X4BE3LDpRE1a/800x800.png",
     "historicContext": "The Oberkassel district club from the western bank of the Rhine, competing with neighborhood community pride in the Oberliga Niederrhein."
   },
   {
@@ -2318,7 +2318,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 10,
     "fanBase": 2444,
     "currentBudget": 420,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/46/SpVg_Schonnebeck_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Logo_SPVG_Schonnebeck.svg",
     "historicContext": "The Essen district club from the Schetters Busch, flying the flag of authentic Ruhr neighborhood football in the Oberliga Niederrhein."
   },
   {
@@ -2640,7 +2640,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 10,
     "fanBase": 2189,
     "currentBudget": 300,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/60/TSV_1874_Kottern_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/0b/TSV_Kottern.png",
     "historicContext": "The Allgäu mountain club from the ABT Arena, defending the southern Bavarian frontier with formidable alpine determination."
   },
   {
@@ -2682,7 +2682,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 10,
     "fanBase": 1464,
     "currentBudget": 300,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/67/ATSV_Erlangen_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/dc/Logo_ATSV_1898_Erlangen_eV.svg",
     "historicContext": "The Franconian university-town outfit from the Paul-Gossen-Straße, competing with youthful verve in the Bayernliga."
   },
   {
@@ -3379,7 +3379,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 185760,
     "currentBudget": 140000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/70/Madonna_Advocata.png",
+    "logo": "/assets/club-crests/club_248.svg",
     "historicContext": "The Barcelos municipality club from Santa Maria de Galegos, famous for their heroic 2014 Taça de Portugal quarter-final run."
   },
   {
@@ -3435,7 +3435,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 203533,
     "currentBudget": 120000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/90/AD_Ma%C3%A7%C3%A3o_logo.svg",
+    "logo": "/assets/club-crests/club_252.svg",
     "historicContext": "The Ribatejo interior club from the Estádio Municipal Agostinho Pereira Carreira, carrying the green-and-white banner of Mação."
   },
   {
@@ -3562,7 +3562,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 48,
     "fanBase": 180749,
     "currentBudget": 74000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/dc/SC_Olhanense_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/3b/SC_Olhanense.png",
     "historicContext": "The historic 1924 Algarve champions of Olhão, beloved for their red-and-black stripes, seafood heritage, and passionate southern backing."
   },
   {
@@ -3604,7 +3604,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 47,
     "fanBase": 109916,
     "currentBudget": 64000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c8/CO_Montijo_logo.svg",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/Clube_Ol%C3%ADmpico_do_Montijo.svg",
     "historicContext": "The historic club of the Tagus estuary, 1970s Primeira Liga battlers carrying Montijo's proud bullfighting and river traditions."
   },
   {
@@ -3618,7 +3618,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 47,
     "fanBase": 96956,
     "currentBudget": 64000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4d/GU_Montemor_logo.svg",
+    "logo": "/assets/club-crests/club_265.svg",
     "historicContext": "The Alentejo club from the Estádio 1º de Maio, carrying the agricultural heartland pride of Montemor-o-Novo."
   },
   {
@@ -3632,7 +3632,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 46,
     "fanBase": 82206,
     "currentBudget": 56000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/16/Baixa_da_Banheira_logo.png",
+    "logo": "/assets/club-crests/club_266.svg",
     "historicContext": "The historic club uniting the footballing traditions of the Templar city of Tomar and the industrial Tagus riverbanks."
   },
   {
@@ -3646,7 +3646,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 46,
     "fanBase": 82206,
     "currentBudget": 56000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d7/AD_Esposende_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/pt/e/e7/AD_Esposende.png",
     "historicContext": "The northern coastal club representing the windy Minho beachfront between Esposende and Forjães."
   },
   {
@@ -3660,7 +3660,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 46,
     "fanBase": 82206,
     "currentBudget": 56000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/39/CD_Estarreja_logo.svg",
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/aytvk61732772432.png",
     "historicContext": "The Aveiro district club from the Estádio Dr. Américo Couto, carrying the proud porcelain and railway traditions of Estarreja."
   },
   {
@@ -3674,7 +3674,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 45,
     "fanBase": 80486,
     "currentBudget": 50000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4d/CD_Montalegre_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/25/C.D.C._Montalegre_logo.png",
     "historicContext": "The highland warriors of Barroso playing at the foot of the Larouco mountain near the Spanish border in the rugged north."
   },
   {
@@ -3702,7 +3702,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 45,
     "fanBase": 80486,
     "currentBudget": 50000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/bf/Seixal_1925_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/pt/5/5d/Seixal_FC.JPG",
     "historicContext": "The historic Tagus estuary club from the Baía do Seixal, carrying over a century of maritime and industrial football heritage."
   },
   {
@@ -3730,7 +3730,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 37,
     "fanBase": 30471,
     "currentBudget": 26000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Real_SC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Real_Sport_Clube.png",
     "historicContext": "The Sintra municipality club from Massamá, famed for their historic 2017 promotion to the professional Segunda Liga."
   },
   {
@@ -3744,7 +3744,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 36,
     "fanBase": 26596,
     "currentBudget": 24000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b1/GC_Corroios_logo.png",
+    "logo": "/assets/club-crests/club_274.svg",
     "historicContext": "The Seixal municipality club from the Quinta da Marialva, carrying southern Tagus football pride with dedicated youth programs."
   },
   {
@@ -3772,7 +3772,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 35,
     "fanBase": 41400,
     "currentBudget": 21000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/0c/FC_Maia_Lidador_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6a/MaiaLidadorCrest.png",
     "historicContext": "The northern club from the Estádio Prof. Dr. José Vieira de Carvalho, former 1990s second-tier stalwarts in the Porto district."
   },
   {
@@ -3786,7 +3786,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 35,
     "fanBase": 33624,
     "currentBudget": 21000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/93/Ermesinde_SC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e8/Ermesinde_SC.png",
     "historicContext": "The Valongo municipality club from the Estádio dos Sonhos (Stadium of Dreams), carrying traditional northern passion."
   },
   {
@@ -3800,7 +3800,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 32,
     "fanBase": 15093,
     "currentBudget": 18000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/5f/CD_Arronches_e_Benfica_logo.png",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/Sport_Arronches_e_Benfica.svg",
     "historicContext": "The northern Alentejo border club from the Estádio Municipal Francisco Palmeiro, carrying rural community heart with pride."
   },
   {
@@ -3814,7 +3814,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 32,
     "fanBase": 15093,
     "currentBudget": 18000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Sport_Abrantes_e_Benfica_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/5c/Abrantes_FC.png",
     "historicContext": "The historic Ribatejo club from the banks of the Tagus in Abrantes, proudly carrying the eagle emblem in central Portugal."
   },
   {
@@ -3828,7 +3828,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 31,
     "fanBase": 14686,
     "currentBudget": 16000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/39/CF_Os_Nisas_logo.png",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/Sport_Nisa_e_Benfica.svg",
     "historicContext": "The northern Alentejo club from the historic olive-and-cheese town of Nisa, playing at the Campo da Fontainha."
   },
   {
@@ -3857,7 +3857,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 30,
     "fanBase": 14299,
     "currentBudget": 14000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/86/ACD_S%C3%A3o_Teot%C3%B3nio_logo.png",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/GD_Renascente_S%C3%A3o_Teot%C3%B3nio.svg",
     "historicContext": "The coastal Alentejo club from the scenic fishing parish of São Teotónio in Odemira along the Atlantic coast."
   },
   {
@@ -3871,7 +3871,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 30,
     "fanBase": 14299,
     "currentBudget": 14000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a2/SC_Nogueirense_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fc/AD_Nogueirense.png",
     "historicContext": "The Coimbra district club from the Estádio Municipal de Santo António, holding down the interior hills with community pride."
   },
   {
@@ -3885,7 +3885,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 28,
     "fanBase": 13936,
     "currentBudget": 11000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/93/Carrazeda_logo.png",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/FC_Carrazeda_de_Ansi%C3%A3es.svg",
     "historicContext": "The Trás-os-Montes apple-growing capital club from the scenic Douro valley at the Estádio Municipal de Carrazeda."
   },
   {
@@ -3899,7 +3899,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 28,
     "fanBase": 13936,
     "currentBudget": 11000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Figueiro_logo.png",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/AD_Figueir%C3%B3_dos_Vinhos.svg",
     "historicContext": "The central Portuguese town club from the Campo de São João, competing with resilience in the scenic Leiria district hills."
   },
   {
@@ -3927,7 +3927,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 27,
     "fanBase": 13589,
     "currentBudget": 9960,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/73/GD_Fern%C3%A3o_Ferro_logo.png",
+    "logo": "/assets/club-crests/club_287.svg",
     "historicContext": "The Seixal municipality club from the Campo do Parque das Laranjeiras, dedicated to local youth football south of the Tagus."
   },
   {
@@ -3941,7 +3941,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 37,
     "fanBase": 58465,
     "currentBudget": 26000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/57/CD_Olivais_e_Moscavide_logo.svg",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/portugal/CD_Olivais_e_Moscavide.svg",
     "historicContext": "The historic Lisbon neighborhood club from the banks of the Tagus, famous for their heroic 2006 cup run against Sporting CP."
   },
   {
@@ -4011,7 +4011,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 37,
     "fanBase": 167329,
     "currentBudget": 26000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/05/Lusitano_GC_%C3%89vora_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/58/Lusitano_G.C._logo.svg",
     "historicContext": "The historic 1950s Primeira Liga stalwarts from the UNESCO World Heritage city of Évora, defending the Campo Estrela."
   },
   {
@@ -4067,7 +4067,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 31,
     "fanBase": 14686,
     "currentBudget": 16000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cd/AC_Caminhense_logo.png",
+    "logo": "/assets/club-crests/club_297.svg",
     "historicContext": "The northernmost Minho river club from the border town of Caminha, playing where the River Minho meets the Atlantic Ocean."
   },
   {
@@ -4081,7 +4081,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 34,
     "fanBase": 40699,
     "currentBudget": 20000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/11/Juventude_SC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/10/Juventude_Sport_Clube_logo.svg",
     "historicContext": "The blue-and-white historic club from the Alentejo capital of Évora, proud rivals of Lusitano with over a century of sporting heritage."
   },
   {
@@ -4152,7 +4152,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 27,
     "fanBase": 22915,
     "currentBudget": 9960,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Ribeira_Grande_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/98/CD_Rabo_de_Peixe.png",
     "historicContext": "The Azorean coastal club from the northern coast of São Miguel, famed for their historic 2022 cup battle against Sporting CP."
   },
   {
@@ -4194,7 +4194,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 26,
     "fanBase": 17926,
     "currentBudget": 8800,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/dc/SC_Olhanense_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/3b/SC_Olhanense.png",
     "historicContext": "The development squad of Olhanense, preparing young Algarve prospects for senior professional football in southern Portugal."
   },
   {
@@ -4208,7 +4208,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 25,
     "fanBase": 22278,
     "currentBudget": 8000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/05/Lusitano_GC_%C3%89vora_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/58/Lusitano_G.C._logo.svg",
     "historicContext": "The Évora academy ranks, preparing young Alentejo talents to uphold the rich historical standards of Lusitano."
   },
   {
@@ -4603,7 +4603,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 1685568,
     "currentBudget": 2300000,
-    "logo": "https://upload.wikimedia.org/wikipedia/fr/f/fd/Logo_SM_Caen_2019.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/fr/b/bb/Logo_SM_Caen_maillots_2019.svg",
     "historicContext": "The Norman club of the Stade Michel d'Ornano, proudly carrying the red-and-blue Viking heritage of William the Conqueror's city."
   },
   {
@@ -4899,7 +4899,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 443657,
     "currentBudget": 450000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Quevilly_Rouen_M%C3%A9tropole_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/39/US_Quevilly-Rouen_M%C3%A9tropole_logo.svg",
     "historicContext": "The Norman club of the Seine Valley, who captured hearts by reaching the 2012 Coupe de France final as a third-tier side."
   },
   {
@@ -5250,7 +5250,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 39,
     "fanBase": 91215,
     "currentBudget": 25000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/69/Iris_Club_de_Croix_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/fr/2/20/Logo_IC_Croix_Football.svg",
     "historicContext": "The northern club from the Lille metropolitan area, celebrated for an acclaimed youth academy in the Nord department."
   },
   {
@@ -5418,7 +5418,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 35,
     "fanBase": 33632,
     "currentBudget": 25000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/86/US_du_Valois_logo.svg",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/france/Union_Sportive_du_Pays_du_Valois.svg",
     "historicContext": "The historic Picardy club from the Valois countryside, holding down the southern Oise in regional competition."
   },
   {
@@ -5532,8 +5532,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 89,
     "fanBase": 9113703,
     "currentBudget": 45000000,
-    "logo": "/assets/logos/atletico_madrid.svg",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Spain%20-%20LaLiga/Atl%C3%A9tico%20de%20Madrid.png",
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Spain%20-%20LaLiga/Atl%C3%A9tico%20de%20Madrid.png",
     "historicContext": "The red-and-white warriors of the Metropolitano, defined by Diego Simeone's 'Cholismo'—unyielding defensive courage, sacrifice, and pure working-class Madrid pride."
   },
   {
@@ -5547,8 +5546,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 86,
     "fanBase": 6987384,
     "currentBudget": 26000000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Athletic_Club_logo.svg",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Spain%20-%20LaLiga/Athletic%20Bilbao.png",
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Spain%20-%20LaLiga/Athletic%20Bilbao.png",
     "historicContext": "The lion-hearted pride of San Mamés ('La Catedral'), fiercely preserving an unbroken century-old tradition of fielding exclusively Basque players and celebrating aboard the Gabarra."
   },
   {
@@ -6211,7 +6209,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 297713,
     "currentBudget": 600000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/64/Cd_alcoyano_200px.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e1/CD_Alcoyano.svg",
     "historicContext": "The legendary club of El Collao, immortalized in Spanish popular culture by the famous phrase: 'tener más moral que el Alcoyano' (having more spirit than Alcoyano)."
   },
   {
@@ -6239,7 +6237,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 416448,
     "currentBudget": 600000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b8/Real_Club_Recreativo_de_Huelva_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/1d/Recreativo_de_Huelva.svg",
     "historicContext": "'El Decano' of Spanish football, founded in 1889 by British miners at the Rio Tinto mines and carrying the official crown as Spain's oldest club."
   },
   {
@@ -6253,7 +6251,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 220579,
     "currentBudget": 600000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/0/0c/Linares_Deportivo_shield.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/21/Linares_Deportivo.svg",
     "historicContext": "The blue-and-whites of the Linarejos, famed for impassioned mining-town loyalty and memorable cup nights in Jaén."
   },
   {
@@ -6309,7 +6307,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 51,
     "fanBase": 266205,
     "currentBudget": 150000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a0/CD_Badajoz_Shield.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/8c/ESCUDO-CD-BADAJOZ-1905-fondo-blanco.png",
     "historicContext": "The blanquinegros of the Nuevo Vivero, representing the historic Extremaduran capital along the Portuguese border."
   },
   {
@@ -6435,7 +6433,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 47,
     "fanBase": 218781,
     "currentBudget": 150000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/40/CFIntercity.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/ff/CF_Intercity.svg",
     "historicContext": "The ambitious Alicante club from the Estadio Antonio Solana, who famously took Barcelona to extra time in a thrilling 4-3 cup battle."
   },
   {
@@ -6575,7 +6573,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 36,
     "fanBase": 259871,
     "currentBudget": 40000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/3/34/SD_Logro%C3%B1%C3%A9s_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/b3/SD_Logro%C3%B1%C3%A9s.svg",
     "historicContext": "The fan-owned Riojan club formed in 2009 by loyal supporters, defending democratic football at the Mundial 82 ground."
   },
   {
@@ -6603,7 +6601,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 35,
     "fanBase": 88064,
     "currentBudget": 40000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/f/f0/Guadalajara_CD.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/8b/CD_Guadalajara_%28Spain%29_logo.svg",
     "historicContext": "The purple-clad Alcarreños of the Pedro Escartín, 2012 Segunda División contenders with passionate Castilian roots."
   },
   {
@@ -6645,7 +6643,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 34,
     "fanBase": 87361,
     "currentBudget": 40000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/1b/CF_Talavera_de_la_Reina.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2a/CF_Talavera_de_la_Reina.svg",
     "historicContext": "The ceramic city club from El Prado, carrying the sporting hopes of western Toledo with dedicated local support."
   },
   {
@@ -6729,7 +6727,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 32,
     "fanBase": 54950,
     "currentBudget": 40000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/5/57/UE_Olot_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/37/UE_Olot_logo.svg",
     "historicContext": "The volcanic city club from the Garrotxa in Catalonia, celebrated for its unique policy of fielding exclusively players from Catalan-speaking regions."
   },
   {
@@ -6757,7 +6755,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 32,
     "fanBase": 132710,
     "currentBudget": 40000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/d/d1/CD_Estepona_official_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a0/CD_Estepona_FS.svg",
     "historicContext": "The seaside Costa del Sol club playing at the Francisco Muñoz Pérez, backed by ambitious local Andalusian investment."
   },
   {
@@ -6871,7 +6869,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 27,
     "fanBase": 18263,
     "currentBudget": 10000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/38/N%C3%A1xara_CD_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/38/N%C3%A1xara_CD_logo.svg",
     "historicContext": "The Riojan club from the wine town of Nájera, battling at La Salera with quintessential Riojan heart."
   },
   {
@@ -7145,8 +7143,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 83,
     "fanBase": 6808041,
     "currentBudget": 52000000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/5/56/Newcastle_United_Logo.svg",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/England%20-%20Premier%20League/Newcastle%20United.png",
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/England%20-%20Premier%20League/Newcastle%20United.png",
     "historicContext": "The Geordie nation at St James' Park, roaring from the Gallowgate End in black-and-white worship of Alan Shearer and Kevin Keegan's Entertainers."
   },
   {
@@ -8833,7 +8830,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 83,
     "fanBase": 1971441,
     "currentBudget": 5200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b1/Escudoindependientedelvalle2023.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Club_de_Alto_Rendimiento_Especializado_Independiente_del_Valle_logo.svg",
     "historicContext": "The global model of modern talent development and 'El Matagigantes', churning out stars like Moisés Caicedo and Kendry Páez while lifting two Copa Sudamericana trophies."
   },
   {
@@ -8904,7 +8901,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 77,
     "fanBase": 4669936,
     "currentBudget": 3100000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Escudo_Club_Deportivo_Universidad_Cat%C3%B3lica.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/73/UCat%C3%B3lica.png",
     "historicContext": "Quito's elegant 'El Trencito Azul', cherished since 1963 for high-altitude tactical purity, academic roots, and fearlessly playing expansive football across the Andes."
   },
   {
@@ -8918,7 +8915,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 76,
     "fanBase": 2401875,
     "currentBudget": 2700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f8/Depcuenca.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a6/Deportivo_Cuenca.svg",
     "historicContext": "The cultural pride of the southern Andes 'El Expreso Austral', revered for their 2004 league triumph and a loyal sea of red-and-black fans at the Alejandro Serrano Aguilar."
   },
   {
@@ -8947,7 +8944,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 2385224,
     "currentBudget": 2400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/9/96/Orense_SC_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/b9/Orense_S.C.svg",
     "historicContext": "The green-and-gold pride of Machala in the banana capital of El Oro, fighting with coast-to-mountain tenacity at the Estadio 9 de Mayo."
   },
   {
@@ -8975,7 +8972,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 2069017,
     "currentBudget": 2000000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/2/28/Delf%C3%ADn_SC_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/1c/Delf%C3%ADn_S.C.svg",
     "historicContext": "Manta's 'El Cetáceo', who captured the nation's heart in 2019 by lifting their first-ever Serie A title just three years after the city survived a devastating earthquake."
   },
   {
@@ -8989,7 +8986,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 2069017,
     "currentBudget": 2000000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/c/cc/Manta_F.C.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/d9/Manta_F.C.svg",
     "historicContext": "The coastal 'Atuneros' of the Pacific port city, battling for the supremacy of the Manabí province at the Estadio Jocay."
   },
   {
@@ -9003,7 +9000,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 2365057,
     "currentBudget": 2000000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/51/Club_Deportivo_T%C3%A9cnico_Universitario_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4e/Rodillo_Rojo_TU.svg",
     "historicContext": "Ambato's fierce red-and-white 'Rodillo Rojo', renowned for their working-class bite, relentless pressing, and fiery Clásico Ambateño showdowns."
   },
   {
@@ -9046,7 +9043,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 73,
     "fanBase": 1357248,
     "currentBudget": 1700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/ed/Mushuc_Runa_Sporting_Club_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/9d/Mushuc_Runa.svg",
     "historicContext": "The world's most famous Indigenous-run football club, founded by an Indigenous cooperative in Chibuleo and staging matches at a dizzying 3,250m in the Andes."
   },
   {
@@ -9060,7 +9057,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 1532672,
     "currentBudget": 800000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/61/Guayaquil_City_F.C._badge.jpg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/dc/Guayaquil_City_F.C.svg",
     "historicContext": "Guayaquil's modern project in the Parque Samanes, formerly River Ecuador, celebrated for slick turf football and giving young coastal talents their pro breakthrough."
   },
   {
@@ -9074,7 +9071,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 649352,
     "currentBudget": 800000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/08/Gualaceo_Sporting_Club_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Icono_Gualaceo_Sporting_Club.png",
     "historicContext": "The highland jewel from the Azuay valley, famed for their historic 2022 Serie A giant-killings at the compact Estadio Gerardo León Pozo."
   },
   {
@@ -9088,7 +9085,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 540457,
     "currentBudget": 400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/79/Club_Sport_Patria_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/7a/Football_of_Guayas_-_Patria_icon.svg",
     "historicContext": "Guayaquil's historic 'Decano' founded in 1908, one of the oldest sporting institutions in all of Ecuador with over a century of maritime soccer pedigree."
   },
   {
@@ -9130,7 +9127,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 1028775,
     "currentBudget": 310000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/20/Independiente_Juniors_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Club_de_Alto_Rendimiento_Especializado_Independiente_del_Valle_logo.svg",
     "historicContext": "The high-altitude talent nursery for Independiente del Valle, where future European stars and Copa Sudamericana winners cut their teeth."
   },
   {
@@ -9158,7 +9155,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 733286,
     "currentBudget": 270000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Chacaritas_F%C3%BAtbol_Club_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Chacaritas.png",
     "historicContext": "Pelileo's fearless highland underdogs from the artisan denim capital of Ecuador, playing with gritty provincial heart in the second division."
   },
   {
@@ -9172,7 +9169,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 877286,
     "currentBudget": 270000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f0/Club_Deportivo_Leones_del_Norte_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/90/Leones_FC_Ecuador.svg",
     "historicContext": "The northern mountaineers from Atuntaqui in Imbabura, roaring through the provincial leagues with royal pride and community fervor."
   },
   {
@@ -9200,7 +9197,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 62,
     "fanBase": 1158028,
     "currentBudget": 230000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c1/Club_Vargas_Torres_logo.png",
+    "logo": "/assets/club-crests/club_876.svg",
     "historicContext": "Esmeraldas' proud coastal standard-bearers, fighting to keep professional football alive in the world-famous cradle of Ecuador's greatest national team players."
   },
   {
@@ -9214,7 +9211,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 62,
     "fanBase": 2688604,
     "currentBudget": 230000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/60/Club_Deportivo_ESPOLI_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/66/Espoli.png",
     "historicContext": "Quito's historic police-backed club 'El Gallito', who famously finished Serie A runners-up in 1995 and played in the Copa Libertadores."
   },
   {
@@ -9270,7 +9267,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 1216188,
     "currentBudget": 160000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/1e/Vinotinto_FC_Ecuador.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/44/Cuniburo_FC.png",
     "historicContext": "The highland upstarts from Cayambe in the shadow of snow-capped volcanoes, rising swiftly through the Pichincha football ranks with slick modern play."
   },
   {
@@ -9298,7 +9295,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 1288188,
     "currentBudget": 160000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/62/Fuerza_Amarilla_Sporting_Club_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e5/Fuerza_Amarilla_SC.png",
     "historicContext": "The golden boys of Machala who dazzled during their 2017 Copa Sudamericana run before enduring financial rollercoasters in El Oro province."
   },
   {
@@ -9953,9 +9950,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 966099,
     "currentBudget": 500000,
-    "logo": "/assets/logos/catania.svg",
-    "historicContext": "The 'Elefanti' of Sicily at the Stadio Angelo Massimino, backed by the fiery roar of the Curva Nord in the smoking shadow of Mount Etna.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/10/Logo_CATANIA_FC.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/10/Logo_CATANIA_FC.svg",
+    "historicContext": "The 'Elefanti' of Sicily at the Stadio Angelo Massimino, backed by the fiery roar of the Curva Nord in the smoking shadow of Mount Etna."
   },
   {
     "id": 944,
@@ -10234,9 +10230,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 51,
     "fanBase": 436391,
     "currentBudget": 120000,
-    "logo": "/assets/logos/siena.svg",
-    "historicContext": "The 'Robur' of the Stadio Artemio Franchi in the famous medieval Tuscan hill city, celebrating nine memorable Serie A seasons in the 2000s.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/62/Siena_FC_SSD_crest.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/62/Siena_FC_SSD_crest.svg",
+    "historicContext": "The 'Robur' of the Stadio Artemio Franchi in the famous medieval Tuscan hill city, celebrating nine memorable Serie A seasons in the 2000s."
   },
   {
     "id": 964,
@@ -10277,7 +10272,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 49,
     "fanBase": 345570,
     "currentBudget": 120000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Ravenna_FC_1913_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/0f/Ravenna_FC_logo.svg",
     "historicContext": "The historic Byzantine mosaic city club of the Stadio Bruno Benelli, 1990s Serie B battlers in Emilia-Romagna."
   },
   {
@@ -10291,9 +10286,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 49,
     "fanBase": 681995,
     "currentBudget": 120000,
-    "logo": "/assets/logos/campobasso.png",
-    "historicContext": "The 'Lupi' of Molise at the Stadio Nuovo Romagnoli, sustained by the passionate devotion of Italy's second-smallest region.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Campobasso_1919_logo_%282022%29.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Campobasso_1919_logo_%282022%29.png",
+    "historicContext": "The 'Lupi' of Molise at the Stadio Nuovo Romagnoli, sustained by the passionate devotion of Italy's second-smallest region."
   },
   {
     "id": 968,
@@ -10306,8 +10300,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 58000,
     "currentBudget": 220000,
-    "logo": "/assets/logos/alessandria.svg",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/40/US_Alessandria_Calcio_1912_crest.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/40/US_Alessandria_Calcio_1912_crest.svg",
     "historicContext": "Historic founding member of Serie A and 1936 Coppa Italia finalist known as 'I Grigi' (The Greys), playing at the iconic Stadio Giuseppe Moccagatta."
   },
   {
@@ -10321,8 +10314,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 52000,
     "currentBudget": 210000,
-    "logo": "/assets/logos/lucchese.svg",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/81/Lucchese_1905_crest.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/81/Lucchese_1905_crest.svg",
     "historicContext": "Tuscan powerhouse founded in 1905 celebrated as 'I Rossoneri' and 'La Pantera', competing proudly within the fortress walls of Lucca at Stadio Porta Elisa."
   },
   {
@@ -10336,8 +10328,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 78000,
     "currentBudget": 240000,
-    "logo": "/assets/logos/taranto.svg",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6f/Taranto_FC_1927_crest.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6f/Taranto_FC_1927_crest.svg",
     "historicContext": "Passionate coastal giants of the Ionian Sea founded in 1927, backed by intensely fervent ultras at the legendary Stadio Erasmo Iacovone."
   },
   {
@@ -10351,8 +10342,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 72000,
     "currentBudget": 230000,
-    "logo": "/assets/logos/casertana.svg",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/e/e5/Casertana_FC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e5/Casertana_FC_logo.svg",
     "historicContext": "Campanian heritage club known as 'I Falchetti' (The Little Falcons) founded in 1908, representing the royal palace city of Caserta at Stadio Alberto Pinto."
   },
   {
@@ -10479,7 +10469,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 43,
     "fanBase": 38245,
     "currentBudget": 38000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c7/AC_Ospitaletto_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/ea/AC_Ospitaletto_Franciacorta_logo.svg",
     "historicContext": "The Brescia province club from the Stadio Gino Corioni, celebrating community camaraderie and regional Lombard football pedigree."
   },
   {
@@ -10591,7 +10581,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 36,
     "fanBase": 206259,
     "currentBudget": 30000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c7/Chieti_FC_1922_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Chietifc1922.png",
     "historicContext": "The 'Neroverdi' of the Stadio Guido Angelini, holding down the historic Abruzzo university city with passionate terrace support."
   },
   {
@@ -10675,7 +10665,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 33,
     "fanBase": 45199,
     "currentBudget": 9140,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/3/37/Gela_Calcio_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7d/SSD_Citt%C3%A0_di_Gela_logo.svg",
     "historicContext": "The red-and-blues of the southern Sicilian coast, carrying the gritty maritime and petrochemical town pride into competitive football."
   },
   {
@@ -10689,7 +10679,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 33,
     "fanBase": 80464,
     "currentBudget": 9140,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/45/A.S.D._Ischia_Isolaverde.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e5/SSD_Ischia_Calcio_logo.svg",
     "historicContext": "The yellow-and-blues of the volcanic island in the Gulf of Naples at the Stadio Enzo Mazzella, celebrated for fiery island football."
   },
   {
@@ -10731,7 +10721,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 32,
     "fanBase": 19734,
     "currentBudget": 8000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/67/Ghiviborgo_VDS_logo.svg",
+    "logo": "https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/italy/Ghiviborgo.svg",
     "historicContext": "The Tuscan mountain club from the scenic Serchio valley, punching above their weight in the picturesque Garfagnana region."
   },
   {
@@ -10745,7 +10735,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 33,
     "fanBase": 34991,
     "currentBudget": 9140,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/42/A.S.D._Trastevere_Calcio.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2d/ASD_Trastevere_Calcio_logo.svg",
     "historicContext": "The bohemian neighborhood club from Rome's historic cobbled alleyways of Trastevere, celebrating pure Roman street football at the Stadium Vittorio Bachelet."
   },
   {
@@ -10773,7 +10763,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 78,
     "fanBase": 5556533,
     "currentBudget": 10500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/b/bb/Atlanta_MLS.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Atlanta_MLS.svg",
     "historicContext": "The Five Stripes who redefined American soccer attendance by packing 70,000 roaring fans into Mercedes-Benz Stadium and clinching the 2018 MLS Cup with South American flair."
   },
   {
@@ -11207,9 +11197,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 396771,
     "currentBudget": 1300000,
-    "logo": "/assets/logos/brooklyn_fc.svg",
-    "historicContext": "The borough's chic new sporting movement, bringing professional soccer to Maimonides Park along the Atlantic boardwalk in Coney Island.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Brooklyn_FC_logo.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/0c/Brooklyn_FC_logo.svg",
+    "historicContext": "The borough's chic new sporting movement, bringing professional soccer to Maimonides Park along the Atlantic boardwalk in Coney Island."
   },
   {
     "id": 1033,
@@ -11446,7 +11435,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 51,
     "fanBase": 227325,
     "currentBudget": 420000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f5/United_Premier_Soccer_League_logo.svg",
+    "logo": "/assets/club-crests/club_1049.svg",
     "historicContext": "Idaho's ambitious soccer standard-bearers, representing the Treasure Valley with fierce blue-and-orange pride along the Boise River."
   },
   {
@@ -11572,7 +11561,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 517798,
     "currentBudget": 990000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f6/New_York_Cosmos_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2a/New_York_Cosmos_logo_%281977%E2%80%931985%29.svg",
     "historicContext": "The immortal glamor club of Pelé, Franz Beckenbauer, and Giorgio Chinaglia who put American soccer on the global map at Giants Stadium in the 1970s."
   },
   {
@@ -11810,7 +11799,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 39,
     "fanBase": 52335,
     "currentBudget": 65000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6d/FC_Delco_logo.png",
+    "logo": "/assets/club-crests/club_1075.svg",
     "historicContext": "The legendary southeastern Pennsylvania youth dynasty that served as the launchpad for generations of American national team icons."
   },
   {
@@ -11880,7 +11869,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 101647,
     "currentBudget": 180000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/38/Peoria_City_crest.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/ae/Peoria_City_soccer.png",
     "historicContext": "The Central Illinois summer sensations who took the USL League Two Heartland Division by storm with devoted collegiate support."
   },
   {
@@ -11936,7 +11925,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 39,
     "fanBase": 60111,
     "currentBudget": 65000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/23/Laredo_Heat_crest.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/LaredoHeat2024Logo.png",
     "historicContext": "The borderland powerhouse of south Texas, competing with intense Rio Grande passion in the unforgiving summer heat."
   },
   {
@@ -12077,8 +12066,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1458,
     "currentBudget": 300,
     "logo": "https://image.fupa.net/club/a3qbLoe8RY7b/800x800.png",
-    "historicContext": "Founded in 1953 in Magdeburg's Sudenburg district, the green-and-reds of Jahnsportplatz are an authentic grassroots bedrock of Elbe football culture (formerly SV Preußen Magdeburg).",
-    "fallbackLogo": "/assets/logos/arminia_magdeburg.png"
+    "historicContext": "Founded in 1953 in Magdeburg's Sudenburg district, the green-and-reds of Jahnsportplatz are an authentic grassroots bedrock of Elbe football culture (formerly SV Preußen Magdeburg)."
   },
   {
     "id": 1096,
@@ -12259,7 +12247,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 37,
     "fanBase": 58465,
     "currentBudget": 30000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6a/North_Carolina_FC_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/ed/North_Carolina_Football_Club_logo_%281_star%29.png",
     "historicContext": "The Triangle's proud soccer institution at WakeMed Soccer Park, boasting USL championships and the prestigious 2023 USL League One title."
   },
   {
@@ -12861,7 +12849,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 545193,
     "currentBudget": 260000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/c/cd/Penybont_FC%27s_new_club_crest%2C_unveiled_in_2026.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/72/Penybont_F.C._logo.svg",
     "historicContext": "The green-and-whites of the SDM Glass Stadium, defying odds to qualify for European football in Bridgend."
   },
   {
@@ -12889,7 +12877,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 535616,
     "currentBudget": 200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4a/Caernarfon_Town_F.C.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fb/Caernarfon_Town_F.C._logoo.svg",
     "historicContext": "The fanatical 'Cofi Army' of the Oval, boasting the loudest, most passionate, and fiercely independent Welsh-speaking supporters in the nation."
   },
   {
@@ -12931,7 +12919,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 55,
     "fanBase": 346375,
     "currentBudget": 220000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2f/Cardiff_Met_Logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/28/Shield_of_Cardiff_Metropolitan_University.svg",
     "historicContext": "The university scholars who made global sporting headlines by qualifying for the UEFA Europa League with a squad of full-time students."
   },
   {
@@ -12987,7 +12975,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 268877,
     "currentBudget": 140000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Briton_Ferry_Llansawel_AFC_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/26/Briton_Ferry_Llansawel_A.F.C._logo.svg",
     "historicContext": "The red-and-yellows of the Old Road, celebrated for their community spirit and famous Neath Port Talbot football roots."
   },
   {
@@ -13015,7 +13003,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 500608,
     "currentBudget": 110000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Carmarthen_Town_AFC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/79/Carmarthen_Town_FC.png",
     "historicContext": "The Old Gold of Richmond Park, two-time Welsh League Cup winners carrying Carmarthenshire sporting pride."
   },
   {
@@ -13043,7 +13031,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 332608,
     "currentBudget": 110000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/0/06/Airbus_UK_Broughton_FC_logo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/af/Airbus_UK_Broughton_F.C._logo.svg",
     "historicContext": "The Wingmakers of the Hollingsworth Group Stadium, founded in 1946 by aerospace workers at the Broughton aviation factory."
   },
   {
@@ -13183,7 +13171,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 77,
     "fanBase": 5523616,
     "currentBudget": 11200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/43/Athletico_Paranaense_%28Logo_2019%29.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/de/Club_Athletico_Paranaense_logo.svg",
     "historicContext": "'Furacão' of the Ligga Arena in Curitiba, modern innovators with a retractable-roof fortress and two Copa Sudamericana titles."
   },
   {
@@ -13463,7 +13451,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 1572665,
     "currentBudget": 960000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/73/CRB_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Clube_de_Regatas_Brasil_logo.svg",
     "historicContext": "'Galo da Pajuçara' from the coastal paradise of Maceió, dominating the Alagoas state championship with fierce red-and-white pride."
   },
   {
@@ -13591,8 +13579,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 5513688,
     "currentBudget": 7000000,
     "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Lech%20Poznan.png",
-    "historicContext": "The pride of Greater Poland at the Enea Stadion, eight-time champions whose fanatical 'Kocioł' terrace popularized the global 'Poznań' celebration.",
-    "fallbackLogo": "/assets/logos/lech_poznan.png"
+    "historicContext": "The pride of Greater Poland at the Enea Stadion, eight-time champions whose fanatical 'Kocioł' terrace popularized the global 'Poznań' celebration."
   },
   {
     "id": 1503,
@@ -13696,8 +13683,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 4313552,
     "currentBudget": 2400000,
     "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Wisla%20Krak%C3%B3w.png",
-    "historicContext": "'Biała Gwiazda' (White Star) of Kraków, 13-time champions carrying over a century of Polish sporting royalty and winning the 2024 Polish Cup.",
-    "fallbackLogo": "/assets/logos/wisla_krakow.png"
+    "historicContext": "'Biała Gwiazda' (White Star) of Kraków, 13-time champions carrying over a century of Polish sporting royalty and winning the 2024 Polish Cup."
   },
   {
     "id": 1510,
@@ -13741,7 +13727,6 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1490323,
     "currentBudget": 2000000,
     "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Piast%20Gliwice.png",
-    "fallbackLogo": "/assets/logos/piast_gliwice.png",
     "historicContext": "The blue-and-reds of Gliwice who shocked Polish football under Waldemar Fornalik by capturing their fairytale first-ever Ekstraklasa title in 2019."
   },
   {
@@ -13786,7 +13771,6 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 2147496,
     "currentBudget": 1600000,
     "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Korona%20Kielce.png",
-    "fallbackLogo": "/assets/logos/korona_kielce.png",
     "historicContext": "The 'Scyzoryki' (Pocket Knives) of Kielce, famous for fierce fighting spirit and turning the Suzuki Arena into an uncomfortable trip for league leaders."
   },
   {
@@ -13845,9 +13829,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 1420000,
     "currentBudget": 1200000,
-    "logo": "/assets/logos/club_1519.png",
-    "historicContext": "The yellow-and-blue pride of the Baltic coast from the Stadion Miejski in Gdynia, two-time Polish Cup winners famed for their passionate seafaring fan culture.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Poland%20-%20PKO%20BP%20Ekstraklasa/Arka%20Gdynia.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Poland%20-%20PKO%20BP%20Ekstraklasa/Arka%20Gdynia.png",
+    "historicContext": "The yellow-and-blue pride of the Baltic coast from the Stadion Miejski in Gdynia, two-time Polish Cup winners famed for their passionate seafaring fan culture."
   },
   {
     "id": 1520,
@@ -13860,9 +13843,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 2850000,
     "currentBudget": 1200000,
-    "logo": "/assets/logos/club_1520.png",
-    "historicContext": "Tricity giants playing at the amber-hued Polsat Plus Arena Gdańsk, historically intertwined with the Solidarity trade union movement and Polish football prestige.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Poland%20-%20PKO%20BP%20Ekstraklasa/Lechia%20Gdansk.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Poland%20-%20PKO%20BP%20Ekstraklasa/Lechia%20Gdansk.png",
+    "historicContext": "Tricity giants playing at the amber-hued Polsat Plus Arena Gdańsk, historically intertwined with the Solidarity trade union movement and Polish football prestige."
   },
   {
     "id": 1521,
@@ -13875,9 +13857,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 65,
     "fanBase": 1380000,
     "currentBudget": 1100000,
-    "logo": "/assets/logos/club_1521.png",
-    "historicContext": "The eastern engine room of Lublin with vibrant fan support at Arena Lublin, returning to elite prominence backed by passionate regional pride.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Motor%20Lublin.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Motor%20Lublin.png",
+    "historicContext": "The eastern engine room of Lublin with vibrant fan support at Arena Lublin, returning to elite prominence backed by passionate regional pride."
   },
   {
     "id": 1522,
@@ -13890,9 +13871,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 1650000,
     "currentBudget": 1100000,
-    "logo": "/assets/logos/club_1522.png",
-    "historicContext": "Upper Silesian heavyweights with three Polish Cup triumphs, proudly sporting their gold-green-and-black crest and iconic Bukowa stadium atmosphere.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/GKS%20Katowice.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/GKS%20Katowice.png",
+    "historicContext": "Upper Silesian heavyweights with three Polish Cup triumphs, proudly sporting their gold-green-and-black crest and iconic Bukowa stadium atmosphere."
   },
   {
     "id": 1523,
@@ -13905,9 +13885,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 450000,
     "currentBudget": 950000,
-    "logo": "/assets/logos/club_1523.png",
-    "historicContext": "The famous village fairytale of Nieciecza (population under 750), backed by concrete magnates Bruk-Bet to regularly challenge Poland's biggest metropolitan clubs.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Poland%20-%20PKO%20BP%20Ekstraklasa/Bruk-Bet%20Termalica%20Nieciecza.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Poland%20-%20PKO%20BP%20Ekstraklasa/Bruk-Bet%20Termalica%20Nieciecza.png",
+    "historicContext": "The famous village fairytale of Nieciecza (population under 750), backed by concrete magnates Bruk-Bet to regularly challenge Poland's biggest metropolitan clubs."
   },
   {
     "id": 1524,
@@ -13920,9 +13899,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 980000,
     "currentBudget": 900000,
-    "logo": "/assets/logos/club_1524.png",
-    "historicContext": "The 'Nafciarze' (Oilers) from the petrochemical capital of Płock on the Vistula River, celebrated for their 2006 Polish Cup and SuperCup triumph.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Wisla%20Plock.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Wisla%20Plock.png",
+    "historicContext": "The 'Nafciarze' (Oilers) from the petrochemical capital of Płock on the Vistula River, celebrated for their 2006 Polish Cup and SuperCup triumph."
   },
   {
     "id": 1525,
@@ -13935,9 +13913,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 62,
     "fanBase": 520000,
     "currentBudget": 800000,
-    "logo": "/assets/logos/club_1525.png",
-    "historicContext": "The green-and-blacks from Lublin coal-mining territory, defying demographic size through ironclad work ethic and top-flight grit.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2021-22/Poland%20-%20PKO%20BP%20Ekstraklasa/Gornik%20Leczna.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2021-22/Poland%20-%20PKO%20BP%20Ekstraklasa/Gornik%20Leczna.png",
+    "historicContext": "The green-and-blacks from Lublin coal-mining territory, defying demographic size through ironclad work ethic and top-flight grit."
   },
   {
     "id": 1526,
@@ -13950,7 +13927,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 62,
     "fanBase": 620000,
     "currentBudget": 750000,
-    "logo": "/assets/logos/club_1526.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/13/Odra_Opole_crest.svg",
     "historicContext": "Opole's premier club founded in 1945, home to Polish football legends like Engelbert Jarek and immortalized by European Cup battles in the 1970s."
   },
   {
@@ -13964,9 +13941,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 680000,
     "currentBudget": 850000,
-    "logo": "/assets/logos/club_1527.png",
-    "historicContext": "Lower Silesian outfit from the copper basin who famously won the 1992 Polish Cup while in the second division, taking AS Monaco to the limit in Europe.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Poland%20-%20PKO%20BP%20Ekstraklasa/Miedz%20Legnica.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Poland%20-%20PKO%20BP%20Ekstraklasa/Miedz%20Legnica.png",
+    "historicContext": "Lower Silesian outfit from the copper basin who famously won the 1992 Polish Cup while in the second division, taking AS Monaco to the limit in Europe."
   },
   {
     "id": 1528,
@@ -13979,7 +13955,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 65,
     "fanBase": 1400000,
     "currentBudget": 900000,
-    "logo": "/assets/logos/club_1528.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d3/Poloniawarszawa1.svg",
     "historicContext": "Warsaw's oldest existing club (founded 1911), 'Czarne Koszule' (The Black Shirts) won the Polish championship in 1946 amidst the ruins of post-war Warsaw."
   },
   {
@@ -13993,7 +13969,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 820000,
     "currentBudget": 800000,
-    "logo": "/assets/logos/club_1529.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/73/GKS_Tychy_Logo.svg",
     "historicContext": "Silesian club playing at one of Poland's most modern mid-sized arenas, runners-up in the 1976 Polish championship behind Real Madrid in the UEFA Cup."
   },
   {
@@ -14007,7 +13983,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 350000,
     "currentBudget": 550000,
-    "logo": "/assets/logos/club_1530.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/84/Znicz_Pruszkow.png",
     "historicContext": "The Mazovian springboard of Robert Lewandowski, where the future world-best striker developed and earned consecutive scoring titles between 2006 and 2008."
   },
   {
@@ -14021,7 +13997,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 320000,
     "currentBudget": 500000,
-    "logo": "/assets/logos/club_1531.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/3f/Chrobry_G%C5%82og%C3%B3w_crest.svg",
     "historicContext": "Named after Poland's first crowned monarch Bolesław the Brave, serving as the tenacious football bastion of the historic Lower Silesian town of Głogów."
   },
   {
@@ -14035,7 +14011,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 650000,
     "currentBudget": 650000,
-    "logo": "/assets/logos/club_1532.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4e/TSP_logo_poprawione.svg",
     "historicContext": "The 'Highlanders' (Górale) nestled at the foot of the Beskid mountains, renowned for fearless top-flight underdog escapades at the Stadion Miejski."
   },
   {
@@ -14049,7 +14025,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 720000,
     "currentBudget": 650000,
-    "logo": "/assets/logos/club_1533.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/91/Stal_Rzesz%C3%B3w_crest.svg",
     "historicContext": "Subcarpathian standard-bearers and 1975 Polish Cup champions, sharing one of the country's most intense municipal derbies with Resovia."
   },
   {
@@ -14063,7 +14039,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 510000,
     "currentBudget": 500000,
-    "logo": "/assets/logos/club_1534.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e8/Resovia_Rzesz%C3%B3w.png",
     "historicContext": "Founded in 1905, one of the oldest sporting institutions in all of Poland, carrying deeply rooted patriotic traditions and red-and-white colors."
   },
   {
@@ -14077,7 +14053,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 280000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_1535.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/1e/Kotwica_Ko%C5%82obrzeg_crest.png",
     "historicContext": "The 'Anchor' of Kołobrzeg sailing up from the Baltic coast, energizing Pomeranian football with consecutive historic promotions."
   },
   {
@@ -14091,7 +14067,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 260000,
     "currentBudget": 420000,
-    "logo": "/assets/logos/club_1536.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/aa/Herb_Pogo%C5%84.cdr.svg",
     "historicContext": "The premier sporting symbol of Siedlce in southern Podlasie, celebrated for gritty collective resolve at the Stadion ROSRRiT."
   },
   {
@@ -14105,9 +14081,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 450000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_1537.png",
-    "historicContext": "Kraków's high-profile project club backed by pharmaceutical entrepreneur Wojciech Kwiecień, recruiting international veterans and storming up the divisions.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Wieczysta%20Krakow.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Poland%20-%20PKO%20BP%20Ekstraklasa/Wieczysta%20Krakow.png",
+    "historicContext": "Kraków's high-profile project club backed by pharmaceutical entrepreneur Wojciech Kwiecień, recruiting international veterans and storming up the divisions."
   },
   {
     "id": 1538,
@@ -14120,7 +14095,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 550000,
     "currentBudget": 280000,
-    "logo": "/assets/logos/club_1538.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/21/Hutnik_Krakow.png",
     "historicContext": "The steelworkers' pride from Nowa Huta, celebrated for their sensational third-place finish in 1996 and electric UEFA Cup nights against AS Monaco."
   },
   {
@@ -14134,7 +14109,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 850000,
     "currentBudget": 320000,
-    "logo": "/assets/logos/club_1539.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2c/Polonia_Bytom_crest.png",
     "historicContext": "Two-time champions of Poland (1954, 1962) and 1965 Intertoto Cup winners, boasting iconic blue-and-red heritage transplanted from Pogoń Lwów."
   },
   {
@@ -14148,7 +14123,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 320000,
     "currentBudget": 260000,
-    "logo": "/assets/logos/club_1540.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/df/Chojniczanka_Chojnice_logo.png",
     "historicContext": "Pomeranian warriors from the gateway of the Tuchola Forest, consistently challenging for promotion at the Stadion Miejski Chojniczanka."
   },
   {
@@ -14162,7 +14137,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 400000,
     "currentBudget": 280000,
-    "logo": "/assets/logos/club_1541.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/9a/KKS_1925_Kalisz_crest.svg",
     "historicContext": "Proud club from Poland's oldest chronicled settlement, shocking the nation with an unforgettable run to the 2022–23 Polish Cup semi-finals."
   },
   {
@@ -14176,7 +14151,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 290000,
     "currentBudget": 220000,
-    "logo": "/assets/logos/club_1542.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c9/Olimpia_Grudzi%C4%85dz_logo.svg",
     "historicContext": "The white-and-greens on the Vistula River, celebrated for reaching the 2021–22 Polish Cup semi-finals while battling as a lower-tier underdog."
   },
   {
@@ -14190,7 +14165,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 340000,
     "currentBudget": 220000,
-    "logo": "/assets/logos/club_1543.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Zks-olimpia-elblag.png",
     "historicContext": "Founded in 1945 in Warmia-Masuria, bringing passionate Baltic coastal loyalties to the Agrykola 8 stadium."
   },
   {
@@ -14204,7 +14179,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 920000,
     "currentBudget": 350000,
-    "logo": "/assets/logos/club_1544.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/90/Zag%C5%82%C4%99bie_Sosnowiec.svg",
     "historicContext": "Four-time Polish Cup winners from the Dąbrowa Basin, playing at the state-of-the-art ArcelorMittal Park with storied historic pedigree."
   },
   {
@@ -14218,7 +14193,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 380000,
     "currentBudget": 210000,
-    "logo": "/assets/logos/club_1545.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/06/Sandecja_Nowy_S%C4%85cz.svg",
     "historicContext": "The black-and-whites of the Dunajec River valley, founded in 1910 and celebrating their historic centenary top-flight adventure in 2017."
   },
   {
@@ -14232,7 +14207,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 620000,
     "currentBudget": 240000,
-    "logo": "/assets/logos/club_1546.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/8b/Stomil_herb.svg",
     "historicContext": "The 'Duma Warmii' (Pride of Warmia) who spent eight consecutive seasons in the Ekstraklasa during the 1990s at their iconic Piłsudskiego ground."
   },
   {
@@ -14246,7 +14221,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 410000,
     "currentBudget": 200000,
-    "logo": "/assets/logos/club_1547.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Logo_GKS_Jastrzebie.svg",
     "historicContext": "Mining community club from the Upper Silesian borderlands, famed for fierce fan loyalty at the Stadion Miejski przy Harcerskiej."
   },
   {
@@ -14260,7 +14235,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 180000,
     "currentBudget": 160000,
-    "logo": "/assets/logos/club_1548.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/68/Pogo%C5%84_Grodzisk_Mazowiecki_crest.svg",
     "historicContext": "Tenacious central Polish outfit founded in 1922, climbing through regional leagues with razor-sharp academy talent and smart tactical organization."
   },
   {
@@ -14274,7 +14249,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 210000,
     "currentBudget": 160000,
-    "logo": "/assets/logos/club_1549.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/b5/Swit_Szczecin_badge.png",
     "historicContext": "Northern Szczecin's proud Skolwin district club, earning promotion into the national pyramid through unwavering community drive."
   },
   {
@@ -14288,7 +14263,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 190000,
     "currentBudget": 160000,
-    "logo": "/assets/logos/club_1550.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/24/Logo_BTS_Rekord_Bielsko-Bia%C5%82a.png",
     "historicContext": "Poland's dominant futsal superpower successfully translating their world-class technical foundation into national 11-a-side football success."
   },
   {
@@ -14302,7 +14277,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 54,
     "fanBase": 240000,
     "currentBudget": 170000,
-    "logo": "/assets/logos/club_1551.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/49/Wisla-pulawy.png",
     "historicContext": "The 'Duma Powiśla' operating on the Vistula River, bringing steady professional standards and top regional youth development to Lublin Voivodeship."
   },
   {
@@ -14316,7 +14291,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 54,
     "fanBase": 270000,
     "currentBudget": 170000,
-    "logo": "/assets/logos/club_1552.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/65/Skra_Cz%C4%99stochowa_crest.svg",
     "historicContext": "Częstochowa's historic 1926 working-class club, famous for punching above their weight across the national divisions at the Loretańska ground."
   },
   {
@@ -14330,7 +14305,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 160000,
     "currentBudget": 150000,
-    "logo": "/assets/logos/club_1553.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/02/Logo_of_Radunia_Stezyca.png",
     "historicContext": "The pride of Kashubia, representing picturesque lakeside Stężyca with incredible grassroots backing and modern sporting infrastructure."
   },
   {
@@ -14344,7 +14319,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 420000,
     "currentBudget": 400000,
-    "logo": "/assets/logos/club_1554.png",
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Poland%20-%20PKO%20BP%20Ekstraklasa/Puszcza%20Niepolomice.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/a1/Puszcza_Niepolomice_Herb_Full.svg",
     "historicContext": "The 'Żubry' (Bison) from the Niepołomice forest, stunning Polish sports culture with their miraculous ascent and deadly set-piece mastery."
   },
   {
@@ -14358,7 +14334,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 55,
     "fanBase": 780000,
     "currentBudget": 70000,
-    "logo": "/assets/logos/club_1555.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Zawisza_Logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/16/Zawisza_Bydgoszcz_%28logo%29.svg",
     "historicContext": "The 2014 Polish Cup winners named after legendary knight Zawisza the Black, rebuilt by fiercely dedicated supporters at the iconic Stadion Krzyszkowiaka."
   },
   {
@@ -14372,7 +14349,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 490000,
     "currentBudget": 55000,
-    "logo": "/assets/logos/club_1556.png",
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/xf6wrw1767740140.png",
     "historicContext": "The yellow-and-blue heart of Copernicus's Toruń, locked in a fiery Kuyavian-Pomeranian rivalry with neighbouring Bydgoszcz."
   },
   {
@@ -14386,7 +14363,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 51,
     "fanBase": 350000,
     "currentBudget": 45000,
-    "logo": "/assets/logos/club_1557.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/74/Baltyk_Gdynia.png",
     "historicContext": "Gdynia's oldest football club (founded 1930), the 'Kadłuby' (Hulls) spent seven seasons in the top tier during the 1980s and competed in the Intertoto Cup."
   },
   {
@@ -14400,7 +14377,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 380000,
     "currentBudget": 50000,
-    "logo": "/assets/logos/club_1558.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/63/Siarka-tarnobrzeg-herb.png",
     "historicContext": "The sulfur-miners' club from Tarnobrzeg who lit up Poland's top tier in the early 1990s under coach Janusz Gałek, producing international star Cezary Kucharski."
   },
   {
@@ -14414,7 +14391,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 420000,
     "currentBudget": 48000,
-    "logo": "/assets/logos/club_1559.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/ee/KSZO_Ostrowiec_Logo.png",
     "historicContext": "Steelworks club from the Holy Cross mountains whose orange-and-black colors graced the Ekstraklasa for multiple fiery campaigns around the turn of the millennium."
   },
   {
@@ -14428,7 +14405,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 50,
     "fanBase": 280000,
     "currentBudget": 42000,
-    "logo": "/assets/logos/club_1560.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/b9/Avia_%C5%9Awidnik_logo.svg",
     "historicContext": "Founded in 1952 by workers of the WSK Świdnik aerospace manufacturer, famous for their 1985 Polish Cup quarter-final shock."
   },
   {
@@ -14442,7 +14419,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 49,
     "fanBase": 220000,
     "currentBudget": 38000,
-    "logo": "/assets/logos/club_1561.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fb/Chelmianka_chelm.png",
     "historicContext": "The green-and-white bastion of eastern borderland football, proudly representing the chalk-hill city of Chełm with dedicated ultras support."
   },
   {
@@ -14456,7 +14433,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 49,
     "fanBase": 260000,
     "currentBudget": 38000,
-    "logo": "/assets/logos/club_1562.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e8/Unia_Tarn%C3%B3w_%28football%29_badge.png",
     "historicContext": "The 'Jaskółki' (Swallows) of Tarnów, historically connected to the chemical industrial plant in Mościce, battling with great pride across Lesser Poland."
   },
   {
@@ -14470,7 +14447,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 49,
     "fanBase": 240000,
     "currentBudget": 38000,
-    "logo": "/assets/logos/club_1563.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7b/%C5%9Awit_Nowy_Dw%C3%B3r_Logo.png",
     "historicContext": "Mazovian underdogs located where the Narew meets the Vistula, celebrated for their fairytale 2003–04 season in the Polish top division."
   },
   {
@@ -14484,7 +14461,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 50,
     "fanBase": 320000,
     "currentBudget": 40000,
-    "logo": "/assets/logos/club_1564.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/35/Logo-Bro%C5%84.png",
     "historicContext": "Founded in 1926 by arms factory workers, holding deep historical roots and sharing the fiery 'Holy War' derby of Radom."
   },
   {
@@ -14498,7 +14475,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 51,
     "fanBase": 360000,
     "currentBudget": 44000,
-    "logo": "/assets/logos/club_1565.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/cb/KSLechiaZielonaG%C3%B3ra.png",
     "historicContext": "The football symbol of Lubusz wine country, capturing nationwide headlines in 2022–23 by eliminating top-tier Ekstraklasa opponents in the Polish Cup."
   },
   {
@@ -14512,7 +14489,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 48,
     "fanBase": 210000,
     "currentBudget": 32000,
-    "logo": "/assets/logos/club_1566.svg",
+    "logo": "https://kskarkonosze.pl/images/herb/ks-karkonosze-jelenia-gora-300.png",
     "historicContext": "Representing the majestic Giant Mountains on the Czech frontier, playing with mountain resolve at the Złotnicza sports complex."
   },
   {
@@ -14526,7 +14503,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 49,
     "fanBase": 230000,
     "currentBudget": 35000,
-    "logo": "/assets/logos/club_1567.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fa/MKS_Kluczbork_badge.png",
     "historicContext": "Opole Voivodeship stalwart boasting an admired youth academy, famously competing in Poland's second tier across multiple proud campaigns."
   },
   {
@@ -14540,7 +14517,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 47,
     "fanBase": 180000,
     "currentBudget": 30000,
-    "logo": "/assets/logos/club_1568.svg",
+    "logo": "https://stal.brzeg.pl/wp-content/uploads/2022/06/herb_stali_colors.svg",
     "historicContext": "Piast dynasty heritage club from the banks of the Oder River, known for tenacious defensive structure in southwest Polish competitions."
   },
   {
@@ -14554,7 +14531,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 50,
     "fanBase": 340000,
     "currentBudget": 38000,
-    "logo": "/assets/logos/club_1569.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2b/Stilon_Gorz%C3%B3w_Wielkopolski_%28football%29_badge.png",
     "historicContext": "The pride of Gorzów founded in 1947 by synthetic-fibre factory workers, reaching the Polish Cup semi-finals in 1992."
   },
   {
@@ -14568,7 +14545,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 50,
     "fanBase": 310000,
     "currentBudget": 38000,
-    "logo": "/assets/logos/club_1570.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/f4/Blekitnistargard.png",
     "historicContext": "Western Pomeranian heroes who shocked European football in 2015 by advancing to the Polish Cup semi-finals and defeating Lech Poznań 3-1 in the first leg."
   },
   {
@@ -14582,7 +14559,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 48,
     "fanBase": 220000,
     "currentBudget": 32000,
-    "logo": "/assets/logos/club_1571.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/f7/Flota_%C5%9Awinouj%C5%9Bcie_logo.png",
     "historicContext": "The 'Island' club based on Uznam island right at the Baltic border with Germany, carrying legendary maritime naval football tradition."
   },
   {
@@ -14596,7 +14573,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 47,
     "fanBase": 190000,
     "currentBudget": 30000,
-    "logo": "/assets/logos/club_1572.png",
+    "logo": "https://wartasieradz.com/wp-content/uploads/2022/06/cropped-warta-logo-favicon-192x192.png",
     "historicContext": "One of the oldest clubs in Central Poland (founded 1921), embodying resilient grassroots football along the Warta River."
   },
   {
@@ -14610,7 +14587,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 46,
     "fanBase": 260000,
     "currentBudget": 18000,
-    "logo": "/assets/logos/club_1573.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/ee/Gwardia_Koszalin_logo.png",
     "historicContext": "Central Pomerania's historic red-and-white institution (founded 1946), reaching the 1976 Polish Cup quarter-finals and holding deep local tradition."
   },
   {
@@ -14624,7 +14601,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 45,
     "fanBase": 220000,
     "currentBudget": 16000,
-    "logo": "/assets/logos/club_1574.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/da/Gryf_S%C5%82upsk_crest.png",
     "historicContext": "Bearing the proud Pomeranian Griffin on their chest, the red-and-whites of Słupsk have served as regional sporting ambassadors since 1946."
   },
   {
@@ -14638,7 +14615,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 43,
     "fanBase": 150000,
     "currentBudget": 12000,
-    "logo": "/assets/logos/club_1575.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/20/Warmiaolsztynherb.png",
     "historicContext": "Founded in 1945 by Polish railwaymen, Olsztyn's oldest football club carrying cherished Masurian sports heritage."
   },
   {
@@ -14652,7 +14629,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 48,
     "fanBase": 310000,
     "currentBudget": 22000,
-    "logo": "/assets/logos/club_1576.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/5a/Wigry_Suwa%C5%82ki.png",
     "historicContext": "The 'Biało-Niebiescy' near the Lithuanian border, renowned for reaching the 2017 Polish Cup semi-finals in an epic run against Arka Gdynia."
   },
   {
@@ -14666,7 +14643,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 140000,
     "currentBudget": 11000,
-    "logo": "/assets/logos/club_1577.svg",
+    "logo": "https://mksmazovia.pl/img/herb.png",
     "historicContext": "Founded in 1928, the central Mazovian club representing Mińsk with fiery local pride and a robust youth development academy."
   },
   {
@@ -14680,7 +14657,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 150000,
     "currentBudget": 10000,
-    "logo": "/assets/logos/club_1578.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/57/Narew-mini.png",
     "historicContext": "The 'Duma Kurpiów' representing the proud Kurpie ethnographic region of northeastern Poland along the banks of the Narew River."
   },
   {
@@ -14694,7 +14671,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 44,
     "fanBase": 210000,
     "currentBudget": 14000,
-    "logo": "/assets/logos/club_1579.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/1e/Hetman_Zamosc.png",
     "historicContext": "Named in honor of Crown Hetman Jan Zamoyski, the white-and-reds represent the Renaissance UNESCO jewel of Zamość."
   },
   {
@@ -14708,7 +14685,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 45,
     "fanBase": 180000,
     "currentBudget": 15000,
-    "logo": "/assets/logos/club_1580.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e8/Podhale_Nowy_Targ_%28football%29_crest.png",
     "historicContext": "Highlanders representing the capital of Podhale, bringing mountain stamina and tenacious fighting spirit into regional competitions."
   },
   {
@@ -14722,7 +14699,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 130000,
     "currentBudget": 9000,
-    "logo": "/assets/logos/club_1581.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2a/Beskid_Andrych%C3%B3w_crest.png",
     "historicContext": "Little Beskid mountain outfit founded in 1919, famous for textile factory traditions and passionate community following."
   },
   {
@@ -14736,7 +14713,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 47,
     "fanBase": 320000,
     "currentBudget": 18000,
-    "logo": "/assets/logos/club_1582.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4d/Szombierki_Bytom_badge.png",
     "historicContext": "Champions of Poland in 1980 and European Cup participants against CSKA Sofia and Trabzonspor, a legendary coal-mining miracle club."
   },
   {
@@ -14750,7 +14727,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 46,
     "fanBase": 280000,
     "currentBudget": 16000,
-    "logo": "/assets/logos/club_1583.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/84/ROW_1964_Rybnik_Logo.png",
     "historicContext": "The 'Gladiators' of the Rybnik Coal Area, twice Polish Cup finalists in 1975 and Intertoto Cup winners in 1973 and 1975."
   },
   {
@@ -14764,7 +14741,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 44,
     "fanBase": 240000,
     "currentBudget": 14000,
-    "logo": "/assets/logos/club_1584.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/75/Herbksgwalbrzych.png",
     "historicContext": "Lower Silesian mining monument who spent six memorable seasons in the 1980s top flight, competing in the Intertoto Cup."
   },
   {
@@ -14778,7 +14755,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 140000,
     "currentBudget": 10000,
-    "logo": "/assets/logos/club_1585.svg",
+    "logo": "/assets/club-crests/club_1585.svg",
     "historicContext": "Founded in 1961 by workers of the iconic Jelcz automotive plant, famed for their 1980s second-tier battles."
   },
   {
@@ -14792,7 +14769,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 150000,
     "currentBudget": 10000,
-    "logo": "/assets/logos/club_1586.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/62/Polonia-Stal_%C5%9Awidnica_crest.png",
     "historicContext": "Carrying the proud sporting colors of the historic Lower Silesian town of Świdnica since 1945."
   },
   {
@@ -14806,7 +14783,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 41,
     "fanBase": 120000,
     "currentBudget": 9000,
-    "logo": "/assets/logos/club_1587.png",
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/tir6a91767926460.png",
     "historicContext": "Border town club right on the Lusatian Neisse river opposite Guben in Germany, celebrated for great community loyalty."
   },
   {
@@ -14820,7 +14797,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 42,
     "fanBase": 140000,
     "currentBudget": 10000,
-    "logo": "/assets/logos/club_1588.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/0c/KP_Chemik_Police_crest.png",
     "historicContext": "Representing the massive chemical industrial hub of Police on the Oder estuary, boasting memorable 1990s second-tier pedigree."
   },
   {
@@ -14834,7 +14811,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 41,
     "fanBase": 130000,
     "currentBudget": 8000,
-    "logo": "/assets/logos/club_1589.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/ba/Logo_Cuiavia.svg",
     "historicContext": "Founded in 1922 in the Kuyavian spa resort town of Inowrocław, proud standard-bearers of regional sports culture."
   },
   {
@@ -14848,7 +14825,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 40,
     "fanBase": 110000,
     "currentBudget": 8000,
-    "logo": "/assets/logos/club_1590.svg",
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/am4ojy1782950110.png",
     "historicContext": "Greater Poland community club situated beside historic Kórnik Castle, celebrated for relentless commitment to local grassroots athletics."
   },
   {
@@ -15431,7 +15408,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 2323000,
     "currentBudget": 2700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b0/Adelaide_United_FC.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/71/Adelaide_United_Football_Club_logo.svg",
     "historicContext": "The pride of South Australia at Coopers Stadium (Hindmarsh), revered for Australia's best pure football atmosphere and the 2016 championship double."
   },
   {
@@ -15445,7 +15422,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 3928509,
     "currentBudget": 2400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/db/Western_Sydney_Wanderers_FC.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6c/Western_Sydney_Wanderers_Football_Club_logo.svg",
     "historicContext": "The red-and-black pride of Western Sydney, who made history by becoming the first and only Australian club to win the AFC Champions League in 2014."
   },
   {
@@ -15459,7 +15436,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 2735589,
     "currentBudget": 2400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2e/Central_Coast_Mariners.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e9/Central_Coast_Mariners_Football_Club_logo.svg",
     "historicContext": "The beloved community champions of Gosford, playing with giant sauce bottles and palm trees on the waterfront, sweeping an unforgettable 2024 continental treble."
   },
   {
@@ -15543,7 +15520,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 887496,
     "currentBudget": 1700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a0/Western_United_FC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a4/Western_United_Football_Club_logo.svg",
     "historicContext": "The green-and-black upstarts who stormed from Melbourne's western suburbs to lift the 2022 A-League championship within three years of foundation."
   },
   {
@@ -15656,8 +15633,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 6992000,
     "currentBudget": 7500000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Boca_Juniors_logo18.svg",
-    "historicContext": "The blue-and-gold working-class religion of La Boca, shaking the world at La Bombonera where Diego Maradona's spirit echoes forever in deafening chants.",
-    "fallbackLogo": "/assets/logos/boca_juniors.svg"
+    "historicContext": "The blue-and-gold working-class religion of La Boca, shaking the world at La Bombonera where Diego Maradona's spirit echoes forever in deafening chants."
   },
   {
     "id": 1903,
@@ -15740,9 +15716,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 76,
     "fanBase": 5420355,
     "currentBudget": 4200000,
-    "logo": "/assets/logos/rosario_central.svg",
-    "historicContext": "'El Canalla' of the Gigante de Arroyito, birthplace of Che Guevara and home to Argentina's most intense, heart-stopping derby passion.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/ce/Rosario_Central_logo.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/ce/Rosario_Central_logo.svg",
+    "historicContext": "'El Canalla' of the Gigante de Arroyito, birthplace of Che Guevara and home to Argentina's most intense, heart-stopping derby passion."
   },
   {
     "id": 1909,
@@ -15812,8 +15787,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3509017,
     "currentBudget": 3200000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/5/5e/Asociaci%C3%B3n_Atl%C3%A9tica_Argentinos_Juniors_logo.svg",
-    "historicContext": "'El Semillero del Mundo' from La Paternal, the sacred cradle that gave football Diego Armando Maradona, Juan Román Riquelme, and Fernando Redondo.",
-    "fallbackLogo": "/assets/logos/argentinos_juniors.svg"
+    "historicContext": "'El Semillero del Mundo' from La Paternal, the sacred cradle that gave football Diego Armando Maradona, Juan Román Riquelme, and Fernando Redondo."
   },
   {
     "id": 1914,
@@ -15966,7 +15940,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 2107625,
     "currentBudget": 530000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Escudo_del_Instituto_Atl%C3%A9tico_Central_C%C3%B3rdoba.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Logotipo_del_Instituto_Cervantes.svg",
     "historicContext": "'La Gloria' of Alta Córdoba, the revered talent cradle that polished World Cup sensation Paulo Dybala and legendary striker Mario Kempes."
   },
   {
@@ -15994,7 +15968,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 2348857,
     "currentBudget": 460000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/9d/Escudo_del_Club_Atl%C3%A9tico_Central_C%C3%B3rdoba.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/92/Central_Cordoba_SdE_crest_%282025%29.svg",
     "historicContext": "'El Ferroviario' of Santiago del Estero, carrying the folklore, chacarera music, and railway pride of northern Argentina to the top tier."
   },
   {
@@ -16078,7 +16052,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 65,
     "fanBase": 2188497,
     "currentBudget": 330000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/24/Escudo_del_Club_Atl%C3%A9tico_San_Mart%C3%ADn_%28San_Juan%29.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/57/San_Mart%C3%ADn_de_San_Juan.png",
     "historicContext": "'El Verdinegro' of Cuyo, defending San Juan's mountain pride at the Estadio Hilario Sánchez against Buenos Aires powerhouses."
   },
   {
@@ -16134,7 +16108,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 1741286,
     "currentBudget": 250000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Logo_of_CA_Patronato_%282023%29.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Escudo_del_Club_Atl%C3%A9tico_Patronato_de_la_Juventud_Cat%C3%B3lica_%282022%29.svg",
     "historicContext": "'El Patrón' of Paraná, Entre Ríos giant-killers who famously won the 2022 Copa Argentina and played in the Copa Libertadores."
   },
   {
@@ -16778,7 +16752,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 3717911,
     "currentBudget": 2700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a8/AB-37-sin-leopardo.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Club_Atl%C3%A9tico_Bucaramanga_wordmark.png",
     "historicContext": "'Los Leopardos' of Santander, who reduced an entire region to tears of ecstasy in 2024 by capturing their historic first-ever Colombian championship."
   },
   {
@@ -16820,7 +16794,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 2008509,
     "currentBudget": 1700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/a/aa/LogoAguilasPereira.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/d2/%C3%81guilas_Doradas.svg",
     "historicContext": "The golden raptors of Rionegro, executing clinical counter-attacking football high in the eastern Antioquia plateau."
   },
   {
@@ -16862,7 +16836,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 1634432,
     "currentBudget": 1300000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cb/Alianza_Petrolera_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/31/Alianza_Valledupar_F.C.svg",
     "historicContext": "The petrol-city fighters carrying the industrial pride and tropical heat of the Magdalena river valley to Valledupar."
   },
   {
@@ -17100,9 +17074,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 4435840,
     "currentBudget": 4300000,
-    "logo": "/assets/logos/queretaro.svg",
-    "historicContext": "'Los Gallos Blancos' of the Estadio Corregidora, celebrated for their devoted community support and famously hosting Brazilian icon Ronaldinho in 2014.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/11/Quer%C3%A9taro_F.C._logo.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/11/Quer%C3%A9taro_F.C._logo.svg",
+    "historicContext": "'Los Gallos Blancos' of the Estadio Corregidora, celebrated for their devoted community support and famously hosting Brazilian icon Ronaldinho in 2014."
   },
   {
     "id": 2216,
@@ -17129,9 +17102,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 3328509,
     "currentBudget": 3200000,
-    "logo": "/assets/logos/mazatlan.svg",
-    "historicContext": "The Pacific coast 'Cañoneros', bringing professional football parties, purple neon, and banda brass music to the Estadio El Encanto.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/d/da/Mazatl%C3%A1n_F.C._logo.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/da/Mazatl%C3%A1n_F.C._logo.svg",
+    "historicContext": "The Pacific coast 'Cañoneros', bringing professional football parties, purple neon, and banda brass music to the Estadio El Encanto."
   },
   {
     "id": 2218,
@@ -18188,9 +18160,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 81,
     "fanBase": 4500000,
     "currentBudget": 18000000,
-    "logo": "/assets/logos/club_2501.png",
-    "historicContext": "Formed in 1992 via the historic merger of KB and B 1903, the Lions of Parken Stadium are Denmark's most decorated modern club with 15 Superliga titles and legendary Champions League nights.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/FC%20Copenhagen.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/FC%20Copenhagen.png",
+    "historicContext": "Formed in 1992 via the historic merger of KB and B 1903, the Lions of Parken Stadium are Denmark's most decorated modern club with 15 Superliga titles and legendary Champions League nights."
   },
   {
     "id": 2502,
@@ -18203,9 +18174,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 79,
     "fanBase": 2800000,
     "currentBudget": 15000000,
-    "logo": "/assets/logos/club_2502.png",
-    "historicContext": "The 'Ulvene' (Wolves) of Herning and Ikast, pioneering data analytics and set-piece innovations while producing elite world-class youth talent at the MCH Arena.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/FC%20Midtjylland.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/FC%20Midtjylland.png",
+    "historicContext": "The 'Ulvene' (Wolves) of Herning and Ikast, pioneering data analytics and set-piece innovations while producing elite world-class youth talent at the MCH Arena."
   },
   {
     "id": 2503,
@@ -18218,9 +18188,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 78,
     "fanBase": 3900000,
     "currentBudget": 12000000,
-    "logo": "/assets/logos/club_2503.png",
-    "historicContext": "Vestegnen's blue-and-yellow working-class heartbeat, 11-time Danish champions renowned for the electric Sydsiden terrace and nurturing icons Michael and Brian Laudrup.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Br%C3%B6ndby%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Br%C3%B6ndby%20IF.png",
+    "historicContext": "Vestegnen's blue-and-yellow working-class heartbeat, 11-time Danish champions renowned for the electric Sydsiden terrace and nurturing icons Michael and Brian Laudrup."
   },
   {
     "id": 2504,
@@ -18233,9 +18202,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 1600000,
     "currentBudget": 7500000,
-    "logo": "/assets/logos/club_2504.png",
-    "historicContext": "Farum's dynamic youth academy powerhouse partnered with Right to Dream, 2012 Danish champions celebrated for ultra-progressive possession football.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/FC%20Nordsjaelland.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/FC%20Nordsjaelland.png",
+    "historicContext": "Farum's dynamic youth academy powerhouse partnered with Right to Dream, 2012 Danish champions celebrated for ultra-progressive possession football."
   },
   {
     "id": 2505,
@@ -18248,9 +18216,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 2400000,
     "currentBudget": 6500000,
-    "logo": "/assets/logos/club_2505.png",
-    "historicContext": "The 'De Hviie' (The Whites) from Denmark's vibrant second city, five-time champions and nine-time cup winners possessing one of Scandinavia's most devoted followings.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Aarhus%20GF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Aarhus%20GF.png",
+    "historicContext": "The 'De Hviie' (The Whites) from Denmark's vibrant second city, five-time champions and nine-time cup winners possessing one of Scandinavia's most devoted followings."
   },
   {
     "id": 2506,
@@ -18263,9 +18230,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 1100000,
     "currentBudget": 4500000,
-    "logo": "/assets/logos/club_2506.png",
-    "historicContext": "Jutland's lakeside tacticians who shocked Scandinavia by winning the 1994 Superliga under Bo Johansson, prized for flowing synthetic-turf passing at JYSK Park.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Silkeborg%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Silkeborg%20IF.png",
+    "historicContext": "Jutland's lakeside tacticians who shocked Scandinavia by winning the 1994 Superliga under Bo Johansson, prized for flowing synthetic-turf passing at JYSK Park."
   },
   {
     "id": 2507,
@@ -18278,9 +18244,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 950000,
     "currentBudget": 3800000,
-    "logo": "/assets/logos/club_2507.png",
-    "historicContext": "The 'Horses' of East Jutland, two-time Danish Cup champions (2006, 2021) famous for disciplined organization and lethal counter-attacking efficiency.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Randers%20FC.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Randers%20FC.png",
+    "historicContext": "The 'Horses' of East Jutland, two-time Danish Cup champions (2006, 2021) famous for disciplined organization and lethal counter-attacking efficiency."
   },
   {
     "id": 2508,
@@ -18293,9 +18258,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 920000,
     "currentBudget": 3500000,
-    "logo": "/assets/logos/club_2508.png",
-    "historicContext": "Founded in 1896, the green-and-white pride of central Jutland operating with electric attacking flair at the Energi Viborg Arena.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Viborg%20FF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Viborg%20FF.png",
+    "historicContext": "Founded in 1896, the green-and-white pride of central Jutland operating with electric attacking flair at the Energi Viborg Arena."
   },
   {
     "id": 2509,
@@ -18308,9 +18272,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 1850000,
     "currentBudget": 4200000,
-    "logo": "/assets/logos/club_2509.png",
-    "historicContext": "Four-time Danish champions from North Jutland, immortalized by their famous 2014 domestic double and European giant-killing nights at Aalborg Portland Park.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Denmark%20-%20Superliga/Aalborg%20BK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Denmark%20-%20Superliga/Aalborg%20BK.png",
+    "historicContext": "Four-time Danish champions from North Jutland, immortalized by their famous 2014 domestic double and European giant-killing nights at Aalborg Portland Park."
   },
   {
     "id": 2510,
@@ -18323,9 +18286,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 1750000,
     "currentBudget": 4000000,
-    "logo": "/assets/logos/club_2510.png",
-    "historicContext": "The 'Striped' giants of Funen and Hans Christian Andersen's birthplace, three-time champions revered for the 1994 'Miracle in Madrid' defeating Real Madrid 2-0 at the Bernabéu.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Odense%20Boldklub.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Odense%20Boldklub.png",
+    "historicContext": "The 'Striped' giants of Funen and Hans Christian Andersen's birthplace, three-time champions revered for the 1994 'Miracle in Madrid' defeating Real Madrid 2-0 at the Bernabéu."
   },
   {
     "id": 2511,
@@ -18338,9 +18300,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 1200000,
     "currentBudget": 2800000,
-    "logo": "/assets/logos/club_2511.png",
-    "historicContext": "Five-time champions nestled by the Vejle Fjord, the cradle of 1977 European Footballer of the Year Allan Simonsen.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Denmark%20-%20Superliga/Vejle%20Boldklub.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Denmark%20-%20Superliga/Vejle%20Boldklub.png",
+    "historicContext": "Five-time champions nestled by the Vejle Fjord, the cradle of 1977 European Footballer of the Year Allan Simonsen."
   },
   {
     "id": 2512,
@@ -18353,9 +18314,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 980000,
     "currentBudget": 2400000,
-    "logo": "/assets/logos/club_2512.png",
-    "historicContext": "Two-time Danish champions from north Copenhagen, famed for an extraordinarily fruitful youth academy that has continuously supplied the national team.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Lyngby%20Boldklub.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/Lyngby%20Boldklub.png",
+    "historicContext": "Two-time Danish champions from north Copenhagen, famed for an extraordinarily fruitful youth academy that has continuously supplied the national team."
   },
   {
     "id": 2513,
@@ -18368,9 +18328,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 750000,
     "currentBudget": 2200000,
-    "logo": "/assets/logos/club_2513.png",
-    "historicContext": "The sporting lighthouse of Southern Jutland based in Haderslev, lifting the 2020 Danish Cup and embodying cross-border community pride.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/S%C3%B6nderjyske%20Fodbold.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/S%C3%B6nderjyske%20Fodbold.png",
+    "historicContext": "The sporting lighthouse of Southern Jutland based in Haderslev, lifting the 2020 Danish Cup and embodying cross-border community pride."
   },
   {
     "id": 2514,
@@ -18383,9 +18342,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 620000,
     "currentBudget": 1800000,
-    "logo": "/assets/logos/club_2514.png",
-    "historicContext": "Three-time Danish champions from suburban Copenhagen, immortalized as the club where legendary goalkeeper Peter Schmeichel began his professional rise.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2023-24/Denmark%20-%20Superliga/Hvidovre%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2023-24/Denmark%20-%20Superliga/Hvidovre%20IF.png",
+    "historicContext": "Three-time Danish champions from suburban Copenhagen, immortalized as the club where legendary goalkeeper Peter Schmeichel began his professional rise."
   },
   {
     "id": 2515,
@@ -18398,9 +18356,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 680000,
     "currentBudget": 2000000,
-    "logo": "/assets/logos/club_2515.png",
-    "historicContext": "The 'Yellow Danger' (Den Gule Fare) from CASA Arena Horsens, dreaded by opponents for set-piece dominance and bruising defensive organization.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/AC%20Horsens.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Denmark%20-%20Superliga/AC%20Horsens.png",
+    "historicContext": "The 'Yellow Danger' (Den Gule Fare) from CASA Arena Horsens, dreaded by opponents for set-piece dominance and bruising defensive organization."
   },
   {
     "id": 2516,
@@ -18413,7 +18370,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 1400000,
     "currentBudget": 2200000,
-    "logo": "/assets/logos/club_2516.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fb/Esbjerg_forenede_Boldklubber_logo.png",
     "historicContext": "Five-time champions from Denmark's western oil and fishing capital, playing at Blue Water Arena with proud North Sea football tradition."
   },
   {
@@ -18427,9 +18384,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 420000,
     "currentBudget": 1500000,
-    "logo": "/assets/logos/club_2517.png",
-    "historicContext": "The historic garrison town club on the Little Belt, steady contenders known for tactical discipline and consistent promotion pushes.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Denmark%20-%20Superliga/FC%20Fredericia.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Denmark%20-%20Superliga/FC%20Fredericia.png",
+    "historicContext": "The historic garrison town club on the Little Belt, steady contenders known for tactical discipline and consistent promotion pushes."
   },
   {
     "id": 2518,
@@ -18442,7 +18398,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 450000,
     "currentBudget": 1500000,
-    "logo": "/assets/logos/club_2518.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/49/Kolding_IF_logo.svg",
     "historicContext": "Founded in 1895, representing the historic Koldinghus castle city with vibrant ambition and modern community sports backing."
   },
   {
@@ -18456,7 +18412,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 280000,
     "currentBudget": 650000,
-    "logo": "/assets/logos/club_2519.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d1/Hiller%C3%B8d_Fodbold_2017_logo.svg",
     "historicContext": "North Zealand underdogs playing beneath Frederiksborg Castle, climbing rapidly through the Danish tiers with energetic modern pressing."
   },
   {
@@ -18470,7 +18426,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 62,
     "fanBase": 520000,
     "currentBudget": 700000,
-    "logo": "/assets/logos/club_2520.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/99/Boldklubben93logo.png",
     "historicContext": "Nine-time Danish national champions founded in 1893, Østerbro's aristocratic heritage institution playing at the historic Østerbro Stadion."
   },
   {
@@ -18484,7 +18440,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 450000,
     "currentBudget": 600000,
-    "logo": "/assets/logos/club_2521.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c0/HB_Koge_logo.svg",
     "historicContext": "Formed through the union of Herfølge BK (2000 Danish champions) and Køge BK, representing Zealand with innovative player development."
   },
   {
@@ -18498,7 +18454,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 350000,
     "currentBudget": 550000,
-    "logo": "/assets/logos/club_2522.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/95/Vendsyssel_FF_logo.svg",
     "historicContext": "The northernmost professional club in Denmark based in Hjørring, representing the rugged peninsula of Vendsyssel."
   },
   {
@@ -18512,7 +18468,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 380000,
     "currentBudget": 550000,
-    "logo": "/assets/logos/club_2523.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/5a/Hobro_IK_logo.svg",
     "historicContext": "The iconic fjord fairytale of Mariager Fjord, famously rising from amateur obscurity to stunningly contest the Superliga championship playoff."
   },
   {
@@ -18526,7 +18482,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 340000,
     "currentBudget": 500000,
-    "logo": "/assets/logos/club_2524.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/50/FC_Helsing%C3%B8r_logo.svg",
     "historicContext": "Shakespeare's Elsinore represented beside Kronborg Castle, battling with seaside grit at the Helsingør Idrætspark."
   },
   {
@@ -18540,7 +18496,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 390000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_2525.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/12/N%C3%A6stved_Boldklub_logo.png",
     "historicContext": "South Zealand's green giants twice runners-up in the Danish championship (1980, 1988), boasting a rich historic pedigree."
   },
   {
@@ -18554,7 +18510,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 420000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_2526.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/ab/Fremad_Amager.png",
     "historicContext": "Amager island's beloved working-class outfit founded in 1910, famous for passionate local crowds at the Sundby Idrætspark."
   },
   {
@@ -18568,7 +18524,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 260000,
     "currentBudget": 380000,
-    "logo": "/assets/logos/club_2527.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/b6/Skive_IK_logo.svg",
     "historicContext": "The 'Yellows' of the Limfjord, serving as a dependable developmental platform for top Jutland talent since 1901."
   },
   {
@@ -18582,7 +18538,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 310000,
     "currentBudget": 400000,
-    "logo": "/assets/logos/club_2528.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/5c/Aarhus_Fremad.svg",
     "historicContext": "The cultural cult heroes of Riisvangen Stadion in northern Aarhus, adored for their community-driven roots and entertaining brand of football."
   },
   {
@@ -18596,7 +18552,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 54,
     "fanBase": 190000,
     "currentBudget": 280000,
-    "logo": "/assets/logos/club_2529.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/ff/Brabrand_IF.png",
     "historicContext": "Suburban Aarhus underdogs famed across Denmark as fearless cup giant-killers operating on amateur-level solidarity."
   },
   {
@@ -18610,9 +18566,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 55,
     "fanBase": 220000,
     "currentBudget": 320000,
-    "logo": "/assets/logos/club_2530.png",
-    "historicContext": "Funen coastal club on the Little Belt, rising through the divisions as the cradle of Danish superstar Christian Eriksen.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/3f/Middelfart_BK_logo.jpg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/3f/Middelfart_BK_logo.jpg",
+    "historicContext": "Funen coastal club on the Little Belt, rising through the divisions as the cradle of Danish superstar Christian Eriksen."
   },
   {
     "id": 2531,
@@ -18625,7 +18580,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 280000,
     "currentBudget": 340000,
-    "logo": "/assets/logos/club_2531.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/be/Nyk%C3%B8bingFCbadge.png",
     "historicContext": "Falster's premier sports club (formed from B 1901 and B 1921), representing Lolland-Falster with pride at the Lollands Bank Park."
   },
   {
@@ -18639,9 +18594,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 650000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_2532.png",
-    "historicContext": "Six-time Danish national champions founded in 1886, Valby's red-and-blue working-class monument with an unshakeable cult fanbase.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/9/9e/BK_Frem.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/9e/BK_Frem.png",
+    "historicContext": "Six-time Danish national champions founded in 1886, Valby's red-and-blue working-class monument with an unshakeable cult fanbase."
   },
   {
     "id": 2533,
@@ -18654,7 +18608,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 54,
     "fanBase": 180000,
     "currentBudget": 260000,
-    "logo": "/assets/logos/club_2533.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fb/Thisted_FC.png",
     "historicContext": "The Thy peninsula's flagbearers playing along the windy North Sea coast at the Sparekassen Thy Arena."
   },
   {
@@ -18668,7 +18622,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 160000,
     "currentBudget": 220000,
-    "logo": "/assets/logos/club_2534.png",
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/beawcm1627665522.png",
     "historicContext": "Founded in 1921 in western Jutland, celebrated for nurturing talented regional footballers in the Storå valley."
   },
   {
@@ -18682,7 +18636,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 580000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_2535.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/42/Akademisk_Boldklub_transparent_background.svg",
     "historicContext": "Nine-time Danish national champions founded by Copenhagen university students in 1889, where Nobel laureate Niels Bohr once kept goal."
   },
   {
@@ -18696,9 +18650,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 140000,
     "currentBudget": 200000,
-    "logo": "/assets/logos/club_2536.png",
-    "historicContext": "Frederiksberg's millennial grassroots sensation, growing into one of Denmark's largest membership clubs through community vibrancy.",
-    "fallbackLogo": "https://www.frederiksbergalliancen.dk/media/1751/fa-2000-logo-hvid.png"
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/djohnl1624623894.png",
+    "historicContext": "Frederiksberg's millennial grassroots sensation, growing into one of Denmark's largest membership clubs through community vibrancy."
   },
   {
     "id": 2601,
@@ -18711,9 +18664,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 81,
     "fanBase": 3200000,
     "currentBudget": 16000000,
-    "logo": "/assets/logos/club_2601.png",
-    "historicContext": "The Arctic thunder from north of the Arctic Circle, revolutionizing Scandinavian football with scintillating high-tempo attack and memorable European triumphs at Aspmyra Stadion.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Norway%20-%20Eliteserien/FK%20Bod%C3%B8%20Glimt.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Norway%20-%20Eliteserien/FK%20Bod%C3%B8%20Glimt.png",
+    "historicContext": "The Arctic thunder from north of the Arctic Circle, revolutionizing Scandinavian football with scintillating high-tempo attack and memorable European triumphs at Aspmyra Stadion."
   },
   {
     "id": 2602,
@@ -18726,9 +18678,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 79,
     "fanBase": 2600000,
     "currentBudget": 12000000,
-    "logo": "/assets/logos/club_2602.png",
-    "historicContext": "Five-time champions nestled by the Romsdalsfjord, renowned for modern European pedigree and launching the global managerial career of Ole Gunnar Solskjær and Erling Haaland.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Molde%20FK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Molde%20FK.png",
+    "historicContext": "Five-time champions nestled by the Romsdalsfjord, renowned for modern European pedigree and launching the global managerial career of Ole Gunnar Solskjær and Erling Haaland."
   },
   {
     "id": 2603,
@@ -18741,9 +18692,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 77,
     "fanBase": 3100000,
     "currentBudget": 8500000,
-    "logo": "/assets/logos/club_2603.png",
-    "historicContext": "The fiery pride of Bergen nestled between seven mountains, three-time Norwegian champions boasting one of the loudest, most intensely passionate crowds in Nordic sports.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/SK%20Brann.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/SK%20Brann.png",
+    "historicContext": "The fiery pride of Bergen nestled between seven mountains, three-time Norwegian champions boasting one of the loudest, most intensely passionate crowds in Nordic sports."
   },
   {
     "id": 2604,
@@ -18756,9 +18706,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 78,
     "fanBase": 4200000,
     "currentBudget": 8000000,
-    "logo": "/assets/logos/club_2604.png",
-    "historicContext": "Norway's supreme football royalty from Trondheim with 26 league titles, immortalized by Nils Arne Eggen's attacking philosophy and epic 1990s Champions League nights at Lerkendal.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Rosenborg%20BK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Rosenborg%20BK.png",
+    "historicContext": "Norway's supreme football royalty from Trondheim with 26 league titles, immortalized by Nils Arne Eggen's attacking philosophy and epic 1990s Champions League nights at Lerkendal."
   },
   {
     "id": 2605,
@@ -18771,9 +18720,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 2400000,
     "currentBudget": 6500000,
-    "logo": "/assets/logos/club_2605.png",
-    "historicContext": "Eight-time champions from Norway's oil capital Stavanger, backed by the roaring 'Felt O' supporters at the SR-Bank Arena.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Viking%20FK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Viking%20FK.png",
+    "historicContext": "Eight-time champions from Norway's oil capital Stavanger, backed by the roaring 'Felt O' supporters at the SR-Bank Arena."
   },
   {
     "id": 2606,
@@ -18786,9 +18734,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 1200000,
     "currentBudget": 4200000,
-    "logo": "/assets/logos/club_2606.png",
-    "historicContext": "The 'Gutan' (The Boys) playing at the world's northernmost top-flight venue, renowned for conquering sub-zero Arctic blizzards and lifting the 1986 and 1996 Norwegian Cups.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Troms%C3%B8%20IL.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Troms%C3%B8%20IL.png",
+    "historicContext": "The 'Gutan' (The Boys) playing at the world's northernmost top-flight venue, renowned for conquering sub-zero Arctic blizzards and lifting the 1986 and 1996 Norwegian Cups."
   },
   {
     "id": 2607,
@@ -18801,9 +18748,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 980000,
     "currentBudget": 3800000,
-    "logo": "/assets/logos/club_2607.png",
-    "historicContext": "The unified football model of Østfold, famous for their courageous Europa League group-stage campaign in 2018–19 under Geir Bakke.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Sarpsborg%2008%20FF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Sarpsborg%2008%20FF.png",
+    "historicContext": "The unified football model of Østfold, famous for their courageous Europa League group-stage campaign in 2018–19 under Geir Bakke."
   },
   {
     "id": 2608,
@@ -18816,9 +18762,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 73,
     "fanBase": 1900000,
     "currentBudget": 4500000,
-    "logo": "/assets/logos/club_2608.png",
-    "historicContext": "The 'Fugla' (The Birds) from Åråsen Stadion, five-time champions revered for physical, uncompromising football and the Kanari-Fansen supporter group.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Lillestr%C3%B8m%20SK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Lillestr%C3%B8m%20SK.png",
+    "historicContext": "The 'Fugla' (The Birds) from Åråsen Stadion, five-time champions revered for physical, uncompromising football and the Kanari-Fansen supporter group."
   },
   {
     "id": 2609,
@@ -18831,9 +18776,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 1150000,
     "currentBudget": 3500000,
-    "logo": "/assets/logos/club_2609.png",
-    "historicContext": "Drammen's proud two-time champions, celebrated for their golden 2013 title triumph with Martin Ødegaard making his historic senior debut at age 15.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Norway%20-%20Eliteserien/Str%C3%B8msgodset%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Norway%20-%20Eliteserien/Str%C3%B8msgodset%20IF.png",
+    "historicContext": "Drammen's proud two-time champions, celebrated for their golden 2013 title triumph with Martin Ødegaard making his historic senior debut at age 15."
   },
   {
     "id": 2610,
@@ -18846,9 +18790,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 2800000,
     "currentBudget": 5000000,
-    "logo": "/assets/logos/club_2610.png",
-    "historicContext": "The pride of eastern Oslo from the working-class Vålerenga district, five-time Norwegian champions supported by the booming 'Klanen' fan army at Intility Arena.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/V%C3%A5lerenga%20Fotball%20Elite.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/V%C3%A5lerenga%20Fotball%20Elite.png",
+    "historicContext": "The pride of eastern Oslo from the working-class Vålerenga district, five-time Norwegian champions supported by the booming 'Klanen' fan army at Intility Arena."
   },
   {
     "id": 2611,
@@ -18861,7 +18804,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 850000,
     "currentBudget": 2500000,
-    "logo": "/assets/logos/club_2611.png",
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Norway%20-%20Eliteserien/FK%20Haugesund.png",
     "historicContext": "The 'Arabians' of the windy North Sea coast in Rogaland, renowned for fierce home fortitude at the Haugesund Sparebank Arena.",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/FK%20Haugesund.png"
   },
@@ -18876,9 +18819,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 720000,
     "currentBudget": 2200000,
-    "logo": "/assets/logos/club_2612.png",
-    "historicContext": "Vestfold's whalers-turned-footballers playing at the Jotun Arena, consistently surviving and thriving through innovative tactical structure.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Sandefjord%20Fotball.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Sandefjord%20Fotball.png",
+    "historicContext": "Vestfold's whalers-turned-footballers playing at the Jotun Arena, consistently surviving and thriving through innovative tactical structure."
   },
   {
     "id": 2613,
@@ -18891,9 +18833,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 1100000,
     "currentBudget": 2600000,
-    "logo": "/assets/logos/club_2613.png",
-    "historicContext": "Norway's oldest existing football club (founded 1894 in Skien) and all-time record 12-time Norwegian Cup winners.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Norway%20-%20Eliteserien/Odds%20BK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Norway%20-%20Eliteserien/Odds%20BK.png",
+    "historicContext": "Norway's oldest existing football club (founded 1894 in Skien) and all-time record 12-time Norwegian Cup winners."
   },
   {
     "id": 2614,
@@ -18906,9 +18847,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 680000,
     "currentBudget": 2000000,
-    "logo": "/assets/logos/club_2614.png",
-    "historicContext": "The 'Kameratene' (Comrades) from the shores of Lake Mjøsa in Hamar, playing with agrarian fortitude at Briskeby Stadion.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Norway%20-%20Eliteserien/Hamarkameratene.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Norway%20-%20Eliteserien/Hamarkameratene.png",
+    "historicContext": "The 'Kameratene' (Comrades) from the shores of Lake Mjøsa in Hamar, playing with agrarian fortitude at Briskeby Stadion."
   },
   {
     "id": 2615,
@@ -18921,9 +18861,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 1650000,
     "currentBudget": 2800000,
-    "logo": "/assets/logos/club_2615.png",
-    "historicContext": "Nine-time Norwegian champions and 11-time cup winners, the legendary 'Aristocrats' of Norwegian football returned to top-flight majesty.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Fredrikstad%20FK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Fredrikstad%20FK.png",
+    "historicContext": "Nine-time Norwegian champions and 11-time cup winners, the legendary 'Aristocrats' of Norwegian football returned to top-flight majesty."
   },
   {
     "id": 2616,
@@ -18936,9 +18875,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 65,
     "fanBase": 450000,
     "currentBudget": 1600000,
-    "logo": "/assets/logos/club_2616.png",
-    "historicContext": "The 'Kåffa' miracle club from Ekeberg, rising from a modest YMCA youth community into the Eliteserien with captivating attacking joy.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/KFUM-Kameratene%20Oslo.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/KFUM-Kameratene%20Oslo.png",
+    "historicContext": "The 'Kåffa' miracle club from Ekeberg, rising from a modest YMCA youth community into the Eliteserien with captivating attacking joy."
   },
   {
     "id": 2617,
@@ -18951,9 +18889,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 620000,
     "currentBudget": 1900000,
-    "logo": "/assets/logos/club_2617.png",
-    "historicContext": "The 'Uglan' (Owls) from the cliffside Atlantic coast town of Kristiansund, built through unity to punch relentlessly above their weight.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Kristiansund%20BK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Kristiansund%20BK.png",
+    "historicContext": "The 'Uglan' (Owls) from the cliffside Atlantic coast town of Kristiansund, built through unity to punch relentlessly above their weight."
   },
   {
     "id": 2618,
@@ -18966,9 +18903,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 1100000,
     "currentBudget": 2200000,
-    "logo": "/assets/logos/club_2618.png",
-    "historicContext": "The orange-and-blue pride of the Art Nouveau port of Ålesund, two-time Norwegian Cup winners playing at the Color Line Stadion.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Aalesunds%20FK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Norway%20-%20Eliteserien/Aalesunds%20FK.png",
+    "historicContext": "The orange-and-blue pride of the Art Nouveau port of Ålesund, two-time Norwegian Cup winners playing at the Color Line Stadion."
   },
   {
     "id": 2619,
@@ -18981,9 +18917,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 520000,
     "currentBudget": 750000,
-    "logo": "/assets/logos/club_2619.png",
-    "historicContext": "The famous fjord village institution of Sognefjorden, renowned as Norway's premier talent incubator and 1976 Norwegian Cup finalists.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/b/b5/SogndalFotball.png?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b5/SogndalFotball.png",
+    "historicContext": "The famous fjord village institution of Sognefjorden, renowned as Norway's premier talent incubator and 1976 Norwegian Cup finalists."
   },
   {
     "id": 2620,
@@ -18996,7 +18931,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 62,
     "fanBase": 450000,
     "currentBudget": 680000,
-    "logo": "/assets/logos/club_2620.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/0d/Kongsvinger_Il.svg",
     "historicContext": "The 'Vinger' from the fortress town of Kongsvinger, 1992 league runners-up who famously drew 1-1 against Juventus in Europe."
   },
   {
@@ -19010,9 +18945,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 1150000,
     "currentBudget": 800000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/57/Start_Kristiansand_Logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/57/Start_Kristiansand_Logo.svg",
     "historicContext": "Two-time Norwegian champions (1978, 1980) from sunny Kristiansand on the southern coast, playing at the Sør Arena.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/5/57/Start_Kristiansand_Logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/5/57/Start_Kristiansand_Logo.svg"
   },
   {
     "id": 2622,
@@ -19025,9 +18960,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 380000,
     "currentBudget": 550000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Ranheim_IL_logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Ranheim_IL_logo.svg",
     "historicContext": "The blue-and-white community sensation from eastern Trondheim, reaching the Eliteserien on a semi-professional spirit.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Ranheim_IL_logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Ranheim_IL_logo.svg"
   },
   {
     "id": 2623,
@@ -19040,9 +18975,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 420000,
     "currentBudget": 550000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6f/Mjondalen_IF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6f/Mjondalen_IF_logo.svg",
     "historicContext": "The brown-shirted cult heroes of Nedre Eiker, three-time Norwegian Cup winners famous for defeating Werder Bremen away in Europe.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6f/Mjondalen_IF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6f/Mjondalen_IF_logo.svg"
   },
   {
     "id": 2624,
@@ -19055,9 +18990,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 280000,
     "currentBudget": 450000,
-    "logo": "/assets/logos/club_2624.png",
-    "historicContext": "Industrial munitions town club from Toten, legendary across Norway for churning out resilient lower-tier competitive spirit.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/3/38/RaufossFotball.png?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/38/RaufossFotball.png",
+    "historicContext": "Industrial munitions town club from Toten, legendary across Norway for churning out resilient lower-tier competitive spirit."
   },
   {
     "id": 2625,
@@ -19070,9 +19004,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 620000,
     "currentBudget": 600000,
-    "logo": "/assets/logos/club_2625.png",
-    "historicContext": "The 1987 Norwegian Cup winners from the Jæren agricultural heartland, the boyhood cradle of superstar striker Erling Haaland.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/8/87/Grafikk%2CBryneplassering76til25ny.png?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/87/Grafikk%2CBryneplassering76til25ny.png",
+    "historicContext": "The 1987 Norwegian Cup winners from the Jæren agricultural heartland, the boyhood cradle of superstar striker Erling Haaland."
   },
   {
     "id": 2626,
@@ -19085,9 +19018,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 480000,
     "currentBudget": 480000,
-    "logo": "/assets/logos/club_2626.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/06/Moss_FK_logo.svg",
     "historicContext": "Champions of Norway in 1987 and 1983 Cup winners, the yellow-and-blacks from the Oslofjord celebrated for their golden 1980s generation.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/13/Moss_FK.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/13/Moss_FK.png"
   },
   {
     "id": 2627,
@@ -19100,9 +19033,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 390000,
     "currentBudget": 450000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/d/d6/Sandnes_Ulf_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/d6/Sandnes_Ulf_logo.svg",
     "historicContext": "Rogaland's light-blue contenders based in Sandnes, playing at the modern Øster Hus Arena in the intense local derby against Viking.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/d/d6/Sandnes_Ulf_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/d/d6/Sandnes_Ulf_logo.svg"
   },
   {
     "id": 2628,
@@ -19115,9 +19048,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 260000,
     "currentBudget": 380000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Asane_Fotball_logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Asane_Fotball_logo.svg",
     "historicContext": "Bergen's northern suburban outfit playing in striking orange at Åsane Arena, known for progressive ball retention.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Asane_Fotball_logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Asane_Fotball_logo.svg"
   },
   {
     "id": 2629,
@@ -19145,9 +19078,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 55,
     "fanBase": 210000,
     "currentBudget": 340000,
-    "logo": "/assets/logos/club_2630.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/41/Egersunds_IK_logo.svg",
     "historicContext": "The 'Tigrene' (Tigers) from coastal Dalane, rising into the second tier with an exhilarating underdog spirit at B&G Parken.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/cd/Egersunds_IK_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/cd/Egersunds_IK_logo.png"
   },
   {
     "id": 2631,
@@ -19190,9 +19123,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 57,
     "fanBase": 450000,
     "currentBudget": 380000,
-    "logo": "/assets/logos/club_2633.svg",
-    "historicContext": "Champions of Norway in 1966 and eight-time cup winners, the Nordre Åsen academy titan that nurtured generations of Norwegian national players.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Skeid-logo.svg?utm_source=no.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2b/Skeid-logo.svg",
+    "historicContext": "Champions of Norway in 1966 and eight-time cup winners, the Nordre Åsen academy titan that nurtured generations of Norwegian national players."
   },
   {
     "id": 2634,
@@ -19205,9 +19137,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 180000,
     "currentBudget": 260000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/3/39/Notodden_FK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/39/Notodden_FK_logo.svg",
     "historicContext": "Telemark's industrial heartland club playing beside the Heddalsvatnet lake at the Idrettsparken.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/39/Notodden_FK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/39/Notodden_FK_logo.svg"
   },
   {
     "id": 2635,
@@ -19220,9 +19152,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 53,
     "fanBase": 190000,
     "currentBudget": 260000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/8/8c/SK_Vard_Haugesund_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/8c/SK_Vard_Haugesund_logo.svg",
     "historicContext": "Twice Norwegian Cup finalists (1962, 1975) from Haugesund, carrying over a century of traditional red-and-blue heritage.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/8c/SK_Vard_Haugesund_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/8c/SK_Vard_Haugesund_logo.svg"
   },
   {
     "id": 2636,
@@ -19235,9 +19167,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 52,
     "fanBase": 160000,
     "currentBudget": 240000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/46/Tromsdalen_UIL_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/46/Tromsdalen_UIL_logo.svg",
     "historicContext": "The 'TUIL' community stalwart playing right across the Tromsø Sound below the Arctic Cathedral, celebrated for local youth development.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/46/Tromsdalen_UIL_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/46/Tromsdalen_UIL_logo.svg"
   },
   {
     "id": 2701,
@@ -19250,9 +19182,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 82,
     "fanBase": 4800000,
     "currentBudget": 20000000,
-    "logo": "/assets/logos/club_2701.png",
-    "historicContext": "The sky-blue dynasty of Scania and 1979 European Cup finalists, all-time record 23-time Swedish champions where Zlatan Ibrahimović emerged into world stardom.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Malm%C3%B6%20FF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Malm%C3%B6%20FF.png",
+    "historicContext": "The sky-blue dynasty of Scania and 1979 European Cup finalists, all-time record 23-time Swedish champions where Zlatan Ibrahimović emerged into world stardom."
   },
   {
     "id": 2702,
@@ -19265,9 +19196,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 78,
     "fanBase": 3900000,
     "currentBudget": 8500000,
-    "logo": "/assets/logos/club_2702.png",
-    "historicContext": "Allmänna Idrottsklubben, Stockholm's black-and-yellow colossus playing at the National Stadium (Strawberry Arena), 12-time champions backed by Scandinavia's fiercest ultras.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/AIK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/AIK.png",
+    "historicContext": "Allmänna Idrottsklubben, Stockholm's black-and-yellow colossus playing at the National Stadium (Strawberry Arena), 12-time champions backed by Scandinavia's fiercest ultras."
   },
   {
     "id": 2703,
@@ -19280,9 +19210,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 77,
     "fanBase": 3400000,
     "currentBudget": 8500000,
-    "logo": "/assets/logos/club_2703.png",
-    "historicContext": "The 'Blåränderna' (Blue Stripes) of Stockholm, 12-time champions founded on Djurgården island in 1891 and modern UEFA Conference League knockout contenders at Tele2 Arena.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Djurg%C3%A5rdens%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Djurg%C3%A5rdens%20IF.png",
+    "historicContext": "The 'Blåränderna' (Blue Stripes) of Stockholm, 12-time champions founded on Djurgården island in 1891 and modern UEFA Conference League knockout contenders at Tele2 Arena."
   },
   {
     "id": 2704,
@@ -19295,9 +19224,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 76,
     "fanBase": 3500000,
     "currentBudget": 8000000,
-    "logo": "/assets/logos/club_2704.png",
-    "historicContext": "Södermalm's bohemian cult superpower, beloved for Scandinavia's highest attendance averages, sambatakt atmosphere, and their historic 2001 Allsvenskan championship.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Hammarby%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Hammarby%20IF.png",
+    "historicContext": "Södermalm's bohemian cult superpower, beloved for Scandinavia's highest attendance averages, sambatakt atmosphere, and their historic 2001 Allsvenskan championship."
   },
   {
     "id": 2705,
@@ -19310,9 +19238,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 1400000,
     "currentBudget": 7500000,
-    "logo": "/assets/logos/club_2705.png",
-    "historicContext": "The 'Wasps' from Hisingen island in Gothenburg, 2022 Allsvenskan champions organizers of the world-famous Gothia Cup and creators of scintillating attacking football.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/BK%20H%C3%A4cken.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/BK%20H%C3%A4cken.png",
+    "historicContext": "The 'Wasps' from Hisingen island in Gothenburg, 2022 Allsvenskan champions organizers of the world-famous Gothia Cup and creators of scintillating attacking football."
   },
   {
     "id": 2706,
@@ -19325,9 +19252,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 1650000,
     "currentBudget": 6500000,
-    "logo": "/assets/logos/club_2706.png",
-    "historicContext": "Six-time champions from the textile capital of Borås, famed for blistering synthetic-surface transition play at the Borås Arena and legendary European nights.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IF%20Elfsborg.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IF%20Elfsborg.png",
+    "historicContext": "Six-time champions from the textile capital of Borås, famed for blistering synthetic-surface transition play at the Borås Arena and legendary European nights."
   },
   {
     "id": 2707,
@@ -19340,9 +19266,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 77,
     "fanBase": 3800000,
     "currentBudget": 6000000,
-    "logo": "/assets/logos/club_2707.png",
-    "historicContext": "The 'Blåvitt' (Blue-White) 18-time champions and the only Nordic club to win European silverware, lifting the UEFA Cup twice under Sven-Göran Eriksson in 1982 and 1987.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IFK%20G%C3%B6teborg.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IFK%20G%C3%B6teborg.png",
+    "historicContext": "The 'Blåvitt' (Blue-White) 18-time champions and the only Nordic club to win European silverware, lifting the UEFA Cup twice under Sven-Göran Eriksson in 1982 and 1987."
   },
   {
     "id": 2708,
@@ -19355,9 +19280,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 73,
     "fanBase": 1700000,
     "currentBudget": 4500000,
-    "logo": "/assets/logos/club_2708.png",
-    "historicContext": "The 'Peking' 13-time Swedish champions from the industrial landscape of Östergötland, famed for their golden 1940s-60s era and dramatic 2015 title win.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Sweden%20-%20Allsvenskan/IFK%20Norrk%C3%B6ping.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Sweden%20-%20Allsvenskan/IFK%20Norrk%C3%B6ping.png",
+    "historicContext": "The 'Peking' 13-time Swedish champions from the industrial landscape of Östergötland, famed for their golden 1940s-60s era and dramatic 2015 title win."
   },
   {
     "id": 2709,
@@ -19370,9 +19294,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 950000,
     "currentBudget": 3500000,
-    "logo": "/assets/logos/club_2709.png",
-    "historicContext": "The red-shirted Småland champions of 2008 playing at Guldfågeln Arena, renowned for cultivating the Elm brothers and technical precision.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Kalmar%20FF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Kalmar%20FF.png",
+    "historicContext": "The red-shirted Småland champions of 2008 playing at Guldfågeln Arena, renowned for cultivating the Elm brothers and technical precision."
   },
   {
     "id": 2710,
@@ -19385,9 +19308,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 880000,
     "currentBudget": 3200000,
-    "logo": "/assets/logos/club_2710.png",
-    "historicContext": "Uppsala's historic university city club playing at Studenternas IP, loved for fearless possession-based football.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IK%20Sirius.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IK%20Sirius.png",
+    "historicContext": "Uppsala's historic university city club playing at Studenternas IP, loved for fearless possession-based football."
   },
   {
     "id": 2711,
@@ -19400,9 +19322,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 620000,
     "currentBudget": 3000000,
-    "logo": "/assets/logos/club_2711.png",
-    "historicContext": "The fishing village miracle of Listerlandet in Blekinge, confounding big-city budget gaps at Strandvallen with impenetrable collective defense.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Mj%C3%A4llby%20AIF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Mj%C3%A4llby%20AIF.png",
+    "historicContext": "The fishing village miracle of Listerlandet in Blekinge, confounding big-city budget gaps at Strandvallen with impenetrable collective defense."
   },
   {
     "id": 2712,
@@ -19415,9 +19336,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 1100000,
     "currentBudget": 2800000,
-    "logo": "/assets/logos/club_2712.png",
-    "historicContext": "Four-time champions of Sweden playing along the Nissan River at Örjans Vall, famed for launching Roy Hodgson's coaching revolution and Freddie Ljungberg.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Halmstads%20BK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Halmstads%20BK.png",
+    "historicContext": "Four-time champions of Sweden playing along the Nissan River at Örjans Vall, famed for launching Roy Hodgson's coaching revolution and Freddie Ljungberg."
   },
   {
     "id": 2713,
@@ -19430,9 +19350,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 450000,
     "currentBudget": 2200000,
-    "logo": "/assets/logos/club_2713.png",
-    "historicContext": "Småland's small-town prodigy club playing at Finnvedsvallen, renowned throughout Scandinavia as an elite developmental hub.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Sweden%20-%20Allsvenskan/IFK%20V%C3%A4rnamo.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Sweden%20-%20Allsvenskan/IFK%20V%C3%A4rnamo.png",
+    "historicContext": "Småland's small-town prodigy club playing at Finnvedsvallen, renowned throughout Scandinavia as an elite developmental hub."
   },
   {
     "id": 2714,
@@ -19445,9 +19364,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 720000,
     "currentBudget": 2200000,
-    "logo": "/assets/logos/club_2714.png",
-    "historicContext": "The steel mill village club of Värmland, 1993 Swedish Cup champions and the revered birthplace of Gunnar Nordahl and Sven-Göran Eriksson's managerial origins.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Degerfors%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/Degerfors%20IF.png",
+    "historicContext": "The steel mill village club of Värmland, 1993 Swedish Cup champions and the revered birthplace of Gunnar Nordahl and Sven-Göran Eriksson's managerial origins."
   },
   {
     "id": 2715,
@@ -19460,9 +19378,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 1400000,
     "currentBudget": 2600000,
-    "logo": "/assets/logos/club_2715.png",
-    "historicContext": "Four-time champions of Sweden, the 'Makrillarna' (Mackerels) of Gothenburg are one of Sweden's original romantic working-class football cults.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/GAIS.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/GAIS.png",
+    "historicContext": "Four-time champions of Sweden, the 'Makrillarna' (Mackerels) of Gothenburg are one of Sweden's original romantic working-class football cults."
   },
   {
     "id": 2716,
@@ -19475,9 +19392,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 680000,
     "currentBudget": 2100000,
-    "logo": "/assets/logos/club_2716.png",
-    "historicContext": "The green-and-white pride of Lake Mälaren founded in 1904, renowned for their elite bandy culture and developing Victor Lindelöf.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/V%C3%A4ster%C3%A5s%20SK.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/V%C3%A4ster%C3%A5s%20SK.png",
+    "historicContext": "The green-and-white pride of Lake Mälaren founded in 1904, renowned for their elite bandy culture and developing Victor Lindelöf."
   },
   {
     "id": 2717,
@@ -19490,9 +19406,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 1150000,
     "currentBudget": 2400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4a/Orebro_SK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4a/Orebro_SK_logo.svg",
     "historicContext": "The 'Sportklubben' from the banks of the Svartån river, playing at Behrn Arena with deep Allsvenskan tradition.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/4a/Orebro_SK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/4a/Orebro_SK_logo.svg"
   },
   {
     "id": 2718,
@@ -19505,9 +19421,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 1950000,
     "currentBudget": 2600000,
-    "logo": "/assets/logos/club_2718.png",
-    "historicContext": "Five-time champions from the shores of the Öresund, immortalized by Henrik Larsson and their sensational 2000 Champions League victory over Inter Milan at Olympia.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Sweden%20-%20Allsvenskan/Helsingborgs%20IF.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Sweden%20-%20Allsvenskan/Helsingborgs%20IF.png",
+    "historicContext": "Five-time champions from the shores of the Öresund, immortalized by Henrik Larsson and their sensational 2000 Champions League victory over Inter Milan at Olympia."
   },
   {
     "id": 2719,
@@ -19520,9 +19435,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 820000,
     "currentBudget": 750000,
-    "logo": "/assets/logos/club_2719.png",
-    "historicContext": "Four-time Swedish champions from Växjö, famously winning the 1968 Allsvenskan title in their very first season after promotion.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/25/%C3%96sters_IF_Logo.png?utm_source=sv.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/25/%C3%96sters_IF_Logo.png",
+    "historicContext": "Four-time Swedish champions from Växjö, famously winning the 1968 Allsvenskan title in their very first season after promotion."
   },
   {
     "id": 2720,
@@ -19535,9 +19449,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 650000,
     "currentBudget": 680000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/36/Landskrona_BoIS.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/3/36/Landskrona_BoIS.svg",
     "historicContext": "The black-and-white striped pride of the Scania coastline, 1972 Swedish Cup winners playing at the classic Landskrona IP.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/3/36/Landskrona_BoIS.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/3/36/Landskrona_BoIS.svg"
   },
   {
     "id": 2721,
@@ -19550,9 +19464,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 280000,
     "currentBudget": 500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/5/5c/Utsiktens_BK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/5c/Utsiktens_BK_logo.svg",
     "historicContext": "Gothenburg cliffside club from Näset, storming into Superettan contention through resolute blue-collar teamwork.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/5c/Utsiktens_BK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/5c/Utsiktens_BK_logo.svg"
   },
   {
     "id": 2722,
@@ -19565,9 +19479,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 350000,
     "currentBudget": 520000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/63/Sandvikens_IF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/63/Sandvikens_IF_logo.svg",
     "historicContext": "Historic industrial iron-town champions from Gästrikland who spent 21 seasons in Allsvenskan, playing at Jernvallen.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/63/Sandvikens_IF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/63/Sandvikens_IF_logo.svg"
   },
   {
     "id": 2723,
@@ -19580,9 +19494,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 450000,
     "currentBudget": 580000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/71/Ik_Brage.png?utm_source=sv.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/71/Ik_Brage.png",
     "historicContext": "The green-and-white pride of Dalarna based in Borlänge, reaching three Swedish Cup finals and UEFA Cup adventures at Domnarvsvallen.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/7/71/Ik_Brage.png?utm_source=sv.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/7/71/Ik_Brage.png"
   },
   {
     "id": 2724,
@@ -19595,9 +19509,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 520000,
     "currentBudget": 580000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/8/87/Trelleborgs_FF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/87/Trelleborgs_FF_logo.svg",
     "historicContext": "Sweden's southernmost professional club, famous for eliminating Blackburn Rovers from the 1994 UEFA Cup.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/87/Trelleborgs_FF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/87/Trelleborgs_FF_logo.svg"
   },
   {
     "id": 2725,
@@ -19610,9 +19524,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 59,
     "fanBase": 390000,
     "currentBudget": 460000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/9/9d/Gefle_IF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/9d/Gefle_IF_logo.svg",
     "historicContext": "Founded in 1882, one of Sweden's oldest sporting associations playing at the Gavlevallen on the Gulf of Bothnia.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/9/9d/Gefle_IF_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/9/9d/Gefle_IF_logo.svg"
   },
   {
     "id": 2726,
@@ -19625,9 +19539,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 950000,
     "currentBudget": 650000,
-    "logo": "/assets/logos/club_2726.png",
-    "historicContext": "Sweden's pioneering football club (founded 1887 in Gothenburg), winning the inaugural Swedish championship in 1896 and 12 national titles overall.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/%C3%96rgryte%20IS.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/%C3%96rgryte%20IS.png",
+    "historicContext": "Sweden's pioneering football club (founded 1887 in Gothenburg), winning the inaugural Swedish championship in 1896 and 12 national titles overall."
   },
   {
     "id": 2727,
@@ -19640,9 +19553,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 61,
     "fanBase": 620000,
     "currentBudget": 550000,
-    "logo": "/assets/logos/club_2727.png",
-    "historicContext": "The 'Giffarna' (Patriots) of the northern sawmill coast, representing Medelpad with resilient pride at NP3 Arena.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Sweden%20-%20Allsvenskan/GIF%20Sundsvall.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Sweden%20-%20Allsvenskan/GIF%20Sundsvall.png",
+    "historicContext": "The 'Giffarna' (Patriots) of the northern sawmill coast, representing Medelpad with resilient pride at NP3 Arena."
   },
   {
     "id": 2728,
@@ -19655,9 +19567,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 56,
     "fanBase": 240000,
     "currentBudget": 350000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e3/Skovde_AIK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e3/Skovde_AIK_logo.svg",
     "historicContext": "Västergötland underdogs from Södermalms IP, battling against financial odds to challenge the Superettan elite.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/e/e3/Skovde_AIK_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/e/e3/Skovde_AIK_logo.svg"
   },
   {
     "id": 2729,
@@ -19670,9 +19582,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 420000,
     "currentBudget": 480000,
-    "logo": "/assets/logos/club_2729.png",
-    "historicContext": "Halland's green-and-black seaside heroes from Påskbergsvallen, famed for their historic four-year Allsvenskan top-flight adventure under Joakim Persson.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Sweden%20-%20Allsvenskan/Varbergs%20BoIS.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Sweden%20-%20Allsvenskan/Varbergs%20BoIS.png",
+    "historicContext": "Halland's green-and-black seaside heroes from Påskbergsvallen, famed for their historic four-year Allsvenskan top-flight adventure under Joakim Persson."
   },
   {
     "id": 2730,
@@ -19685,9 +19596,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 60,
     "fanBase": 510000,
     "currentBudget": 480000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/8e/J%C3%B6nkpings_S%C3%B6dra_IFs_Emblem.jpg?utm_source=sv.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/8e/J%C3%B6nkpings_S%C3%B6dra_IFs_Emblem.jpg",
     "historicContext": "The 'Green Machines' playing on the shores of Lake Vättern at Stadsparksvallen, Allsvenskan runners-up in 1950.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/8/8e/J%C3%B6nkpings_S%C3%B6dra_IFs_Emblem.jpg?utm_source=sv.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/8/8e/J%C3%B6nkpings_S%C3%B6dra_IFs_Emblem.jpg"
   },
   {
     "id": 2731,
@@ -19700,9 +19611,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 58,
     "fanBase": 320000,
     "currentBudget": 400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/8/88/AFC_Eskilstuna_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/88/AFC_Eskilstuna_logo.svg",
     "historicContext": "Södermanland contenders who reached the 2019 Swedish Cup final, playing at the Tunavallen ground.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/88/AFC_Eskilstuna_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/88/AFC_Eskilstuna_logo.svg"
   },
   {
     "id": 2732,
@@ -19730,9 +19641,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 55,
     "fanBase": 220000,
     "currentBudget": 320000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/60/FC_Trollh%C3%A4ttan_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/60/FC_Trollh%C3%A4ttan_logo.svg",
     "historicContext": "Representing the waterfall and cinema city of Trollhättan along the Göta River at Edsborgs IP.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/60/FC_Trollh%C3%A4ttan_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/60/FC_Trollh%C3%A4ttan_logo.svg"
   },
   {
     "id": 2734,
@@ -19745,9 +19656,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 54,
     "fanBase": 210000,
     "currentBudget": 300000,
-    "logo": "/assets/logos/club_2734.svg",
-    "historicContext": "The 'Krubban' from the historic university town of Lund in Scania, founded in 1919 and celebrated for exceptional grassroots education.",
-    "fallbackLogo": "https://irp.cdn-website.com/acdbd026/dms3rep/multi/mobile/626652fb6c3c0ab6ee2d8054_logo.svg"
+    "logo": "https://irp.cdn-website.com/acdbd026/dms3rep/multi/mobile/626652fb6c3c0ab6ee2d8054_logo.svg",
+    "historicContext": "The 'Krubban' from the historic university town of Lund in Scania, founded in 1919 and celebrated for exceptional grassroots education."
   },
   {
     "id": 2735,
@@ -19760,9 +19670,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 55,
     "fanBase": 190000,
     "currentBudget": 320000,
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/10/Nordic_United_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/10/Nordic_United_FC_logo.svg",
     "historicContext": "Södertälje's fast-rising multicultural phenomenon, achieving back-to-back promotions through electric offensive rhythm.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/10/Nordic_United_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/10/Nordic_United_FC_logo.svg"
   },
   {
     "id": 2736,
@@ -19775,9 +19685,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 65,
     "fanBase": 680000,
     "currentBudget": 800000,
-    "logo": "/assets/logos/club_2736.png",
-    "historicContext": "Europe's largest football club by active teams (over 250 teams and 4,000 players), Western Stockholm's world-renowned talent factory producing Dejan Kulusevski and Viktor Gyökeres.",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IF%20Brommapojkarna.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Sweden%20-%20Allsvenskan/IF%20Brommapojkarna.png",
+    "historicContext": "Europe's largest football club by active teams (over 250 teams and 4,000 players), Western Stockholm's world-renowned talent factory producing Dejan Kulusevski and Viktor Gyökeres."
   },
   {
     "id": 2801,
@@ -19790,9 +19699,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 8500000,
     "currentBudget": 3500000,
-    "logo": "/assets/logos/club_2801.png",
-    "historicContext": "The 'Maung Bandung' (Blue Tigers) of West Java, eight-time national champions backed by the colossal 'Bobotoh' supporters army at the Gelora Bandung Lautan Api Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/0/0d/Logo_Persib_Bandung.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/id/0/0d/Logo_Persib_Bandung.png",
+    "historicContext": "The 'Maung Bandung' (Blue Tigers) of West Java, eight-time national champions backed by the colossal 'Bobotoh' supporters army at the Gelora Bandung Lautan Api Stadium."
   },
   {
     "id": 2802,
@@ -19805,9 +19713,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 8200000,
     "currentBudget": 3200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/9/94/Persija_Jakarta_logo.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/9/94/Persija_Jakarta_logo.png",
     "historicContext": "The 'Macan Kemayoran' (Kemayoran Tigers) of the Indonesian capital, 11-time record national champions supported by the thunderous 'The Jakmania' ultras.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/9/94/Persija_Jakarta_logo.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/9/94/Persija_Jakarta_logo.png"
   },
   {
     "id": 2803,
@@ -19820,9 +19728,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 73,
     "fanBase": 3800000,
     "currentBudget": 2800000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/5/5e/Bali_United_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/5/5e/Bali_United_logo.svg",
     "historicContext": "The 'Serdadu Tridatu' (Tridatu Warriors) of Gianyar, back-to-back Liga 1 champions (2019, 2021–22) and Indonesia's first publicly traded sports club at Kapten I Wayan Dipta Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/5/5e/Bali_United_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/5/5e/Bali_United_logo.svg"
   },
   {
     "id": 2804,
@@ -19835,9 +19743,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 3200000,
     "currentBudget": 2500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Logo_PSM_Makasar_Baru.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Logo_PSM_Makasar_Baru.png",
     "historicContext": "Founded in 1915, the oldest active football club in Indonesia and Southeast Asia, 'Juku Eja' (The Red Fish) champions celebrated for fearless Bugis-Makassar warrior spirit.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Logo_PSM_Makasar_Baru.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Logo_PSM_Makasar_Baru.png"
   },
   {
     "id": 2805,
@@ -19850,9 +19758,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 73,
     "fanBase": 6500000,
     "currentBudget": 2400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/a/a1/Persebaya_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/a/a1/Persebaya_logo.svg",
     "historicContext": "The 'Bajul Ijo' (Green Crocodiles) of East Java, eight-time national champions backed by the immortal 'Bonek' supporters at the gargantuan Gelora Bung Tomo Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/a/a1/Persebaya_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/a/a1/Persebaya_logo.svg"
   },
   {
     "id": 2806,
@@ -19865,9 +19773,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 4500000,
     "currentBudget": 2200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/4/40/Logo_Arema_FC_2017_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/4/40/Logo_Arema_FC_2017_logo.svg",
     "historicContext": "The 'Singo Edan' (Mad Lions) of Malang, legendary champions and three-time Piala Presiden winners backed by the passionate 'Aremania' collective.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/4/40/Logo_Arema_FC_2017_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/4/40/Logo_Arema_FC_2017_logo.svg"
   },
   {
     "id": 2807,
@@ -19880,9 +19788,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 1900000,
     "currentBudget": 2200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/4/4d/Logo_Borneo_FC.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/4/4d/Logo_Borneo_FC.svg",
     "historicContext": "The 'Pesut Etam' (Mahakam River Dolphins) of East Kalimantan, known for modern club management, tactical dynamism, and regular continental qualification pushes.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/4/4d/Logo_Borneo_FC.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/4/4d/Logo_Borneo_FC.svg"
   },
   {
     "id": 2808,
@@ -19895,9 +19803,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 1800000,
     "currentBudget": 1800000,
-    "logo": "/assets/logos/club_2808.png",
-    "historicContext": "The 'Laskar Sapeh Kerrab' (Bull Racing Warriors) uniting the island of Madura, feared for their fierce home fortress at Gelora Ratu Pamelingan.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/8/8a/Madura_United_FC.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/id/8/8a/Madura_United_FC.png",
+    "historicContext": "The 'Laskar Sapeh Kerrab' (Bull Racing Warriors) uniting the island of Madura, feared for their fierce home fortress at Gelora Ratu Pamelingan."
   },
   {
     "id": 2809,
@@ -19910,9 +19817,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 1600000,
     "currentBudget": 1500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/c/cd/Logo_Persik_Kediri.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/c/cd/Logo_Persik_Kediri.png",
     "historicContext": "The 'Macan Putih' (White Tigers) of East Java, two-time national champions (2003, 2006) revered for legendary underdog championship campaigns.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/c/cd/Logo_Persik_Kediri.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/c/cd/Logo_Persik_Kediri.png"
   },
   {
     "id": 2810,
@@ -19925,9 +19832,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 2400000,
     "currentBudget": 1600000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/f/f5/PSIS_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/f/f5/PSIS_logo.svg",
     "historicContext": "The 'Laskar Mahesa Jenar' representing Central Java's coastal capital, 1999 national champions backed by the 'Panser Biru' at the Jatidiri Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/f/f5/PSIS_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/f/f5/PSIS_logo.svg"
   },
   {
     "id": 2811,
@@ -19940,9 +19847,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 1100000,
     "currentBudget": 1800000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/5/53/Dewa_United_FC.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/5/53/Dewa_United_FC.png",
     "historicContext": "Banten's ambitious 'Tangsel Warriors' founded in 2021, assembling high-caliber international recruits and elite training complexes.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/5/53/Dewa_United_FC.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/5/53/Dewa_United_FC.png"
   },
   {
     "id": 2812,
@@ -19955,9 +19862,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 2200000,
     "currentBudget": 1400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/c/c9/PSS_Sleman_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/c/c9/PSS_Sleman_logo.svg",
     "historicContext": "The 'Super Elang Jawa' (Super Javan Hawk-Eagle) from Yogyakarta, renowned across Asia for the mesmerizing tifos of the Brigata Curva Sud (BCS).",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/c/c9/PSS_Sleman_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/c/c9/PSS_Sleman_logo.svg"
   },
   {
     "id": 2813,
@@ -19970,9 +19877,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 1500000,
     "currentBudget": 1300000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/9/95/Persita_logo_%282020%29.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/9/95/Persita_logo_%282020%29.svg",
     "historicContext": "The 'Pendekar Cisadane' (Warriors of Cisadane River) from Banten, twice national league runners-up playing at the Indomilk Arena.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/9/95/Persita_logo_%282020%29.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/9/95/Persita_logo_%282020%29.svg"
   },
   {
     "id": 2814,
@@ -19985,9 +19892,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 2600000,
     "currentBudget": 1500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/d/d6/Persis_Solo_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/d/d6/Persis_Solo_logo.svg",
     "historicContext": "Seven-time historic champions of Indonesia from the royal city of Surakarta (Solo), founded in 1923 and reborn at the historic Manahan Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/d/d6/Persis_Solo_logo.svg?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/d/d6/Persis_Solo_logo.svg"
   },
   {
     "id": 2815,
@@ -20000,9 +19907,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 1400000,
     "currentBudget": 1200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Barito_Putera_logo.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Barito_Putera_logo.png",
     "historicContext": "South Kalimantan's beloved 'Laskar Antasari' based in Banjarmasin along the Barito River, carrying over 35 years of dedicated provincial pride.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Barito_Putera_logo.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/b/b8/Barito_Putera_logo.png"
   },
   {
     "id": 2816,
@@ -20015,9 +19922,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 1700000,
     "currentBudget": 1200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/1/1e/Semen_Padang_FC.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/1/1e/Semen_Padang_FC.png",
     "historicContext": "The 'Kabau Sirah' (Red Water Buffalo) of West Sumatra, 2011–12 Indonesian Premier League champions and AFC Cup quarter-finalists at Haji Agus Salim Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/1/1e/Semen_Padang_FC.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/1/1e/Semen_Padang_FC.png"
   },
   {
     "id": 2817,
@@ -20030,9 +19937,8 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 750000,
     "currentBudget": 950000,
-    "logo": "/assets/logos/club_2817.png",
-    "historicContext": "The 'Laskar Kie Raha' representing North Maluku's historic spice islands, bringing joyful Moluccan football dynamism to Indonesia's top flight.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/e/e8/Java_United_FC.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/53/Malut_United_Football_Club.png",
+    "historicContext": "The 'Laskar Kie Raha' representing North Maluku's historic spice islands, bringing joyful Moluccan football dynamism to Indonesia's top flight."
   },
   {
     "id": 2818,
@@ -20045,9 +19951,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 680000,
     "currentBudget": 950000,
-    "logo": "https://upload.wikimedia.org/wikipedia/id/9/9b/Logo_PSBS_Biak_baru.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/id/9/9b/Logo_PSBS_Biak_baru.png",
     "historicContext": "The 'Badai Pasifik' (Pacific Storm) from the island of Biak in Papua, winning the 2023–24 Liga 2 title with unstoppable attacking power.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/9/9b/Logo_PSBS_Biak_baru.png?utm_source=id.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/id/9/9b/Logo_PSBS_Biak_baru.png"
   },
   {
     "id": 2901,
@@ -20060,9 +19966,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 76,
     "fanBase": 9200000,
     "currentBudget": 3500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/3/32/Mohun_Bagan_Super_Giant.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/32/Mohun_Bagan_Super_Giant.svg",
     "historicContext": "The 'Mariners' of Kolkata founded in 1889, immortalized by defeating the East Yorkshire Regiment barefoot in 1911 to win the IFA Shield, a watershed victory for Indian national identity.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/32/Mohun_Bagan_Super_Giant.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/32/Mohun_Bagan_Super_Giant.svg"
   },
   {
     "id": 2902,
@@ -20075,9 +19981,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 75,
     "fanBase": 4500000,
     "currentBudget": 3200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/68/Mumbai_City_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/68/Mumbai_City_FC_logo.svg",
     "historicContext": "The 'Islanders' backed by City Football Group, two-time ISL Champions and League Shield winners dominating modern Indian football through elite tactical possession.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/68/Mumbai_City_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/68/Mumbai_City_FC_logo.svg"
   },
   {
     "id": 2903,
@@ -20090,9 +19996,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 7800000,
     "currentBudget": 2600000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e7/Kerala_Blasters_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/e/e7/Kerala_Blasters_FC_logo.svg",
     "historicContext": "The yellow sea of Kochi and God's Own Country, boasting the renowned 'Manjappada' supporters army that generates one of world football's most deafening atmospheres at the Kaloor Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/e/e7/Kerala_Blasters_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/e/e7/Kerala_Blasters_FC_logo.svg"
   },
   {
     "id": 2904,
@@ -20105,9 +20011,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 73,
     "fanBase": 3800000,
     "currentBudget": 2500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/5/52/Bengaluru_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/52/Bengaluru_FC_logo.svg",
     "historicContext": "The 'Blues' of the Sree Kanteerava Stadium, two-time I-League champions, 2018–19 ISL champions, and 2016 AFC Cup finalists led for over a decade by icon Sunil Chhetri.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/52/Bengaluru_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/52/Bengaluru_FC_logo.svg"
   },
   {
     "id": 2905,
@@ -20120,9 +20026,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 72,
     "fanBase": 3200000,
     "currentBudget": 2200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/2/22/FC_Goa_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/22/FC_Goa_logo.svg",
     "historicContext": "The 'Gaurs' of Fatorda, carrying the Portuguese football heritage of coastal Goa, inaugural ISL League Winners Shield champions celebrated for pure attacking philosophy.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/2/22/FC_Goa_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/2/22/FC_Goa_logo.svg"
   },
   {
     "id": 2906,
@@ -20135,9 +20041,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 74,
     "fanBase": 8900000,
     "currentBudget": 2400000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/15/East_Bengal_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/15/East_Bengal_FC_logo.svg",
     "historicContext": "Founded in 1920 to represent the Bengali diaspora, the 'Red & Gold Brigade' have won three National Football League titles and the 2003 ASEAN Club Championship in Jakarta.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/15/East_Bengal_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/15/East_Bengal_FC_logo.svg"
   },
   {
     "id": 2907,
@@ -20150,9 +20056,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 70,
     "fanBase": 1600000,
     "currentBudget": 1800000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/5/57/Odisha_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/57/Odisha_FC_logo.svg",
     "historicContext": "The 'Kalinga Warriors' from Bhubaneswar, 2023 Super Cup champions playing at the Kalinga Stadium and showcasing progressive Asian continental performances.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/57/Odisha_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/57/Odisha_FC_logo.svg"
   },
   {
     "id": 2908,
@@ -20165,9 +20071,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 3400000,
     "currentBudget": 1700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6c/Chennaiyin_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6c/Chennaiyin_FC_logo.svg",
     "historicContext": "The 'Marina Machans' of Tamil Nadu, two-time ISL champions (2015, 2017–18) playing at the Jawaharlal Nehru Stadium with proud southern coastal resilience.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6c/Chennaiyin_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6c/Chennaiyin_FC_logo.svg"
   },
   {
     "id": 2909,
@@ -20180,9 +20086,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 1900000,
     "currentBudget": 1500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/5/57/Jamshedpur_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/57/Jamshedpur_FC_logo.svg",
     "historicContext": "The 'Men of Steel' backed by Tata Steel in India's steel city, 2021–22 ISL League Shield champions at the roaring JRD Tata Sports Complex (The Furnace).",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/57/Jamshedpur_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/57/Jamshedpur_FC_logo.svg"
   },
   {
     "id": 2910,
@@ -20195,9 +20101,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 69,
     "fanBase": 2800000,
     "currentBudget": 1500000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7a/NorthEast_United_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7a/NorthEast_United_FC_logo.svg",
     "historicContext": "The 'Highlanders' representing all eight northeastern states—the undisputed talent factory of Indian football—based at the Indira Gandhi Athletic Stadium in Guwahati.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/7a/NorthEast_United_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/7a/NorthEast_United_FC_logo.svg"
   },
   {
     "id": 2911,
@@ -20210,9 +20116,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 68,
     "fanBase": 1500000,
     "currentBudget": 1200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/19/SC_Delhi_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/19/SC_Delhi_logo.svg",
     "historicContext": "The 'Nizams' who revived the historic City of Pearls football legacy to dramatically lift the 2021–22 ISL Championship trophy.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/19/SC_Delhi_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/19/SC_Delhi_logo.svg"
   },
   {
     "id": 2912,
@@ -20225,9 +20131,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 67,
     "fanBase": 1400000,
     "currentBudget": 1200000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/18/Punjab_FC_2025_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/18/Punjab_FC_2025_logo.svg",
     "historicContext": "The 'Sher-e-Punjab' (Lions of Punjab), 2022–23 I-League champions becoming the first club to earn sporting promotion into the Indian Super League.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/18/Punjab_FC_2025_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/18/Punjab_FC_2025_logo.svg"
   },
   {
     "id": 2913,
@@ -20240,7 +20146,7 @@ export const TEAMS: FootballClub[] = [
     "rep": 71,
     "fanBase": 4200000,
     "currentBudget": 1400000,
-    "logo": "/assets/logos/club_2913.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/3a/Mohammedan_SC_logo.svg",
     "historicContext": "Founded in 1891, the 'Black Panthers' are the third pillar of Kolkata's legendary 'Big Three', five consecutive Calcutta Football League champions in the 1930s."
   },
   {
@@ -20254,9 +20160,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 1200000,
     "currentBudget": 900000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2e/Churchill_Brothers.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2e/Churchill_Brothers.svg",
     "historicContext": "Two-time I-League champions from Salcete in South Goa, famed for legendary physical power and lifting the 2014 Federation Cup.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/2/2e/Churchill_Brothers.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/2/2e/Churchill_Brothers.svg"
   },
   {
     "id": 2915,
@@ -20269,9 +20175,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 66,
     "fanBase": 1800000,
     "currentBudget": 950000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Gokulam_Kerala_FC.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Gokulam_Kerala_FC.svg",
     "historicContext": "The 'Malabarians' from Kozhikode, back-to-back I-League champions (2020–21, 2021–22) and 2019 Durand Cup winners celebrated for bringing silverware back to Malabar.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Gokulam_Kerala_FC.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/c4/Gokulam_Kerala_FC.svg"
   },
   {
     "id": 2916,
@@ -20284,9 +20190,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 850000,
     "currentBudget": 750000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/43/Aizawl_Football_Club.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/43/Aizawl_Football_Club.svg",
     "historicContext": "The 'People's Club' from Mizoram, authoring the greatest fairytale in Indian sports history by winning the 2016–17 I-League title on shoestring hill-tribe resources.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/43/Aizawl_Football_Club.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/43/Aizawl_Football_Club.svg"
   },
   {
     "id": 2917,
@@ -20299,9 +20205,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 64,
     "fanBase": 950000,
     "currentBudget": 750000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Real_Kashmir_FC.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Real_Kashmir_FC.svg",
     "historicContext": "The 'Snow Leopards' playing at the TRC Polo Synthetic Ground in Srinagar, uniting communities and winning back-to-back IFA Shields in 2020 and 2021.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Real_Kashmir_FC.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Real_Kashmir_FC.svg"
   },
   {
     "id": 2918,
@@ -20314,9 +20220,9 @@ export const TEAMS: FootballClub[] = [
     "rep": 63,
     "fanBase": 880000,
     "currentBudget": 700000,
-    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/Shillong_Lajong_FC.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a9/Shillong_Lajong_FC.svg",
     "historicContext": "The pioneers of Northeast Indian football from the picturesque hills of Meghalaya, celebrated for their world-class local youth academy and the passionate SSA Stadium crowd.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/a9/Shillong_Lajong_FC.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/a9/Shillong_Lajong_FC.svg"
   },
   {
     "id": 3001,
@@ -20330,8 +20236,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 4500000,
     "currentBudget": 18000000,
     "historicContext": "Founded in 1925 by David Arellano and named after the Mapuche chieftain, 'El Cacique' is Chile's most storied institution and the nation's sole champion of the Copa Libertadores (1991).",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/b/be/Colo-Colo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/b/be/Colo-Colo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/be/Colo-Colo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/b/be/Colo-Colo.svg"
   },
   {
     "id": 3002,
@@ -20345,8 +20251,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3800000,
     "currentBudget": 14000000,
     "historicContext": "Known as 'La U' and 'El Romántico Viajero' featuring the owl crest, legendary for their historic 'Ballet Azul' era and the unforgettable unbeaten 2011 Copa Sudamericana triumph under Jorge Sampaoli.",
-    "logo": "/assets/logos/club_3002.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Emblema_del_Club_Universidad_de_Chile.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2d/Emblema_del_Club_Universidad_de_Chile.png"
   },
   {
     "id": 3003,
@@ -20375,8 +20280,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 650000,
     "currentBudget": 5000000,
     "historicContext": "'Los Zorros del Desierto' from the high-altitude mining oasis of Calama, eight-time national champions and back-to-back Copa Libertadores finalists in 1981 and 1982.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/64/Escudo_cobreloa.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/64/Escudo_cobreloa.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/64/Escudo_cobreloa.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/64/Escudo_cobreloa.svg"
   },
   {
     "id": 3005,
@@ -20390,8 +20295,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 550000,
     "currentBudget": 6000000,
     "historicContext": "Founded in 1897 by Spanish immigrants, 'Los Hispanos' play at the historic Estadio Santa Laura, winning 7 national league titles and reaching the 1975 Copa Libertadores final.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/9/93/Uni%C3%B3n_Espa%C3%B1ola_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/9/93/Uni%C3%B3n_Espa%C3%B1ola_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/93/Uni%C3%B3n_Espa%C3%B1ola_logo.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/9/93/Uni%C3%B3n_Espa%C3%B1ola_logo.png"
   },
   {
     "id": 3006,
@@ -20405,8 +20310,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 450000,
     "currentBudget": 5500000,
     "historicContext": "Founded in 1920 by Chile's Palestinian diaspora—the largest outside the Middle East—playing in four emblematic colors and famously clinching two national titles including the 1978 crown with Elías Figueroa.",
-    "logo": "/assets/logos/club_3006.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Escudo_Oficial_Palestino.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Escudo_Oficial_Palestino.png"
   },
   {
     "id": 3007,
@@ -20420,8 +20324,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 350000,
     "currentBudget": 4500000,
     "historicContext": "Established in 1910 by Santiago's Italian colony, 'Los Itálicos' of La Florida boast four Primera División titles and a vibrant cross-community rivalry with Unión Española.",
-    "logo": "/assets/logos/club_3007.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/69/Insignia_Audax_Italiano.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/69/Insignia_Audax_Italiano.png"
   },
   {
     "id": 3008,
@@ -20435,8 +20338,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 400000,
     "currentBudget": 5000000,
     "historicContext": "Founded in 1909 and named in honour of Everton FC of Liverpool, 'Los Ruleteros' play in stunning seaside Viña del Mar at Estadio Sausalito with four national championships.",
-    "logo": "/assets/logos/club_3008.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/17/Everton_De_Vi%C3%B1a_Del_Mar.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/17/Everton_De_Vi%C3%B1a_Del_Mar.png"
   },
   {
     "id": 3009,
@@ -20465,8 +20367,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 5000000,
     "historicContext": "'Los Acereros' of Talcahuano, born from the CAP steel mill workers in 1947, celebrated dramatic Primera División championship triumphs in 1974, 2012, and 2023.",
-    "logo": "/assets/logos/club_3010.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/5/5b/LogoHFC.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/5b/LogoHFC.png"
   },
   {
     "id": 3011,
@@ -20480,8 +20381,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 3800000,
     "historicContext": "Stationed in the copper-mining company town of El Salvador in the arid Atacama Desert, 'Los Mineros' shocked South America by winning the 2015 Clausura title.",
-    "logo": "/assets/logos/club_3011.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/54/CD_Cobresal.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c9/Cobresal_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/5/54/CD_Cobresal.png"
   },
   {
     "id": 3012,
@@ -20495,8 +20396,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 260000,
     "currentBudget": 4000000,
     "historicContext": "'Los Piratas' of Coquimbo port, known for their raucous yellow-and-black faithful at Estadio Francisco Sánchez Rumoroso and a memorable run to the Copa Sudamericana semi-finals in 2020.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c0/Coquimbo_Unido.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/c0/Coquimbo_Unido.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/3b/Coquimbo_Unido.svg"
   },
   {
     "id": 3013,
@@ -20510,8 +20410,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 220000,
     "currentBudget": 3500000,
     "historicContext": "'Los Dragones Celestes' from the Pacific northern shores, boasting three Copa Chile titles and fierce coastal loyalty at the Estadio Tierra de Campeones.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/0/07/Deportes_Iquique.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/0/07/Deportes_Iquique.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/07/Deportes_Iquique.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/0/07/Deportes_Iquique.png"
   },
   {
     "id": 3014,
@@ -20525,8 +20425,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 180000,
     "currentBudget": 3400000,
     "historicContext": "'Los Pumas' representing the northern port city of Antofagasta, playing at the scenic Estadio Calvo y Bascuñán with notable Copa Sudamericana qualifications.",
-    "logo": "/assets/logos/club_3014.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/cf/DeportesAntofagasta.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/cf/DeportesAntofagasta.png"
   },
   {
     "id": 3015,
@@ -20540,8 +20439,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 3300000,
     "historicContext": "'Los Diablos Rojos' from Chillán, playing at the Nelson Oyarzún Arenas, who made their landmark Copa Libertadores group stage debut in 2023.",
-    "logo": "/assets/logos/club_3015.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/9/9f/%C3%91ublense.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/9f/%C3%91ublense.png"
   },
   {
     "id": 3016,
@@ -20555,8 +20453,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 140000,
     "currentBudget": 3200000,
     "historicContext": "'Los Cementeros' from the Valparaíso region, founded in 1954 through the union of several local industrial clubs, enjoying multiple international continental runs.",
-    "logo": "/assets/logos/club_3016.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Escudo_Union_La_Calera.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Escudo_Union_La_Calera.png"
   },
   {
     "id": 3017,
@@ -20570,8 +20467,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 480000,
     "currentBudget": 3800000,
     "historicContext": "Founded in 1892 in the bohemian port of Valparaíso, 'El Decano' is the oldest existing professional football club in Chile, triple Primera División champions overlooking the Pacific at Playa Ancha.",
-    "logo": "/assets/logos/club_3017.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/5/56/Santiago_Wanderers.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/56/Santiago_Wanderers.png"
   },
   {
     "id": 3018,
@@ -20600,8 +20496,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3200000,
     "currentBudget": 12000000,
     "historicContext": "'La Academia' of La Paz, Bolivia's most decorated titan with 30 league championships, playing at high-altitude Estadio Hernando Siles (3,637m) and 2004 Copa Sudamericana finalists.",
-    "logo": "/assets/logos/club_3101.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Emblem_bolivar.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/d6/Emblem_bolivar.png"
   },
   {
     "id": 3102,
@@ -20615,8 +20510,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 2600000,
     "currentBudget": 10000000,
     "historicContext": "Founded in 1908 in La Paz, 'El Tigre' with their famous yellow and black vertical stripes possesses 16 national titles and heroic historical lore including surviving the 1969 Viloco air disaster.",
-    "logo": "/assets/logos/club_3102.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/64/Club_The_Strongest_2014-present.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/22/Club_the_strongest_escudo_transparent_background_png_700px.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/64/Club_The_Strongest_2014-present.png"
   },
   {
     "id": 3103,
@@ -20645,8 +20540,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1400000,
     "currentBudget": 5000000,
     "historicContext": "'Los Refineros' of tropical Santa Cruz de la Sierra, 5-time champions born from petroleum workers in 1955 and disputing the ferocious 'Clásico Cruceño'.",
-    "logo": "/assets/logos/club_3104.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/79/Oriente_Petrolero.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6e/Oriente_Petrolero.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/79/Oriente_Petrolero.png"
   },
   {
     "id": 3105,
@@ -20660,8 +20555,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1300000,
     "currentBudget": 4800000,
     "historicContext": "'La Academia Cruceña' in sky blue, founded in 1946, five-time Bolivian champions sharing the cauldron of Estadio Ramón Tahuichi Aguilera.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/77/Club_blooming.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/7/77/Club_blooming.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/7/77/Club_blooming.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/7/77/Club_blooming.png"
   },
   {
     "id": 3106,
@@ -20675,8 +20570,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 600000,
     "currentBudget": 6000000,
     "historicContext": "The 'Banda Roja' of El Alto playing at Estadio Municipal de Villa Ingenio (4,090m altitude), champions of Bolivia in 1951, 1957, and Apertura 2020.",
-    "logo": "/assets/logos/club_3106.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/a/a9/Escudo_Always_Ready_4_Estrellas.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a9/Escudo_Always_Ready_4_Estrellas.png"
   },
   {
     "id": 3107,
@@ -20690,8 +20584,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 850000,
     "currentBudget": 2800000,
     "historicContext": "'El Santo' founded by mining workers in Oruro (3,735m) in 1942, four-time Bolivian champions celebrated with folkloric fanfare at the Jesús Bermúdez stadium.",
-    "logo": "/assets/logos/club_3107.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Escudo_Club_Deportivo_San_Jos%C3%A9_de_Oruro_PNG.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Escudo_Club_Deportivo_San_Jos%C3%A9_de_Oruro_PNG.png"
   },
   {
     "id": 3108,
@@ -20705,8 +20598,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 450000,
     "currentBudget": 3500000,
     "historicContext": "'El Equipo del Pueblo' of Cochabamba, champions in 1963 and Clausura 2008, sharing the fierce Cochabamba derby with Wilstermann.",
-    "logo": "/assets/logos/club_3108.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/27/Club_Aurora.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/27/Club_Aurora.png"
   },
   {
     "id": 3109,
@@ -20720,8 +20612,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 300000,
     "currentBudget": 3200000,
     "historicContext": "'Los Azucareros' from Montero in Santa Cruz department, founded in 1962 by the Guabirá sugar cane refinery, champions of Bolivia in 1975.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/12/Guabir%C3%A1_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/12/Guabir%C3%A1_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/ba/Club_Deportivo_Guabir%C3%A1.svg"
   },
   {
     "id": 3110,
@@ -20735,8 +20626,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 240000,
     "currentBudget": 3300000,
     "historicContext": "'La Banda Roja' from the historic imperial mining city of Potosí, playing at dizzying 3,900m altitude at the Estadio Víctor Agustín Ugarte.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/%22Club_Atl%C3%A9tico_Nacional_Potosi%22.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/%22Club_Atl%C3%A9tico_Nacional_Potosi%22.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/%22Club_Atl%C3%A9tico_Nacional_Potosi%22.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/c0/%22Club_Atl%C3%A9tico_Nacional_Potosi%22.png"
   },
   {
     "id": 3111,
@@ -20765,8 +20656,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 180000,
     "currentBudget": 2700000,
     "historicContext": "Representing Tarija in southern Bolivia's wine country, promoted to Primera in 2021 and making their continental Copa Sudamericana debut in 2024.",
-    "logo": "/assets/logos/club_3112.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Escudo_del_club_deportivo_y_cultural_real_tomayapo.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Escudo_del_club_deportivo_y_cultural_real_tomayapo.png"
   },
   {
     "id": 3113,
@@ -20780,8 +20670,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 120000,
     "currentBudget": 2500000,
     "historicContext": "'El Manzanero' of Vinto in Cochabamba, winning the Copa Simón Bolívar in 2021 and astonishing Bolivia by reaching the 2024 Torneo Apertura final.",
-    "logo": "/assets/logos/club_3113.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/9/93/U_de_Vinto.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/93/U_de_Vinto.png"
   },
   {
     "id": 3114,
@@ -20795,8 +20684,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 250000,
     "currentBudget": 3100000,
     "historicContext": "'El Matador' from constitutional capital Sucre, shocking the nation by capturing their maiden Bolivian Primera División title in 2021.",
-    "logo": "/assets/logos/club_3114.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Escudo_Club_Independiente_Petrolero.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Escudo_Club_Independiente_Petrolero.png"
   },
   {
     "id": 3115,
@@ -20810,7 +20698,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 160000,
     "currentBudget": 3000000,
     "historicContext": "'Los Inmobiliarios' of Santa Cruz, achieving rapid rise from regional leagues to reach the Copa Sudamericana Round of 16 in 2019.",
-    "logo": "/assets/logos/club_3115.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/2e/Royal_Pari_F.C.svg"
   },
   {
     "id": 3116,
@@ -20824,7 +20712,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 90000,
     "currentBudget": 2600000,
     "historicContext": "The tropical sensation from Cochabamba's Chapare region, sensationally crowned champions of the 2024 Torneo Apertura in their top-flight debut season.",
-    "logo": "/assets/logos/club_3116.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/77/C.D._San_Antonio_Bulo_Bulo.svg"
   },
   {
     "id": 3117,
@@ -20838,8 +20726,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 2400000,
     "historicContext": "Gualberto Villarroel San José, born in Oruro to resurrect the region's top-tier football identity, winning promotion to Primera in 2023.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Escudo_GV_Club_Deportivo_San_Jos%C3%A9_PNG.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Escudo_GV_Club_Deportivo_San_Jos%C3%A9_PNG.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Escudo_GV_Club_Deportivo_San_Jos%C3%A9_PNG.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Escudo_GV_Club_Deportivo_San_Jos%C3%A9_PNG.png"
   },
   {
     "id": 3118,
@@ -20853,8 +20741,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 140000,
     "currentBudget": 2300000,
     "historicContext": "'Los Leones del Pajonal' from Santa Cruz, founded in 1962, Copa Simón Bolívar champions and Copa Merconorte participants in 1997.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Club_Real_Santa_Cruz.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Club_Real_Santa_Cruz.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Club_Real_Santa_Cruz.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Club_Real_Santa_Cruz.svg"
   },
   {
     "id": 3201,
@@ -20868,8 +20756,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 4800000,
     "currentBudget": 16000000,
     "historicContext": "'La U' founded by university students in 1924, Peru's most successful club with 27 Primera División titles, 1972 Copa Libertadores finalists playing at the colossal Estadio Monumental.",
-    "logo": "/assets/logos/club_3201.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/67/Logo_oficial_de_Universitario.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/67/Logo_oficial_de_Universitario.png"
   },
   {
     "id": 3202,
@@ -20883,8 +20770,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 4600000,
     "currentBudget": 15000000,
     "historicContext": "Founded in 1901 as Sport Alianza, 'Los Blanquiazules' of Matute are cultural titans tied to Afro-Peruvian heritage, winning 25 league titles and overcoming the tragic 1987 plane crash.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Escudo_Alianza_Lima.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Escudo_Alianza_Lima.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Escudo_Alianza_Lima.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Escudo_Alianza_Lima.svg"
   },
   {
     "id": 3203,
@@ -20898,8 +20785,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 2400000,
     "currentBudget": 14000000,
     "historicContext": "'Los Celestes' of Rímac founded by the Backus and Johnston brewery in 1955, 20-time champions of Peru and 1997 Copa Libertadores finalists.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/59/Escudo_de_Sporting_Cristal_2025.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/5/59/Escudo_de_Sporting_Cristal_2025.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/5/59/Escudo_de_Sporting_Cristal_2025.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/5/59/Escudo_de_Sporting_Cristal_2025.svg"
   },
   {
     "id": 3204,
@@ -20913,8 +20800,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 850000,
     "currentBudget": 6000000,
     "historicContext": "'El Dominó' of Arequipa, founded in 1915 and named after poet Mariano Melgar, pride of the southern volcanic city and 2-time Peruvian champions (1981, 2015).",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fa/FBC_Melgar_de_Arequipa.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/f/fa/FBC_Melgar_de_Arequipa.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fa/FBC_Melgar_de_Arequipa.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/f/fa/FBC_Melgar_de_Arequipa.svg"
   },
   {
     "id": 3205,
@@ -20928,8 +20815,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 950000,
     "currentBudget": 5500000,
     "historicContext": "'El Papá' of imperial Cusco (3,400m), the only Peruvian club to lift international CONMEBOL trophies: the 2003 Copa Sudamericana (defeating River Plate) and 2004 Recopa (defeating Boca Juniors).",
-    "logo": "/assets/logos/club_3205.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/41/Escudo_Cienciano.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/41/Escudo_Cienciano.png"
   },
   {
     "id": 3206,
@@ -20943,8 +20829,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 350000,
     "currentBudget": 4500000,
     "historicContext": "Founded in 2009 as Real Garcilaso before rebranding to Cusco FC, three-time national runners-up and quarter-finalists in their memorable 2013 Copa Libertadores run.",
-    "logo": "/assets/logos/club_3206.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/f/f6/Cusco_FC_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/f0/Cusco_FC_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/f/f6/Cusco_FC_logo.png"
   },
   {
     "id": 3207,
@@ -20958,8 +20844,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 700000,
     "currentBudget": 3800000,
     "historicContext": "'La Misilera' in iconic pink and black from the historic port of Callao, 6-time Primera División champions renowned for their passionate salsa-dancing coastal support.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Sport_Boys_del_Callao.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Sport_Boys_del_Callao.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Sport_Boys_del_Callao.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Sport_Boys_del_Callao.svg"
   },
   {
     "id": 3208,
@@ -20973,8 +20859,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 500000,
     "currentBudget": 3200000,
     "historicContext": "'La Academia' of Lima, founded in 1935 by municipal workers, 4-time champions famous for 'Los Tres Gatitos' and their red diagonal sash on pure white.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Deportivo_Municipal.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Deportivo_Municipal.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Deportivo_Municipal.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Deportivo_Municipal.svg"
   },
   {
     "id": 3209,
@@ -20988,8 +20874,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 320000,
     "currentBudget": 5000000,
     "historicContext": "'Los Poetas' from Trujillo, named after Peru's venerated modernist poet, winners of the 2015 Torneo del Inca and frequent continental contenders.",
-    "logo": "/assets/logos/club_3209.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/1d/Frontis_LosOlivos.tif?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1b/Escudo_UCV.png"
   },
   {
     "id": 3210,
@@ -21003,7 +20888,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 3200000,
     "historicContext": "Asociación Deportiva Tarma, 'El Vendaval Celeste' from the high 'Pearl of the Andes' (3,053m), Copa Perú champions in 1979 and 2021.",
-    "logo": "/assets/logos/club_3210.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c0/Asociaci%C3%B3n_Deportiva_Tarma.svg"
   },
   {
     "id": 3211,
@@ -21017,8 +20902,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 250000,
     "currentBudget": 3100000,
     "historicContext": "Universidad Técnica de Cajamarca, 'El Gavilán Norteño' in brown and cream, 1985 Primera División runners-up and two-time Copa Perú champions.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cf/UTC_Cajamarca.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/cf/UTC_Cajamarca.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cf/UTC_Cajamarca.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/cf/UTC_Cajamarca.svg"
   },
   {
     "id": 3212,
@@ -21032,8 +20917,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 3300000,
     "historicContext": "'El Rico Garci' founded in 1957 by students of Colegio Nacional de Ciencias in Cusco, winning the 2022 Copa Perú and contesting the historic Cusco derby against Cienciano.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Deportivo_Garcilaso.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Deportivo_Garcilaso.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Deportivo_Garcilaso.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/f/fb/Deportivo_Garcilaso.svg"
   },
   {
     "id": 3213,
@@ -21047,8 +20932,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 220000,
     "currentBudget": 3000000,
     "historicContext": "'Los Heroicos' of northern Piura, founded in 1919 and named after naval hero Miguel Grau, capturing the Copa Bicentenario in 2019.",
-    "logo": "/assets/logos/club_3213.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/42/Escudo_club_atletico_grau.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/42/Escudo_club_atletico_grau.png"
   },
   {
     "id": 3214,
@@ -21062,8 +20946,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 300000,
     "currentBudget": 3200000,
     "historicContext": "'Los Carlistas' of Trujillo, beloved tricolor club founded in 1959, twice champions of Copa Perú and finalists in the 2021 Copa Bicentenario.",
-    "logo": "/assets/logos/club_3214.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/9/97/CAMannucciOficial.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fb/Carlos_A._Mannucci.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/9/97/CAMannucciOficial.png"
   },
   {
     "id": 3215,
@@ -21077,8 +20961,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 180000,
     "currentBudget": 2900000,
     "historicContext": "'Los Guerreros Chankas' from Andahuaylas in Apurímac (2,926m altitude), the first club from their department to earn promotion to Peru's top tier in 2023.",
-    "logo": "/assets/logos/club_3215.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/c0/LosChankasLogo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c0/LosChankasLogo.png"
   },
   {
     "id": 3216,
@@ -21092,8 +20975,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 350000,
     "currentBudget": 3500000,
     "historicContext": "'El Rojo Matador' playing at 3,259m altitude in the Mantaro Valley, perennial CONMEBOL Sudamericana participants and 2011 Torneo Descentralizado runners-up.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/62/Sport_Huancayo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/62/Sport_Huancayo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/62/Sport_Huancayo.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/62/Sport_Huancayo.png"
   },
   {
     "id": 3217,
@@ -21107,8 +20990,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 2700000,
     "historicContext": "'Las Águilas de Cutervo' from Cajamarca department, Segunda División champions in 2015 and 2023 with Copa Sudamericana pedigree.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/8/86/Logo_of_Comerciantes_Unidos_%282024%29.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/86/Logo_of_Comerciantes_Unidos_%282024%29.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/86/Logo_of_Comerciantes_Unidos_%282024%29.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/86/Logo_of_Comerciantes_Unidos_%282024%29.png"
   },
   {
     "id": 3218,
@@ -21122,7 +21005,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 190000,
     "currentBudget": 2800000,
     "historicContext": "'El Vendaval del Norte' from Sullana in Piura department, established in 1920 and three-time Copa Sudamericana participants playing in scorching heat.",
-    "logo": "/assets/logos/club_3218.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a1/Alianza_Atl%C3%A9tico.svg"
   },
   {
     "id": 3301,
@@ -21136,8 +21019,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3400000,
     "currentBudget": 16000000,
     "historicContext": "'El Decano' of Asunción, founded in 1902 and Paraguay's ultimate continental champion: 3-time Copa Libertadores kings (1979, 1990, 2002), Intercontinental Cup winners, and 46-time league champions.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/47/Escudo_original_de_Olimpia.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/47/Escudo_original_de_Olimpia.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/47/Escudo_original_de_Olimpia.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/47/Escudo_original_de_Olimpia.png"
   },
   {
     "id": 3302,
@@ -21151,8 +21034,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3200000,
     "currentBudget": 15000000,
     "historicContext": "'El Ciclón de Barrio Obrero' in red and blue, 34-time Paraguayan champions playing at the magnificent Estadio General Pablo Rojas ('La Nueva Olla'), Paraguay's largest stadium.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/44/Escudo_Club_Cerro_Porte%C3%B1o_2023-Actual.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/44/Escudo_Club_Cerro_Porte%C3%B1o_2023-Actual.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/4/44/Escudo_Club_Cerro_Porte%C3%B1o_2023-Actual.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/4/44/Escudo_Club_Cerro_Porte%C3%B1o_2023-Actual.svg"
   },
   {
     "id": 3303,
@@ -21166,8 +21049,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 900000,
     "currentBudget": 14000000,
     "historicContext": "'El Gumarelo' from the Tuyucuá neighborhood of Asunción, 25-time champions boasting formidable modern domestic dominance and multiple Copa Libertadores semi-final runs.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Club_Libertad.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Club_Libertad.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Club_Libertad.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Club_Libertad.png"
   },
   {
     "id": 3304,
@@ -21181,8 +21064,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 750000,
     "currentBudget": 6000000,
     "historicContext": "'El Aborigen' in black and gold, founded in 1903 as one of Paraguay's founding clubs, 11-time Primera División champions and 2015 Copa Libertadores semi-finalists.",
-    "logo": "/assets/logos/club_3304.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Guaran%C3%AD_Logo_2018.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/1a/Guaran%C3%AD_Logo_2018.png"
   },
   {
     "id": 3305,
@@ -21196,7 +21078,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 550000,
     "currentBudget": 5000000,
     "historicContext": "'La Academia' of Barrio Obrero, 9-time champions and proud birthplace of Arsenio Erico—the greatest player in Paraguayan history—and 2014 Copa Libertadores finalists.",
-    "logo": "/assets/logos/club_3305.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/d/db/Club_Nacional_de_Paraguay.png"
   },
   {
     "id": 3306,
@@ -21210,8 +21092,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 700000,
     "currentBudget": 4500000,
     "historicContext": "'El Kure Luque' of Luque, famous for its impassioned auriazul fan army, two-time national champions (1951, 1953) and 2015 Copa Sudamericana semi-finalists.",
-    "logo": "/assets/logos/club_3306.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/15/EscudoLuque2022.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/15/EscudoLuque2022.png"
   },
   {
     "id": 3307,
@@ -21225,8 +21106,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 350000,
     "currentBudget": 3800000,
     "historicContext": "'El Danzarín' founded in 1909 in Asunción, champions of Paraguay in 1986 and 1991, playing at the Estadio Luis Alfonso Giagni in Villa Elisa.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/11/Sol_de_America_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/11/Sol_de_America_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/11/Sol_de_America_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/11/Sol_de_America_logo.svg"
   },
   {
     "id": 3308,
@@ -21240,7 +21121,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 3200000,
     "historicContext": "'El Tacua' from Barrio Jara in Asunción, renowned in the 2000s for disciplined defensive mastery in both the Copa Libertadores and Copa Sudamericana.",
-    "logo": "/assets/logos/club_3308.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Tacuary_-_FBC_-_1923.png"
   },
   {
     "id": 3309,
@@ -21254,8 +21135,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 180000,
     "currentBudget": 3400000,
     "historicContext": "'La V Azulada' from Barrio Virgen del Huerto, Cinderella winners of the 2022 Copa Paraguay and 2023 Supercopa Paraguay against giants Olimpia.",
-    "logo": "/assets/logos/club_3309.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/b/bf/Sportivo_Ameliano_1936.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/bf/Sportivo_Ameliano_1936.png"
   },
   {
     "id": 3310,
@@ -21269,7 +21149,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 160000,
     "currentBudget": 3100000,
     "historicContext": "'El Rojo de Mallorquín' from Alto Paraná department, surging from regional football to lift the 2021 División Intermedia and reach the Copa Sudamericana group phase.",
-    "logo": "/assets/logos/club_3310.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/14/Club_General_Caballero_%28Juan_Le%C3%B3n_Mallorqu%C3%ADn%29.svg"
   },
   {
     "id": 3311,
@@ -21283,8 +21163,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 210000,
     "currentBudget": 3300000,
     "historicContext": "'El Triki' from Santísima Trinidad in Asunción, Copa Paraguay 2023 runners-up who earned historic qualification to the 2024 Copa Libertadores.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Club_Sportivo_Trinidense.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Club_Sportivo_Trinidense.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Club_Sportivo_Trinidense.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2a/Club_Sportivo_Trinidense.svg"
   },
   {
     "id": 3312,
@@ -21298,8 +21178,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 230000,
     "currentBudget": 3000000,
     "historicContext": "'El Gallo Norteño' from the border city of Pedro Juan Caballero, playing at the monumental Estadio Monumental Río Parapití.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Escudo_Oficial_del_Club_2_de_Mayo_de_Paraguay.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Escudo_Oficial_del_Club_2_de_Mayo_de_Paraguay.svg?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Escudo_Oficial_del_Club_2_de_Mayo_de_Paraguay.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/b/b4/Escudo_Oficial_del_Club_2_de_Mayo_de_Paraguay.svg"
   },
   {
     "id": 3313,
@@ -21313,7 +21193,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 220000,
     "currentBudget": 2900000,
     "historicContext": "'Los Albicelestes' from Villarrica in the Guairá department, founded in 2016 from local inter-league football and memorable 2022 Copa Sudamericana campaigners.",
-    "logo": "/assets/logos/club_3313.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/60/Guaire%C3%B1a_F.C._logo.png"
   },
   {
     "id": 3314,
@@ -21327,8 +21207,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 140000,
     "currentBudget": 2700000,
     "historicContext": "'El Triángulo del Bajo' from Asunción's coastal Ricardo Brugada (La Chacarita) neighbourhood, celebrated for working-class community roots.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/11/Logo_de_Resistencia_2022_PNG_HD.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/11/Logo_de_Resistencia_2022_PNG_HD.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/11/Logo_de_Resistencia_2022_PNG_HD.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/11/Logo_de_Resistencia_2022_PNG_HD.png"
   },
   {
     "id": 3315,
@@ -21342,7 +21222,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 190000,
     "currentBudget": 2800000,
     "historicContext": "'El Kelito' of Barrio Mburicaó in Asunción, founded in 1911, three-time Primera División runners-up and memorable 2021 Copa Sudamericana group contenders.",
-    "logo": "/assets/logos/club_3315.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Club_River_Plate_Asunci%C3%B3n_logo.png"
   },
   {
     "id": 3316,
@@ -21371,8 +21251,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 170000,
     "currentBudget": 2500000,
     "historicContext": "'El Albiverde' of Santísima Trinidad, established in 1913, producing world-class talents under historic manager Francisco Arce.",
-    "logo": "/assets/logos/club_3317.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/a/a5/Escudo_Actual_del_Club_Rubio_%C3%91u_2026.png?utm_source=es.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a5/Escudo_Actual_del_Club_Rubio_%C3%91u_2026.png"
   },
   {
     "id": 3318,
@@ -21386,7 +21265,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 2500000,
     "historicContext": "'El Escobero' from Capiatá, forever remembered for stunning Boca Juniors 1–0 at La Bombonera in the 2014 Copa Sudamericana.",
-    "logo": "/assets/logos/club_3318.svg"
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/ng42yu1611773160.png"
   },
   {
     "id": 3401,
@@ -21400,8 +21279,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1800000,
     "currentBudget": 16000000,
     "historicContext": "'Belasí' (Sky Blues), Slovakia's undisputed flagship club, 1969 UEFA Cup Winners' Cup champions (defeating Barcelona) and record 14-time Slovak champions playing at modern Tehelné pole.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/01/SK_Slovan_Bratislava_logo.svg?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/0/01/SK_Slovan_Bratislava_logo.svg?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/0/01/SK_Slovan_Bratislava_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/0/01/SK_Slovan_Bratislava_logo.svg"
   },
   {
     "id": 3402,
@@ -21415,8 +21294,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 950000,
     "currentBudget": 8000000,
     "historicContext": "'Bíli Andeli' (White Angels), 5-time Czechoslovak champions during their golden era in the late 1960s/70s and 1969 European Cup semi-finalists, backed by passionate ultras at City Arena.",
-    "logo": "/assets/logos/club_3402.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Spartak_trnava_logo.png?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/e/e0/Spartak_trnava_logo.png"
   },
   {
     "id": 3403,
@@ -21430,8 +21308,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 650000,
     "currentBudget": 6500000,
     "historicContext": "'Šošoni' in yellow and green, 7-time Slovak champions famous for their peerless youth academy which produced world-class talents like Milan Škriniar and Dávid Hancko.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/d/dd/MSK_Zilina_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/d/dd/MSK_Zilina_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/dd/MSK_Zilina_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/d/dd/MSK_Zilina_logo.svg"
   },
   {
     "id": 3404,
@@ -21445,8 +21323,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 700000,
     "currentBudget": 8500000,
     "historicContext": "Representing Slovakia's Hungarian minority in the Žitný ostrov, playing to atmospheric renditions of the 'Nélküled' anthem at the state-of-the-art MOL Aréna.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/29/FC_DAC_1904_Dunajsk%C3%A1_Streda_svg_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/29/FC_DAC_1904_Dunajsk%C3%A1_Streda_svg_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/29/FC_DAC_1904_Dunajsk%C3%A1_Streda_svg_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/29/FC_DAC_1904_Dunajsk%C3%A1_Streda_svg_logo.svg"
   },
   {
     "id": 3405,
@@ -21460,8 +21338,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 180000,
     "currentBudget": 3500000,
     "historicContext": "'Železiari' (The Ironworkers) backed by Podbrezová ironworks in the Hron valley, renowned for progressive data-driven scouting and high-energy attacking philosophy.",
-    "logo": "/assets/logos/club_3405.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/8f/FK_%C5%BDeleziarne_Podbrezov%C3%A1_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/f/fe/FK_%C5%BDeleziarne_Podbrezov%C3%A1_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/8f/FK_%C5%BDeleziarne_Podbrezov%C3%A1_logo.png"
   },
   {
     "id": 3406,
@@ -21475,8 +21353,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 450000,
     "currentBudget": 4500000,
     "historicContext": "Carrying the torch of eastern Slovakia's football metropolis at the Košická futbalová aréna, drawing lineage from 1. FC Košice who reached the 1997 UEFA Champions League group stage.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/c/cc/FC_Kosice_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/cc/FC_Kosice_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/15/FC_Ko%C5%A1ice_logo.svg"
   },
   {
     "id": 3407,
@@ -21490,8 +21367,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 250000,
     "currentBudget": 3800000,
     "historicContext": "'Liptáci' who achieved a legendary league-and-cup double in their 2006 centenary year and lifted the 2024 Slovak Cup to embark on European qualifiers.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/a/af/MFK_Ruzomberok_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/af/MFK_Ruzomberok_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/af/MFK_Ruzomberok_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/af/MFK_Ruzomberok_logo.svg"
   },
   {
     "id": 3408,
@@ -21505,8 +21382,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 300000,
     "currentBudget": 4200000,
     "historicContext": "Playing in the shadow of Trenčín Castle at Štadión na Sihoti, celebrated for thrilling back-to-back league and cup doubles in 2015 and 2016.",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Trencin_Logo.png?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Trencin_Logo.png?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Trencin_Logo.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Trencin_Logo.png"
   },
   {
     "id": 3409,
@@ -21520,8 +21397,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 190000,
     "currentBudget": 3000000,
     "historicContext": "'Žlto-modrí' from the eastern Zemplín region, established in 1912 and maintaining enduring top-flight resilience at Mestský futbalový štadión.",
-    "logo": "/assets/logos/club_3409.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/9/9b/MFK_Zempl%C3%ADn_Michalovce_new_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/51/MFK_Zempl%C3%ADn_Michalovce_logo.svg"
   },
   {
     "id": 3410,
@@ -21535,8 +21411,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 140000,
     "currentBudget": 2800000,
     "historicContext": "Green-and-whites from the Moravian border town of Skalica, finalists in the 2017 Slovak Cup and consistent top-flight campaigners.",
-    "logo": "/assets/logos/club_3410.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/1/16/MFK_Skalica_club_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/1/16/MFK_Skalica_club_logo.png"
   },
   {
     "id": 3411,
@@ -21550,8 +21425,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 160000,
     "currentBudget": 2700000,
     "historicContext": "Founded in 1900 on the banks of the Danube, making their historic maiden top-flight Slovak Niké Liga appearance in 2024 after winning 2. Liga.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6e/KFC_Kom%C3%A1rom_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6e/KFC_Kom%C3%A1rom_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/68/KFC_Kom%C3%A1rno_logo.svg"
   },
   {
     "id": 3412,
@@ -21565,8 +21439,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 320000,
     "currentBudget": 3400000,
     "historicContext": "'Vojaci' (Soldiers) from central Slovakia, two-time Slovak Cup winners (1981, 2005) who famously held AFC Ajax to a draw in the 1984 UEFA Cup.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/1/14/FK_Dukla_Bansk%C3%A1_Bystrica_Logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/14/FK_Dukla_Bansk%C3%A1_Bystrica_Logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/1/14/FK_Dukla_Bansk%C3%A1_Bystrica_Logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/1/14/FK_Dukla_Bansk%C3%A1_Bystrica_Logo.svg"
   },
   {
     "id": 3413,
@@ -21580,8 +21454,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 2600000,
     "historicContext": "Formed in 1995 by local construction entrepreneur Viliam Ondrejka, sensationally winning the Slovak Cup in 2007 as a second-tier club to reach the UEFA Cup.",
-    "logo": "/assets/logos/club_3413.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/0/08/Fc_vion.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/0/08/Fc_vion.png"
   },
   {
     "id": 3414,
@@ -21595,8 +21468,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 360000,
     "currentBudget": 3200000,
     "historicContext": "Founded in 1898, Tatran is the oldest existing football club in Slovakia, Czechoslovak vice-champions in 1965 and 1973 with prestigious European pedigree.",
-    "logo": "/assets/logos/club_3414.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/7e/1FC_Tatran.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7e/1FC_Tatran.png"
   },
   {
     "id": 3415,
@@ -21610,8 +21482,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 400000,
     "currentBudget": 3000000,
     "historicContext": "Formerly Artmedia Petržalka across the Danube from Bratislava, authors of the fairy-tale 2005–06 UEFA Champions League group campaign under Vladimír Weiss (defeating Celtic 5–0 and Porto 3–2).",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Fcpa_logo.jpg?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Fcpa_logo.jpg?utm_source=sk.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Fcpa_logo.jpg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Fcpa_logo.jpg"
   },
   {
     "id": 3416,
@@ -21625,8 +21497,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 140000,
     "currentBudget": 2200000,
     "historicContext": "Záhorie regional side founded in 1921, runners-up in the Slovak Superliga in 2011 and two-time Slovak Cup finalists.",
-    "logo": "/assets/logos/club_3416.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/60/Fk_senica.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/60/Fk_senica.png"
   },
   {
     "id": 3417,
@@ -21640,8 +21511,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 2400000,
     "historicContext": "'Žlto-čierni' (Yellow-Blacks), champions of Czechoslovakia in 1959 and back-to-back Slovak champions in 2000 and 2001 featuring legendary Szilárd Németh.",
-    "logo": "/assets/logos/club_3417.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/2/25/FK_Inter_logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/2/25/FK_Inter_logo.png"
   },
   {
     "id": 3418,
@@ -21655,8 +21525,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 250000,
     "currentBudget": 2300000,
     "historicContext": "One of Slovakia's historic cradle clubs founded in 1909 under Zobor hill, famous for fostering exceptional national squad midfielders.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6e/FC_Nitra_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6e/FC_Nitra_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/6/6e/FC_Nitra_logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/6/6e/FC_Nitra_logo.svg"
   },
   {
     "id": 3501,
@@ -21670,8 +21540,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3500000,
     "currentBudget": 28000000,
     "historicContext": "'Modri' (The Blues), Croatia's dominant behemoth with 25 league titles, 1967 Inter-Cities Fairs Cup winners, and renowned for the 'Bad Blue Boys' ultras at Stadion Maksimir.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/e/e5/DinamoZagreb.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/e/e5/DinamoZagreb.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/e/e5/DinamoZagreb.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/e/e5/DinamoZagreb.svg"
   },
   {
     "id": 3502,
@@ -21685,8 +21555,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3200000,
     "currentBudget": 18000000,
     "historicContext": "'Bili' (The Whites) founded in Prague in 1911 by students, the spiritual heartbeat of Dalmatia backed by 'Torcida' (founded 1950, Europe's oldest ultras) at majestic seaside Stadion Poljud.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/a/ad/HNK_Hajduk_Split.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/a/ad/HNK_Hajduk_Split.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/a/ad/HNK_Hajduk_Split.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/a/ad/HNK_Hajduk_Split.svg"
   },
   {
     "id": 3503,
@@ -21700,8 +21570,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 850000,
     "currentBudget": 14000000,
     "historicContext": "'Riječki bijeli' of the Kvarner Gulf backed by 'Armada' ultras, famous for their heroic 2016–17 Croatian league and cup double under Matjaž Kek at cliffside Rujevica.",
-    "logo": "/assets/logos/club_3503.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/HNK%20Rijeka.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/HNK%20Rijeka.png"
   },
   {
     "id": 3504,
@@ -21715,8 +21584,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 650000,
     "currentBudget": 12000000,
     "historicContext": "'Bijelo-plavi' from Slavonia backed by 'Kohorta' ultras, playing at Croatia's most modern UEFA Category 4 stadium, Opus Arena on the banks of the Drava.",
-    "logo": "/assets/logos/club_3504.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Osijek.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Osijek.png"
   },
   {
     "id": 3505,
@@ -21730,8 +21598,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 250000,
     "currentBudget": 6500000,
     "historicContext": "'Lokosi' from the Kajzerica neighborhood of Zagreb, 1952 Yugoslav runners-up and two-time Croatian Cup finalists famed for developing premier young talent.",
-    "logo": "/assets/logos/club_3505.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Lokomotiva%20Zagreb.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Lokomotiva%20Zagreb.png"
   },
   {
     "id": 3506,
@@ -21745,8 +21612,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 5000000,
     "historicContext": "Carrying the baroque city's rich football heritage at Stadion Varteks, renowned for dynamic attacking play and vibrant regional backing in northern Croatia.",
-    "logo": "/assets/logos/club_3506.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Varazdin.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Varazdin.png"
   },
   {
     "id": 3507,
@@ -21760,8 +21626,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 240000,
     "currentBudget": 5500000,
     "historicContext": "'Zeleno-žuti' (Green-Yellows) of Pula on the Istrian peninsula, backed by 'Demoni' ultras at the historic seaside Stadion Aldo Drosina.",
-    "logo": "/assets/logos/club_3507.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Istra%201961.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Istra%201961.png"
   },
   {
     "id": 3508,
@@ -21775,8 +21640,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 220000,
     "currentBudget": 4800000,
     "historicContext": "'Bikovi' (Bulls) of Velika Gorica in Turopolje, making an explosive rise to top-flight prominence with competitive European pushes.",
-    "logo": "/assets/logos/club_3508.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/HNK%20Gorica.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/HNK%20Gorica.png"
   },
   {
     "id": 3509,
@@ -21790,8 +21654,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 4500000,
     "historicContext": "'Farmaceuti' (Pharmacists) from Koprivnica, backed by pharmaceutical giant Belupo, maintaining top-tier status without relegation since 1997.",
-    "logo": "/assets/logos/club_3509.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/Slaven%20Belupo%20Koprivnica.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/Slaven%20Belupo%20Koprivnica.png"
   },
   {
     "id": 3510,
@@ -21805,8 +21668,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 260000,
     "currentBudget": 4200000,
     "historicContext": "'Narančasti' (The Oranges) from Dalmatia's royal city backed by 'Funcuti' ultras at Stadion Šubićevac, finalists in the 2010 and 2023 Croatian Cups.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/4/4d/Sibenik-gb.png?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "/assets/logos/club_3510.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/4/4d/Sibenik-gb.png"
   },
   {
     "id": 3511,
@@ -21820,8 +21682,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 3200000,
     "historicContext": "Fiercely proud neighborhood club from western Zagreb, celebrated for grit, community ethos, and championship triumphs in the second tier.",
-    "logo": "/assets/logos/club_3511.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Rudes.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Croatia%20-%20SuperSport%20HNL/NK%20Rudes.png"
   },
   {
     "id": 3512,
@@ -21835,8 +21696,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 3500000,
     "historicContext": "Representing the historic hero city of Vukovar on the Danube, playing with sky-blue and white stripes as a symbol of unity and Slavonian resilience.",
-    "logo": "/assets/logos/club_3512.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Croatia%20-%20SuperSport%20HNL/HNK%20Vukovar%201991.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2025-26/Croatia%20-%20SuperSport%20HNL/HNK%20Vukovar%201991.png"
   },
   {
     "id": 3513,
@@ -21850,8 +21710,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 130000,
     "currentBudget": 2600000,
     "historicContext": "Pride of eastern Zagreb's Dubrava district, established in 1945, playing in royal purple and famous for local talent incubation.",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7e/NK_Dubrava_Zagreb_Logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/7e/NK_Dubrava_Zagreb_Logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/7e/NK_Dubrava_Zagreb_Logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/7e/NK_Dubrava_Zagreb_Logo.svg"
   },
   {
     "id": 3514,
@@ -21865,8 +21725,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 350000,
     "currentBudget": 3200000,
     "historicContext": "'Nebeskoplavi' (Sky Blues) from Vinkovci, oldest inhabited town in Europe, 1999 Croatian Cup finalists with passionate 'Ultrasi' support.",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/f/ff/HNKCibaliaVinkovci.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/f/ff/HNKCibaliaVinkovci.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/f/ff/HNKCibaliaVinkovci.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/f/ff/HNKCibaliaVinkovci.svg"
   },
   {
     "id": 3515,
@@ -21880,8 +21740,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 90000,
     "currentBudget": 2400000,
     "historicContext": "Yellow-and-blues of Osijek-Baranja county, admired for exceptional organizational stability in the First Football League.",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/1/16/NK_BSK_Bijelo_Brdo_Logo.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/1/16/NK_BSK_Bijelo_Brdo_Logo.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/1/16/NK_BSK_Bijelo_Brdo_Logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/1/16/NK_BSK_Bijelo_Brdo_Logo.svg"
   },
   {
     "id": 3516,
@@ -21895,8 +21755,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 110000,
     "currentBudget": 2300000,
     "historicContext": "Passionate village club from the Imotski region of Dalmatian Zagora, famous for punching well above their weight with remarkable spirit.",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/4/48/NK_Croatia_Zmijavci_Logo.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/4/48/NK_Croatia_Zmijavci_Logo.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/4/48/NK_Croatia_Zmijavci_Logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/4/48/NK_Croatia_Zmijavci_Logo.svg"
   },
   {
     "id": 3517,
@@ -21910,8 +21770,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 140000,
     "currentBudget": 2700000,
     "historicContext": "Red-and-whites of eastern Zagreb's Sesvete borough, boasting an elite modern training center that nurtures numerous Croatian youth internationals.",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/5/5a/NK_Sesvete.png?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/5/5a/NK_Sesvete.png?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/5/5a/NK_Sesvete.png",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/5/5a/NK_Sesvete.png"
   },
   {
     "id": 3518,
@@ -21925,8 +21785,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 2800000,
     "historicContext": "Centenary working-class club from Sušak in Rijeka, disputing the historic 'Gradski derbi' with HNK Rijeka at the Krimeja stadium since 1919.",
-    "logo": "https://upload.wikimedia.org/wikipedia/hr/7/73/HNK_Orijent_1919_Logo.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/7/73/HNK_Orijent_1919_Logo.svg?utm_source=hr.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/hr/7/73/HNK_Orijent_1919_Logo.svg",
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/hr/7/73/HNK_Orijent_1919_Logo.svg"
   },
   {
     "id": 3601,
@@ -21940,8 +21800,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 4500000,
     "currentBudget": 35000000,
     "historicContext": "'Thrylos' (The Legend) of Piraeus port, Greece's most decorated club with 47 league championships, writing European history as 2024 UEFA Europa Conference League winners.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/a2/Olympiacos_FC_crest.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a2/Olympiacos_FC_crest.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/a/a2/Olympiacos_FC_crest.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/a/a2/Olympiacos_FC_crest.svg"
   },
   {
     "id": 3602,
@@ -21955,8 +21815,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 4000000,
     "currentBudget": 31630000,
     "historicContext": "'Oi Prasinoi' (The Greens) with the clover crest, 20-time champions of Greece and 1971 European Cup finalists under Ferenc Puskás at Apostolos Nikolaidis.",
-    "logo": "/assets/logos/club_3602.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Panathinaikos.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Panathinaikos.png"
   },
   {
     "id": 3603,
@@ -21970,8 +21829,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 3200000,
     "currentBudget": 24000000,
     "historicContext": "Founded in 1924 by Greek refugees from Constantinople with the double-headed eagle crest, 13-time champions playing at the magnificent OPAP Arena (Agia Sophia).",
-    "logo": "/assets/logos/club_3603.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/AEK%20Athens.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/AEK%20Athens.png"
   },
   {
     "id": 3604,
@@ -21985,8 +21843,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 2800000,
     "currentBudget": 25000000,
     "historicContext": "'Dikefalos tou Vorra' (Two-Headed Eagle of the North) of Thessaloniki, 4-time Greek champions (including the sensational 2023–24 title) backed by the legendary Gate 4 at Toumba Stadium.",
-    "logo": "/assets/logos/club_3604.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/PAOK%20Thessaloniki.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/PAOK%20Thessaloniki.png"
   },
   {
     "id": 3605,
@@ -22000,8 +21857,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1200000,
     "currentBudget": 12000000,
     "historicContext": "'The God of War' in yellow and black, three-time champions of Greece founded in 1914, generating an incendiary cauldron at Kleanthis Vikelidis Stadium.",
-    "logo": "/assets/logos/club_3605.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Aris%20Thessaloniki.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Aris%20Thessaloniki.png"
   },
   {
     "id": 3606,
@@ -22015,8 +21871,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 650000,
     "currentBudget": 6000000,
     "historicContext": "'Omilos' of Heraklion, proud standard-bearers of the island of Crete, winners of the 1987 Greek Cup and 1989 Balkans Cup under legendary coach Eugène Gerards.",
-    "logo": "/assets/logos/club_3606.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/OFI%20Crete.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/OFI%20Crete.png"
   },
   {
     "id": 3607,
@@ -22030,8 +21885,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 300000,
     "currentBudget": 5500000,
     "historicContext": "'The Arcadians' from Tripoli in the Peloponnese, 2013 Greek Cup finalists and renowned for competitive UEFA Europa League group stage campaigns.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Asteras_Tripolis_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Asteras_Tripolis_FC_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Asteras_Tripolis_FC_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/4c/Asteras_Tripolis_FC_logo.svg"
   },
   {
     "id": 3608,
@@ -22045,8 +21900,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 350000,
     "currentBudget": 5000000,
     "historicContext": "'Fearless' blue-and-whites of western Athens (Peristeri), back-to-back Greek Cup finalists in 2011 and 2012 with consistent European playoff consistency.",
-    "logo": "/assets/logos/club_3608.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Atromitos%20Athens.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Atromitos%20Athens.png"
   },
   {
     "id": 3609,
@@ -22060,8 +21914,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 220000,
     "currentBudget": 4500000,
     "historicContext": "Formed in 2017 in the Thessalian coastal port of Volos, rapidly ascending to top-flight stability at the grand Panthessaliko Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/7/70/Volos_F.C._logo.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "/assets/logos/club_3609.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/7/70/Volos_F.C._logo.png"
   },
   {
     "id": 3610,
@@ -22075,8 +21928,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 400000,
     "currentBudget": 4200000,
     "historicContext": "'Ajax of Epirus' from the mountain lakeside city of Ioannina, renowned for tactical elegance in the 1970s and fierce regional loyalty at Zosimades Stadium.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/4/45/PAS_Giannina_emblem_2017.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "/assets/logos/club_3610.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/4/45/PAS_Giannina_emblem_2017.png"
   },
   {
     "id": 3611,
@@ -22090,8 +21942,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 4000000,
     "historicContext": "'Kyanolefkoi' of Phthiotis in Central Greece, famed for giant-killing cup feats and reaching the Greek Cup semi-finals three times.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/30/PAS_Lamia_1964_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/3/30/PAS_Lamia_1964_logo.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/3/30/PAS_Lamia_1964_logo.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/3/30/PAS_Lamia_1964_logo.svg"
   },
   {
     "id": 3612,
@@ -22105,8 +21957,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 250000,
     "currentBudget": 4100000,
     "historicContext": "'The Canaries' from Agrinio with the depiction of ancient hero Titormus on their crest, celebrating working-class educational roots established in 1926.",
-    "logo": "/assets/logos/club_3612.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Panetolikos.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Panetolikos.png"
   },
   {
     "id": 3613,
@@ -22120,8 +21971,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 4000000,
     "historicContext": "'Lions of Serres' in northern Greece with the Lion of Amphipolis emblem, founded in 1964 with 24 top-flight Super League seasons.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/b/b0/Panseraikos_new_emblem.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "/assets/logos/club_3613.png"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/b/b0/Panseraikos_new_emblem.png"
   },
   {
     "id": 3614,
@@ -22135,8 +21985,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 320000,
     "currentBudget": 5000000,
     "historicContext": "South Athens club renowned globally for curated aesthetic kit culture, promoted back to Greece's top tier in 2024 to play at 'El Paso' (Grigoris Lambrakis).",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Athens%20Kallithea.png",
-    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Athens%20Kallithea.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2024-25/Greece%20-%20Super%20League%201/Athens%20Kallithea.png"
   },
   {
     "id": 3615,
@@ -22150,8 +21999,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 190000,
     "currentBudget": 3800000,
     "historicContext": "'Oi Prasinoi' of Boeotia, established in 1961, famous for tough home discipline at the Levadia Municipal Stadium.",
-    "logo": "/assets/logos/club_3615.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Levadiakos.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Levadiakos.png"
   },
   {
     "id": 3616,
@@ -22165,8 +22013,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 260000,
     "currentBudget": 3500000,
     "historicContext": "Founded in 1965 in Nikaia (Piraeus) by refugees from Asia Minor, 2000 Greek Cup finalists and UEFA Cup participants.",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/a/ad/AO_Ionikos_Nikeas.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/ad/AO_Ionikos_Nikeas.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/commons/a/ad/AO_Ionikos_Nikeas.png",
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/a/ad/AO_Ionikos_Nikeas.png"
   },
   {
     "id": 3617,
@@ -22180,8 +22028,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 600000,
     "currentBudget": 4500000,
     "historicContext": "'The Semi-Gods' founded in 1908 and named after mythological Heracles, Thessaloniki's oldest club, 1976 Greek Cup winners boasting legendary Vasilis Hatzipanagis.",
-    "logo": "/assets/logos/club_3617.png",
-    "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Iraklis%20Thessaloniki.png"
+    "logo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Greece%20-%20Super%20League%201/Iraklis%20Thessaloniki.png"
   },
   {
     "id": 3618,
@@ -22195,8 +22042,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 550000,
     "currentBudget": 4400000,
     "historicContext": "'The Crimson Horse' of Thessaly, the only team from outside Athens/Piraeus and Thessaloniki ever to win the Greek Championship (1987–88) plus two Greek Cups (1985, 2007).",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/8e/AEL1964-Crest.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original",
-    "logo": "https://upload.wikimedia.org/wikipedia/en/8/8e/AEL1964-Crest.svg?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/8/8e/AEL1964-Crest.svg",
+    "logo": "https://upload.wikimedia.org/wikipedia/en/8/8e/AEL1964-Crest.svg"
   },
   {
     "id": 3701,
@@ -22600,7 +22447,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 220000,
     "currentBudget": 3800000,
     "historicContext": "K3 League runners-up in 2024 from the coastal city of Siheung, known for high tactical discipline and strong civic community involvement.",
-    "logo": "/assets/logos/club_3727.svg"
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/82zex21747853997.png"
   },
   {
     "id": 3728,
@@ -22644,7 +22491,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 280000,
     "currentBudget": 3900000,
     "historicContext": "Football citadel of the east coast playing at Gangneung Stadium, 2009 and 2019 National League champions in Korea's most football-mad town.",
-    "logo": "/assets/logos/club_3730.svg"
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/rtv1lp1747852602.png"
   },
   {
     "id": 3731,
@@ -22673,8 +22520,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 200000,
     "currentBudget": 3500000,
     "historicContext": "Northern border city side playing at Paju Public Stadium, K4 League champions in 2020 and 2022 K3 League runners-up.",
-    "logo": "/assets/logos/club_3732.png",
-    "fallbackLogo": "https://upload.wikimedia.org/wikipedia/en/c/c1/Paju_Frontier_FC_badge.png?utm_source=en.wikipedia.org&utm_campaign=api&utm_content=original"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/c/c1/Paju_Frontier_FC_badge.png"
   },
   {
     "id": 3733,
@@ -22688,7 +22534,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 240000,
     "currentBudget": 3800000,
     "historicContext": "K3 League champions in 2022, established in 2005 as a powerhouse municipal club in Gyeongsangnam-do.",
-    "logo": "/assets/logos/club_3733.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/d/d2/Changwon_FC.png"
   },
   {
     "id": 3734,
@@ -22702,7 +22548,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 190000,
     "currentBudget": 3400000,
     "historicContext": "Grassroots civic club playing at Ulsan Stadium, rapidly promoted from K4 to K3 through community player development.",
-    "logo": "/assets/logos/club_3734.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/5/5c/Ulsan_Citizen_FC_Logo.jpeg"
   },
   {
     "id": 3735,
@@ -22716,7 +22562,7 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 180000,
     "currentBudget": 3300000,
     "historicContext": "Based at Mokpo International Football Center, 2023 K3 League runners-up and 2017 Korean FA Cup semi-finalists.",
-    "logo": "/assets/logos/club_3735.svg"
+    "logo": "https://r2.thesportsdb.com/images/media/team/badge/j3a8881747853429.png"
   },
   {
     "id": 3736,
@@ -22730,6 +22576,6 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 150000,
     "currentBudget": 3000000,
     "historicContext": "Pride of Yangpyeong County along the Han River, renowned for remarkable cup giant-killings against top-flight professional opposition.",
-    "logo": "/assets/logos/club_3736.svg"
+    "logo": "https://upload.wikimedia.org/wikipedia/en/9/94/Yangpyeong_FC.svg"
   }
 ];

@@ -7,14 +7,14 @@ import {
   getSafeDefaultClubs 
 } from '../engine/moddingEngine';
 import { clearLogoCache } from '../utils/logoCache';
-import { safeSaveClubsDb, saveToIndexedDB } from '../utils/storageManager';
+import { safeSaveClubsDb, saveToIndexedDB, removeFromIndexedDB } from '../utils/storageManager';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from '../utils/safeStoragePolyfill';
 
 interface ModModalProps {
   lang: Language;
   clubsDb: Club[];
   isModActive?: boolean;
-  onUpdateClubsDb: (clubs: Club[], isModActive: boolean) => void;
+  onUpdateClubsDb: (clubs: Club[], isModActive: boolean, isCustomJson?: boolean) => void;
   showToast?: (msg: string, type: string) => void;
   onClose: () => void;
 }
@@ -53,7 +53,9 @@ export const ModModal: React.FC<ModModalProps> = ({
         safeStorageRemove('local', 'fms_real_mod_active');
         safeStorageRemove('local', 'fms_custom_mod_json');
         safeStorageRemove('local', 'custom_db');
-        onUpdateClubsDb(safeClubs, false);
+        removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+        removeFromIndexedDB('custom_db').catch(() => {});
+        onUpdateClubsDb(safeClubs, false, false);
         if (showToast) {
           showToast(
             isDe ? 'Standard-Datenbank wiederhergestellt.' : 'Standard database restored.',
@@ -65,7 +67,8 @@ export const ModModal: React.FC<ModModalProps> = ({
         const communityClubs = getBaseModClubs();
         safeStorageSet('local', 'fms_real_mod_active', 'true');
         safeStorageRemove('local', 'fms_custom_mod_json');
-        onUpdateClubsDb(communityClubs, true);
+        removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+        onUpdateClubsDb(communityClubs, true, false);
         if (showToast) {
           showToast(
             isDe
@@ -92,7 +95,8 @@ export const ModModal: React.FC<ModModalProps> = ({
       const communityClubs = getBaseModClubs();
       safeStorageSet('local', 'fms_real_mod_active', 'true');
       safeStorageRemove('local', 'fms_custom_mod_json');
-      onUpdateClubsDb(communityClubs, true);
+      removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+      onUpdateClubsDb(communityClubs, true, false);
       if (showToast) {
         showToast(
           isDe ? 'CR27_Footy Real Name Pack wiederhergestellt.' : 'CR27_Footy Real Name Pack restored.',
@@ -127,7 +131,7 @@ export const ModModal: React.FC<ModModalProps> = ({
           await saveToIndexedDB('fms_custom_mod_json', data);
           await saveToIndexedDB('custom_db', res.clubs);
           
-          onUpdateClubsDb(res.clubs, true);
+          onUpdateClubsDb(res.clubs, true, true);
           
           if (showToast) {
             showToast(

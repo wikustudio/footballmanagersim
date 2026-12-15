@@ -96,6 +96,7 @@ export interface StadiumDimensions3D {
   isRoundedBowl: boolean;
   hasRunningTrack: boolean;
   isOvalTrackBowl: boolean;
+  isSmallOvalVenue: boolean;
   ovalInnerRx: number;
   ovalInnerRz: number;
   hasTopStand: boolean;
@@ -176,9 +177,33 @@ export function computeStadiumDimensions3D(
   const pitchHalfZ = 9.2;
 
   const hasRunningTrack = arch.hasRunningTrack;
-  const isOvalTrackBowl = hasRunningTrack && !arch.isAmateurGround && !isBomboneraLayout;
-  const ovalInnerRx = 26.2;
-  const ovalInnerRz = 15.2;
+  const isSmallScale = arch.isAmateurGround || arch.isSemiProGround;
+  const isSmallOvalVenue =
+    isSmallScale &&
+    (arch.style === 'olympic_track' || arch.style === 'continental_bowl') &&
+    !isBomboneraLayout;
+  const isOvalTrackBowl =
+    (hasRunningTrack && !isBomboneraLayout) || isSmallOvalVenue;
+
+  // Compact small-scale oval radii vs full-scale 400m Olympic oval radii
+  const ovalInnerRx = isSmallOvalVenue
+    ? hasRunningTrack
+      ? arch.isAmateurGround
+        ? 23.6
+        : 24.8
+      : arch.isAmateurGround
+      ? 20.6
+      : 21.0
+    : 26.2;
+  const ovalInnerRz = isSmallOvalVenue
+    ? hasRunningTrack
+      ? arch.isAmateurGround
+        ? 13.6
+        : 14.4
+      : arch.isAmateurGround
+      ? 13.4
+      : 13.6
+    : 15.2;
 
   const gapX = isOvalTrackBowl ? ovalInnerRx - pitchHalfX : hasRunningTrack ? 4.4 : arch.isAmateurGround ? 2.4 : 2.1;
   const gapZ = isOvalTrackBowl ? ovalInnerRz - pitchHalfZ : hasRunningTrack ? 3.4 : arch.isAmateurGround ? 2.1 : 1.8;
@@ -232,6 +257,7 @@ export function computeStadiumDimensions3D(
     isRoundedBowl,
     hasRunningTrack,
     isOvalTrackBowl,
+    isSmallOvalVenue,
     ovalInnerRx,
     ovalInnerRz,
     hasTopStand: arch.hasTopStand,
@@ -467,10 +493,24 @@ export function buildStadiumSeatLayout(
   };
 
   // =========================================================================
-  // TRUE CONTINUOUS 360-DEGREE OVAL BOWL FOR RUNNING TRACK / OLYMPIC STADIUMS
+  // TRUE CONTINUOUS ELLIPTICAL OVAL BOWL (FULL 360° OLYMPIC & SMALL-SCALE OVAL)
   // =========================================================================
   if (dims.isOvalTrackBowl) {
-    const ovalRows = rowsSideline;
+    const ovalRows = dims.isSmallOvalVenue
+      ? dims.isAmateurGround
+        ? Math.max(4, Math.min(6, rowsSideline))
+        : Math.max(6, Math.min(9, rowsSideline))
+      : rowsSideline;
+    // Small-scale oval venues only seat fans along the active curved stand arcs
+    // (North main curve at <5k; North main curve + West Home Curva bend at 5k-9.9k)
+    const smallArcStart = dims.hasHomeEndStand ? 0.78 * Math.PI : 1.22 * Math.PI;
+    const smallArcEnd = 1.78 * Math.PI;
+    const isAngleInSmallOvalStand = (theta: number): boolean => {
+      if (!dims.isSmallOvalVenue) return true;
+      const tNorm = ((theta % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+      return tNorm >= smallArcStart + 0.015 && tNorm <= smallArcEnd - 0.015;
+    };
+
     for (let r = 0; r < ovalRows; r++) {
       const rf = r / Math.max(1, ovalRows - 1);
       const d = tierOffsetDepth(rf);
@@ -479,13 +519,14 @@ export function buildStadiumSeatLayout(
       // Ramanujan ellipse circumference for uniform physical seat spacing around the entire oval
       const perim =
         Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz)));
-      const seatSteps = Math.max(96, Math.round(perim / 0.62));
+      const seatSteps = Math.max(96, Math.round(perim / (dims.isSmallOvalVenue ? 0.68 : 0.62)));
       const aisleStride = Math.max(8, Math.round(seatSteps / 16));
 
       for (let s = 0; s < seatSteps; s++) {
-        // Leave 16 crisp radial stair aisles dividing the oval into clean architectural blocks
+        // Leave crisp radial stair aisles dividing the oval into clean architectural blocks
         if (s % aisleStride === 0) continue;
         const theta = ((s + 0.5) / seatSteps) * Math.PI * 2;
+        if (!isAngleInSmallOvalStand(theta)) continue;
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
         const cx = cosT * rx;
@@ -500,18 +541,20 @@ export function buildStadiumSeatLayout(
         }
         // Blend foreground South curve height smoothly for panoramic broadcast visibility
         const southBlend = Math.max(0, sinT);
-        const maxH = dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
+        const maxH = dims.isSmallOvalVenue
+          ? dims.standHeight
+          : dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
         const y = tierOffsetY(rf, maxH) + 0.02;
         const rotY = Math.atan2(-cx, -cz);
         const blockIdx = Math.floor(s / aisleStride);
 
         let sec = CrowdSection.NorthMain;
         let scarfProb = 0.30;
-        if (cosT < -0.62) {
+        if (cosT < -0.62 && (!dims.isSmallOvalVenue || dims.hasHomeEndStand)) {
           // West curve behind the home goal: active Ultra Section grows from a compact
           // lower-central pocket in lower tiers to the full curve in Tier 1.
           const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-          const maxUltraAng = 0.9 * ultrasTierProfile.spanFrac;
+          const maxUltraAng = (dims.isSmallOvalVenue ? 0.62 : 0.9) * ultrasTierProfile.spanFrac;
           const isInsideUltraZone =
             angFromWest <= maxUltraAng + 0.02 && rf <= ultrasTierProfile.depthFrac + 0.02;
           if (isInsideUltraZone) {
@@ -525,7 +568,7 @@ export function buildStadiumSeatLayout(
           // Compact dedicated Away Sector on the far-right North sideline (not behind the goal)
           sec = CrowdSection.AwayEnd;
           scarfProb = 0.48;
-        } else if (sinT >= 0) {
+        } else if (sinT >= 0 && !dims.isSmallOvalVenue) {
           sec = CrowdSection.SouthMain;
           scarfProb = 0.28;
         }
@@ -535,74 +578,82 @@ export function buildStadiumSeatLayout(
         pushSeat(cx, y, cz, rotY, rf, Math.abs(cosT) * 0.28, sec, isWing, scarfProb, blockIdx);
       }
 
-      // Pack dense standing-terrace supporters inside the oval HomeCurva (interstitial + staggered half-row)
-      const maxUltraAng = 0.9 * ultrasTierProfile.spanFrac;
-      const ovalSegs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
-      const arcHalf = 0.86 * ultrasTierProfile.spanFrac;
-      const effArcStart = Math.PI - arcHalf;
-      const effArcEnd = Math.PI + arcHalf;
-      const isOvalStandingGangway = (theta: number): boolean => {
-        if (ovalSegs < 8) return false;
-        const g1 = effArcStart + ((Math.floor(ovalSegs * 0.27) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
-        const g2 = effArcStart + ((Math.floor(ovalSegs * 0.72) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
-        return Math.abs(theta - g1) < 0.032 || Math.abs(theta - g2) < 0.032;
-      };
+      // Pack dense standing-terrace supporters inside the oval HomeCurva (only when West curve stand exists)
+      if (!dims.isSmallOvalVenue || dims.hasHomeEndStand) {
+        const maxUltraAng = (dims.isSmallOvalVenue ? 0.62 : 0.9) * ultrasTierProfile.spanFrac;
+        const ovalSegs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
+        const arcHalf = (dims.isSmallOvalVenue ? 0.58 : 0.86) * ultrasTierProfile.spanFrac;
+        const effArcStart = Math.PI - arcHalf;
+        const effArcEnd = Math.PI + arcHalf;
+        const isOvalStandingGangway = (theta: number): boolean => {
+          if (ovalSegs < 8) return false;
+          const g1 = effArcStart + ((Math.floor(ovalSegs * 0.27) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
+          const g2 = effArcStart + ((Math.floor(ovalSegs * 0.72) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
+          return Math.abs(theta - g1) < 0.032 || Math.abs(theta - g2) < 0.032;
+        };
 
-      if (rf <= ultrasTierProfile.depthFrac + 0.02) {
-        // Same-row interstitial fans halfway between every base oval seat along the West curve
-        for (let s = 0; s < seatSteps; s++) {
-          const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
-          const cosT = Math.cos(theta);
-          if (cosT >= -0.62) continue;
-          const sinT = Math.sin(theta);
-          const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-          if (angFromWest > maxUltraAng + 0.02) continue;
-          if (isOvalStandingGangway(theta)) continue;
-          const jRad = (hashDeterministic(r * 73.1 + s * 19.7) - 0.5) * 0.05;
-          const jAng = (hashDeterministic(r * 41.3 + s * 29.1) - 0.5) * 0.004;
-          const tJ = theta + jAng;
-          const cx = Math.cos(tJ) * (rx + jRad);
-          const cz = Math.sin(tJ) * (rz + jRad);
-          const southBlend = Math.max(0, Math.sin(tJ));
-          const maxH = dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
-          const y = tierOffsetY(rf, maxH) + 0.02;
-          const rotY = Math.atan2(-cx, -cz);
-          const blockIdx = Math.floor(s / aisleStride);
-          pushStandingExtra(cx, y, cz, rotY, rf, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.54, blockIdx);
-        }
-      }
-
-      if (r < ovalRows - 1) {
-        const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
-        if (rfMid <= ultrasTierProfile.depthFrac + 0.02) {
-          const dMid = tierOffsetDepth(rfMid);
-          const rxMid = dims.ovalInnerRx + dMid;
-          const rzMid = dims.ovalInnerRz + dMid;
-          const perimMid =
-            Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
-          const denseSteps = Math.max(192, Math.round(perimMid / 0.30));
-          const startTheta = Math.PI - maxUltraAng - 0.02;
-          const endTheta = Math.PI + maxUltraAng + 0.02;
-          const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
-          const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
-          for (let s = sMin; s <= sMax; s++) {
-            const theta = ((s + 0.25) / denseSteps) * Math.PI * 2;
+        if (rf <= ultrasTierProfile.depthFrac + 0.02) {
+          // Same-row interstitial fans halfway between every base oval seat along the West curve
+          for (let s = 0; s < seatSteps; s++) {
+            const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
+            if (!isAngleInSmallOvalStand(theta)) continue;
             const cosT = Math.cos(theta);
             if (cosT >= -0.62) continue;
             const sinT = Math.sin(theta);
             const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
             if (angFromWest > maxUltraAng + 0.02) continue;
             if (isOvalStandingGangway(theta)) continue;
-            const jRad = (hashDeterministic(r * 97.3 + s * 23.9) - 0.5) * 0.05;
-            const jAng = (hashDeterministic(r * 59.7 + s * 37.3) - 0.5) * 0.004;
+            const jRad = (hashDeterministic(r * 73.1 + s * 19.7) - 0.5) * 0.05;
+            const jAng = (hashDeterministic(r * 41.3 + s * 29.1) - 0.5) * 0.004;
             const tJ = theta + jAng;
-            const cx = Math.cos(tJ) * (rxMid + jRad);
-            const cz = Math.sin(tJ) * (rzMid + jRad);
+            const cx = Math.cos(tJ) * (rx + jRad);
+            const cz = Math.sin(tJ) * (rz + jRad);
             const southBlend = Math.max(0, Math.sin(tJ));
-            const maxH = dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
-            const y = tierOffsetY(rfMid, maxH) + 0.02;
+            const maxH = dims.isSmallOvalVenue
+              ? dims.standHeight
+              : dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
+            const y = tierOffsetY(rf, maxH) + 0.02;
             const rotY = Math.atan2(-cx, -cz);
-            pushStandingExtra(cx, y, cz, rotY, rfMid, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.52, s & 1);
+            const blockIdx = Math.floor(s / aisleStride);
+            pushStandingExtra(cx, y, cz, rotY, rf, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.54, blockIdx);
+          }
+        }
+
+        if (r < ovalRows - 1) {
+          const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
+          if (rfMid <= ultrasTierProfile.depthFrac + 0.02) {
+            const dMid = tierOffsetDepth(rfMid);
+            const rxMid = dims.ovalInnerRx + dMid;
+            const rzMid = dims.ovalInnerRz + dMid;
+            const perimMid =
+              Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
+            const denseSteps = Math.max(192, Math.round(perimMid / 0.30));
+            const startTheta = Math.PI - maxUltraAng - 0.02;
+            const endTheta = Math.PI + maxUltraAng + 0.02;
+            const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
+            const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
+            for (let s = sMin; s <= sMax; s++) {
+              const theta = ((s + 0.25) / denseSteps) * Math.PI * 2;
+              if (!isAngleInSmallOvalStand(theta)) continue;
+              const cosT = Math.cos(theta);
+              if (cosT >= -0.62) continue;
+              const sinT = Math.sin(theta);
+              const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
+              if (angFromWest > maxUltraAng + 0.02) continue;
+              if (isOvalStandingGangway(theta)) continue;
+              const jRad = (hashDeterministic(r * 97.3 + s * 23.9) - 0.5) * 0.05;
+              const jAng = (hashDeterministic(r * 59.7 + s * 37.3) - 0.5) * 0.004;
+              const tJ = theta + jAng;
+              const cx = Math.cos(tJ) * (rxMid + jRad);
+              const cz = Math.sin(tJ) * (rzMid + jRad);
+              const southBlend = Math.max(0, Math.sin(tJ));
+              const maxH = dims.isSmallOvalVenue
+                ? dims.standHeight
+                : dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
+              const y = tierOffsetY(rfMid, maxH) + 0.02;
+              const rotY = Math.atan2(-cx, -cz);
+              pushStandingExtra(cx, y, cz, rotY, rfMid, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.52, s & 1);
+            }
           }
         }
       }
@@ -1223,17 +1274,127 @@ export function isStandingExtraOccupied(
   return adjustedThreshold <= sectionFill;
 }
 
+export type UltraChantRoutine = 'bounce' | 'sway' | 'scarf_wall' | 'call_response';
+
+export interface UltraChantPhaseState {
+  routine: UltraChantRoutine;
+  bounceWeight: number;
+  swayWeight: number;
+  scarfWeight: number;
+  callResponseWeight: number;
+  /** Shared Capo bass-drum transient pulse (0..1) */
+  drumBeatPulse: number;
+  /** Shared Capo bass-drum angular phase in radians */
+  drumPhase: number;
+}
+
+export interface InstancedFanMotionSample {
+  /** Vertical jump / stand-up displacement in world units (0 = grounded/seated) */
+  jumpY: number;
+  /** Overhead scarf raise intensity (0..1) */
+  scarfLift: number;
+  /** Overhead scarf roll/wave tilt in radians */
+  scarfTilt: number;
+  /** Lateral shoulder-to-shoulder torso sway in radians */
+  bodySway: number;
+  /** Forward lean toward the pitch in radians (positive = lean forward, negative = chest up) */
+  pitchLean: number;
+  /** Volume-preserving vertical squash/stretch multiplier around 1.0 */
+  squashY: number;
+  /** Relative head yaw offset in radians (organic looking/chatting before live ball-tracking blend) */
+  headYaw: number;
+}
+
 /**
- * Computes per-fan vertical bounce and overhead scarf raise/sway for GPU InstancedMesh
- * animation ticks (~30 Hz idle, 60 Hz during live match simulation & goal frenzies).
+ * Resolves the active Capo-led choreography routine for an ultra terrace section.
+ * Smoothly crossfades through 4 authentic European ultra routines on a 48s cycle:
+ * 1. Unified rhythmic drum bounce ("Wer nicht hüpft")
+ * 2. Synchronized arm-in-arm lateral terrace sway ("Schunkeln / Poznan")
+ * 3. Sweeping overhead scarf wall ("Schalparade")
+ * 4. Alternating front/back & wing call-and-response surges
+ */
+export function resolveUltraChantPhase(
+  tSec: number,
+  isLive: boolean,
+  isGoal: boolean,
+  cycleOffsetSec: number = 0
+): UltraChantPhaseState {
+  const beatHz = isGoal ? 2.55 : isLive ? 2.15 : 1.75;
+  const drumPhase = tSec * beatHz * Math.PI * 2;
+  const beatFrac = ((tSec * beatHz) % 1 + 1) % 1;
+  const drumBeatPulse = Math.exp(-beatFrac * 6.5);
+
+  if (isGoal) {
+    return {
+      routine: 'bounce',
+      bounceWeight: 1,
+      swayWeight: 0.25,
+      scarfWeight: 0.9,
+      callResponseWeight: 0,
+      drumBeatPulse,
+      drumPhase,
+    };
+  }
+
+  const slotLen = 12.0;
+  const cycleLen = slotLen * 4;
+  const fadeLen = 1.6;
+  const raw = (tSec + cycleOffsetSec) % cycleLen;
+  const local = raw < 0 ? raw + cycleLen : raw;
+
+  const slotIdx = Math.floor(local / slotLen) % 4;
+  const inSlot = local - slotIdx * slotLen;
+
+  const weights = [0, 0, 0, 0];
+  if (inSlot < fadeLen) {
+    const u = inSlot / fadeLen;
+    const smooth = u * u * (3 - 2 * u);
+    const prevIdx = (slotIdx + 3) % 4;
+    weights[slotIdx] = smooth;
+    weights[prevIdx] = 1 - smooth;
+  } else {
+    weights[slotIdx] = 1;
+  }
+
+  const routines: UltraChantRoutine[] = ['bounce', 'sway', 'scarf_wall', 'call_response'];
+  return {
+    routine: routines[slotIdx],
+    bounceWeight: weights[0],
+    swayWeight: weights[1],
+    scarfWeight: weights[2],
+    callResponseWeight: weights[3],
+    drumBeatPulse,
+    drumPhase,
+  };
+}
+
+/**
+ * Grounded gravity jump curve: spends ~50% of each beat airborne with natural apex hang-time
+ * and ~50% grounded on the terrace with knee-bend anticipation instead of robotic rubber-ball bouncing.
+ */
+function evalGroundedJump(angle: number): { air: number; kneeLoad: number } {
+  const s = Math.sin(angle);
+  if (s > 0) {
+    return { air: Math.pow(s, 0.78), kneeLoad: 0 };
+  }
+  return { air: 0, kneeLoad: -s };
+}
+
+/**
+ * Computes realistic per-fan 3D motion for GPU InstancedMesh animation ticks.
  *
- * Uses staggered spatial-cluster & per-spectator phase offsets so the crowd moves in a
- * continuous, organic rippling wave rather than a rigid synchronized jump. Individual
- * spectators vary noticeably in jump height and bounce tempo—from wild cheerers leaping
- * high with scarves raised overhead to calmer fans bobbing gently in place.
+ * Distinct, football-authentic crowd behavior by section:
+ * - **Home Curva (Ultra Section)**: Capo & bass-drum synchronized choreography cycling smoothly
+ *   through unified rhythmic bounce (musically harmonic 0.5x/1.0x/1.5x cadences + radial capo lag),
+ *   arm-in-arm lateral terrace sway, overhead scarf wall waves, and call-and-response surges.
+ * - **Away End**: Independent traveling-supporter chant rhythm & gritty bounce/sway, exploding
+ *   on away goals and falling silent on home goals.
+ * - **General Seated Stands (North/South Main & Corners)**: Calmly seated majority with subtle
+ *   breathing, casual posture/head shifts, forward anticipation lean when play enters danger zones,
+ *   an organic sweeping stadium wave ("La Ola") during live play, localized enthusiastic pockets,
+ *   and full stadium-wide eruptions on home goals.
  *
- * Goal celebrations are strictly side-aware: when home scores, away fans stay subdued
- * with lowered scarves; when away scores, away fans erupt while home fans fall silent.
+ * Goal celebrations are strictly side-aware: conceding stands immediately drop into stunned stillness.
  */
 export function evaluateInstancedFanWave(
   bowlAngle: number,
@@ -1246,10 +1407,12 @@ export function evaluateInstancedFanWave(
   isUltrasPolicy: boolean,
   rowFrac: number = 0.5,
   goalSide?: GoalCelebrationSide,
-  isAwayFanOverride?: boolean
-): { jumpY: number; scarfLift: number; scarfTilt: number } {
+  isAwayFanOverride?: boolean,
+  ballDanger: number = 0
+): InstancedFanMotionSample {
   const clampedRow = Math.max(0, Math.min(1, rowFrac));
   const clampedFreq = Math.max(0.55, Math.min(1.65, freq));
+  const clampedDanger = Math.max(0, Math.min(1, ballDanger));
 
   const isAwayFan =
     typeof isAwayFanOverride === 'boolean'
@@ -1262,139 +1425,333 @@ export function evaluateInstancedFanWave(
     : null;
   const goalReaction = resolveFanGoalReaction(effectiveGoalSide, isAwayFan);
 
-  // Conceding side reaction: stunned quiet stands, virtually no jumping, scarves lowered
+  // Conceding side reaction: stunned quiet stands, slumped posture, scarves lowered
   if (goalReaction === 'conceded') {
-    const subtleBreath = Math.abs(Math.sin(tSec * 1.4 * clampedFreq + phase)) * 0.012;
-    return { jumpY: subtleBreath, scarfLift: 0, scarfTilt: 0 };
+    const subtleBreath = Math.abs(Math.sin(tSec * 1.15 * clampedFreq + phase)) * 0.008;
+    const slumpHeadYaw = Math.sin(phase * 1.9) * 0.06;
+    return {
+      jumpY: subtleBreath,
+      scarfLift: 0,
+      scarfTilt: 0,
+      bodySway: 0,
+      pitchLean: 0.075,
+      squashY: 0.96,
+      headYaw: slumpHeadYaw,
+    };
   }
 
   const celebratingGoal = goalReaction === 'celebrate';
 
-  // Deterministic individual enthusiasm personality (0..1):
-  // separates wild cheerers from active bouncers and relaxed bobbers-in-place
+  // Deterministic individual enthusiasm personality (0..1)
   const personalitySeed = 0.5 + 0.5 * Math.sin(phase * 3.17 + clampedFreq * 7.43);
 
-  // Small spatial cluster phase gradient across stand angle & row depth + individual phase stagger
-  // produces a continuous, rolling rippling wave rather than uniform lockstep jumping.
-  const clusterPhase = bowlAngle * 5.6 + clampedRow * 3.4;
-
+  // =========================================================================
+  // 1. HOME CURVA (ULTRA SECTION) — CAPO-LED CHOREOGRAPHY & HARMONIC RHYTHM
+  // =========================================================================
   if (section === CrowdSection.HomeCurva) {
-    // Passionate terrace energy: continuous rippling chant wave with individual speed & height variance
-    const baseAngSpeed = celebratingGoal ? 9.8 : isLive ? 7.2 : 5.4;
-    // Neighbors bounce slightly faster or slower around the terrace rhythm
-    const personalSpeed = baseAngSpeed * (0.64 + clampedFreq * 0.36);
+    const chant = resolveUltraChantPhase(tSec, isLive, celebratingGoal, 0);
 
-    // Staggered phase offset per cluster & spectator -> continuous rippling wave
-    const staggeredOffset = clusterPhase * 0.85 + phase * 0.72;
-    const bounceAngle = tSec * personalSpeed + staggeredOffset;
-    const rawHop = Math.abs(Math.sin(bounceAngle));
-    // Snappy organic bounce profile with slight hang-time at apex
-    const hop = Math.pow(rawHop, 1.15);
+    // Musical harmonic locking to the Capo bass drum:
+    // ~22% calmer upper/outer supporters bounce half-time (0.5x),
+    // ~58% core terrace ultras lock solidly on-beat (1.0x),
+    // ~20% wild front-core ultras pump on energetic 1.5x double-time
+    const harmonicMult =
+      clampedFreq < 0.86 ? 0.5 : clampedFreq > 1.2 ? 1.5 : 1.0;
 
-    // Continuous travelling terrace crest rolling smoothly through the curva
-    const waveSpeed = celebratingGoal ? 5.2 : isLive ? 3.5 : 2.4;
-    const terraceWave = 0.5 + 0.5 * Math.sin(tSec * waveSpeed - bowlAngle * 4.4 - clampedRow * 2.5);
+    // Slight radial propagation lag outward from the front-center capo podium + organic human timing jitter
+    const capoLag = Math.abs(bowlAngle) * 0.72 + clampedRow * 0.95 + phase * 0.28;
+    const beatAngle = chant.drumPhase * harmonicMult - capoLag;
+    const { air: groundedAir, kneeLoad } = evalGroundedJump(beatAngle);
 
-    // Individual excitement tiers in the ultra section:
-    // ~18% bobbing in place (0.40..0.56), ~47% active bouncing (0.76..1.10), ~35% cheering wildly (1.24..1.64)
+    // Front/central ultras jump with highest energy; upper fringe tapers slightly for natural terrace silhouette
+    const terraceCoreBias = 1.08 - clampedRow * 0.16;
+
+    // Individual excitement tiers within the ultra block
     let ampMult: number;
     if (personalitySeed < 0.18) {
-      ampMult = 0.40 + (personalitySeed / 0.18) * 0.16;
-    } else if (personalitySeed < 0.65) {
-      ampMult = 0.76 + ((personalitySeed - 0.18) / 0.47) * 0.34;
+      ampMult = 0.42 + (personalitySeed / 0.18) * 0.18;
+    } else if (personalitySeed < 0.66) {
+      ampMult = 0.80 + ((personalitySeed - 0.18) / 0.48) * 0.34;
     } else {
-      ampMult = 1.24 + ((personalitySeed - 0.65) / 0.35) * 0.40;
+      ampMult = 1.24 + ((personalitySeed - 0.66) / 0.34) * 0.42;
     }
 
-    const energy = celebratingGoal ? 2.05 : isLive ? 1.42 : 1.0;
-    const policyMult = isUltrasPolicy ? 1.2 : 1.0;
-    const waveMod = 0.72 + terraceWave * 0.48;
+    const energy = celebratingGoal ? 2.12 : isLive ? 1.44 : 1.0;
+    const policyMult = isUltrasPolicy ? 1.18 : 1.0;
 
-    const jumpY = hop * 0.21 * energy * policyMult * ampMult * waveMod;
+    // Routine-specific vertical jump amplitude modulation
+    // - bounce: full terrace jumping (1.0)
+    // - sway: gentle knee-dip bounce synced with side-to-side sway (0.38)
+    // - scarf_wall: steady toe-bounce beneath raised scarf wall (0.52)
+    // - call_response: alternating front-to-back / wing-to-wing surge wave (0.30..1.08)
+    const callMask =
+      0.30 +
+      0.78 *
+        (0.5 +
+          0.5 *
+            Math.sin(chant.drumPhase * 0.25 - clampedRow * 3.2 - bowlAngle * 2.1));
+    const routineJumpGain =
+      chant.bounceWeight * 1.02 +
+      chant.swayWeight * 0.38 +
+      chant.scarfWeight * 0.52 +
+      chant.callResponseWeight * callMask;
 
-    // Expressive rippling scarf raises sweeping across the Home Curva
-    const scarfWave =
+    // Subtle rolling terrace wave crest across the block
+    const terraceWave =
+      0.78 +
+      0.36 *
+        (0.5 + 0.5 * Math.sin(tSec * (celebratingGoal ? 4.4 : isLive ? 2.8 : 2.0) - bowlAngle * 3.8 - clampedRow * 2.2));
+
+    const jumpY =
+      groundedAir *
+      0.22 *
+      energy *
+      policyMult *
+      ampMult *
+      terraceCoreBias *
+      routineJumpGain *
+      terraceWave;
+
+    // Arm-in-arm synchronized lateral terrace sway (prominent during 'sway', lively during goal limbs)
+    const swayPhase =
+      chant.drumPhase * 0.5 - bowlAngle * 0.85 - clampedRow * 0.35 + phase * 0.08;
+    const swayAmp = celebratingGoal
+      ? 0.17 + ampMult * 0.04
+      : chant.swayWeight * (0.21 + ampMult * 0.04) * policyMult +
+        chant.bounceWeight * 0.045 +
+        chant.scarfWeight * 0.075 +
+        chant.callResponseWeight * 0.065;
+    const bodySway = Math.sin(swayPhase) * swayAmp;
+
+    // Forward pitch lean: slight forward punch on drumbeats/call-response, proud chest-up during scarf wall, surge on goals
+    const beatLean = groundedAir * 0.055;
+    const pitchLean = celebratingGoal
+      ? 0.10 + groundedAir * 0.07
+      : chant.bounceWeight * (0.03 + beatLean) +
+        chant.swayWeight * (0.02 + Math.abs(Math.sin(swayPhase)) * 0.03) +
+        chant.scarfWeight * -0.045 +
+        chant.callResponseWeight * (0.04 + callMask * 0.06);
+
+    // Volume-preserving knee-bend squash on terrace contact + slight extension on takeoff
+    const squashY = celebratingGoal
+      ? 1 + groundedAir * 0.06 - kneeLoad * 0.08
+      : 1 + groundedAir * 0.045 * routineJumpGain - kneeLoad * 0.075 * routineJumpGain;
+
+    // Subtle capo-ward / neighbor head motion
+    const headYaw =
+      Math.sin(swayPhase) * (0.06 + chant.swayWeight * 0.09) +
+      Math.sin(phase * 2.3) * 0.05;
+
+    // Scarf lift: dramatic sweeping overhead scarf wall during 'scarf_wall' and goals, rhythmic raises during other routines
+    const radialScarfWave =
       0.5 +
       0.5 *
         Math.sin(
-          tSec * (celebratingGoal ? 4.4 : isLive ? 2.1 : 1.45) -
-            bowlAngle * 3.2 -
-            clampedRow * 1.8 +
-            phase * 0.38
+          tSec * (celebratingGoal ? 3.8 : isLive ? 1.9 : 1.35) -
+            Math.abs(bowlAngle) * 2.6 -
+            clampedRow * 1.9 +
+            phase * 0.25
         );
-    const wildScarfBoost = personalitySeed > 0.62 ? 0.34 : personalitySeed > 0.28 ? 0.14 : 0;
+    const wildScarfBoost = personalitySeed > 0.62 ? 0.28 : personalitySeed > 0.28 ? 0.12 : 0;
+    const routineScarfBase =
+      chant.scarfWeight * (0.76 + radialScarfWave * 0.24) +
+      chant.bounceWeight * (radialScarfWave * 0.58 + groundedAir * 0.28) +
+      chant.swayWeight * (0.42 + radialScarfWave * 0.36) +
+      chant.callResponseWeight * (callMask * 0.65 + groundedAir * 0.22);
+
     const scarfLift = Math.min(
       1,
       celebratingGoal
-        ? 0.68 + hop * 0.22 + scarfWave * 0.14
-        : scarfWave * 0.72 + hop * 0.26 + wildScarfBoost
+        ? 0.74 + groundedAir * 0.22 + radialScarfWave * 0.10
+        : routineScarfBase + wildScarfBoost * (isUltrasPolicy ? 1.15 : 0.95)
     );
     const scarfTilt =
-      Math.sin(tSec * (celebratingGoal ? 9.5 : 5.4) * (0.78 + clampedFreq * 0.22) + staggeredOffset) *
-      (celebratingGoal ? 0.36 : 0.28);
+      Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0) + phase * 0.15) *
+      (celebratingGoal ? 0.36 : chant.swayWeight * 0.32 + 0.18);
 
-    return { jumpY, scarfLift, scarfTilt };
+    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
   }
 
-  const energy = celebratingGoal ? (isAwayFan ? 2.25 : 2.0) : isLive ? 1.42 : 1.0;
-  const secBoost = section === CrowdSection.AwayEnd ? 1.18 : 0.90;
+  // =========================================================================
+  // 2. TRAVELING AWAY END — INDEPENDENT PASSIONATE AWAY TERRACE
+  // =========================================================================
+  if (section === CrowdSection.AwayEnd) {
+    // Independent away chant timing (offset cycle & slightly distinct tempo so rivals never sync)
+    const awayChant = resolveUltraChantPhase(tSec * 0.94, isLive, celebratingGoal, 18.0);
+    const harmonicMult =
+      clampedFreq < 0.85 ? 0.5 : clampedFreq > 1.22 ? 1.5 : 1.0;
+    const awayLag = Math.abs(bowlAngle) * 0.65 + clampedRow * 0.85 + phase * 0.34;
+    const beatAngle = awayChant.drumPhase * harmonicMult - awayLag;
+    const { air: groundedAir, kneeLoad } = evalGroundedJump(beatAngle);
 
-  // Individual enthusiasm diversity across Away End & general stands:
-  // ~32% bobbing gently in place, ~44% medium bounce, ~24% cheering wildly
-  const wildThreshold = section === CrowdSection.AwayEnd ? 0.68 : 0.76;
-  const bobThreshold = section === CrowdSection.AwayEnd ? 0.22 : 0.32;
-  let ampMult: number;
+    let ampMult: number;
+    if (personalitySeed < 0.22) {
+      ampMult = 0.38 + (personalitySeed / 0.22) * 0.18;
+    } else if (personalitySeed < 0.68) {
+      ampMult = 0.72 + ((personalitySeed - 0.22) / 0.46) * 0.36;
+    } else {
+      ampMult = 1.18 + ((personalitySeed - 0.68) / 0.32) * 0.44;
+    }
+
+    const energy = celebratingGoal ? 2.28 : isLive ? 1.32 : 0.78;
+    const routineJumpGain =
+      awayChant.bounceWeight * 0.96 +
+      awayChant.swayWeight * 0.36 +
+      awayChant.scarfWeight * 0.48 +
+      awayChant.callResponseWeight * 0.74;
+
+    const jumpY = groundedAir * 0.19 * energy * ampMult * routineJumpGain;
+
+    const swayPhase = awayChant.drumPhase * 0.5 - bowlAngle * 0.8 + phase * 0.12;
+    const swayAmp = celebratingGoal
+      ? 0.20
+      : awayChant.swayWeight * 0.19 + 0.04;
+    const bodySway = Math.sin(swayPhase) * swayAmp;
+    const pitchLean = celebratingGoal
+      ? 0.11 + groundedAir * 0.06
+      : 0.03 + clampedDanger * 0.05 + groundedAir * 0.04;
+    const squashY = 1 + groundedAir * 0.04 - kneeLoad * 0.065;
+    const headYaw = Math.sin(swayPhase) * 0.08 + Math.sin(phase * 1.7) * 0.06;
+
+    const awayScarfWave =
+      0.5 + 0.5 * Math.sin(tSec * (celebratingGoal ? 4.0 : 1.7) - bowlAngle * 2.5 + phase * 0.3);
+    const scarfLift = Math.min(
+      1,
+      celebratingGoal
+        ? 0.74 + groundedAir * 0.22
+        : (awayChant.scarfWeight * 0.72 + awayScarfWave * 0.36 + (personalitySeed > 0.68 ? 0.24 : 0)) *
+            (isLive ? 1.0 : 0.65)
+    );
+    const scarfTilt =
+      Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0)) * (celebratingGoal ? 0.36 : 0.22);
+
+    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+  }
+
+  // =========================================================================
+  // 3. GENERAL SEATED STANDS (NORTH/SOUTH MAIN & CORNERS)
+  // Calm seated spectators watching the pitch, subtle breathing/clapping,
+  // leaning forward during attacking danger, smooth sweeping "La Ola" wave,
+  // and full stand-wide eruption on goals.
+  // =========================================================================
+
+  // Goal eruption: seated general stands leap to their feet in unison waves!
+  if (celebratingGoal) {
+    const goalWaveLag = bowlAngle * 1.3 + clampedRow * 0.9 + phase * 0.45;
+    const goalBeat = tSec * (8.4 * (0.78 + clampedFreq * 0.26)) - goalWaveLag;
+    const { air: goalAir, kneeLoad: goalKnee } = evalGroundedJump(goalBeat);
+    // Everyone stands up (base stand-up lift ~0.10) + enthusiastic jumping on top
+    const standUpLift = 0.09 + personalitySeed * 0.06;
+    const goalAmp = 0.72 + personalitySeed * 0.85;
+    const jumpY = standUpLift + goalAir * 0.26 * goalAmp;
+    const bodySway = Math.sin(tSec * 5.2 * clampedFreq + phase) * (0.09 + personalitySeed * 0.07);
+    const pitchLean = 0.08 + goalAir * 0.07;
+    const squashY = 1 + goalAir * 0.05 - goalKnee * 0.06;
+    const headYaw = Math.sin(tSec * 3.2 + phase) * 0.14;
+    const scarfRipple =
+      0.5 + 0.5 * Math.sin(tSec * 3.8 - bowlAngle * 2.2 - clampedRow * 1.2 + phase * 0.4);
+    const scarfLift = Math.min(1, 0.70 + goalAir * 0.20 + scarfRipple * 0.14);
+    const scarfTilt = Math.sin(tSec * 8.6 * clampedFreq + phase) * 0.34;
+    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+  }
+
+  // Idle / Pre-match general stands: genuinely calm seated atmosphere (chatting, subtle breathing, rare clap)
+  if (!isLive) {
+    const breath = 0.5 + 0.5 * Math.sin(tSec * (1.25 * clampedFreq) + phase);
+    const casualShift = Math.sin(tSec * (0.65 * clampedFreq) + phase * 1.7);
+    // Only ~12% of pre-match general fans gently clap/bob or lift a scarf early
+    const earlyEnthusiast = personalitySeed > 0.88 ? (personalitySeed - 0.88) / 0.12 : 0;
+    const subtleClap = earlyEnthusiast > 0 ? evalGroundedJump(tSec * 3.2 * clampedFreq + phase).air * 0.055 * earlyEnthusiast : 0;
+    const jumpY = breath * 0.012 + subtleClap;
+    const bodySway = casualShift * 0.024;
+    const pitchLean = 0.01 + Math.sin(tSec * 0.45 + phase) * 0.02;
+    const squashY = 1.0 - breath * 0.015;
+    const headYaw = Math.sin(tSec * 0.55 + phase * 2.1) * 0.15;
+    const scarfLift = earlyEnthusiast > 0.45 ? Math.max(0, Math.sin(tSec * 0.9 + phase) * 0.55) : 0;
+    const scarfTilt = scarfLift > 0 ? Math.sin(tSec * 2.8 + phase) * 0.14 : 0;
+    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+  }
+
+  // Live Match General Stands:
+  // ~56% calm seated watchers (gentle breathing/clapping, leaning forward on danger, rising smoothly for La Ola)
+  // ~28% engaged supporters (reactive seated bobs, standing on attacking surges & La Ola)
+  // ~16% passionate sideline fans (active rhythmic cheering, standing & scarf waves)
+  const calmThreshold = 0.56;
+  const passionateThreshold = 0.84;
+
+  // Smooth sweeping stadium wave ("La Ola"): a flowing crest glides around the bowl periodically
+  // Narrow Gaussian-like crest so only one ribbon of the stand rises cleanly at a time and sits back down
+  const olaPhase = tSec * 1.45 - bowlAngle * 2.1 - clampedRow * 0.85;
+  const rawOla = Math.sin(olaPhase);
+  const laOlaCrest = rawOla > 0.25 ? Math.pow((rawOla - 0.25) / 0.75, 1.8) : 0;
+
+  // Periodic calm-vs-excited match pulse so general stands breathe naturally with the flow of play
+  const matchBreath = 0.65 + 0.35 * Math.sin(tSec * 0.55 - bowlAngle * 0.6) + clampedDanger * 0.45;
+
+  let baseAmp: number;
   let speedBias: number;
-  if (personalitySeed < bobThreshold) {
-    // Calm spectator gently bobbing in place (or jumping enthusiastically when their team scores!)
-    ampMult = celebratingGoal
-      ? 0.62 + (personalitySeed / bobThreshold) * 0.22
-      : 0.22 + (personalitySeed / bobThreshold) * 0.18;
-    speedBias = 0.80 + (personalitySeed / bobThreshold) * 0.10;
-  } else if (personalitySeed < wildThreshold) {
-    // Standard engaged supporter
-    const t = (personalitySeed - bobThreshold) / (wildThreshold - bobThreshold);
-    ampMult = celebratingGoal ? 0.92 + t * 0.38 : 0.56 + t * 0.42;
-    speedBias = 0.94 + t * 0.14;
+  if (personalitySeed < calmThreshold) {
+    // Calm seated supporter: tiny seated posture bob, rises gracefully only when La Ola or big danger sweeps through
+    const u = personalitySeed / calmThreshold;
+    baseAmp = 0.08 + u * 0.10;
+    speedBias = 0.72 + u * 0.14;
+  } else if (personalitySeed < passionateThreshold) {
+    // Engaged supporter: reactive clapping & half-rising on chances
+    const u = (personalitySeed - calmThreshold) / (passionateThreshold - calmThreshold);
+    baseAmp = 0.24 + u * 0.32;
+    speedBias = 0.92 + u * 0.16;
   } else {
-    // Cheering wildly — higher jumps, faster tempo, eager scarf raises
-    const t = (personalitySeed - wildThreshold) / (1 - wildThreshold);
-    ampMult = 1.18 + t * 0.46;
-    speedBias = 1.10 + t * 0.18;
+    // Passionate sideline fan: stands up, cheers enthusiastically, waves scarf
+    const u = (personalitySeed - passionateThreshold) / (1 - passionateThreshold);
+    baseAmp = 0.68 + u * 0.48;
+    speedBias = 1.12 + u * 0.22;
   }
 
-  // Continuous 360-degree travelling wave rippling smoothly across bowl angle & rows
-  const waveSpeed = celebratingGoal ? 4.8 : isLive ? 3.1 : 2.1;
-  const waveCrest = Math.max(0, Math.sin(tSec * waveSpeed - bowlAngle * 2.4 - clampedRow * 1.15));
+  const personalCadence = 5.4 * clampedFreq * speedBias;
+  const staggeredPhase = phase + bowlAngle * 2.2 + clampedRow * 1.3;
+  const { air: hopAir, kneeLoad } = evalGroundedJump(tSec * personalCadence + staggeredPhase);
 
-  // Staggered phase offset per spectator & local cluster -> rippling wave rather than synchronized jump
-  const chantSpeed = (celebratingGoal ? 9.4 : isLive ? 6.4 : 4.2) * clampedFreq * speedBias;
-  const staggeredPhase = phase + clusterPhase * 0.42;
-  const hop = Math.abs(Math.sin(tSec * chantSpeed + staggeredPhase));
+  // Calm seated fans barely bounce in place, while La Ola lifts them smoothly up and back down
+  const seatedBob = hopAir * 0.145 * baseAmp * Math.min(1.35, matchBreath);
+  const olaStandUp = laOlaCrest * (0.11 + baseAmp * 0.14);
+  const dangerRise = clampedDanger * (personalitySeed > 0.45 ? 0.055 * baseAmp : 0.015);
+  const jumpY = seatedBob + olaStandUp + dangerRise;
 
-  // Bobbers still rise slightly when the big stadium wave crest rolls right over their row
-  const waveFloorLift = waveCrest * (0.16 + ampMult * 0.14);
-  const jumpY = (hop * 0.13 * ampMult + hop * waveFloorLift) * energy * secBoost;
+  // Subtle natural upper-body sway (gentle seated lean; livelier only during La Ola or passionate cheering)
+  const bodySway =
+    Math.sin(tSec * 2.1 * clampedFreq + phase) *
+    (0.022 + baseAmp * 0.032 + laOlaCrest * 0.045);
 
-  // Rippling scarf raises: wave crests + wild cheerers + goal eruptions
-  const scarfRipple =
+  // Forward anticipation lean toward the pitch when attacking danger builds or during seated engagement
+  const pitchLean =
+    0.02 +
+    clampedDanger * (0.08 + (1 - baseAmp * 0.3) * 0.05) +
+    laOlaCrest * 0.04 +
+    Math.sin(tSec * 1.1 + phase) * 0.015;
+
+  const squashY = 1 + hopAir * 0.025 * baseAmp - kneeLoad * 0.03 * baseAmp;
+
+  // Idle/ambient head yaw (blended with real ball-tracking yaw inside animateCrowdFrame)
+  const headYaw = Math.sin(tSec * 0.85 * clampedFreq + phase * 1.9) * 0.12;
+
+  // Scarves in general stands stay mostly tucked away except during La Ola crests & passionate sideline pockets
+  const scarfWave =
     0.5 +
-    0.5 *
-      Math.sin(
-        tSec * (celebratingGoal ? 4.2 : isLive ? 2.2 : 1.5) - bowlAngle * 2.6 - clampedRow * 1.4 + phase * 0.4
-      );
-  const wildScarfBoost = personalitySeed >= wildThreshold ? 0.34 : personalitySeed >= bobThreshold ? 0.10 : 0;
+    0.5 * Math.sin(tSec * 1.75 - bowlAngle * 2.3 - clampedRow * 1.3 + phase * 0.4);
   const scarfLift = Math.min(
     1,
-    celebratingGoal
-      ? 0.68 + hop * 0.22 + scarfRipple * 0.14
-      : waveCrest * 0.68 + scarfRipple * 0.24 + (hop > 0.68 ? 0.22 : 0) + wildScarfBoost
+    personalitySeed >= passionateThreshold
+      ? laOlaCrest * 0.55 + scarfWave * 0.58 + (hopAir > 0.6 ? 0.22 : 0)
+      : personalitySeed >= calmThreshold
+      ? laOlaCrest * 0.72 + (clampedDanger > 0.6 ? scarfWave * 0.25 : 0)
+      : laOlaCrest * 0.55
   );
   const scarfTilt =
-    Math.sin(tSec * (celebratingGoal ? 10.5 : 5.8) * clampedFreq + staggeredPhase) *
-    (celebratingGoal ? 0.36 : 0.30);
+    scarfLift > 0.14
+      ? Math.sin(tSec * 5.2 * clampedFreq + staggeredPhase) * (0.20 + laOlaCrest * 0.12)
+      : 0;
 
-  return { jumpY, scarfLift, scarfTilt };
+  return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
 }
 
 /**
@@ -1596,6 +1953,440 @@ export function computeUltrasSectionTierScale(
     ...base,
   };
 }
+
+export type UltraSecurityVestStyle = 'orange' | 'black';
+
+export const MAX_HOME_SECURITY_STEWARDS = 14;
+export const MAX_AWAY_SECURITY_STEWARDS = 12;
+
+export interface UltraSecurityDeploymentInput {
+  tier?: number;
+  capacity: number;
+  stadiumPolicy?: string;
+  isDerby?: boolean;
+  worldCupActive?: boolean;
+  emptyBowl?: boolean;
+  isMatchdayActive?: boolean;
+  rareEventType?: RareStadiumEventType | null;
+  homeEndFill?: number;
+  awayEndFill?: number;
+}
+
+export interface UltraSecurityDeployment {
+  tier: number;
+  homeCount: number;
+  awayCount: number;
+  homeOrangeCount: number;
+  homeBlackCount: number;
+  awayOrangeCount: number;
+  awayBlackCount: number;
+  totalCount: number;
+  homeVests: UltraSecurityVestStyle[];
+  awayVests: UltraSecurityVestStyle[];
+}
+
+export interface UltraSecuritySlot {
+  section: 'home' | 'away';
+  x: number;
+  z: number;
+  rotY: number;
+  phase: number;
+  skinIndex: number;
+}
+
+/**
+ * Interleaves black tactical security vests evenly across a steward line of length `total`
+ * so orange hi-vis stewards and black tactical vests form an authentic mixed cordon.
+ */
+function buildInterleavedSecurityVests(
+  total: number,
+  blackCount: number
+): UltraSecurityVestStyle[] {
+  const safeTotal = Math.max(0, Math.round(total));
+  const safeBlack = Math.max(0, Math.min(safeTotal, Math.round(blackCount)));
+  if (safeTotal === 0) return [];
+  const vests: UltraSecurityVestStyle[] = new Array(safeTotal).fill('orange');
+  if (safeBlack === 0) return vests;
+  if (safeBlack >= safeTotal) return vests.fill('black');
+
+  // Evenly distribute black vests across the cordon (center/flanks balanced)
+  for (let b = 0; b < safeBlack; b++) {
+    const idx = Math.min(
+      safeTotal - 1,
+      Math.floor(((b + 0.5) * safeTotal) / safeBlack)
+    );
+    vests[idx] = 'black';
+  }
+  return vests;
+}
+
+/**
+ * Computes how many pitchside matchday security stewards stand in front of Home Ultras
+ * and Away Ultras, plus their orange hi-vis vs black tactical vest breakdown.
+ *
+ * - Scales sharply down in lower/grassroots tiers (1–2 local orange hi-vis stewards)
+ *   and scales up into a dense orange + black tactical cordon in Tier 1 / mega arenas / derbies.
+ * - Dynamically scales down on empty bowls, stadium bans, ultra strikes, or sparse turnouts.
+ */
+export function computeUltraSecurityDeployment(
+  input: UltraSecurityDeploymentInput
+): UltraSecurityDeployment {
+  const resolvedTier = input.worldCupActive
+    ? 1
+    : Math.max(
+        1,
+        Math.min(
+          11,
+          Math.round(
+            typeof input.tier === 'number' && Number.isFinite(input.tier)
+              ? input.tier
+              : 3
+          )
+        )
+      );
+
+  const empty: UltraSecurityDeployment = {
+    tier: resolvedTier,
+    homeCount: 0,
+    awayCount: 0,
+    homeOrangeCount: 0,
+    homeBlackCount: 0,
+    awayOrangeCount: 0,
+    awayBlackCount: 0,
+    totalCount: 0,
+    homeVests: [],
+    awayVests: [],
+  };
+
+  if (
+    input.emptyBowl ||
+    input.isMatchdayActive === false ||
+    input.rareEventType === 'stadium_ban'
+  ) {
+    return empty;
+  }
+
+  // Strict monotonic baseline from Tier 1 (top-flight) down to Tier 11 (grassroots amateur)
+  const TIER_BASE: Record<number, { home: number; away: number; homeBlackRatio: number; awayBlackRatio: number }> = {
+    1:  { home: 10, away: 8, homeBlackRatio: 0.45, awayBlackRatio: 0.55 },
+    2:  { home: 7,  away: 6, homeBlackRatio: 0.38, awayBlackRatio: 0.48 },
+    3:  { home: 5,  away: 4, homeBlackRatio: 0.30, awayBlackRatio: 0.40 },
+    4:  { home: 4,  away: 3, homeBlackRatio: 0.24, awayBlackRatio: 0.32 },
+    5:  { home: 3,  away: 2, homeBlackRatio: 0.16, awayBlackRatio: 0.25 },
+    6:  { home: 2,  away: 2, homeBlackRatio: 0.12, awayBlackRatio: 0.20 },
+    7:  { home: 2,  away: 1, homeBlackRatio: 0.00, awayBlackRatio: 0.00 },
+    8:  { home: 1,  away: 1, homeBlackRatio: 0.00, awayBlackRatio: 0.00 },
+    9:  { home: 1,  away: 1, homeBlackRatio: 0.00, awayBlackRatio: 0.00 },
+    10: { home: 1,  away: 1, homeBlackRatio: 0.00, awayBlackRatio: 0.00 },
+    11: { home: 1,  away: 0, homeBlackRatio: 0.00, awayBlackRatio: 0.00 },
+  };
+
+  const base = TIER_BASE[resolvedTier];
+  const cap = Math.max(500, Number.isFinite(input.capacity) ? input.capacity : 10000);
+  const policy = input.stadiumPolicy || 'balanced';
+  const isDerby = Boolean(input.isDerby);
+  const isWC = Boolean(input.worldCupActive);
+  const homeFill = Math.max(0, Math.min(1, input.homeEndFill ?? 0.72));
+  const awayFill = Math.max(0, Math.min(1, input.awayEndFill ?? 0.65));
+
+  let homeRaw = base.home;
+  let awayRaw = base.away;
+
+  // Stadium scale modifier (mega bowls deploy extra perimeter security; tiny grounds keep it minimal)
+  if (cap >= 55000) {
+    homeRaw += 2;
+    awayRaw += 2;
+  } else if (cap >= 25000) {
+    homeRaw += 1;
+    awayRaw += 1;
+  } else if (cap < 3500 && resolvedTier >= 4 && !isDerby) {
+    homeRaw = Math.min(homeRaw, 2);
+    awayRaw = Math.min(awayRaw, 2);
+  }
+
+  // Fan strategy modifier
+  if (policy === 'ultras') {
+    homeRaw += resolvedTier <= 4 ? 2 : resolvedTier <= 8 ? 1 : 0;
+    if (resolvedTier <= 3) awayRaw += 1;
+  } else if (policy === 'commercial') {
+    homeRaw = Math.max(resolvedTier <= 6 ? 1 : 0, homeRaw - (resolvedTier <= 3 ? 2 : 1));
+  } else if (policy === 'family') {
+    homeRaw = Math.max(1, homeRaw - (resolvedTier <= 3 ? 1 : 0));
+  }
+
+  // High-risk derby & World Cup surge
+  if (isDerby) {
+    homeRaw += resolvedTier <= 4 ? 2 : 1;
+    awayRaw += resolvedTier <= 4 ? 2 : 1;
+  }
+  if (isWC) {
+    homeRaw += 2;
+    awayRaw += 2;
+  }
+
+  // Dynamic crowd-turnout scale-down / scale-up
+  const homeTurnoutMult =
+    homeFill < 0.02
+      ? 0
+      : homeFill < 0.22
+      ? 0.45
+      : homeFill < 0.45
+      ? 0.72
+      : homeFill >= 0.85
+      ? 1.08
+      : 1.0;
+
+  const awayTurnoutMult =
+    awayFill < 0.02
+      ? 0
+      : awayFill < 0.18
+      ? 0.42
+      : awayFill < 0.42
+      ? 0.70
+      : awayFill >= 0.80
+      ? 1.12
+      : 1.0;
+
+  let homeCount =
+    homeTurnoutMult <= 0
+      ? 0
+      : Math.max(1, Math.min(MAX_HOME_SECURITY_STEWARDS, Math.round(homeRaw * homeTurnoutMult)));
+
+  let awayCount =
+    awayTurnoutMult <= 0
+      ? 0
+      : awayRaw <= 0 && !isDerby && awayFill < 0.45
+      ? 0
+      : Math.max(1, Math.min(MAX_AWAY_SECURITY_STEWARDS, Math.round(Math.max(1, awayRaw) * awayTurnoutMult)));
+
+  // Ultra boycott / strike leaves the home terrace silent -> minimal standby security on home end
+  if (input.rareEventType === 'ultra_strike') {
+    homeCount = resolvedTier <= 3 ? 1 : 0;
+  }
+
+  // Orange vs Black tactical vest ratio
+  let homeBlackRatio = base.homeBlackRatio + (policy === 'ultras' ? 0.08 : 0) + (isDerby ? 0.18 : 0);
+  let awayBlackRatio = base.awayBlackRatio + (isDerby ? 0.20 : 0);
+  if (resolvedTier >= 7 && !isDerby) {
+    homeBlackRatio = 0;
+    awayBlackRatio = 0;
+  } else {
+    homeBlackRatio = Math.min(0.68, homeBlackRatio);
+    awayBlackRatio = Math.min(0.72, awayBlackRatio);
+  }
+
+  // Ensure both colors are represented in Tier 1–4 when >= 2 stewards are deployed
+  let homeBlackCount = Math.round(homeCount * homeBlackRatio);
+  if (homeCount >= 2 && resolvedTier <= 4 && homeBlackCount === 0) homeBlackCount = 1;
+  if (homeCount >= 2 && homeBlackCount >= homeCount) homeBlackCount = homeCount - 1;
+
+  let awayBlackCount = Math.round(awayCount * awayBlackRatio);
+  if (awayCount >= 2 && resolvedTier <= 4 && awayBlackCount === 0) awayBlackCount = 1;
+  if (awayCount >= 2 && awayBlackCount >= awayCount) awayBlackCount = awayCount - 1;
+
+  const homeVests = buildInterleavedSecurityVests(homeCount, homeBlackCount);
+  const awayVests = buildInterleavedSecurityVests(awayCount, awayBlackCount);
+
+  return {
+    tier: resolvedTier,
+    homeCount,
+    awayCount,
+    homeOrangeCount: homeCount - homeBlackCount,
+    homeBlackCount,
+    awayOrangeCount: awayCount - awayBlackCount,
+    awayBlackCount,
+    totalCount: homeCount + awayCount,
+    homeVests,
+    awayVests,
+  };
+}
+
+/**
+ * Generates collision-free, stand-facing world-space positions for `homeCount` stewards
+ * in front of Home Ultras and `awayCount` stewards in front of Away Ultras across
+ * rectangular, amateur grass-rail, small-oval, and full Olympic oval venues.
+ */
+export function computeUltraSecuritySlots(
+  dims: StadiumDimensions3D,
+  ultrasTierProfile: UltrasSectionTierProfile,
+  homeCount: number,
+  awayCount: number,
+  worldCupActive?: boolean
+): { homeSlots: UltraSecuritySlot[]; awaySlots: UltraSecuritySlot[] } {
+  const homeSlots: UltraSecuritySlot[] = [];
+  const awaySlots: UltraSecuritySlot[] = [];
+  const safeHome = Math.max(0, Math.min(MAX_HOME_SECURITY_STEWARDS, Math.round(homeCount)));
+  const safeAway = Math.max(0, Math.min(MAX_AWAY_SECURITY_STEWARDS, Math.round(awayCount)));
+  const isWC = Boolean(worldCupActive);
+
+  // -------------------------------------------------------------------------
+  // 1. HOME ULTRAS SECURITY LINE (facing outward toward the Home Curva terrace)
+  // -------------------------------------------------------------------------
+  if (safeHome > 0) {
+    if (dims.isOvalTrackBowl) {
+      const hasWestStand = !dims.isSmallOvalVenue || dims.hasHomeEndStand;
+      const rx = Math.max(dims.pitchHalfX + 1.35, dims.ovalInnerRx - 0.72);
+      const rz = Math.max(dims.pitchHalfZ + 1.25, dims.ovalInnerRz - 0.72);
+
+      if (hasWestStand) {
+        const halfArc = Math.min(
+          0.56,
+          (dims.isSmallOvalVenue ? 0.44 : 0.62) * Math.max(0.46, ultrasTierProfile.spanFrac)
+        );
+        const capoGapArc = 0.085;
+        for (let i = 0; i < safeHome; i++) {
+          let theta: number;
+          if (safeHome === 1) {
+            // Single local steward stands cleanly beside the capo podium
+            theta = Math.PI + 0.14;
+          } else {
+            const f = i / (safeHome - 1);
+            let offset = -halfArc + f * halfArc * 2;
+            if (Math.abs(offset) < capoGapArc) {
+              offset = (offset < 0 ? -1 : 1) * capoGapArc;
+            }
+            theta = Math.PI + offset;
+          }
+          const x = Math.cos(theta) * rx;
+          const z = Math.sin(theta) * rz;
+          homeSlots.push({
+            section: 'home',
+            x,
+            z,
+            rotY: Math.atan2(x, z),
+            phase: i * 1.17 + 0.4,
+            skinIndex: (i * 2 + 1) % 6,
+          });
+        }
+      } else {
+        // Tiny small-oval with North stand only: Home Ultras sit on North-West bend
+        const arcStart = -Math.PI * 0.78;
+        const arcEnd = -Math.PI * 0.56;
+        for (let i = 0; i < safeHome; i++) {
+          const f = safeHome === 1 ? 0.5 : i / (safeHome - 1);
+          const theta = arcStart + f * (arcEnd - arcStart);
+          const x = Math.cos(theta) * rx;
+          const z = Math.sin(theta) * rz;
+          homeSlots.push({
+            section: 'home',
+            x,
+            z,
+            rotY: Math.atan2(x, z),
+            phase: i * 1.17 + 0.4,
+            skinIndex: (i * 2 + 1) % 6,
+          });
+        }
+      }
+    } else if (dims.hasHomeEndStand || dims.isAmateurGround) {
+      // Rectangular West end apron right in front of Home Curva (strictly clear of pitch & photographers)
+      const apronX = dims.hasHomeEndStand
+        ? -(dims.standInnerX - 0.54)
+        : -(dims.standInnerX + 0.12);
+      const maxHalfZ = dims.hasHomeEndStand
+        ? Math.max(2.0, (dims.straightHalfZ - 0.75) * Math.max(0.45, ultrasTierProfile.spanFrac))
+        : Math.max(1.8, dims.pitchHalfZ * 0.68 * Math.max(0.42, ultrasTierProfile.spanFrac));
+      const capoHalfGap = dims.hasHomeEndStand ? 1.05 : 0.65;
+
+      for (let i = 0; i < safeHome; i++) {
+        let z: number;
+        if (safeHome === 1) {
+          z = capoHalfGap + 0.45;
+        } else {
+          // Split evenly onto North (-Z) and South (+Z) flanks of the central capo podium
+          const northCount = Math.floor(safeHome / 2);
+          const southCount = safeHome - northCount;
+          if (i < northCount) {
+            const f = northCount === 1 ? 0.45 : i / (northCount - 1);
+            z = -maxHalfZ + f * Math.max(0.6, maxHalfZ - capoHalfGap);
+          } else {
+            const sIdx = i - northCount;
+            const f = southCount === 1 ? 0.45 : sIdx / (southCount - 1);
+            z = capoHalfGap + f * Math.max(0.6, maxHalfZ - capoHalfGap);
+          }
+        }
+        homeSlots.push({
+          section: 'home',
+          x: apronX,
+          z,
+          rotY: -Math.PI / 2, // Facing -X directly toward Home Ultras
+          phase: i * 1.23 + 0.3,
+          skinIndex: (i * 2 + 1) % 6,
+        });
+      }
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 2. AWAY ULTRAS SECURITY LINE (facing outward toward the Away Sector)
+  // -------------------------------------------------------------------------
+  if (safeAway > 0) {
+    if (dims.isOvalTrackBowl) {
+      const rx = Math.max(dims.pitchHalfX + 1.35, dims.ovalInnerRx - 0.72);
+      const rz = Math.max(dims.pitchHalfZ + 1.25, dims.ovalInnerRz - 0.72);
+      const arcStart = isWC ? -0.44 : -1.16;
+      const arcEnd = isWC ? 0.44 : -0.72;
+      for (let i = 0; i < safeAway; i++) {
+        const f = safeAway === 1 ? 0.5 : i / (safeAway - 1);
+        const theta = arcStart + f * (arcEnd - arcStart);
+        const x = Math.cos(theta) * rx;
+        const z = Math.sin(theta) * rz;
+        awaySlots.push({
+          section: 'away',
+          x,
+          z,
+          rotY: Math.atan2(x, z),
+          phase: i * 1.31 + 2.1,
+          skinIndex: (i * 2 + 3) % 6,
+        });
+      }
+    } else if (isWC && dims.hasAwayEndStand) {
+      // World Cup: Away nation occupies full East Goal Stand (+X)
+      const apronX = dims.standInnerX - 0.54;
+      const halfZ = Math.max(2.4, dims.straightHalfZ - 1.1);
+      for (let i = 0; i < safeAway; i++) {
+        const f = safeAway === 1 ? 0.5 : i / (safeAway - 1);
+        const z = -halfZ + f * halfZ * 2;
+        awaySlots.push({
+          section: 'away',
+          x: apronX,
+          z,
+          rotY: Math.PI / 2, // Facing +X toward East Stand
+          phase: i * 1.31 + 2.1,
+          skinIndex: (i * 2 + 3) % 6,
+        });
+      }
+    } else if (dims.hasTopStand) {
+      // Standard club match: Away Sector sits on far-right North Main Stand (-Z)
+      const northHalfSpan = dims.isAmateurGround
+        ? dims.pitchHalfX * 0.72
+        : dims.straightHalfX - 0.4;
+      const minX = northHalfSpan * 0.61;
+      const maxX = northHalfSpan * 0.96;
+      const apronZ = -(dims.standInnerZ - 0.52);
+
+      for (let i = 0; i < safeAway; i++) {
+        const f = safeAway === 1 ? 0.5 : i / (safeAway - 1);
+        let x = minX + f * (maxX - minX);
+        // Gently nudge away from North-East broadcast camera operator at x ≈ 10.6
+        if (Math.abs(x - 10.6) < 0.48) {
+          x += x < 10.6 ? -0.45 : 0.45;
+          x = Math.max(minX, Math.min(maxX, x));
+        }
+        awaySlots.push({
+          section: 'away',
+          x,
+          z: apronZ,
+          rotY: Math.PI, // Facing -Z directly toward Away Ultras
+          phase: i * 1.31 + 2.1,
+          skinIndex: (i * 2 + 3) % 6,
+        });
+      }
+    }
+  }
+
+  return { homeSlots, awaySlots };
+}
+
 
 
 

@@ -1102,20 +1102,32 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     [validExplicitBlueprintId]
   );
 
-  // Resolve architectural style (explicit regional blueprint -> Club Heritage Auto / style override) & scale from 1,000 -> 150,000 seats
-  const resolvedStyle = useMemo(
-    () => explicitBlueprint?.baseStyle ?? resolveClubStadiumStyle(club, stadiumStyle),
-    [explicitBlueprint, club, stadiumStyle]
-  );
-  const homeRegionalStadium = useMemo(
-    () => resolveClubRegionalStadium(club, capacity, validExplicitBlueprintId, resolvedStyle),
-    [club, capacity, validExplicitBlueprintId, resolvedStyle]
-  );
   // Real-world iconic club stadium blueprint (bypassed when player explicitly commissions a regional blueprint!)
   const iconicStadium = useMemo(
     () => (validExplicitBlueprintId ? null : resolveIconicClubStadium(club, stadiumStyle, capacity)),
     [validExplicitBlueprintId, club, stadiumStyle, capacity]
   );
+
+  // Resolve architectural style & regional archetype in strict sync with StadiumConfiguratorDock:
+  // explicit regional blueprint -> iconic/explicit style override -> authentic default regional archetype
+  const hasExplicitStyleOverride = Boolean(stadiumStyle || club.stadiumStyle);
+  const homeRegionalStadium = useMemo(() => {
+    if (explicitBlueprint) return explicitBlueprint;
+    if (iconicStadium || hasExplicitStyleOverride) {
+      const preferred = resolveClubStadiumStyle(club, stadiumStyle);
+      return resolveClubRegionalStadium(club, capacity, validExplicitBlueprintId, preferred);
+    }
+    return resolveClubRegionalStadium({ ...club, stadiumBlueprintId: undefined }, capacity, null);
+  }, [explicitBlueprint, iconicStadium, hasExplicitStyleOverride, club, stadiumStyle, capacity, validExplicitBlueprintId]);
+
+  const resolvedStyle = useMemo(() => {
+    if (explicitBlueprint) return explicitBlueprint.baseStyle;
+    if (iconicStadium || hasExplicitStyleOverride) {
+      return resolveClubStadiumStyle(club, stadiumStyle);
+    }
+    return homeRegionalStadium.baseStyle;
+  }, [explicitBlueprint, iconicStadium, hasExplicitStyleOverride, club, stadiumStyle, homeRegionalStadium.baseStyle]);
+
   const standGeom = useMemo(
     () =>
       computeStadiumArchitecture(capacity, resolvedStyle, {
@@ -1190,14 +1202,25 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     () => (awayHostClub ? getEffectiveStadiumName(awayHostClub, null) : stadiumName),
     [awayHostClub, stadiumName]
   );
-  const displayResolvedStyle = useMemo(
-    () => (awayHostClub ? resolveClubStadiumStyle(awayHostClub) : resolvedStyle),
-    [awayHostClub, resolvedStyle]
-  );
   const displayIconicStadium = useMemo(
     () => (awayHostClub ? resolveIconicClubStadium(awayHostClub, undefined, displayCapacity) : iconicStadium),
     [awayHostClub, displayCapacity, iconicStadium]
   );
+  const displayRegionalStadium = useMemo(() => {
+    if (!awayHostClub) return homeRegionalStadium;
+    if (displayIconicStadium || awayHostClub.stadiumStyle) {
+      const preferred = resolveClubStadiumStyle(awayHostClub);
+      return resolveClubRegionalStadium(awayHostClub, displayCapacity, null, preferred);
+    }
+    return resolveClubRegionalStadium({ ...awayHostClub, stadiumBlueprintId: undefined }, displayCapacity, null);
+  }, [awayHostClub, displayIconicStadium, displayCapacity, homeRegionalStadium]);
+  const displayResolvedStyle = useMemo(() => {
+    if (!awayHostClub) return resolvedStyle;
+    if (displayIconicStadium || awayHostClub.stadiumStyle) {
+      return resolveClubStadiumStyle(awayHostClub);
+    }
+    return displayRegionalStadium.baseStyle;
+  }, [awayHostClub, displayIconicStadium, resolvedStyle, displayRegionalStadium.baseStyle]);
   const displayStandGeom = useMemo(
     () =>
       awayHostClub
@@ -1206,13 +1229,6 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           })
         : standGeom,
     [awayHostClub, displayCapacity, displayResolvedStyle, displayIconicStadium?.filledCorners, standGeom]
-  );
-  const displayRegionalStadium = useMemo(
-    () =>
-      awayHostClub
-        ? resolveClubRegionalStadium(awayHostClub, displayCapacity, null, displayResolvedStyle)
-        : homeRegionalStadium,
-    [awayHostClub, displayCapacity, displayResolvedStyle, homeRegionalStadium]
   );
   const [venueCutActive, setVenueCutActive] = useState(false);
   const lastVenueCutKeyRef = useRef<string | null>(null);
@@ -3823,7 +3839,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           ? containerClassName
           : `rounded-[26px] border ${
               isDaytime ? 'border-[#4A6587]/80' : 'border-[#2C3B52]'
-            } shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22)] ${compactMode ? 'h-[310px] sm:h-[360px]' : 'h-[375px] sm:h-[470px]'}`
+            } shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22)] ${compactMode ? 'h-[310px] sm:h-[360px]' : 'h-[375px] sm:h-[470px] lg:h-full lg:min-h-[470px]'}`
       }`}
       style={{
         contain: 'layout style paint',
@@ -3890,7 +3906,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       <div
         ref={canvasWrapRef}
         data-testid="stadium-interactive-canvas"
-        className="relative w-full h-full flex items-center justify-center cursor-grab"
+        className="absolute inset-0 flex items-center justify-center cursor-grab"
         role="img"
         aria-label={`${displayStadiumName} 3D Football Stadium Bowl — Pinch or scroll to zoom, drag to spin`}
       >
@@ -7786,7 +7802,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           data-testid="live-derby-banner"
           className="pointer-events-none absolute left-1/2 -translate-x-1/2 bottom-20 @[440px]:bottom-16 z-30 w-[calc(100%-24px)] max-w-[440px]"
         >
-          <div className="animate-derby-pop relative overflow-hidden bg-slate-950/90 backdrop-blur-md border border-amber-400/60 rounded-2xl px-3.5 py-2.5 shadow-[0_18px_42px_rgba(0,0,0,0.55)] text-center">
+          <div className="animate-derby-pop relative overflow-hidden bg-slate-950/95 border border-amber-400/60 rounded-2xl px-3.5 py-2.5 shadow-[0_18px_42px_rgba(0,0,0,0.55)] text-center">
             <div className="text-xs sm:text-[15px] font-black tracking-tight text-white flex items-center justify-center gap-1.5 whitespace-nowrap">
               <span aria-hidden="true">🔥</span>
               <span className="truncate">{derbyBanner.derbyName}</span>
@@ -7914,7 +7930,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     ? `Viewing Away Stadium (${displayStadiumName}) — Click to switch to Home Stadium`
                     : `Viewing Home Stadium (${stadiumName}) — Click to switch to ${effectiveOppName}'s Away Stadium`
                 }
-                className={`shrink-0 whitespace-nowrap px-2 py-1 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
+                className={`shrink-0 whitespace-nowrap px-1.5 @[540px]:px-2 py-1 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
                   isViewingAwayStadium
                     ? 'bg-[#18191F] text-white shadow-xs hover:bg-[#2A2C35]'
                     : 'bg-[#F6F5F1] text-[#18191F] hover:bg-[#EAE7E0]'
@@ -7925,7 +7941,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     isViewingAwayStadium ? 'fa-plane-departure text-amber-300' : 'fa-house text-[#4B5563]'
                   } text-[10px] shrink-0`}
                 />
-                <span>{isViewingAwayStadium ? 'Away' : 'Home'}</span>
+                <span className="hidden @[540px]:inline">{isViewingAwayStadium ? 'Away' : 'Home'}</span>
               </button>
               <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5 shrink-0" />
             </>
@@ -8009,7 +8025,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
         <div
           data-testid="stadium-attendance-pill"
-          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2.5 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-1.5 text-[10px] @[440px]:text-[11px] font-mono font-bold text-[#18191F] tabular-nums shrink-0 max-w-full whitespace-nowrap"
+          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 @[540px]:px-2.5 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-1 @[540px]:gap-1.5 text-[10px] @[540px]:text-[11px] font-mono font-bold text-[#18191F] tabular-nums shrink-0 max-w-full whitespace-nowrap"
         >
           {emptyBowl ? (
             <>
@@ -8022,8 +8038,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             <>
               <span>{formatNum(displayAttendance)}</span>
               <span className="text-[#9CA3AF] font-normal">/ {formatNum(displayCapacity)}</span>
-              <span aria-hidden="true" className="hidden @[480px]:inline text-[#D1D5DB]">·</span>
-              <span className="hidden @[480px]:inline font-sans font-semibold text-[#6B7280]">
+              <span aria-hidden="true" className="hidden @[540px]:inline text-[#D1D5DB]">·</span>
+              <span className="hidden @[540px]:inline font-sans font-semibold text-[#6B7280]">
                 {displayOccPct}%
               </span>
             </>

@@ -17,6 +17,7 @@ import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 import {
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
+  subscribeBackgroundWebGLPause,
 } from '../utils/webglSafety';
 
 export interface ClubCampusWebGL3DProps {
@@ -222,7 +223,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     const isMobileTouch =
       typeof window !== 'undefined' &&
       (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
-    const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.5 : 2);
+    const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2);
     renderer.setPixelRatio(dpr);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NoToneMapping;
@@ -355,14 +356,21 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     controls.update();
     controlsRef.current = controls;
 
+    let isUserInteracting = false;
     const handleControlStart = () => {
+      isUserInteracting = true;
       transitionRef.current.active = false;
     };
+    const handleControlEnd = () => {
+      isUserInteracting = false;
+    };
     controls.addEventListener('start', handleControlStart);
+    controls.addEventListener('end', handleControlEnd);
 
-    // Pause animation loop offscreen or when tab is hidden
+    // Pause animation loop offscreen, when tab is hidden, or when covered by a modal
     let isVisible = true;
     let isDocHidden = typeof document !== 'undefined' && document.hidden;
+    let isModalCovering = false;
     let disposed = false;
     let rafId = 0;
     let syncTimerId = 0;
@@ -407,7 +415,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     };
 
     const afterDraw = (nextTick: () => void) => {
-      if (disposed || !isVisible || isDocHidden) return;
+      if (disposed || !isVisible || isDocHidden || isModalCovering) return;
       if (isSoftwareGl && gl2 && !gl2.isContextLost?.()) {
         let sync: WebGLSync | null = null;
         try {
@@ -418,7 +426,9 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
         }
         if (!sync) {
           syncTimerId = window.setTimeout(() => {
-            if (!disposed) rafId = requestAnimationFrame(nextTick);
+            if (!disposed && isVisible && !isDocHidden && !isModalCovering) {
+              rafId = requestAnimationFrame(nextTick);
+            }
           }, 90);
           return;
         }
@@ -448,11 +458,19 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
               // Ignore deleteSync error
             }
             syncTimerId = window.setTimeout(() => {
-              if (!disposed && isVisible && !isDocHidden) rafId = requestAnimationFrame(nextTick);
+              if (!disposed && isVisible && !isDocHidden && !isModalCovering) {
+                rafId = requestAnimationFrame(nextTick);
+              }
             }, 60);
           }
         };
         syncTimerId = window.setTimeout(poll, 16);
+      } else if (isMobileTouch && !isUserInteracting && !transitionRef.current.active) {
+        syncTimerId = window.setTimeout(() => {
+          if (!disposed && isVisible && !isDocHidden && !isModalCovering) {
+            rafId = requestAnimationFrame(nextTick);
+          }
+        }, 38);
       } else {
         rafId = requestAnimationFrame(nextTick);
       }
@@ -462,7 +480,9 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     let elapsedSec = 0;
 
     const tick = () => {
-      if (disposed || !isVisible || isDocHidden) return;
+      rafId = 0;
+      syncTimerId = 0;
+      if (disposed || !isVisible || isDocHidden || isModalCovering) return;
       const now = performance.now();
       const dt = Math.min(0.08, Math.max(0.004, (now - lastTime) / 1000));
       lastTime = now;
@@ -500,7 +520,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
               const nowVis = entries.some((e) => e.isIntersecting);
               if (nowVis !== isVisible) {
                 isVisible = nowVis;
-                if (isVisible && !isDocHidden && !disposed) {
+                if (isVisible && !isDocHidden && !isModalCovering && !disposed) {
                   lastTime = performance.now();
                   tick();
                 } else {
@@ -515,7 +535,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
 
     const handleVisibilityChange = () => {
       isDocHidden = document.hidden;
-      if (!isDocHidden && isVisible && !disposed) {
+      if (!isDocHidden && isVisible && !isModalCovering && !disposed) {
         lastTime = performance.now();
         tick();
       } else {
@@ -523,6 +543,16 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       }
     };
     document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    const unsubscribeModalPause = subscribeBackgroundWebGLPause(container, (paused) => {
+      isModalCovering = paused;
+      if (isModalCovering) {
+        stopLoop();
+      } else if (!isDocHidden && isVisible && !disposed) {
+        lastTime = performance.now();
+        tick();
+      }
+    });
 
     const handleContextLost = (e: Event) => {
       e.preventDefault();
@@ -547,10 +577,12 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       disposed = true;
       forceRenderRef.current = null;
       stopLoop();
+      unsubscribeModalPause();
       resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       controls.removeEventListener('start', handleControlStart);
+      controls.removeEventListener('end', handleControlEnd);
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
       safeDisposeWebGLRenderer(renderer, {

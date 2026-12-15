@@ -11,7 +11,7 @@ interface DatabaseModalProps {
   clubs: Club[];
   lang: Language;
   onClose: () => void;
-  onUpdateClubsDb?: (clubs: Club[], isModActive: boolean) => void;
+  onUpdateClubsDb?: (clubs: Club[], isModActive: boolean, isCustomJson?: boolean) => void;
 }
 
 export const DatabaseModal: React.FC<DatabaseModalProps> = ({ 
@@ -85,7 +85,7 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
       safeStorageSet('local', 'fms_real_mod_active', 'true');
       safeStorageSet('local', 'fms_custom_mod_json', 'true');
       if (onUpdateClubsDb) {
-        onUpdateClubsDb(updatedClubs, true);
+        onUpdateClubsDb(updatedClubs, true, true);
       }
       setSaveSuccessMsg(isDe ? `"${editName}" erfolgreich gespeichert!` : `"${editName}" saved to custom database!`);
       setTimeout(() => setSaveSuccessMsg(null), 3000);
@@ -106,7 +106,7 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
     try {
       safeSaveClubsDb('custom_db', updatedClubs);
       safeSaveClubsDb('fms_custom_mod_json', updatedClubs);
-      if (onUpdateClubsDb) onUpdateClubsDb(updatedClubs, true);
+      if (onUpdateClubsDb) onUpdateClubsDb(updatedClubs, true, true);
       setSaveSuccessMsg(isDe ? 'Verein auf Standard zurückgesetzt.' : 'Club reset to default.');
       setTimeout(() => setSaveSuccessMsg(null), 3000);
     } catch (e) {
@@ -148,7 +148,7 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
           safeSaveClubsDb('fms_custom_mod_json', res.clubs);
           safeStorageSet('local', 'fms_real_mod_active', 'true');
           safeStorageSet('local', 'fms_custom_mod_json', 'true');
-          if (onUpdateClubsDb) onUpdateClubsDb(res.clubs, true);
+          if (onUpdateClubsDb) onUpdateClubsDb(res.clubs, true, true);
           setSaveSuccessMsg(isDe ? `${res.clubs.length} Vereine geladen!` : `${res.clubs.length} clubs imported!`);
           setTimeout(() => setSaveSuccessMsg(null), 3500);
         }

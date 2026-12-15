@@ -36,6 +36,7 @@ import {
   buildDeterministicDivisionTable,
   deterministicHash,
   estimateDebtPointDeduction,
+  healSyntheticScheduleOpponents,
   resolveDivisionClubs,
 } from './engine/standingsEngine';
 import { IPOModal } from './components/IPOModal';
@@ -153,7 +154,7 @@ import { getCrashReports, subscribeCrashReports, recordCrashReport } from './uti
 import { initGA, trackEvent } from './analytics';
 import { ConsentBanner } from './components/ConsentBanner';
 import { safeSaveGameState, safeSaveClubsDb, cleanupNonEssentialLocalStorage, saveToIndexedDB, loadFromIndexedDB, removeFromIndexedDB, dehydrateClubsDbDelta, rehydrateClubsDbDelta, isNewerSaveOfSameCareer } from './utils/storageManager';
-import { mergeClubsDbSafeguards, autoRepairClubsDb, autoRepairSingleClub, resolveHistoryClubDisplay } from './utils/modSafeguards';
+import { mergeClubsDbSafeguards, autoRepairClubsDb, autoRepairSingleClub, resolveHistoryClubDisplay, reconcileModClubsWithBase } from './utils/modSafeguards';
 import { EventUI } from './components/EventUI';
 import { WorkspaceTabs, InlineSimState } from './components/WorkspaceTabs';
 import {
@@ -1397,7 +1398,11 @@ export default function App() {
   });
 
   // 1. Instant Synchronous Boot (No blocking)
-  const [clubsDb, setClubsDb] = useState<Club[]>(() => getSafeDefaultClubs());
+  const [clubsDb, setClubsDb] = useState<Club[]>(() =>
+    safeReadLocalStorage('fms_real_mod_active') === 'true'
+      ? getBaseModClubs()
+      : getSafeDefaultClubs()
+  );
 
   // 2. Background Async Hydration
   useEffect(() => {
@@ -1410,14 +1415,13 @@ export default function App() {
       await new Promise(resolve => setTimeout(resolve, 50)); 
       
       let loadedClubs: Club[] = [];
+      let hasExplicitCustomMod = false;
       
       if (modActive) {
         try {
-          // Fetch heavy custom JSON from IndexedDB in the background
+          // Only read explicit custom JSON mods from fms_custom_mod_json (never let runtime cache 'custom_db'
+          // override and erase newly added official mod countries or lower tiers like Poland T2-T5)
           let customMod = await loadFromIndexedDB('fms_custom_mod_json');
-          if (!customMod) {
-            customMod = await loadFromIndexedDB('custom_db');
-          }
           
           // Legacy fallback for old saves
           if (!customMod) {
@@ -1426,33 +1430,22 @@ export default function App() {
               try { customMod = JSON.parse(lsMod); } catch {}
             }
           }
-          if (!customMod) {
-            const lsCustomDb = localStorage.getItem('custom_db');
-            if (lsCustomDb) {
-              try { customMod = JSON.parse(lsCustomDb); } catch {}
-            }
-          }
 
           if (customMod) {
             const res = normalizeAndValidateCustomDb(customMod);
             if (res.valid && res.clubs && res.clubs.length > 0) {
               loadedClubs = res.clubs;
+              hasExplicitCustomMod = true;
             }
           }
         } catch (e) {
           console.error('Error loading custom mod:', e);
         }
         
-        if (loadedClubs.length === 0) {
-          loadedClubs = getBaseModClubs();
-        } else {
-          const baseClubs = getBaseModClubs();
-          const baseMap = new Map(baseClubs.map(b => [b.id, b]));
-          loadedClubs = loadedClubs.map(c => {
-            const base = baseMap.get(c.id);
-            return base ? { ...base, ...c, historicContext: c.historicContext || base.historicContext, narrative: c.narrative || base.narrative } : c;
-          });
-        }
+        const baseClubs = getBaseModClubs();
+        loadedClubs = reconcileModClubsWithBase(loadedClubs, baseClubs, {
+          isExplicitCustomJson: hasExplicitCustomMod,
+        });
       } else {
         if (loadedClubs.length === 0) loadedClubs = getSafeDefaultClubs();
       }
@@ -1555,7 +1548,48 @@ export default function App() {
         ? mergeClubsDbSafeguards(loadedClubs, existingClubsForMerge, gameState)
         : loadedClubs;
 
-      setClubsDb(autoRepairClubsDb(merged, modActive, gameState));
+      const repairedMerged = autoRepairClubsDb(merged, modActive, gameState);
+      setClubsDb(repairedMerged);
+      if (modActive) {
+        safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, repairedMerged);
+      }
+
+      // Auto-heal any saved pendingSeasonState whose matchdaySchedule previously recorded synthetic
+      // placeholder opponents (e.g. "Poland Club 1") from a truncated legacy cache.
+      if (modActive) {
+        setGameState(prev => {
+          if (!prev?.club || !prev.pendingSeasonState) return prev;
+          const curSched = prev.pendingSeasonState.matchdaySchedule || prev.pendingSeasonState.schedule;
+          const healedRes = healSyntheticScheduleOpponents(curSched, {
+            clubsDb: repairedMerged,
+            country: prev.club.country || 'GER',
+            tier: prev.pendingSeasonState.tier || prev.club.tier || 1,
+            year: prev.pendingSeasonState.year || prev.year || 2026,
+            userClub: prev.club,
+            isModActive: true,
+            rivalClub: prev.currentRival,
+          });
+          if (!healedRes.healed) return prev;
+          const healedPending = {
+            ...prev.pendingSeasonState,
+            schedule: healedRes.schedule,
+            matchdaySchedule: healedRes.schedule,
+            ...(prev.pendingSeasonState._meta
+              ? {
+                  _meta: {
+                    ...prev.pendingSeasonState._meta,
+                    firstHalfOutcomes: healedRes.schedule.slice(0, 17),
+                  },
+                }
+              : {}),
+          };
+          const healedState = { ...prev, pendingSeasonState: healedPending };
+          latestGameStateRef.current = healedState;
+          safeSaveGameState(LOCAL_STORAGE_KEY, healedState);
+          return healedState;
+        });
+      }
+
       setIsAppReady(true);
     };
 
@@ -1566,9 +1600,16 @@ export default function App() {
   // Auto-heal active save state on launch or mod toggle: re-sync all clubs to authentic mod names/logos or copyright-safe fallbacks
   useEffect(() => {
     if (isModActive) {
+      const hasExplicitCustomFlag = safeReadLocalStorage('fms_custom_mod_json') != null;
+      const baseModClubs = getBaseModClubs();
       setClubsDb(prev => {
-        const repaired = autoRepairClubsDb(prev, true, gameState);
-        safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, repaired);
+        const reconciled = reconcileModClubsWithBase(prev, baseModClubs, {
+          isExplicitCustomJson: hasExplicitCustomFlag,
+        });
+        const repaired = autoRepairClubsDb(reconciled, true, gameState);
+        if (isAppReady) {
+          safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, repaired);
+        }
         return repaired;
       });
 
@@ -1617,12 +1658,42 @@ export default function App() {
           };
         }) : prev.trophyHistory;
 
+        let cleanPending = prev.pendingSeasonState;
+        if (cleanPending) {
+          const curSched = cleanPending.matchdaySchedule || cleanPending.schedule;
+          const healedRes = healSyntheticScheduleOpponents(curSched, {
+            clubsDb: clubsDb.length > 0 ? clubsDb : baseModClubs,
+            country: cleanClub.country || 'GER',
+            tier: cleanPending.tier || cleanClub.tier || 1,
+            year: cleanPending.year || prev.year || 2026,
+            userClub: cleanClub,
+            isModActive: true,
+            rivalClub: cleanRival,
+          });
+          if (healedRes.healed) {
+            cleanPending = {
+              ...cleanPending,
+              schedule: healedRes.schedule,
+              matchdaySchedule: healedRes.schedule,
+              ...(cleanPending._meta
+                ? {
+                    _meta: {
+                      ...cleanPending._meta,
+                      firstHalfOutcomes: healedRes.schedule.slice(0, 17),
+                    },
+                  }
+                : {}),
+            };
+          }
+        }
+
         const updated = {
           ...prev,
           club: cleanClub,
           currentRival: cleanRival,
           history: cleanHistory,
           trophyHistory: cleanTrophyHistory,
+          pendingSeasonState: cleanPending,
         };
         safeSaveGameState(LOCAL_STORAGE_KEY, updated);
         return updated;
@@ -3220,7 +3291,9 @@ export default function App() {
     // from the base mod database (TEAMS) or baseline clubs (FALLBACK_CLUBS), while preserving
     // any custom JSON mod / Database Editor patches, custom logos, stadium aesthetics, or facility improvements.
     const isCustomMod = isModActive && safeReadLocalStorage('fms_custom_mod_json') != null;
-    const baseSource = isCustomMod && clubsDb.length > 0 ? clubsDb : (isModActive ? getBaseModClubs() : FALLBACK_CLUBS);
+    const baseSource = isCustomMod && clubsDb.length > 0
+      ? reconcileModClubsWithBase(clubsDb, getBaseModClubs(), { isExplicitCustomJson: true })
+      : (isModActive ? getBaseModClubs() : FALLBACK_CLUBS);
     const existingById = new Map<number | string, Club>(clubsDb.map(c => [c.id, c]));
     const existingByName = new Map<string, Club>(clubsDb.map(c => [c.name.toLowerCase().trim(), c]));
 
@@ -10567,7 +10640,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     // 1. Loaned players return to their parent clubs
     if (state.loansThisSeason) {
       state.club.squadSize = Math.max(18, (state.club.squadSize || 24) - state.loansThisSeason);
-      departedYouths.push(isDe ? `${state.loansThisSeason} Leihspieler (Leihende)` : `${state.loansThisSeason} Loanees (End of Loan)`);
+      departedYouths.push(isDe
+        ? `${state.loansThisSeason} Leihspieler (Leihende)`
+        : `${state.loansThisSeason} ${state.loansThisSeason === 1 ? 'Loanee' : 'Loanees'} (End of Loan)`);
     }
     
     // 2. Regular retirees / departures & Contract expirations
@@ -10579,7 +10654,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
     // Make the senior departures VISIBLE to the player!
     if (retirees > 0) {
-      departedYouths.push(isDe ? `${retirees} Profis (Karriereende/Vertrag)` : `${retirees} Senior Players (Retired/Contract)`);
+      departedYouths.push(isDe
+        ? `${retirees} Profis (Karriereende/Vertrag)`
+        : `${retirees} ${retirees === 1 ? 'Senior Player' : 'Senior Players'} (Retired/Contract)`);
     }
 
     if (newSize < 18) {
@@ -11033,9 +11110,10 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
 
       if (state.currentCoach.weakness === 'Financial Hazard') {
-        const staffBonus = Math.max(300, Math.round(getLeagueScaledVal(state.club.tier, 35000, state.club.country || 'GER')));
+        const clubCountry = state.club.country || 'GER';
+        const staffBonus = Math.max(1, Math.round(getLeagueScaledVal(state.club.tier, 3000, clubCountry)));
         state.budget = adjustBudget(state.budget, -staffBonus);
-        decayReasons.push(isDe ? `Extravaganter Stab: ${state.currentCoach.name} beansprucht ${formatMoney(staffBonus)} für Berater & Sonderprämien!` : `Spendthrift clause: ${state.currentCoach.name} invoiced ${formatMoney(staffBonus)} in entourage bonuses!`);
+        decayReasons.push(isDe ? `Extravaganter Stab: ${state.currentCoach.name} beansprucht ${formatMoney(staffBonus, clubCountry)} für Berater & Sonderprämien!` : `Spendthrift clause: ${state.currentCoach.name} invoiced ${formatMoney(staffBonus, clubCountry)} in entourage bonuses!`);
       }
 
       if (state.currentCoach.weakness === 'Boardroom Warfare' && totalSigningsThisSeason < 2) {
@@ -15733,14 +15811,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'esp_event_torneo_verano_trophy') {
-      const trophyVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 25000, updated.club.country || 'GER');
+      const trophyVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 5000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, trophyVal);
-        updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || updated.club.tier));
+        updated.club.fanBase = adjustFans(updated.club.fanBase, getLeagueScaledFans(tier, 1500, updated.club.country || 'GER', updated.club.originalStartLeague || tier));
         showToast(
           lang === 'de'
-            ? `Sommerpokal gewonnen (+${formatMoney(trophyVal)} Einnahmen, +1.500 Fans)!`
-            : `Summer trophy match played (+${formatMoney(trophyVal)} Cash, +1,500 Fans)!`,
+            ? `Sommerpokal gewonnen (+${formatMoney(trophyVal, updated.club.country || 'GER')} Einnahmen, +1.500 Fans)!`
+            : `Summer trophy match played (+${formatMoney(trophyVal, updated.club.country || 'GER')} Cash, +1,500 Fans)!`,
           'success'
         );
       } else {
@@ -15755,8 +15833,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       }
     } else if (pendingEvent.type === 'esp_event_cantera_gem') {
-      const promoCost = pendingEvent.cost || getLeagueScaledVal(tier, 18000, updated.club.country || 'GER');
-      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 55000, updated.club.country || 'GER');
+      const promoCost = pendingEvent.cost || getLeagueScaledVal(tier, 3000, updated.club.country || 'GER');
+      const sellVal = pendingEvent.saleVal || getLeagueScaledVal(tier, 12000, updated.club.country || 'GER');
       if (choiceIndex === 0) {
         if (!canAffordWithCreditLimit(promoCost)) return;
         updated.budget = adjustBudget(updated.budget, -(promoCost));
@@ -16555,18 +16633,27 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               clubsDb={clubsDb} 
               hasActiveGame={!!gameState}
               onStartCareer={() => handleViewModeChange('game')}
-              onUpdateClubsDb={(newClubs, active) => {
-                const safeguarded = mergeClubsDbSafeguards(newClubs, clubsDb, gameState);
+              onUpdateClubsDb={(newClubs, active, isCustomJson) => {
+                const incoming = active
+                  ? reconcileModClubsWithBase(newClubs, getBaseModClubs(), { isExplicitCustomJson: Boolean(isCustomJson) })
+                  : newClubs;
+                const safeguarded = mergeClubsDbSafeguards(incoming, clubsDb, gameState);
                 setClubsDb(safeguarded);
                 setIsModActive(active);
                 trackEvent('mod_toggled', { enabled: active, source: 'mod_page' });
                 if (active) {
                   safeStorageSet('local', 'fms_real_mod_active', 'true');
+                  if (!isCustomJson) {
+                    safeStorageRemove('local', 'fms_custom_mod_json');
+                    removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+                  }
                   safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
                 } else {
                   safeStorageRemove('local', 'fms_real_mod_active');
                   safeStorageRemove('local', 'fms_custom_mod_json');
                   safeStorageRemove('local', CLUBS_DB_STORAGE_KEY);
+                  removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+                  removeFromIndexedDB(CLUBS_DB_STORAGE_KEY).catch(() => {});
                 }
               }}
             />
@@ -16590,7 +16677,10 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               clubsDb={clubsDb}
               isModActive={isModActive}
               onToggleMod={(active, customClubs) => {
-                const incoming = customClubs || (active ? getBaseModClubs() : getSafeDefaultClubs());
+                const rawIncoming = customClubs || (active ? getBaseModClubs() : getSafeDefaultClubs());
+                const incoming = active
+                  ? reconcileModClubsWithBase(rawIncoming, getBaseModClubs(), { isExplicitCustomJson: Boolean(customClubs) })
+                  : rawIncoming;
                 const safeguarded = mergeClubsDbSafeguards(incoming, clubsDb, gameState);
                 setClubsDb(safeguarded);
                 setIsModActive(active);
@@ -16599,12 +16689,17 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                   safeStorageSet('local', 'fms_real_mod_active', 'true');
                   if (customClubs) {
                     safeSaveClubsDb('fms_custom_mod_json', customClubs);
+                  } else {
+                    safeStorageRemove('local', 'fms_custom_mod_json');
+                    removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
                   }
                   safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
                 } else {
                   safeStorageRemove('local', 'fms_real_mod_active');
                   safeStorageRemove('local', 'fms_custom_mod_json');
                   safeStorageRemove('local', CLUBS_DB_STORAGE_KEY);
+                  removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+                  removeFromIndexedDB(CLUBS_DB_STORAGE_KEY).catch(() => {});
                 }
               }}
               setClubsDb={setClubsDb}
@@ -17653,18 +17748,27 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           lang={lang}
           clubsDb={clubsDb}
           isModActive={isModActive}
-          onUpdateClubsDb={(newClubs, active) => {
-            const safeguarded = mergeClubsDbSafeguards(newClubs, clubsDb, gameState);
+          onUpdateClubsDb={(newClubs, active, isCustomJson) => {
+            const incoming = active
+              ? reconcileModClubsWithBase(newClubs, getBaseModClubs(), { isExplicitCustomJson: Boolean(isCustomJson) })
+              : newClubs;
+            const safeguarded = mergeClubsDbSafeguards(incoming, clubsDb, gameState);
             setClubsDb(safeguarded);
             setIsModActive(active);
             trackEvent('mod_toggled', { enabled: active, source: 'modal' });
             if (active) {
               safeStorageSet('local', 'fms_real_mod_active', 'true');
+              if (!isCustomJson) {
+                safeStorageRemove('local', 'fms_custom_mod_json');
+                removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+              }
               safeSaveClubsDb(CLUBS_DB_STORAGE_KEY, safeguarded);
             } else {
               safeStorageRemove('local', 'fms_real_mod_active');
               safeStorageRemove('local', 'fms_custom_mod_json');
               safeStorageRemove('local', CLUBS_DB_STORAGE_KEY);
+              removeFromIndexedDB('fms_custom_mod_json').catch(() => {});
+              removeFromIndexedDB(CLUBS_DB_STORAGE_KEY).catch(() => {});
             }
             if (gameState) {
               const matching = safeguarded.find(c => 

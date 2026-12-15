@@ -1,5 +1,6 @@
 import { Club, BoardVision, BoardObjective, TrophiesObj } from '../types';
-import { getLeagueScaledVal, formatMoney, getStartingBudget, isReserveClub, getCountryCurrency } from '../data/gameConstants';
+import { getLeagueScaledVal, formatMoney, getStartingBudget, isReserveClub, getCountryCurrency, getMaxTier } from '../data/gameConstants';
+import { parseAndNormalizeModBudget } from './moddingEngine';
 
 export const generateBoardVision = (
   club: Club,
@@ -8,10 +9,14 @@ export const generateBoardVision = (
 ): BoardVision => {
   const clubCountry = club.country || 'GER';
   const currencyUnit = getCountryCurrency(clubCountry).trim();
+  const maxCountryTier = getMaxTier(clubCountry);
+  const canBeRelegated = (club.tier || 1) < maxCountryTier;
   const isSuperClub = club.tier === 1 && (club.baseOvr >= 84 || club.name.includes('Bayern') || club.name.includes('Madrid') || club.name.includes('Manchester City') || club.name.includes('Paris') || club.name.includes('Liverpool') || club.name.includes('Barcelona') || club.name.includes('Arsenal') || club.name.includes('Inter') || club.name.includes('Juventus'));
   const isLowerTier = club.tier >= 2;
   const isMidTier1 = club.tier === 1 && club.baseOvr >= 75 && !isSuperClub;
-  const effectiveBudgetK = club.currentBudget ?? getStartingBudget(club.tier || 1, clubCountry);
+  const effectiveBudgetK = club.currentBudget != null
+    ? parseAndNormalizeModBudget(club.currentBudget, club.tier || 1, clubCountry)
+    : getStartingBudget(club.tier || 1, clubCountry);
   const isSmallClub = club.tier >= 3 || effectiveBudgetK < 2500 || ((club.fanBase != null && club.fanBase > 0) && club.fanBase < 25000);
   const isGrassroots = club.tier >= 5 || effectiveBudgetK < 800;
   const currentAcademyLvl = club.academyLevel || 1;
@@ -208,10 +213,12 @@ export const generateBoardVision = (
       if (durationYears === 5) {
         objectives.push({
           id: 'obj_avoid_rel',
-          desc: 'Safeguard division safety: Never suffer relegation over the 5 years',
+          desc: canBeRelegated
+            ? 'Safeguard division safety: Never suffer relegation over the 5 years'
+            : 'Maintain steady league standing across all 5 seasons',
           targetValue: 5,
           currentValue: 0,
-          unit: 'Safe Years',
+          unit: canBeRelegated ? 'Safe Years' : 'Seasons',
           type: 'avoid_relegation'
         });
       }
@@ -276,10 +283,12 @@ export const generateBoardVision = (
         },
         {
           id: 'obj_avoid_rel',
-          desc: `Safeguard league status (Avoid Relegation in all ${durationYears} years)`,
+          desc: canBeRelegated
+            ? `Safeguard league status (Avoid Relegation in all ${durationYears} years)`
+            : `Maintain competitive league standing across all ${durationYears} seasons`,
           targetValue: durationYears,
           currentValue: 0,
-          unit: 'Safe Years',
+          unit: canBeRelegated ? 'Safe Years' : 'Seasons',
           type: 'avoid_relegation'
         }
       ];
@@ -485,28 +494,34 @@ export const generateBoardVision = (
       const targetOvr = Math.min(95, club.baseOvr + ovrBoost);
 
       title = durationYears === 2
-        ? '2-Year Division Survival & Focus'
+        ? (canBeRelegated ? '2-Year Division Survival & Focus' : '2-Year Club Stability & Focus')
         : durationYears === 5
         ? '5-Year Club Solidification'
         : club.tier === 1
-        ? 'Top-Flight Foundation & Survival'
-        : 'Division Foundation & Survival';
+        ? (canBeRelegated ? 'Top-Flight Foundation & Survival' : 'Top-Flight Foundation & Growth')
+        : (canBeRelegated ? 'Division Foundation & Survival' : 'Club Foundation & Growth');
 
       description = durationYears === 2
-        ? 'Ensure short-term stability: safeguard division survival for the next 2 seasons without overspending.'
+        ? (canBeRelegated
+          ? 'Ensure short-term stability: safeguard division survival for the next 2 seasons without overspending.'
+          : 'Ensure short-term stability: build a competitive squad over the next 2 seasons without overspending.')
         : durationYears === 5
         ? (club.tier === 1
           ? 'Cement the club as an untouchable top-division institution over 5 seasons through organic squad development.'
           : 'Cement the club as a resilient, well-run division fixture over 5 seasons through organic squad development.')
-        : 'Establish the club firmly in the division. Cement our survival, elevate player quality, and avoid financial overextension.';
+        : (canBeRelegated
+          ? 'Establish the club firmly in the division. Cement our survival, elevate player quality, and avoid financial overextension.'
+          : 'Establish the club firmly in the league. Elevate player quality, protect club stability, and avoid financial overextension.');
 
       objectives = [
         {
           id: 'obj_avoid_rel',
-          desc: `Avoid Relegation in all ${durationYears} seasons`,
+          desc: canBeRelegated
+            ? `Avoid Relegation in all ${durationYears} seasons`
+            : `Maintain league stability in all ${durationYears} seasons`,
           targetValue: durationYears,
           currentValue: 0,
-          unit: 'Safe Years',
+          unit: canBeRelegated ? 'Safe Years' : 'Seasons',
           type: 'avoid_relegation'
         },
         {
@@ -552,7 +567,9 @@ export const generateBoardVision = (
     case 'transitional_rebuild': {
       durationYears = 3;
       title = '3-Year Transitional Rebuild';
-      description = 'Clear out deadwood and stabilize in the mid-table while hoarding capital. We do not expect trophies, just sustainable financial growth and zero relegation anxiety.';
+      description = canBeRelegated
+        ? 'Clear out deadwood and stabilize in the mid-table while hoarding capital. We do not expect trophies, just sustainable financial growth and zero relegation anxiety.'
+        : 'Clear out deadwood and stabilize in the mid-table while hoarding capital. We do not expect trophies, just sustainable financial growth and steady league competitiveness.';
 
       const targetCashK = getLeagueScaledVal(club.tier || 1, 50000, club.country || 'GER');
       const currentCashK = Math.max(0, effectiveBudgetK);
@@ -560,7 +577,9 @@ export const generateBoardVision = (
       objectives = [
         {
           id: 'obj_avoid_rel',
-          desc: 'Avoid Relegation across all 3 seasons',
+          desc: canBeRelegated
+            ? 'Avoid Relegation across all 3 seasons'
+            : 'Maintain competitive stability across all 3 seasons',
           targetValue: 3,
           currentValue: 0,
           unit: 'Seasons',
@@ -588,7 +607,9 @@ export const generateBoardVision = (
       penalty = {
         ultimatum: true,
         trustPenalty: 35,
-        desc: 'Relegation or failure to secure financial solvency resulted in an immediate board ultimatum.'
+        desc: canBeRelegated
+          ? 'Relegation or failure to secure financial solvency results in an immediate board ultimatum.'
+          : 'Failure to secure financial solvency or competitive stability results in an immediate board ultimatum.'
       };
       break;
     }

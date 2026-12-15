@@ -279,15 +279,15 @@ const BASE_MAX_TIERS: Record<string, number> = {
   NOR: 2,
   SWE: 2,
   IDN: 1,
-  IND: 2,
-  SVK: 2,
-  PER: 2,
+  IND: 1,
+  SVK: 1,
+  PER: 1,
   KOR: 2,
   BOL: 1,
   PAR: 1,
-  CHI: 2,
-  CRO: 2,
-  GRE: 2
+  CHI: 1,
+  CRO: 1,
+  GRE: 1
 };
 
 export const getMaxTier = (country: string = 'GER', customOrClubs?: number | Club[] | { tier?: number; country?: string }[]): number => {

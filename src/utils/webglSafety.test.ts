@@ -1,10 +1,11 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import * as THREE from 'three';
 import {
   disposeSceneResources,
+  isCanvasCoveredByModalOverlay,
   releaseCanvasTextureMemory,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
@@ -200,6 +201,32 @@ test('3D builders & components enforce crash-hardening invariants across Safari/
   assert.match(campusWebGL, /typeof ResizeObserver !== 'undefined'/);
   assert.match(campusWebGL, /typeof IntersectionObserver !== 'undefined'/);
   assert.match(pwaHook, /window\.matchMedia\?\./);
+  assert.match(stadiumWebGL, /subscribeBackgroundWebGLPause/);
+  assert.match(campusWebGL, /subscribeBackgroundWebGLPause/);
+});
+
+test('isCanvasCoveredByModalOverlay pauses background dashboard canvases when a modal opens without pausing foreground modal canvases', () => {
+  const bgContainer = { closest: () => null };
+  const modalContainer = { closest: (sel: string) => (sel === '.fixed.inset-0' ? {} : null) };
+  const activeModal = {
+    contains: () => false,
+    classList: { contains: () => false },
+    getAttribute: () => null,
+  };
+  const nonBlockingOverlay = {
+    contains: () => false,
+    classList: { contains: (cls: string) => cls === 'pointer-events-none' },
+    getAttribute: () => null,
+  };
+
+  // No modals open -> background canvas keeps running
+  assert.equal(isCanvasCoveredByModalOverlay(bgContainer, []), false);
+  // Pointer-events-none overlay -> does not pause background canvas
+  assert.equal(isCanvasCoveredByModalOverlay(bgContainer, [nonBlockingOverlay]), false);
+  // Real modal open -> background canvas pauses immediately
+  assert.equal(isCanvasCoveredByModalOverlay(bgContainer, [activeModal]), true);
+  // Foreground canvas inside a live match modal -> never pauses itself
+  assert.equal(isCanvasCoveredByModalOverlay(modalContainer, [activeModal]), false);
 });
 
 test('boardVisionEngine upgrade & graduation helpers handle missing or malformed legacy save vision safely', () => {
@@ -210,3 +237,4 @@ test('boardVisionEngine upgrade & graduation helpers handle missing or malformed
     applyYouthGraduationToBoardVision({ objectives: null } as unknown as never, 2);
   });
 });
+

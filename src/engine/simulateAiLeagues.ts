@@ -1,6 +1,7 @@
 import { Club, UniverseMovement } from '../types';
 import { getMaxTier, isReserveClub, getLeagueInfo, getMinAllowedTierForReserve, normalizeCountryCode, isCanadianMLSClub, getDomesticCupInfo } from '../data/gameConstants';
 import { CONMEBOL_COUNTRIES, CONCACAF_COUNTRIES, AFC_COUNTRIES, UEFA_COUNTRIES, getContinentalCupNames } from '../utils/regionHelpers';
+import { buildSeasonArchetypeCurve, deriveWdLFromPts, deterministicHash, SeasonArchetype } from './standingsEngine';
 
 export { getMinAllowedTierForReserve };
 
@@ -486,25 +487,56 @@ function* simulateAiLeaguesGen(
   }
 
   const standingsArchive: Record<number, any[]> = {};
-  const buildTierTable = (clubsInOrder: Club[], tierNum?: number): any[] => {
-    const basePtsMap: Record<number, number> = {
-      1: 82, 2: 74, 3: 66, 4: 60, 5: 55, 6: 51,
-      7: 48, 8: 45, 9: 42, 10: 40, 11: 37, 12: 35,
-      13: 33, 14: 31, 15: 28, 16: 25, 17: 21, 18: 16
-    };
-    const table = clubsInOrder.map((c, idx) => {
-      const pos = idx + 1;
-      const basePts = basePtsMap[pos] || Math.max(12, Math.round(85 - pos * 3.5));
-      const pts = Math.max(10, Math.min(95, basePts + rand(-2, 2)));
-      let w = Math.min(34, Math.max(1, Math.floor(pts / 3)));
-      let d = Math.max(0, pts - w * 3);
-      while (d < 4 && w > 2 && w + d + 2 <= 34) {
-        w -= 1;
-        d += 3;
+  const buildFinishingForm = (seedKey: string, w: number, d: number, l: number): ('W' | 'D' | 'L')[] => {
+    const total = Math.max(1, w + d + l);
+    const wProb = w / total;
+    const dProb = d / total;
+    const form: ('W' | 'D' | 'L')[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = deterministicHash(`${seedKey}-form-${i}`);
+      if (r < wProb) form.push('W');
+      else if (r < wProb + dProb) form.push('D');
+      else form.push('L');
+    }
+    return form;
+  };
+
+  const buildTierTable = (
+    scoredItems: Array<{ club: Club; score: number }>,
+    countryCode: string,
+    tierNum: number
+  ): any[] => {
+    // Infer authentic season archetype from the actual scored competition gap when dramatic,
+    // otherwise fall back to the deterministic per-(year, country, tier) archetype curve.
+    let inferredArchetype: SeasonArchetype | undefined;
+    if (scoredItems.length >= 6) {
+      const gap12 = scoredItems[0].score - scoredItems[1].score;
+      const gap23 = scoredItems[1].score - scoredItems[2].score;
+      const gap15 = scoredItems[0].score - scoredItems[4].score;
+      if (gap12 >= 11) {
+        inferredArchetype = 'runaway_breakaway';
+      } else if (gap12 <= 3 && gap23 >= 7) {
+        inferredArchetype = 'two_horse_duel';
+      } else if (gap12 <= 3 && gap23 <= 4 && gap15 <= 11) {
+        inferredArchetype = tierNum >= 2 ? 'chaotic_parity' : 'tight_title_race';
       }
-      const l = Math.max(0, 34 - w - d);
-      const gf = Math.max(22, Math.round(w * 2.15 + d * 1.05 + l * 0.45 + (pos <= 3 ? (4 - pos) * 3 : 0) + rand(1, 6)));
-      const ga = Math.max(18, Math.round(l * 1.75 + d * 0.95 + w * 0.42 + (pos - 1) * 0.45 + rand(2, 6)));
+    }
+
+    const { curve } = buildSeasonArchetypeCurve(seasonYear, countryCode, tierNum, inferredArchetype);
+
+    const table = scoredItems.map(({ club: c }, idx) => {
+      const pos = idx + 1;
+      const basePts = curve[pos] ?? Math.max(10, Math.round(82 - pos * 3.5));
+      const pts = Math.max(9, Math.min(95, basePts));
+      const { w, d, l } = deriveWdLFromPts(pts, 34);
+      const gf = Math.max(
+        w + 6,
+        Math.round(w * 2.12 + d * 1.05 + l * 0.45 + (pos <= 3 ? (4 - pos) * 3 : 0) + rand(1, 6))
+      );
+      const ga = Math.max(
+        l + 6,
+        Math.round(l * 1.76 + d * 0.95 + w * 0.42 + (pos - 1) * 0.44 + rand(2, 6))
+      );
       const gd = gf - ga;
       return {
         pos,
@@ -523,7 +555,7 @@ function* simulateAiLeaguesGen(
         _gdNum: gd,
         isUser: c.id === userClubId,
         isReserve: Boolean(c.isReserve) || isReserveTeamLocal(c.name),
-        form: []
+        form: buildFinishingForm(`${seasonYear}-${countryCode}-${tierNum}-${c.id}`, w, d, l),
       };
     });
 
@@ -559,6 +591,8 @@ function* simulateAiLeaguesGen(
               const tempGf = aboveRow.gf;
               const tempGa = aboveRow.ga;
               const tempGd = aboveRow.gd;
+              const tempGdNum = aboveRow._gdNum;
+              const tempForm = aboveRow.form;
 
               aboveRow.pts = row.pts;
               aboveRow.w = row.w;
@@ -567,6 +601,8 @@ function* simulateAiLeaguesGen(
               aboveRow.gf = row.gf;
               aboveRow.ga = row.ga;
               aboveRow.gd = row.gd;
+              aboveRow._gdNum = row._gdNum;
+              aboveRow.form = row.form;
 
               row.pts = tempPts;
               row.w = tempW;
@@ -575,6 +611,8 @@ function* simulateAiLeaguesGen(
               row.gf = tempGf;
               row.ga = tempGa;
               row.gd = tempGd;
+              row._gdNum = tempGdNum;
+              row.form = tempForm;
 
               table[i] = aboveRow;
               table[j] = row;
@@ -627,7 +665,7 @@ function* simulateAiLeaguesGen(
         const picked = nonGiants[Math.floor(Math.random() * nonGiants.length)];
         cinderellaId = picked.id;
         cinderellaClubIds.add(picked.id);
-      } else if ((tier === 2 || tier === 3) && nonGiants.length > 0 && Math.random() < 0.10) {
+      } else if ((tier === 2 || tier === 3) && tierClubs.length >= 6 && nonGiants.length > 0 && Math.random() < 0.10) {
         const picked = nonGiants[Math.floor(Math.random() * nonGiants.length)];
         cinderellaId = picked.id;
         cinderellaClubIds.add(picked.id);
@@ -650,8 +688,8 @@ function* simulateAiLeaguesGen(
 
         let isCinderellaSurge = false;
         if (c.id === cinderellaId) {
-          // Dark-horse Cinderella / Ambition campaign momentum (+16 to +22 pts)
-          score += rand(16, 22);
+          // Dark-horse Cinderella / Ambition campaign momentum
+          score += tier === 1 ? rand(16, 22) : rand(10, 15);
           isCinderellaSurge = true;
         }
 
@@ -670,8 +708,16 @@ function* simulateAiLeaguesGen(
           // Ambitious Tier 1 challengers occasionally hit a hot tactical streak to crash the top 3
           score += rand(12, 22);
         } else if (tier > 1 && (isGiant || rawOvr >= 75) && !c.isInsolventGiant) {
-          // In lower tiers, heavyweight clubs with superior quality dominate promotion races
-          score += rand(18, 26);
+          // In lower tiers, relegated heavyweights usually lead promotion races, with occasional transitional hangovers (~12%)
+          score += Math.random() < 0.12 ? rand(6, 12) : rand(16, 25);
+        } else if (tier > 1 && !c.isInsolventGiant && !isCinderellaSurge) {
+          // Lower-tier parity & surprise promotion / slump campaigns across Tiers 2-5
+          const ltArc = Math.random();
+          if (ltArc < 0.12) {
+            score -= rand(5, 10);
+          } else if (ltArc > 0.86) {
+            score += rand(6, 12);
+          }
         }
         return { club: c, score, isCinderella: isCinderellaSurge };
       });
@@ -721,16 +767,22 @@ function* simulateAiLeaguesGen(
         }
       }
 
-      const table = buildTierTable(scoredTier.map((i) => i.club), tier);
-      const syncRowStatsToPts = (row: any, newPts: number) => {
+      const table = buildTierTable(scoredTier, country, tier);
+      const syncRowStatsToPts = (row: any, newPts: number, targetGd?: number) => {
         row.pts = newPts;
-        let w = Math.min(34, Math.max(1, Math.floor(newPts / 3)));
-        let d = Math.max(0, newPts - w * 3);
-        while (d < 4 && w > 2 && w + d < 34) { w -= 1; d += 3; }
-        const l = Math.max(0, 34 - w - d);
+        const { w, d, l } = deriveWdLFromPts(newPts, 34);
         row.w = w;
         row.d = d;
         row.l = l;
+        if (targetGd !== undefined) {
+          const nextGf = Math.max(w + 6, Math.round(w * 2.0 + d * 1.0 + 4));
+          const nextGa = Math.max(l + 6, nextGf - targetGd);
+          row.gf = nextGf;
+          row.ga = nextGa;
+          row._gdNum = nextGf - nextGa;
+          row.gd = row._gdNum > 0 ? `+${row._gdNum}` : `${row._gdNum}`;
+        }
+        row.form = buildFinishingForm(`${seasonYear}-${country}-${tier}-${row.id}-sync`, w, d, l);
       };
       if (simContext?.userPos != null) {
         const uTableIdx = table.findIndex(r => r.id === userClubId);
@@ -738,8 +790,10 @@ function* simulateAiLeaguesGen(
           const targetUTableIdx = Math.max(0, Math.min(table.length - 1, simContext.userPos - 1));
           if (uTableIdx !== targetUTableIdx) {
             const [uRow] = table.splice(uTableIdx, 1);
-            const refPts = table[targetUTableIdx]?.pts ?? uRow.pts;
-            syncRowStatsToPts(uRow, refPts);
+            const abovePts = targetUTableIdx > 0 ? table[targetUTableIdx - 1]?.pts : 95;
+            const belowPts = table[targetUTableIdx]?.pts ?? uRow.pts;
+            const refPts = Math.max(belowPts, Math.min(abovePts, belowPts));
+            syncRowStatsToPts(uRow, refPts, table[targetUTableIdx]?._gdNum);
             table.splice(targetUTableIdx, 0, uRow);
             table.forEach((r, idx) => { r.pos = idx + 1; });
           }
@@ -750,8 +804,10 @@ function* simulateAiLeaguesGen(
         const targetOTableIdx = Math.max(0, Math.min(table.length - 1, simContext.ddOpponentRank - 1));
         if (oTableIdx !== -1 && oTableIdx !== targetOTableIdx) {
           const [oRow] = table.splice(oTableIdx, 1);
-          const refPts = table[targetOTableIdx]?.pts ?? oRow.pts;
-          syncRowStatsToPts(oRow, refPts);
+          const abovePts = targetOTableIdx > 0 ? table[targetOTableIdx - 1]?.pts : 95;
+          const belowPts = table[targetOTableIdx]?.pts ?? oRow.pts;
+          const refPts = Math.max(belowPts, Math.min(abovePts, belowPts));
+          syncRowStatsToPts(oRow, refPts, table[targetOTableIdx]?._gdNum);
           table.splice(targetOTableIdx, 0, oRow);
           table.forEach((r, idx) => { r.pos = idx + 1; });
         }

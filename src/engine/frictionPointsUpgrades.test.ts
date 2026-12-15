@@ -141,10 +141,13 @@ test('UI contracts: CupRunModal & DecisionDayModal include readiness & fast-sim 
   const ddModal = fs.readFileSync(path.resolve('src/components/DecisionDayModal.tsx'), 'utf8');
   const profileModal = fs.readFileSync(path.resolve('src/components/ManagerProfileModal.tsx'), 'utf8');
 
+  const liveArena = fs.readFileSync(path.resolve('src/components/ClubLiveMatchArena.tsx'), 'utf8');
+
   assert.ok(cupModal.includes('computeMatchdayReadinessModifier'));
   assert.ok(cupModal.includes('handleQuickSimRound'));
   assert.ok(cupModal.includes('Quick Sim'));
-  assert.ok(cupModal.includes('Skip to Full-Time'));
+  assert.ok(cupModal.includes('handleSkipBroadcast'));
+  assert.ok(liveArena.includes('onSkip'));
 
   assert.ok(ddModal.includes('computeMatchdayReadinessModifier'));
   assert.ok(ddModal.includes('handleSkipBroadcast'));
