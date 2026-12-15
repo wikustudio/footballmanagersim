@@ -488,7 +488,7 @@ describe('standingsEngine unified table & ranking integrity', () => {
       rowIndex: 0,
       legendLabels,
     });
-    assert.equal(reserveTop.consequenceBorder, 'border-l-4 border-transparent');
+    assert.equal(reserveTop.consequenceBorder, 'border-l-4 border-l-transparent');
     assert.equal(reserveTop.rowBg, '');
 
     // Case 4: Relegation zone retains rose shading

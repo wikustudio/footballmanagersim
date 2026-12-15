@@ -10,6 +10,7 @@ import {
 import { ALL_CLUBS } from '../data/clubsData';
 import { getBaseModClubs, REAL_CLUB_ALIASES, simplifyClubName } from './moddingEngine';
 import { evaluateSeasonDebtSanctions } from './financialHealthEngine';
+import { getRegion, getRegionalQualificationLegend } from '../utils/regionHelpers';
 
 export interface LiveStandingsRow extends TableRow {
   isPromotionZone?: boolean;
@@ -1983,6 +1984,341 @@ export interface StandingsRowPresentation {
   showRivalBadge: boolean;
 }
 
+export const isExtendedPlayoffCountry = (country: string): boolean =>
+  ['ENG', 'USA', 'SCO', 'ESP', 'ITA', 'FRA'].includes(country);
+
+export const getTier1ContinentalCutoffs = (country: string): { clCutoff: number; euroCutoff: number } => {
+  const region = getRegion(country);
+  const isTop5Uefa = ['GER', 'ENG', 'ESP', 'ITA', 'FRA'].includes(country);
+  const clCutoff =
+    region === 'CONMEBOL' ? 4 : region === 'AFC' ? 2 : region === 'CONCACAF' ? 4 : isTop5Uefa ? 4 : 1;
+  const euroCutoff =
+    region === 'CONMEBOL' ? 8 : region === 'AFC' ? 6 : region === 'CONCACAF' ? 7 : isTop5Uefa ? 7 : 6;
+  return { clCutoff, euroCutoff };
+};
+
+export const isReserveTeamName = (name: string): boolean => {
+  if (name === 'SSV Jeddeloh II' || name.toLowerCase().includes('jeddeloh ii')) return false;
+  return isReserveClub(name);
+};
+
+export const canReservePromoteInDivision = (params: {
+  clubName: string;
+  tier: number;
+  country: string;
+  clubsDb?: Club[];
+  projectedOffset?: number;
+}): boolean => {
+  const { clubName, tier, country, clubsDb = [], projectedOffset = 0 } = params;
+  const targetTier = tier - 1;
+  if (targetTier < 1) return false;
+  if (!isReserveTeamName(clubName)) return true;
+
+  const minAllowedTier = getMinAllowedTierForReserve(country);
+  if (targetTier < minAllowedTier) return false;
+
+  // Enforce separation from senior parent club if parent club exists in clubsDb
+  if (clubsDb.length > 0) {
+    const cleanBase = clubName
+      .replace(/\s+Res\.?$/i, '')
+      .replace(/\s+Reserve$/i, '')
+      .replace(/\s+II$/, '')
+      .replace(/\s+\(?B\)?$/, '')
+      .replace(/\s+Castilla$/, '')
+      .replace(/\s+B$/, '')
+      .replace(/\s+2$/, '')
+      .trim()
+      .toLowerCase();
+    const parent = clubsDb.find(
+      (c) =>
+        (c.country || 'GER') === country &&
+        !isReserveTeamName(c.name) &&
+        c.name.toLowerCase().trim() === cleanBase
+    );
+    if (parent && targetTier <= parent.tier) return false;
+
+    const reservesInTargetTier = clubsDb.filter(
+      (c) => (c.country || 'GER') === country && c.tier === targetTier && isReserveTeamName(c.name)
+    ).length;
+    if (reservesInTargetTier + projectedOffset >= 4) return false;
+  }
+
+  return true;
+};
+
+export interface StandingsZoneMapParams {
+  rows: Array<{ name: string; isReserve?: boolean }>;
+  tier: number;
+  country: string;
+  maxTier: number;
+  clubsDb?: Club[];
+  canPromoteReserve?: (clubName: string) => boolean;
+}
+
+/**
+ * Computes table zone status for every row index (0-based) in a division table:
+ * - Tier 1: Champion (1st), Primary Intl. Comp (CL/Libertadores/etc.), Secondary Intl. Comps,
+ *   and Relegation (only where a lower tier exists, i.e., tier < maxTier).
+ * - Tier 2+: Automatic Promotion (top 2 eligible), Promotion Playoff (next 1 or 4 eligible),
+ *   and Relegation (only where tier < maxTier).
+ */
+export const computeStandingsZoneMap = ({
+  rows,
+  tier,
+  country,
+  maxTier,
+  clubsDb,
+  canPromoteReserve,
+}: StandingsZoneMapParams): Map<number, StandingsZoneStatus> => {
+  const map = new Map<number, StandingsZoneStatus>();
+  if (!rows || rows.length === 0) return map;
+
+  const effectiveMaxTier = Math.max(1, maxTier);
+  const hasRelegation = tier < effectiveMaxTier;
+
+  if (tier === 1) {
+    const { clCutoff, euroCutoff } = getTier1ContinentalCutoffs(country);
+    rows.forEach((_, idx) => {
+      if (idx === 0) map.set(idx, 'champion');
+      else if (idx < clCutoff) map.set(idx, 'champions_league');
+      else if (idx < euroCutoff) map.set(idx, 'euro_quali');
+    });
+  } else {
+    const targetAutoPromos = 2;
+    const targetPlayoffs = isExtendedPlayoffCountry(country) ? 4 : 1;
+    let autoPromoCount = 0;
+    let playoffCount = 0;
+
+    rows.forEach((row, idx) => {
+      const reserve = row.isReserve ?? isReserveTeamName(row.name);
+      if (reserve) {
+        const eligible = canPromoteReserve
+          ? canPromoteReserve(row.name)
+          : canReservePromoteInDivision({ clubName: row.name, tier, country, clubsDb });
+        if (!eligible) return;
+      }
+      if (autoPromoCount < targetAutoPromos) {
+        map.set(idx, 'auto_promo');
+        autoPromoCount++;
+      } else if (playoffCount < targetPlayoffs) {
+        map.set(idx, 'playoff');
+        playoffCount++;
+      }
+    });
+  }
+
+  if (hasRelegation) {
+    const numRelegationSpots = country === 'TUR' && tier === 3 ? 2 : 3;
+    const startIdx = Math.max(0, rows.length - numRelegationSpots);
+    for (let idx = startIdx; idx < rows.length; idx++) {
+      map.set(idx, 'relegation');
+    }
+  }
+
+  return map;
+};
+
+export interface StandingsZoneLegendItem {
+  key: 'champion' | 'champions_league' | 'euro_quali' | 'auto_promo' | 'playoff' | 'relegation';
+  label: string;
+  dotClass: string;
+}
+
+export const getStandingsZoneLegendItems = (params: {
+  tier: number;
+  country: string;
+  maxTier: number;
+  compact?: boolean;
+}): StandingsZoneLegendItem[] => {
+  const { tier, country, maxTier, compact = false } = params;
+  const effectiveMaxTier = Math.max(1, maxTier);
+  const hasRelegation = tier < effectiveMaxTier;
+  const items: StandingsZoneLegendItem[] = [];
+
+  if (tier === 1) {
+    const region = getRegion(country);
+    const { clCutoff } = getTier1ContinentalCutoffs(country);
+    const regionalLegend = getRegionalQualificationLegend(country);
+    const compactPrimary =
+      region === 'CONMEBOL'
+        ? 'Libertadores'
+        : region === 'CONCACAF'
+        ? 'CONCACAF'
+        : region === 'AFC'
+        ? 'AFC CL'
+        : 'CL';
+    const compactSecondary =
+      region === 'CONMEBOL'
+        ? 'Sudamericana'
+        : region === 'CONCACAF'
+        ? 'Leagues Cup'
+        : region === 'AFC'
+        ? 'AFC Cup'
+        : 'Europe';
+
+    if (clCutoff > 1) {
+      items.push({
+        key: 'champion',
+        label: compact ? 'Champion' : 'Champion',
+        dotClass: 'bg-amber-500',
+      });
+      items.push({
+        key: 'champions_league',
+        label: compact ? compactPrimary : regionalLegend.primaryShort,
+        dotClass: 'bg-blue-600',
+      });
+    } else {
+      items.push({
+        key: 'champion',
+        label: compact ? `Champ & ${compactPrimary}` : `Champion & ${regionalLegend.primaryShort}`,
+        dotClass: 'bg-amber-500',
+      });
+    }
+
+    items.push({
+      key: 'euro_quali',
+      label: compact ? compactSecondary : regionalLegend.secondaryShort,
+      dotClass: 'bg-sky-500',
+    });
+
+    if (hasRelegation) {
+      items.push({
+        key: 'relegation',
+        label: compact ? 'Relegation' : 'Relegation Zone',
+        dotClass: 'bg-rose-500',
+      });
+    }
+  } else {
+    items.push({
+      key: 'auto_promo',
+      label: compact ? 'Promotion' : 'Automatic Promotion',
+      dotClass: 'bg-emerald-500',
+    });
+    items.push({
+      key: 'playoff',
+      label: compact ? 'Playoff' : 'Promotion Playoff',
+      dotClass: 'bg-sky-500',
+    });
+    if (hasRelegation) {
+      items.push({
+        key: 'relegation',
+        label: compact ? 'Relegation' : 'Relegation Zone',
+        dotClass: 'bg-rose-500',
+      });
+    }
+  }
+
+  return items;
+};
+
+export interface OverviewStandingsRowZoneStyle {
+  rowClass: string;
+  rankClass: string;
+  title: string;
+  zoneKey: string;
+}
+
+export const resolveOverviewStandingsRowZoneStyle = (params: {
+  status: StandingsZoneStatus;
+  isUser: boolean;
+  country: string;
+}): OverviewStandingsRowZoneStyle => {
+  const { status, isUser, country } = params;
+  const legend = getRegionalQualificationLegend(country);
+
+  const titleByStatus: Record<Exclude<StandingsZoneStatus, undefined>, string> = {
+    champion: legend.champTooltip,
+    champions_league: legend.primaryTooltip,
+    euro_quali: legend.secondaryTooltip,
+    auto_promo: 'Automatic Promotion',
+    playoff: 'Promotion Playoff',
+    relegation: 'Relegation Zone',
+  };
+
+  const title = status ? titleByStatus[status] : '';
+  const zoneKey = status || 'neutral';
+
+  if (isUser) {
+    const userBorder =
+      status === 'champion'
+        ? 'border-l-[3px] border-l-amber-400'
+        : status === 'champions_league'
+        ? 'border-l-[3px] border-l-blue-400'
+        : status === 'euro_quali'
+        ? 'border-l-[3px] border-l-sky-400'
+        : status === 'auto_promo'
+        ? 'border-l-[3px] border-l-emerald-400'
+        : status === 'playoff'
+        ? 'border-l-[3px] border-l-sky-400'
+        : status === 'relegation'
+        ? 'border-l-[3px] border-l-rose-400'
+        : 'border-l-[3px] border-l-transparent';
+
+    return {
+      rowClass: `bg-[#18191F] text-white font-bold shadow-xs ${userBorder}`,
+      rankClass: 'text-white',
+      title,
+      zoneKey,
+    };
+  }
+
+  if (status === 'champion') {
+    return {
+      rowClass: 'border-l-[3px] border-l-amber-500 bg-amber-50/85 hover:bg-amber-100/70 text-[#18191F]',
+      rankClass: 'text-amber-800',
+      title,
+      zoneKey,
+    };
+  }
+  if (status === 'champions_league') {
+    return {
+      rowClass: 'border-l-[3px] border-l-blue-600 bg-blue-50/65 hover:bg-blue-100/60 text-[#18191F]',
+      rankClass: 'text-blue-700',
+      title,
+      zoneKey,
+    };
+  }
+  if (status === 'euro_quali') {
+    return {
+      rowClass: 'border-l-[3px] border-l-sky-500 bg-sky-50/55 hover:bg-sky-100/55 text-[#18191F]',
+      rankClass: 'text-sky-700',
+      title,
+      zoneKey,
+    };
+  }
+  if (status === 'auto_promo') {
+    return {
+      rowClass: 'border-l-[3px] border-l-emerald-500 bg-emerald-50/70 hover:bg-emerald-100/60 text-[#18191F]',
+      rankClass: 'text-emerald-700',
+      title,
+      zoneKey,
+    };
+  }
+  if (status === 'playoff') {
+    return {
+      rowClass: 'border-l-[3px] border-l-sky-500 bg-sky-50/55 hover:bg-sky-100/55 text-[#18191F]',
+      rankClass: 'text-sky-700',
+      title,
+      zoneKey,
+    };
+  }
+  if (status === 'relegation') {
+    return {
+      rowClass: 'border-l-[3px] border-l-rose-500 bg-rose-50/65 hover:bg-rose-100/60 text-[#18191F]',
+      rankClass: 'text-rose-700',
+      title,
+      zoneKey,
+    };
+  }
+
+  return {
+    rowClass: 'border-l-[3px] border-l-transparent text-[#18191F] hover:bg-[#F6F5F1]',
+    rankClass: 'text-[#6B7280]',
+    title,
+    zoneKey,
+  };
+};
+
 export const resolveStandingsRowPresentation = (params: {
   status: StandingsZoneStatus;
   cannotPromote: boolean;
@@ -1997,36 +2333,36 @@ export const resolveStandingsRowPresentation = (params: {
   };
 }): StandingsRowPresentation => {
   const { status, cannotPromote, isUser, isRival, rowIndex, legendLabels } = params;
-  let consequenceBorder = 'border-l-4 border-transparent';
+  let consequenceBorder = 'border-l-4 border-l-transparent';
   let consequenceTitle = '';
   let hasZoneTint = false;
 
   if (!cannotPromote) {
     if (status === 'champion') {
-      consequenceBorder = 'border-l-4 border-amber-500 bg-amber-50/75';
+      consequenceBorder = 'border-l-4 border-l-amber-500 bg-amber-50/85';
       consequenceTitle = legendLabels.champTooltip;
       hasZoneTint = true;
     } else if (status === 'champions_league') {
-      consequenceBorder = 'border-l-4 border-amber-400 bg-amber-50/45';
+      consequenceBorder = 'border-l-4 border-l-blue-600 bg-blue-50/65';
       consequenceTitle = legendLabels.primaryTooltip;
       hasZoneTint = true;
     } else if (status === 'auto_promo') {
-      consequenceBorder = 'border-l-4 border-emerald-500 bg-emerald-50/70';
+      consequenceBorder = 'border-l-4 border-l-emerald-500 bg-emerald-50/70';
       consequenceTitle = 'Automatic Promotion';
       hasZoneTint = true;
     } else if (status === 'euro_quali') {
-      consequenceBorder = 'border-l-4 border-sky-500 bg-sky-50/55';
+      consequenceBorder = 'border-l-4 border-l-sky-500 bg-sky-50/55';
       consequenceTitle = legendLabels.secondaryTooltip;
       hasZoneTint = true;
     } else if (status === 'playoff') {
-      consequenceBorder = 'border-l-4 border-sky-500 bg-sky-50/55';
+      consequenceBorder = 'border-l-4 border-l-sky-500 bg-sky-50/55';
       consequenceTitle = 'Promotion Playoff';
       hasZoneTint = true;
     }
   }
 
   if (status === 'relegation') {
-    consequenceBorder = 'border-l-4 border-rose-500 bg-rose-50/65';
+    consequenceBorder = 'border-l-4 border-l-rose-500 bg-rose-50/65';
     consequenceTitle = legendLabels.relegation;
     hasZoneTint = true;
   }

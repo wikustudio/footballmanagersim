@@ -13,8 +13,10 @@ import { CompetitionLogo } from './CompetitionLogo';
 import {
   buildDeterministicDivisionTable,
   buildNeutralFallbackClubName,
+  computeStandingsZoneMap,
   estimateDebtPointDeduction,
   getCountryFallbackClubNames,
+  getStandingsZoneLegendItems,
   resolveDivisionClubs,
   resolveStandingsRowPresentation,
 } from '../engine/standingsEngine';
@@ -882,56 +884,29 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
   const rivalInfo = state.currentRival;
   const isRivalInThisTier = tableData.some(r => r.isRival);
 
-  // Pre-calculate authentic promotion and playoff eligibility (strictly skipping reserve squads)
-  const promoStatusMap = useMemo(() => {
-    const map = new Map<number, 'champion' | 'champions_league' | 'euro_quali' | 'auto_promo' | 'playoff' | 'relegation'>();
-    
-    if (effectiveSelectedTier === 1) {
-      // Tier 1: Gold for Domestic Champion (1st) & Primary Continental Cup spots
-      // Sky Blue for Secondary/Tertiary Continental cup spots
-      const region = getRegion(currentCountry);
-      const isTop5Uefa = ['GER', 'ENG', 'ESP', 'ITA', 'FRA'].includes(currentCountry);
-      const clCutoff = region === 'CONMEBOL' ? 4 : region === 'AFC' ? 2 : region === 'CONCACAF' ? 4 : isTop5Uefa ? 4 : 1;
-      const euroCutoff = region === 'CONMEBOL' ? 8 : region === 'AFC' ? 6 : region === 'CONCACAF' ? 7 : isTop5Uefa ? 7 : 6;
-      tableData.forEach((_, idx) => {
-        if (idx === 0) map.set(idx, 'champion');
-        else if (idx < clCutoff) map.set(idx, 'champions_league');
-        else if (idx < euroCutoff) map.set(idx, 'euro_quali');
-      });
-    } else {
-      // Lower Tiers: Top 2 non-reserve teams earn automatic promotion (Emerald Green)
-      // Playoff spots earn Sky Blue
-      let autoPromoCount = 0;
-      let playoffCount = 0;
-      const targetAutoPromos = 2;
-      const targetPlayoffs = hasPromotionPlayoffs ? 4 : 1;
-
-      tableData.forEach((row, idx) => {
-        if (row.isReserve && !canPromoteReserve(row.name)) {
-          // Reserve squads barred from promotion due to ceiling, parent tier, or division quota
-          return;
-        }
-        if (autoPromoCount < targetAutoPromos) {
-          map.set(idx, 'auto_promo');
-          autoPromoCount++;
-        } else if (playoffCount < targetPlayoffs) {
-          map.set(idx, 'playoff');
-          playoffCount++;
-        }
-      });
-    }
-
-    // Relegation drop zone (Rose Red)
-    // Applies to all tiers: in upper tiers, clubs relegate downwards.
-    // In bottom tier (tier 1 in single-tier countries, or tier 6 in Germany):
-    // we show they finish in the sporting relegation zone, but clubs re-enter the bottom tier next season!
-    const numRelegationSpots = (currentCountry === 'TUR' && effectiveSelectedTier === 3) ? 2 : 3;
-    for (let idx = Math.max(0, tableData.length - numRelegationSpots); idx < tableData.length; idx++) {
-      map.set(idx, 'relegation');
-    }
-
-    return map;
-  }, [tableData, effectiveSelectedTier, hasPromotionPlayoffs, currentCountry]);
+  // Pre-calculate authentic zone eligibility (strictly skipping barred reserve squads & omitting relegation where not applicable)
+  const promoStatusMap = useMemo(
+    () =>
+      computeStandingsZoneMap({
+        rows: tableData,
+        tier: effectiveSelectedTier,
+        country: currentCountry,
+        maxTier: maxTierForCountry,
+        clubsDb: sanitizedClubsDb,
+        canPromoteReserve,
+      }),
+    [tableData, effectiveSelectedTier, currentCountry, maxTierForCountry, sanitizedClubsDb]
+  );
+  const tableLegendItems = useMemo(
+    () =>
+      getStandingsZoneLegendItems({
+        tier: effectiveSelectedTier,
+        country: currentCountry,
+        maxTier: maxTierForCountry,
+        compact: false,
+      }),
+    [effectiveSelectedTier, currentCountry, maxTierForCountry]
+  );
 
   return (
     <div 
@@ -1241,11 +1216,27 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                     return (
                       <div
                         key={`${r.id ?? r.name}-${r.pos}`}
+                        data-testid={`full-table-row-${r.pos}`}
+                        data-zone={status || 'neutral'}
                         title={consequenceTitle || undefined}
                         className={`flex items-center py-1.5 sm:py-2 px-2 sm:px-3 text-xs transition-colors hover:bg-[#F6F5F1] ${consequenceBorder} ${rowBg}`}
                       >
                         {/* Position */}
-                        <div className="w-6 sm:w-8 text-center shrink-0 font-mono font-bold text-[#6B7280] tabular-nums">
+                        <div
+                          className={`w-6 sm:w-8 text-center shrink-0 font-mono font-bold tabular-nums ${
+                            status === 'champion'
+                              ? 'text-amber-800'
+                              : status === 'champions_league'
+                              ? 'text-blue-700'
+                              : status === 'auto_promo'
+                              ? 'text-emerald-700'
+                              : status === 'euro_quali' || status === 'playoff'
+                              ? 'text-sky-700'
+                              : status === 'relegation'
+                              ? 'text-rose-700'
+                              : 'text-[#6B7280]'
+                          }`}
+                        >
                           {r.pos}
                         </div>
 
@@ -1417,46 +1408,13 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
 
                 {/* Table Footer Consequence Legend */}
                 <div className="flex px-3 sm:px-3.5 py-2 sm:py-2.5 bg-[#FAF9F6] border-t border-[#E6E3DC] text-[10px] text-[#6B7280] items-center gap-x-3 gap-y-1.5 sm:gap-4 flex-wrap justify-between shrink-0">
-                  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap">
-                    {effectiveSelectedTier === 1 ? (
-                      <>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-amber-500 shrink-0"></span>
-                          <span>{regionalLegend.primary}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-sky-500 shrink-0"></span>
-                          <span>{regionalLegend.secondary}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 shrink-0"></span>
-                          <span>
-                            {isTier1Only
-                              ? 'Sporting Relegation Zone (Floor: clubs return next season)'
-                              : regionalLegend.relegation}
-                          </span>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 shrink-0"></span>
-                          <span>Automatic Promotion</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-sky-500 shrink-0"></span>
-                          <span>Playoff</span>
-                        </div>
-                        <div className="flex items-center gap-1.5">
-                          <span className="w-2.5 h-2.5 rounded-sm bg-rose-500 shrink-0"></span>
-                          <span>
-                            {isBottomTier
-                              ? 'Relegation Zone (Pyramid Floor)'
-                              : 'Relegation Drop Zone'}
-                          </span>
-                        </div>
-                      </>
-                    )}
+                  <div className="flex items-center gap-x-3 gap-y-1 flex-wrap" data-testid="full-table-zone-legend">
+                    {tableLegendItems.map((item) => (
+                      <div key={item.key} className="flex items-center gap-1.5">
+                        <span className={`w-2.5 h-2.5 rounded-sm shrink-0 ${item.dotClass}`}></span>
+                        <span>{item.label}</span>
+                      </div>
+                    ))}
                   </div>
                   <div className="flex items-center gap-2 text-[10px] text-[#6B7280] flex-wrap">
                     {inspectedHist && (

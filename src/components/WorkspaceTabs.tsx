@@ -30,6 +30,7 @@ import {
   getCreditLimit,
   getLeagueInfo,
   getLeagueScaledVal,
+  getMaxTier,
   isReserveClub,
   isTacticalSynergy,
 } from '../data/gameConstants';
@@ -74,6 +75,11 @@ import {
 } from '../engine/rivalryEngine';
 import { getCountryFanCulture } from '../engine/fanCultureEngine';
 import { getRareStadiumEventOvrModifier } from '../engine/rareStadiumEventEngine';
+import {
+  computeStandingsZoneMap,
+  getStandingsZoneLegendItems,
+  resolveOverviewStandingsRowZoneStyle,
+} from '../engine/standingsEngine';
 
 export interface InlineSimState {
   active: boolean;
@@ -472,6 +478,31 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   );
   const standingsPreview = standingsCardData.previewRows;
   const isDenseStandingsView = standingsPreview.length > 10;
+  const standingsMaxTier = useMemo(
+    () => getMaxTier(standingsCardData.country, clubsDb),
+    [standingsCardData.country, clubsDb]
+  );
+  const standingsZoneMap = useMemo(
+    () =>
+      computeStandingsZoneMap({
+        rows: standingsCardData.rows,
+        tier: standingsCardData.tier,
+        country: standingsCardData.country,
+        maxTier: standingsMaxTier,
+        clubsDb,
+      }),
+    [standingsCardData.rows, standingsCardData.tier, standingsCardData.country, standingsMaxTier, clubsDb]
+  );
+  const standingsZoneLegend = useMemo(
+    () =>
+      getStandingsZoneLegendItems({
+        tier: standingsCardData.tier,
+        country: standingsCardData.country,
+        maxTier: standingsMaxTier,
+        compact: true,
+      }),
+    [standingsCardData.tier, standingsCardData.country, standingsMaxTier]
+  );
 
   const userRank = liveStandings.find((r) => r.isUser)?.pos ?? state.history?.[state.history.length - 1]?.pos ?? 1;
   const maxAtt = Math.max(100, state.club.stadium || 10000);
@@ -1023,7 +1054,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
 
               <div className={isDenseStandingsView ? 'space-y-0.5' : 'space-y-1'}>
-                <div className="flex items-center justify-between px-2.5 py-1 text-[10px] font-bold uppercase text-[#6B7280]">
+                <div className="flex items-center justify-between px-2.5 py-1 border-l-[3px] border-transparent text-[10px] font-bold uppercase text-[#6B7280]">
                   <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
                     <span className="w-4 text-center shrink-0">#</span>
                     <span>Club</span>
@@ -1033,59 +1064,71 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     <span className="w-8 text-right">PTS</span>
                   </div>
                 </div>
-                {standingsPreview.map((row, idx) => (
-                  <React.Fragment key={`${row.id}-${row.pos}`}>
-                    {idx > 0 && row.pos > standingsPreview[idx - 1].pos + 1 && (
-                      <div className="flex items-center gap-2 px-2.5 py-0.5 text-[10px] font-bold text-[#9CA3AF] select-none">
-                        <span className="tracking-widest">···</span>
-                        <div className="flex-1 border-t border-dashed border-[#E6E3DC]" />
+                {standingsPreview.map((row, idx) => {
+                  const zoneStatus = standingsZoneMap.get(row.pos - 1);
+                  const zoneStyle = resolveOverviewStandingsRowZoneStyle({
+                    status: zoneStatus,
+                    isUser: row.isUser,
+                    country: standingsCardData.country,
+                  });
+                  return (
+                    <React.Fragment key={`${row.id}-${row.pos}`}>
+                      {idx > 0 && row.pos > standingsPreview[idx - 1].pos + 1 && (
+                        <div className="flex items-center gap-2 px-2.5 py-0.5 text-[10px] font-bold text-[#9CA3AF] select-none">
+                          <span className="tracking-widest">···</span>
+                          <div className="flex-1 border-t border-dashed border-[#E6E3DC]" />
+                        </div>
+                      )}
+                      <div
+                        data-testid={`standings-row-${row.pos}`}
+                        data-zone={zoneStyle.zoneKey}
+                        title={zoneStyle.title || undefined}
+                        className={`flex items-center justify-between px-2.5 ${
+                          isDenseStandingsView ? 'py-1 rounded-r-xl rounded-l-[4px]' : 'py-1.5 rounded-r-2xl rounded-l-[5px]'
+                        } text-xs transition ${zoneStyle.rowClass}`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
+                          <span
+                            className={`w-4 text-center text-[11px] font-extrabold tabular-nums shrink-0 ${zoneStyle.rankClass}`}
+                          >
+                            {row.pos}
+                          </span>
+                          <ClubLogo
+                            name={row.name}
+                            id={row.id}
+                            color={row.color}
+                            logo={row.logo}
+                            isModActive={isModActive}
+                            size={18}
+                            className="w-4 h-4 shrink-0"
+                          />
+                          <span className="truncate text-[11px] font-bold">{row.name}</span>
+                        </div>
+                        <div className="flex items-center gap-3 tabular-nums text-[11px] shrink-0">
+                          <span className={`w-8 text-right ${row.isUser ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
+                            {row.gd}
+                          </span>
+                          <span className="w-8 text-right font-black">{row.pts}</span>
+                        </div>
                       </div>
-                    )}
-                    <div
-                      className={`flex items-center justify-between px-2.5 ${
-                        isDenseStandingsView ? 'py-1 rounded-xl' : 'py-1.5 rounded-2xl'
-                      } text-xs transition ${
-                        row.isUser
-                          ? 'bg-[#18191F] text-white font-bold shadow-xs'
-                          : 'text-[#18191F] hover:bg-[#F6F5F1]'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2 min-w-0 flex-1 pr-2">
-                        <span
-                          className={`w-4 text-center text-[11px] font-extrabold tabular-nums shrink-0 ${
-                            row.isUser
-                              ? 'text-white'
-                              : row.isPromotionZone
-                              ? 'text-emerald-700'
-                              : row.isRelegationZone
-                              ? 'text-rose-700'
-                              : 'text-[#6B7280]'
-                          }`}
-                        >
-                          {row.pos}
-                        </span>
-                        <ClubLogo
-                          name={row.name}
-                          id={row.id}
-                          color={row.color}
-                          logo={row.logo}
-                          isModActive={isModActive}
-                          size={18}
-                          className="w-4 h-4 shrink-0"
-                        />
-                        <span className="truncate text-[11px] font-bold">{row.name}</span>
-                      </div>
-                      <div className="flex items-center gap-3 tabular-nums text-[11px] shrink-0">
-                        <span className={`w-8 text-right ${row.isUser ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
-                          {row.gd}
-                        </span>
-                        <span className="w-8 text-right font-black">{row.pts}</span>
-                      </div>
-                    </div>
-                  </React.Fragment>
-                ))}
+                    </React.Fragment>
+                  );
+                })}
               </div>
             </div>
+            {standingsZoneLegend.length > 0 && (
+              <div
+                data-testid="standings-zone-legend"
+                className="flex flex-wrap items-center gap-x-2.5 gap-y-1 pt-2 mt-2 border-t border-[#EFECE4] text-[10px] font-semibold text-[#6B7280]"
+              >
+                {standingsZoneLegend.map((item) => (
+                  <span key={item.key} className="inline-flex items-center gap-1 shrink-0">
+                    <span className={`w-2 h-2 rounded-[2px] shrink-0 ${item.dotClass}`} />
+                    <span>{item.label}</span>
+                  </span>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
