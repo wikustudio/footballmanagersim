@@ -379,6 +379,12 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
                 color: eligibility.opponent.color,
                 logo: eligibility.opponent.logo,
                 fallbackLogo: eligibility.opponent.fallbackLogo,
+                country: eligibility.opponent.country || effectiveCountry,
+                tier: eligibility.opponent.tier ?? 1,
+                stadium: eligibility.opponent.stadium,
+                stadiumName: eligibility.opponent.stadiumName,
+                stadiumStyle: eligibility.opponent.stadiumStyle,
+                isReserve: eligibility.opponent.isReserve,
               }}
               isHomeMatch={false}
               isFinal={true}

@@ -1,5 +1,7 @@
 import {
+  Club,
   HostNation,
+  NationalTeam,
   PitchDesignId,
   PreGameDirective,
   StadiumArchitectureStyle,
@@ -8,6 +10,8 @@ import {
   StadiumScoreboardType,
 } from '../types';
 import { MatchTimeOfDay } from './liveSimVisualEngine';
+import { resolveIconicClubStadium } from './iconicClubStadiums';
+import type { GoalCelebrationSide } from './stadiumWebGLCrowd';
 
 export type WorldCupVenueStage =
   | 'group_1'
@@ -46,8 +50,19 @@ export function resolveWorldCupVenueHardware(
   scoreboardType: StadiumScoreboardType;
 } {
   const n = (name || '').toLowerCase();
+  const iconic = resolveIconicClubStadium(
+    { id: -1, name: '', stadiumName: name, stadium: capacity },
+    undefined,
+    capacity
+  );
+  const finalizeHardware = (hw: {
+    roofType: StadiumRoofType;
+    floodlightType: StadiumFloodlightType;
+    scoreboardType: StadiumScoreboardType;
+  }) => (iconic?.roofStyle ? { ...hw, roofType: 'auto' as StadiumRoofType } : hw);
+
   if (n.includes('wembley') || n.includes('fnb') || n.includes('soccer city') || n.includes('king fahd')) {
-    return { roofType: 'arch_crown', floodlightType: 'modern_ring', scoreboardType: 'ribbon_wall' };
+    return finalizeHardware({ roofType: 'arch_crown', floodlightType: 'modern_ring', scoreboardType: 'ribbon_wall' });
   }
   if (
     n.includes('lusail') ||
@@ -62,7 +77,7 @@ export function resolveWorldCupVenueHardware(
     n.includes('education city') ||
     n.includes('maracan')
   ) {
-    return { roofType: 'floating_ring', floodlightType: 'halo_paddles', scoreboardType: 'center_halo' };
+    return finalizeHardware({ roofType: 'floating_ring', floodlightType: 'halo_paddles', scoreboardType: 'center_halo' });
   }
   if (
     n.includes('olympiastadion') ||
@@ -72,11 +87,11 @@ export function resolveWorldCupVenueHardware(
     n.includes('centenario') ||
     n.includes('monumental')
   ) {
-    return {
+    return finalizeHardware({
       roofType: n.includes('rose bowl') || n.includes('centenario') ? 'open_air' : 'truss_canopy',
       floodlightType: stadiumStyle === 'olympic_track' ? 'classic_pylons' : 'twin_towers',
       scoreboardType: n.includes('centenario') || n.includes('rose bowl') ? 'retro_clock' : 'ribbon_wall',
-    };
+    });
   }
   if (
     n.includes('san siro') ||
@@ -88,18 +103,18 @@ export function resolveWorldCupVenueHardware(
     n.includes('old trafford') ||
     n.includes('anfield')
   ) {
-    return { roofType: 'cable_tension', floodlightType: 'led_gantries', scoreboardType: 'dual_jumbotron' };
+    return finalizeHardware({ roofType: 'cable_tension', floodlightType: 'led_gantries', scoreboardType: 'dual_jumbotron' });
   }
   if (stadiumStyle === 'olympic_track') {
-    return { roofType: 'truss_canopy', floodlightType: 'classic_pylons', scoreboardType: 'ribbon_wall' };
+    return finalizeHardware({ roofType: 'truss_canopy', floodlightType: 'classic_pylons', scoreboardType: 'ribbon_wall' });
   }
   if (stadiumStyle === 'english_box') {
-    return { roofType: 'truss_canopy', floodlightType: 'led_gantries', scoreboardType: 'dual_jumbotron' };
+    return finalizeHardware({ roofType: 'truss_canopy', floodlightType: 'led_gantries', scoreboardType: 'dual_jumbotron' });
   }
   if (capacity >= 70000) {
-    return { roofType: 'floating_ring', floodlightType: 'halo_paddles', scoreboardType: 'dual_jumbotron' };
+    return finalizeHardware({ roofType: 'floating_ring', floodlightType: 'halo_paddles', scoreboardType: 'dual_jumbotron' });
   }
-  return { roofType: 'truss_canopy', floodlightType: 'modern_ring', scoreboardType: 'dual_jumbotron' };
+  return finalizeHardware({ roofType: 'truss_canopy', floodlightType: 'modern_ring', scoreboardType: 'dual_jumbotron' });
 }
 
 interface HostVenueSeed {
@@ -1242,3 +1257,39 @@ export function formatStadiumStyleLabel(style: StadiumArchitectureStyle): string
       return 'Continental Bowl';
   }
 }
+
+/**
+ * Builds the synthetic away Club preview for a World Cup opponent nation so the
+ * 3D match engine uses the opponent's true OVR, color, and country code rather
+ * than falling back to (userOvr - 4).
+ */
+export function buildWorldCupAwayClubPreview(
+  opponent: Pick<NationalTeam, 'name' | 'code' | 'color' | 'ovr'>,
+  venueCapacity: number,
+  year: number = 2026
+): Club {
+  const safeOvr = Math.max(1, Math.round(opponent.ovr || 80));
+  return {
+    id: 98000 + year,
+    name: opponent.name,
+    tier: 1,
+    baseOvr: safeOvr,
+    ovr: safeOvr,
+    color: opponent.color || '#DC2626',
+    stadium: Math.max(10000, venueCapacity || 60000),
+    country: opponent.code,
+  };
+}
+
+/**
+ * Maps a World Cup shootout kick taker ('user' | 'opp') and outcome to the
+ * 3D stadium engine's GoalCelebrationSide ('home' | 'away' | null).
+ */
+export function resolveWorldCupShootoutGoalSide(
+  taker?: 'user' | 'opp' | null,
+  scored?: boolean | null
+): GoalCelebrationSide {
+  if (!scored || !taker) return null;
+  return taker === 'opp' ? 'away' : 'home';
+}
+

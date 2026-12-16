@@ -3,6 +3,7 @@ import {
   Club,
   GameState,
   MatchdayOutcome,
+  StadiumArchitectureStyle,
   WorldCupShootoutKick,
 } from '../types';
 import { StadiumBowl3D } from './StadiumBowl3D';
@@ -14,6 +15,7 @@ import {
   ClubLiveEvent,
   abbreviateClubCode,
   computeClubLiveTelemetry,
+  resolveClubLiveSponsorName,
   resolveClubMatchVenueConfig,
 } from '../engine/clubLiveArenaHelpers';
 import {
@@ -180,6 +182,12 @@ export interface ClubLiveArenaTeam {
   color?: string;
   logo?: string;
   fallbackLogo?: string;
+  country?: string;
+  tier?: number;
+  stadium?: number;
+  stadiumName?: string;
+  stadiumStyle?: StadiumArchitectureStyle;
+  isReserve?: boolean;
 }
 
 interface ClubLiveMatchArenaProps {
@@ -200,6 +208,7 @@ interface ClubLiveMatchArenaProps {
   isCrossTierPlayoff?: boolean;
   isDerby?: boolean;
   isModActive?: boolean;
+  activeSponsorName?: string;
   stadiumOverride?: { name: string; capacity: number } | null;
   minute: number;
   endMinute?: number;
@@ -237,6 +246,7 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
   isCrossTierPlayoff = false,
   isDerby = false,
   isModActive = false,
+  activeSponsorName,
   stadiumOverride = null,
   minute,
   endMinute = 90,
@@ -290,13 +300,34 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
   const homeCode = useMemo(() => abbreviateClubCode(homeClub.name), [homeClub.name]);
   const awayCode = useMemo(() => abbreviateClubCode(awayClub.name), [awayClub.name]);
 
-  // Resolve authentic 3D stadium configuration (uses player's own stadium at home, iconic neutral grounds for finals)
+  const isAwayHostVenue = !isHomeMatch && !isFinal;
+
+  const awayHostClubInfo = useMemo<Partial<Club> | null>(() => {
+    if (!isAwayHostVenue) return null;
+    return {
+      id: awayClub.id ?? -1,
+      name: awayClub.name,
+      tier: awayClub.tier ?? tier,
+      baseOvr: Math.max(1, awayClub.ovr || 72),
+      color: awayClub.color || '#DC2626',
+      stadium: awayClub.stadium || stadiumOverride?.capacity || 22000,
+      country: awayClub.country || country,
+      stadiumName: awayClub.stadiumName,
+      stadiumStyle: awayClub.stadiumStyle,
+      isReserve: awayClub.isReserve,
+      logo: awayClub.logo,
+      fallbackLogo: awayClub.fallbackLogo,
+    };
+  }, [isAwayHostVenue, awayClub, tier, country, stadiumOverride?.capacity]);
+
+  // Resolve authentic 3D stadium configuration (uses player's own stadium at home, host opponent ground away, iconic neutral grounds for finals)
   const venue = useMemo(
     () =>
       resolveClubMatchVenueConfig({
         club: gameState.club,
         gameState,
         opponentName: awayClub.name,
+        hostClub: awayHostClubInfo,
         isHomeMatch,
         isFinal,
         competitionId,
@@ -307,6 +338,7 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
     [
       gameState,
       awayClub.name,
+      awayHostClubInfo,
       isHomeMatch,
       isFinal,
       competitionId,
@@ -316,30 +348,99 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
     ]
   );
 
-  // Memoized Club object for StadiumBowl3D so WebGL geometry stays cached across clock ticks
-  const stadiumClub = useMemo<Club>(
-    () => ({
+  // Memoized Club object for StadiumBowl3D so WebGL geometry stays cached across clock ticks.
+  // - Home match (useClubIdentity): preserve gameState.club's exact identity 1:1 with Overview & Venue.
+  // - Away match (e.g. Playoff Leg 1): use the host opponent's real club identity, colors & iconic stadium.
+  // - Neutral Final: use the neutral venue's name/architecture while keeping user colors on the home bench.
+  const stadiumClub = useMemo<Club>(() => {
+    if (venue.useClubIdentity) {
+      return {
+        ...gameState.club,
+        name: homeClub.name,
+        baseOvr: Math.max(1, homeClub.ovr || gameState.club.baseOvr || 70),
+        color: homeClub.color || gameState.club.color || '#2563EB',
+        stadium: venue.capacity,
+      };
+    }
+    if (isAwayHostVenue) {
+      return {
+        id: awayClub.id ?? -1,
+        name: awayClub.name,
+        tier: awayClub.tier ?? tier,
+        baseOvr: Math.max(1, awayClub.ovr || 72),
+        color: awayClub.color || '#DC2626',
+        stadium: venue.capacity,
+        stadiumName: awayClub.stadiumName || venue.name,
+        stadiumStyle: awayClub.stadiumStyle,
+        country: awayClub.country || country,
+        fanBase: venue.capacity,
+        isReserve: awayClub.isReserve,
+        logo: awayClub.logo,
+        fallbackLogo: awayClub.fallbackLogo,
+      };
+    }
+    return {
       ...gameState.club,
+      id: -1,
       name: homeClub.name,
       baseOvr: Math.max(1, homeClub.ovr || gameState.club.baseOvr || 70),
       color: homeClub.color || gameState.club.color || '#2563EB',
       stadium: venue.capacity,
       stadiumName: venue.name,
       stadiumStyle: venue.stadiumStyle,
+      stadiumBlueprintId: undefined,
       country,
       fanBase: venue.capacity,
-    }),
-    [
-      gameState.club,
-      homeClub.name,
-      homeClub.ovr,
-      homeClub.color,
-      venue.capacity,
-      venue.name,
-      venue.stadiumStyle,
-      country,
-    ]
-  );
+    };
+  }, [
+    venue.useClubIdentity,
+    isAwayHostVenue,
+    gameState.club,
+    homeClub.name,
+    homeClub.ovr,
+    homeClub.color,
+    awayClub,
+    venue.capacity,
+    venue.name,
+    venue.stadiumStyle,
+    country,
+    tier,
+  ]);
+
+  // Always pass visiting club metadata so Away Curva scaling and real/mod 3D kits work across
+  // Home matches, Neutral Finals, Supercups, AND Away Playoff ties (compactMode prevents away-venue flipping).
+  const awayOpponentPreview = useMemo(() => {
+    if (isAwayHostVenue) {
+      return {
+        id: homeClub.id ?? gameState.club.id,
+        name: homeClub.name,
+        color: homeClub.color || gameState.club.color || '#2563EB',
+        logo: homeClub.logo || gameState.club.logo,
+        fallbackLogo: homeClub.fallbackLogo || gameState.club.fallbackLogo,
+        country: gameState.club.country || country,
+        tier: gameState.club.tier ?? tier,
+        baseOvr: homeClub.ovr,
+        stadium: gameState.club.stadium,
+        stadiumName: gameState.club.stadiumName,
+        stadiumStyle: gameState.club.stadiumStyle,
+        isReserve: gameState.club.isReserve,
+      };
+    }
+    return {
+      id: awayClub.id,
+      name: awayClub.name,
+      color: awayClub.color,
+      logo: awayClub.logo,
+      fallbackLogo: awayClub.fallbackLogo,
+      country: awayClub.country || country,
+      tier: awayClub.tier ?? tier,
+      baseOvr: awayClub.ovr,
+      stadium: awayClub.stadium,
+      stadiumName: awayClub.stadiumName,
+      stadiumStyle: awayClub.stadiumStyle,
+      isReserve: awayClub.isReserve,
+    };
+  }, [isAwayHostVenue, homeClub, gameState.club, awayClub, country, tier]);
 
   // Detect newly revealed goal events and flash the World Cup-style Goal Banner
   useEffect(() => {
@@ -408,17 +509,21 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
   );
 
   const liveOutcome = useMemo<MatchdayOutcome>(() => {
+    const pitchHostGoals = isAwayHostVenue ? oppGoals : userGoals;
+    const pitchVisitorGoals = isAwayHostVenue ? userGoals : oppGoals;
     const result: 'W' | 'D' | 'L' =
-      userGoals > oppGoals ? 'W' : userGoals < oppGoals ? 'L' : 'D';
+      pitchHostGoals > pitchVisitorGoals ? 'W' : pitchHostGoals < pitchVisitorGoals ? 'L' : 'D';
     return {
       matchday: isDecisionDay ? 34 : 1,
-      opponentId: awayClub.id ?? 99999,
-      opponentName: awayClub.name,
-      opponentColor: awayClub.color || '#DC2626',
-      opponentOvr: awayClub.ovr || 75,
-      isHome: isHomeMatch,
-      userGoals,
-      oppGoals,
+      opponentId: (isAwayHostVenue ? homeClub.id ?? gameState.club.id : awayClub.id) ?? 99999,
+      opponentName: isAwayHostVenue ? homeClub.name : awayClub.name,
+      opponentColor: isAwayHostVenue
+        ? homeClub.color || gameState.club.color || '#2563EB'
+        : awayClub.color || '#DC2626',
+      opponentOvr: (isAwayHostVenue ? homeClub.ovr : awayClub.ovr) || 75,
+      isHome: true,
+      userGoals: pitchHostGoals,
+      oppGoals: pitchVisitorGoals,
       result,
       ptsEarned: result === 'W' ? 3 : result === 'D' ? 1 : 0,
       runningPts: 0,
@@ -429,21 +534,27 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
       runningD: result === 'D' ? 1 : 0,
       runningLosses: result === 'L' ? 1 : 0,
       runningL: result === 'L' ? 1 : 0,
-      runningGf: userGoals,
-      runningGa: oppGoals,
-      runningGd: userGoals - oppGoals,
+      runningGf: pitchHostGoals,
+      runningGa: pitchVisitorGoals,
+      runningGd: pitchHostGoals - pitchVisitorGoals,
       runningPos: 1,
       runningPosition: 1,
       attendance: venue.attendance,
       isDerby,
     };
   }, [
+    isAwayHostVenue,
     isDecisionDay,
+    homeClub.id,
+    homeClub.name,
+    homeClub.color,
+    homeClub.ovr,
+    gameState.club.id,
+    gameState.club.color,
     awayClub.id,
     awayClub.name,
     awayClub.color,
     awayClub.ovr,
-    isHomeMatch,
     userGoals,
     oppGoals,
     venue.attendance,
@@ -473,13 +584,15 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
     if (phase !== 'shootout') return null;
     const activeKick = shootoutViewState.currentKick;
     const upcomingKick = shootoutSequence[shootoutKickIndex];
+    const userSide: 'home' | 'away' = isAwayHostVenue ? 'away' : 'home';
+    const oppSide: 'home' | 'away' = isAwayHostVenue ? 'home' : 'away';
     const takerSide: 'home' | 'away' = activeKick
       ? activeKick.taker === 'opp'
-        ? 'away'
-        : 'home'
+        ? oppSide
+        : userSide
       : upcomingKick?.taker === 'opp'
-      ? 'away'
-      : 'home';
+      ? oppSide
+      : userSide;
     return {
       active: true,
       taker: takerSide,
@@ -489,6 +602,7 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
     };
   }, [
     phase,
+    isAwayHostVenue,
     shootoutViewState.currentKick,
     shootoutViewState.activeRound,
     shootoutSequence,
@@ -730,14 +844,22 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
           <StadiumBowl3D
             club={stadiumClub}
             namingRights={venue.useClubIdentity ? gameState.stadiumNamingRights : undefined}
-            pitchDesignId={venue.pitchDesignId}
-            stadiumStyle={venue.stadiumStyle}
-            stadiumBlueprintId={venue.stadiumBlueprintId}
+            pitchDesignId={venue.useClubIdentity ? gameState.pitchDesign : venue.pitchDesignId}
+            stadiumStyle={
+              isAwayHostVenue
+                ? awayClub.stadiumStyle
+                : venue.useClubIdentity
+                ? venue.explicitStadiumStyle
+                : venue.stadiumStyle
+            }
+            stadiumBlueprintId={venue.useClubIdentity ? venue.stadiumBlueprintId : undefined}
             roofType={venue.roofType}
             floodlightType={venue.floodlightType}
             scoreboardType={venue.scoreboardType}
-            stadiumSeatPattern={venue.stadiumSeatPattern}
-            ultrasStandingSection={venue.ultrasStandingSection}
+            stadiumColor={venue.useClubIdentity ? venue.stadiumColor : undefined}
+            stadiumSecondaryColor={venue.useClubIdentity ? venue.stadiumSecondaryColor : undefined}
+            stadiumSeatPattern={venue.useClubIdentity ? venue.stadiumSeatPattern : undefined}
+            ultrasStandingSection={venue.useClubIdentity ? venue.ultrasStandingSection : undefined}
             stadiumPolicy={venue.stadiumPolicy}
             vipHospitalityActive={venue.vipHospitalityActive}
             attendance={venue.attendance}
@@ -747,16 +869,29 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             currentMatchday={isDecisionDay ? 34 : 1}
             totalMatchdays={34}
             subTick={phase === 'shootout' ? shootoutKickIndex : Math.floor(minute / 5)}
-            opponentName={awayClub.name}
-            opponentColor={awayClub.color || '#DC2626'}
-            userGoals={userGoals}
-            oppGoals={oppGoals}
+            opponentName={isAwayHostVenue ? homeClub.name : awayClub.name}
+            opponentColor={
+              isAwayHostVenue
+                ? homeClub.color || gameState.club.color || '#2563EB'
+                : awayClub.color || '#DC2626'
+            }
+            opponentClub={awayOpponentPreview}
+            userOvr={isAwayHostVenue ? awayClub.ovr : homeClub.ovr}
+            userGoals={isAwayHostVenue ? oppGoals : userGoals}
+            oppGoals={isAwayHostVenue ? userGoals : oppGoals}
             tacticLabel={
               appliedDirective && !/hold\s*shape/i.test(appliedDirective)
                 ? appliedDirective
                 : gameState.tactic || 'Total Football'
             }
+            userSideOnPitch={isAwayHostVenue ? 'away' : 'home'}
             isModActive={isModActive}
+            activeSponsorName={
+              venue.useClubIdentity
+                ? resolveClubLiveSponsorName(gameState, activeSponsorName)
+                : undefined
+            }
+            activeRareStadiumEvent={venue.useClubIdentity ? gameState.activeRareStadiumEvent : null}
             compactMode={true}
             hideTopHud={true}
             initialTimeOfDay={stadiumTimeOfDay}
@@ -771,15 +906,27 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
               phase === 'shootout'
                 ? shootoutViewState.currentKick?.scored
                   ? shootoutViewState.currentKick.taker === 'user'
+                    ? isAwayHostVenue
+                      ? 'away'
+                      : 'home'
+                    : isAwayHostVenue
                     ? 'home'
                     : 'away'
                   : null
                 : goalBanner
                 ? goalBanner.forUser
+                  ? isAwayHostVenue
+                    ? 'away'
+                    : 'home'
+                  : isAwayHostVenue
                   ? 'home'
                   : 'away'
                 : matchTelemetry.activeGoal
                 ? matchTelemetry.activeGoal.forUser
+                  ? isAwayHostVenue
+                    ? 'away'
+                    : 'home'
+                  : isAwayHostVenue
                   ? 'home'
                   : 'away'
                 : null
@@ -790,9 +937,24 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
                 ? `${competitionName.toUpperCase()} · PENALTY SHOOTOUT · RD ${shootoutViewState.activeRound}`
                 : `${competitionName.toUpperCase()} · ${stageLabel.toUpperCase()}`
             }
-            customBottomBoardText={`${venue.name} · ${venue.attendance.toLocaleString()} FANS`}
-            customHomeBoardText={`${homeClub.name.toUpperCase()} · ${homeCode}`}
-            customAwayBoardText={`${awayClub.name.toUpperCase()} · ${awayCode}`}
+            customBottomBoardText={
+              venue.attendance === 0 &&
+              venue.useClubIdentity &&
+              (gameState.activeRareStadiumEvent?.type === 'stadium_ban' ||
+                gameState.activeRareStadiumEvent?.emptyAllStands)
+                ? `${venue.name} · BEHIND CLOSED DOORS`
+                : `${venue.name} · ${venue.attendance.toLocaleString()} FANS`
+            }
+            customHomeBoardText={
+              isAwayHostVenue
+                ? `${awayClub.name.toUpperCase()} · ${awayCode}`
+                : `${homeClub.name.toUpperCase()} · ${homeCode}`
+            }
+            customAwayBoardText={
+              isAwayHostVenue
+                ? `${homeClub.name.toUpperCase()} · ${homeCode}`
+                : `${awayClub.name.toUpperCase()} · ${awayCode}`
+            }
             worldCupMode={{
               active: false,
               stageLabel,

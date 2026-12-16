@@ -107,6 +107,9 @@ export interface HistoryClubRef {
   color?: string;
   logo?: string;
   fallbackLogo?: string;
+  hasCustomName?: boolean;
+  hasCustomLogo?: boolean;
+  hasCustomColor?: boolean;
 }
 
 export interface ResolvedHistoryClubDisplay {
@@ -322,8 +325,14 @@ export function resolveHistoryClubDisplay(
   const isSameCountry = (cand?: { country?: string }) =>
     !entryCountry || !cand?.country || normalizeCountryCode(cand.country) === entryCountry;
 
-  const isCustomLogo = typeof entry.logo === 'string' && (entry.logo.startsWith('data:image/') || entry.logo.startsWith('blob:'));
-  const isCustomFallback = typeof entry.fallbackLogo === 'string' && (entry.fallbackLogo.startsWith('data:image/') || entry.fallbackLogo.startsWith('blob:'));
+  const hasCustomName = Boolean(entry.hasCustomName);
+  const hasCustomColor = Boolean(entry.hasCustomColor);
+  const isCustomLogo =
+    Boolean(entry.hasCustomLogo) ||
+    (typeof entry.logo === 'string' && (entry.logo.startsWith('data:image/') || entry.logo.startsWith('blob:')));
+  const isCustomFallback =
+    Boolean(entry.hasCustomLogo) ||
+    (typeof entry.fallbackLogo === 'string' && (entry.fallbackLogo.startsWith('data:image/') || entry.fallbackLogo.startsWith('blob:')));
   const hasModUrlLogo = Boolean(
     (typeof entry.logo === 'string' && entry.logo.trim().length > 0 && !isCustomLogo) ||
     (typeof entry.fallbackLogo === 'string' && entry.fallbackLogo.trim().length > 0 && !isCustomFallback)
@@ -343,14 +352,18 @@ export function resolveHistoryClubDisplay(
       Boolean(defaultClub && defaultClub.name.toLowerCase().trim() === lower);
 
     const dbNameIsModName = matchingDbClub ? isKnownModOrAliasName(matchingDbClub.name, matchingDbClub.country || entry.country) : false;
-    const fallbackName = isModEntry
+    const fallbackName = hasCustomName
+      ? safeName
+      : isModEntry
       ? (defaultClub?.name || (matchingDbClub && !dbNameIsModName ? matchingDbClub.name : undefined) || safeName)
       : safeName;
 
     return {
       id: defaultClub?.id ?? matchingDbClub?.id ?? entry.id,
       name: fallbackName,
-      color: (isModEntry ? defaultClub?.color : undefined) || entry.color || matchingDbClub?.color || defaultClub?.color,
+      color: hasCustomColor && entry.color
+        ? entry.color
+        : (isModEntry ? defaultClub?.color : undefined) || entry.color || matchingDbClub?.color || defaultClub?.color,
       logo: isCustomLogo ? entry.logo : undefined,
       fallbackLogo: isCustomFallback ? entry.fallbackLogo : undefined,
     };
@@ -359,14 +372,17 @@ export function resolveHistoryClubDisplay(
   const repaired = autoRepairSingleClub(
     {
       id: (matchingDbClub?.id ?? resolvedCanonicalId ?? 0) as number,
-      name: matchingDbClub?.name || safeName,
+      name: hasCustomName ? safeName : (matchingDbClub?.name || safeName),
       tier: matchingDbClub?.tier || 1,
       baseOvr: matchingDbClub?.baseOvr || 70,
-      color: matchingDbClub?.color || entry.color || defaultClub?.color || '1d4ed8',
+      color: hasCustomColor && entry.color ? entry.color : (matchingDbClub?.color || entry.color || defaultClub?.color || '1d4ed8'),
       stadium: matchingDbClub?.stadium || 20000,
       country: entry.country || matchingDbClub?.country || defaultClub?.country,
       logo: isCustomLogo ? entry.logo : (entry.logo || matchingDbClub?.logo),
       fallbackLogo: isCustomFallback ? entry.fallbackLogo : (entry.fallbackLogo || matchingDbClub?.fallbackLogo),
+      hasCustomName: entry.hasCustomName,
+      hasCustomLogo: entry.hasCustomLogo,
+      hasCustomColor: entry.hasCustomColor,
     } as Club,
     true
   );
@@ -380,8 +396,8 @@ export function resolveHistoryClubDisplay(
 
   return {
     id: finalId,
-    name: hasCustomDbName ? matchingDbClub!.name : (repaired.name || matchingDbClub?.name || safeName),
-    color: repaired.color || matchingDbClub?.color || entry.color,
+    name: hasCustomName ? safeName : (hasCustomDbName ? matchingDbClub!.name : (repaired.name || matchingDbClub?.name || safeName)),
+    color: hasCustomColor && entry.color ? entry.color : (repaired.color || matchingDbClub?.color || entry.color),
     logo: isCustomLogo ? entry.logo : (matchingDbClub?.logo || repaired.logo || entry.logo),
     fallbackLogo: isCustomFallback ? entry.fallbackLogo : (matchingDbClub?.fallbackLogo || repaired.fallbackLogo || entry.fallbackLogo),
   };
@@ -457,13 +473,15 @@ export function autoRepairSingleClub(club: Club, isModActive: boolean): Club {
     if (parentAlias != null) {
       const parentModTeam = canonicalIdToModTeam.get(parentAlias);
       if (parentModTeam && isSameCountry(parentModTeam)) {
-        const isCustomLogo = typeof club.logo === 'string' && (club.logo.startsWith('data:image/') || club.logo.startsWith('blob:'));
+        const isCustomLogo =
+          Boolean(club.hasCustomLogo) ||
+          (typeof club.logo === 'string' && (club.logo.startsWith('data:image/') || club.logo.startsWith('blob:')));
         return {
           ...club,
-          name: `${parentModTeam.name} II`,
+          name: club.hasCustomName ? club.name : `${parentModTeam.name} II`,
           logo: isCustomLogo ? club.logo : (parentModTeam.logo || club.logo),
           fallbackLogo: isCustomLogo ? club.fallbackLogo : (parentModTeam.fallbackLogo || club.fallbackLogo),
-          color: parentModTeam.color || club.color,
+          color: club.hasCustomColor ? club.color : (parentModTeam.color || club.color),
           isReserve: true
         };
       }
@@ -472,14 +490,16 @@ export function autoRepairSingleClub(club: Club, isModActive: boolean): Club {
 
   if (!modTeam) return club;
 
-  const isCustomLogo = typeof club.logo === 'string' && (club.logo.startsWith('data:image/') || club.logo.startsWith('blob:'));
+  const isCustomLogo =
+    Boolean(club.hasCustomLogo) ||
+    (typeof club.logo === 'string' && (club.logo.startsWith('data:image/') || club.logo.startsWith('blob:')));
 
   return {
     ...club,
-    name: modTeam.name,
+    name: club.hasCustomName ? club.name : modTeam.name,
     logo: isCustomLogo ? club.logo : (modTeam.logo || club.logo),
     fallbackLogo: isCustomLogo ? club.fallbackLogo : (modTeam.fallbackLogo || club.fallbackLogo),
-    color: modTeam.color || club.color,
+    color: club.hasCustomColor ? club.color : (modTeam.color || club.color),
   };
 }
 

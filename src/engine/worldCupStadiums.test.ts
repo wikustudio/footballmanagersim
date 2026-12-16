@@ -204,3 +204,37 @@ test('computeLiveMatchChoreography generates authentic 3D penalty shootout forma
   assert.equal(saved.homePlayers[0].pose, 'diving');
 });
 
+test('World Cup 3D arena wires authentic opponent OVR strength and home/away shootout goal side', async () => {
+  const { buildWorldCupAwayClubPreview, resolveWorldCupShootoutGoalSide } = await import(
+    './worldCupStadiums'
+  );
+
+  const oppPreview = buildWorldCupAwayClubPreview(
+    {
+      code: 'BRA',
+      name: 'Brazil',
+      ovr: 89,
+      color: '#facc15',
+    },
+    74000,
+    2026
+  );
+  assert.equal(oppPreview.name, 'Brazil');
+  assert.equal(oppPreview.ovr, 89);
+  assert.equal(oppPreview.baseOvr, 89);
+  assert.equal(oppPreview.color, '#facc15');
+  assert.equal(oppPreview.country, 'BRA');
+  assert.equal(oppPreview.stadium, 74000);
+
+  assert.equal(resolveWorldCupShootoutGoalSide(null, true), null);
+  assert.equal(resolveWorldCupShootoutGoalSide('user', true), 'home');
+  assert.equal(resolveWorldCupShootoutGoalSide('opp', true), 'away');
+  assert.equal(resolveWorldCupShootoutGoalSide('user', false), null);
+  assert.equal(resolveWorldCupShootoutGoalSide('opp', null), null);
+
+  const arenaPath = path.resolve(process.cwd(), 'src/components/WorldCupLiveMatchArena.tsx');
+  const src = fs.readFileSync(arenaPath, 'utf8');
+  assert.ok(src.includes('opponentClub={syntheticAwayClub}'));
+  assert.ok(src.includes('userOvr={Math.max(1, effectiveUserOvr || team.ovr || 80)}'));
+  assert.ok(src.includes('resolveWorldCupShootoutGoalSide('));
+});

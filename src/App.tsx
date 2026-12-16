@@ -4,6 +4,13 @@ import { getContinentalCupNames } from './utils/regionHelpers';
 import { assignRival } from './utils/rivalHelpers';
 import { getCompetitionLogo } from './utils/competitionLogos';
 import { clearAllPersistedStadiumCameraPoses } from './engine/stadiumCameraState';
+import {
+  applyCustomClubIdentity,
+  isClubDatabaseSyncNeeded,
+  resolveScopedRecentSponsorName,
+  syncClubWithDatabasePreservingCustom,
+  type ScopedRecentSponsor,
+} from './engine/clubIdentitySync';
 import { generateRandomEvent, resolveDynamicEvent, generateQuarterfinalEvent, generateSemifinalEvent, getCupName } from './data/randomEvents';
 import { generateMidSeasonEvent } from './engine/midSeasonEngine';
 import { resolveMidSeasonClosePlan, resolveMidSeasonCoachMarketPlan } from './engine/midSeasonFlow';
@@ -2073,7 +2080,8 @@ export default function App() {
   const [showAttendanceModal, setShowAttendanceModal] = useState<boolean>(false);
   const [showSupercupModal, setShowSupercupModal] = useState<boolean>(false);
   const [showBankLoanModal, setShowBankLoanModal] = useState<boolean>(false);
-  const [recentSponsorName, setRecentSponsorName] = useState<string | undefined>(undefined);
+  const [recentSponsorRecord, setRecentSponsorRecord] = useState<ScopedRecentSponsor | null>(null);
+  const recentSponsorName = resolveScopedRecentSponsorName(recentSponsorRecord, gameState);
   const [inlineSim, setInlineSim] = useState<InlineSimState>({
     active: false,
     currentIdx: 0,
@@ -2591,7 +2599,7 @@ export default function App() {
     };
     latestGameStateRef.current = updated;
     setGameState(updated);
-    setRecentSponsorName(offer.partnerName);
+    setRecentSponsorRecord({ clubId: updated.club.id, partnerName: offer.partnerName });
     setShowNamingRightsModal(false);
     showToast(
       `Stadium Naming Rights signed with ${offer.partnerName}! (+${formatMoney(offer.signingBonusK)} signing bonus, +${formatMoney(offer.annualPayoutK)}/yr)`,
@@ -2609,6 +2617,7 @@ export default function App() {
     };
     latestGameStateRef.current = updated;
     setGameState(updated);
+    setRecentSponsorRecord(null);
     showToast('Stadium naming rights contract concluded. New offers open next season.', 'info');
   };
 
@@ -3154,23 +3163,7 @@ export default function App() {
       String(t.id) === String(gameState.club.id) || 
       t.name.toLowerCase().trim() === gameState.club.name.toLowerCase().trim()
     ) : undefined;
-    const resolvedDbLogo = dbClub?.logo || modTeam?.logo;
-    const resolvedDbFallback = dbClub?.fallbackLogo || modTeam?.fallbackLogo;
-
-    const expectedLogo = isModActive ? resolvedDbLogo : undefined;
-    const expectedFallback = isModActive ? resolvedDbFallback : undefined;
-    const expectedNarrative = isModActive ? (dbClub?.narrative || modTeam?.historicContext || gameState.club.narrative) : gameState.club.narrative;
-    const expectedHistoric = isModActive ? (dbClub?.historicContext || modTeam?.historicContext || gameState.club.historicContext) : gameState.club.historicContext;
-
-    const clubNeedsUpdate = dbClub && (
-      // Only force an update if the current name is NOT the customized name, OR if we are flipping the mod switch
-      (gameState.club.name !== (isModActive ? (dbClub.name || modTeam?.name || gameState.club.name) : dbClub.name)) ||
-      // DO NOT overwrite if the user is using a custom uploaded image (data:image or blob:)
-      (gameState.club.logo !== expectedLogo && !gameState.club.logo?.startsWith('data:image/') && !gameState.club.logo?.startsWith('blob:')) ||
-      (gameState.club.fallbackLogo !== expectedFallback && !gameState.club.fallbackLogo?.startsWith('data:image/') && !gameState.club.fallbackLogo?.startsWith('blob:')) ||
-      gameState.club.narrative !== expectedNarrative ||
-      gameState.club.historicContext !== expectedHistoric
-    );
+    const clubNeedsUpdate = isClubDatabaseSyncNeeded(gameState.club, dbClub, isModActive, modTeam);
 
     const historyNeedsUpdate = (gameState.history || []).some(h => {
       const resolvedHist = resolveHistoryClubDisplay(
@@ -3226,18 +3219,7 @@ export default function App() {
         return {
           ...prev,
           ...(dbClub ? {
-            club: {
-              ...prev.club,
-              name: isModActive ? (dbClub.name || modTeam?.name || prev.club.name) : dbClub.name,
-              // Preserve user-uploaded logos on the active club
-              logo: (prev.club.logo?.startsWith('data:image/') || prev.club.logo?.startsWith('blob:')) ? prev.club.logo : (isModActive ? (dbClub.logo || modTeam?.logo) : undefined),
-              fallbackLogo: (prev.club.fallbackLogo?.startsWith('data:image/') || prev.club.fallbackLogo?.startsWith('blob:')) ? prev.club.fallbackLogo : (isModActive ? (dbClub.fallbackLogo || modTeam?.fallbackLogo) : undefined),
-              color: prev.club.color || dbClub.color,
-              country: dbClub.country || prev.club.country,
-              stadium: Math.max(prev.club.stadium || 0, dbClub?.stadium || 0),
-              narrative: prev.club.narrative || (isModActive ? (dbClub.narrative || modTeam?.historicContext) : undefined),
-              historicContext: isModActive ? (dbClub.historicContext || modTeam?.historicContext) : undefined,
-            }
+            club: syncClubWithDatabasePreservingCustom(prev.club, dbClub, isModActive, modTeam)
           } : {}),
           history: updatedHistory
         };
@@ -7236,17 +7218,22 @@ export default function App() {
     narrative: string,
     customKit?: ClubKitConfig
   ) => {
-    setGameState(prev => prev ? {
-      ...prev,
-      club: {
-        ...prev.club,
-        name,
-        color,
-        logo,
-        narrative,
-        ...(customKit !== undefined ? { customKit } : {}),
-      }
-    } : prev);
+    setGameState(prev => {
+      if (!prev) return prev;
+      const dbBaseline = clubsDb.find(
+        c => c.id === prev.club.id || String(c.id) === String(prev.club.id)
+      );
+      const updated: GameState = {
+        ...prev,
+        club: applyCustomClubIdentity(
+          prev.club,
+          { name, color, logo, narrative, customKit },
+          dbBaseline
+        ),
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
   };
 
   const handleAcceptJobOffer = (newClub: Club) => {
@@ -16523,7 +16510,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         )}
       </AnimatePresence>
       <AnimatePresence>
-        {decisionDay && gameState && <DecisionDayModal key={`DecisionDayModal-${gameState?.year || Date.now()}`} gameState={gameState} resolve={decisionDay.resolve} rivalName={decisionDay.rivalName} userPts={decisionDay.userPts} userGd={decisionDay.userGd} rivalPts={decisionDay.rivalPts} rivalGd={decisionDay.rivalGd} opponentName={decisionDay.opponentName} opponentOvr={decisionDay.opponentOvr} ddType={decisionDay.ddType} isBottomTier={decisionDay.isBottomTier} isCrossTierPlayoff={decisionDay.isCrossTierPlayoff} pointsDeducted={decisionDay.pointsDeducted} winProb={decisionDay.winProb} clubsDb={clubsDb} isModActive={isModActive} userPos={decisionDay.userPos} standings={(decisionDay as any).standings || (gameState as any).standings || (gameState.seasonStandingsArchive && (gameState.seasonStandingsArchive[gameState.year]?.[gameState.club.tier] || gameState.seasonStandingsArchive[(gameState.year || 2026) - 1]?.[gameState.club.tier])) || []} />}
+        {decisionDay && gameState && <DecisionDayModal key={`DecisionDayModal-${gameState?.year || Date.now()}`} gameState={gameState} resolve={decisionDay.resolve} rivalName={decisionDay.rivalName} userPts={decisionDay.userPts} userGd={decisionDay.userGd} rivalPts={decisionDay.rivalPts} rivalGd={decisionDay.rivalGd} opponentName={decisionDay.opponentName} opponentOvr={decisionDay.opponentOvr} ddType={decisionDay.ddType} isBottomTier={decisionDay.isBottomTier} isCrossTierPlayoff={decisionDay.isCrossTierPlayoff} pointsDeducted={decisionDay.pointsDeducted} winProb={decisionDay.winProb} clubsDb={clubsDb} isModActive={isModActive} userPos={decisionDay.userPos} recentSponsorName={recentSponsorName} standings={(decisionDay as any).standings || (gameState as any).standings || (gameState.seasonStandingsArchive && (gameState.seasonStandingsArchive[gameState.year]?.[gameState.club.tier] || gameState.seasonStandingsArchive[(gameState.year || 2026) - 1]?.[gameState.club.tier])) || []} />}
       </AnimatePresence>
       <AnimatePresence>
       {cupRun && gameState && (
@@ -16532,6 +16519,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           gameState={gameState}
           isDe={lang === 'de'}
           isModActive={isModActive}
+          recentSponsorName={recentSponsorName}
           onComplete={(result) => { if (cupRun.resolve) cupRun.resolve(result); }}
         />
       )}
@@ -17840,19 +17828,13 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                   history: nextHistory,
                   trophyHistory: nextTrophyHistory,
                   ...(matching ? {
-                    club: {
-                      ...prev.club,
-                      name: matching.name,
-                      logo: active ? (matching.logo || prev.club.logo) : undefined,
-                      fallbackLogo: active ? (matching.fallbackLogo || prev.club.fallbackLogo) : undefined,
-                      color: matching.color || prev.club.color,
-                      country: matching.country || prev.club.country,
-                      stadium: Math.max(prev.club.stadium || 0, matching.stadium || 0),
-                      academyLevel: Math.max(prev.club.academyLevel || 1, matching.academyLevel || 1),
-                      medicalLevel: Math.max(prev.club.medicalLevel || 1, matching.medicalLevel || 1),
-                      narrative: active ? matching.narrative : undefined,
-                      historicContext: active ? matching.historicContext : undefined,
-                    }
+                    club: syncClubWithDatabasePreservingCustom(
+                      prev.club,
+                      matching,
+                      active,
+                      undefined,
+                      { allowUpgradeFacilities: true }
+                    )
                   } : {})
                 };
               });

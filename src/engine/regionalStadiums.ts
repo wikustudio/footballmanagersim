@@ -2027,25 +2027,25 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
   },
   ITA: {
     small: ['eu_nordic_forest_track', 'eu_iberian_municipal_campo'],
-    medium: ['eu_italian_comunale_oval'],
+    medium: ['eu_italian_comunale_oval', 'eu_german_kurve_arena', 'eu_central_steel_bowl'],
     large: ['eu_mediterranean_terracotta_bowl'],
     colossus: ['eu_san_siro_girder_giant', 'eu_heritage_olympic_colonnade'],
   },
   ESP: {
-    small: ['eu_iberian_municipal_campo'],
-    medium: ['eu_italian_comunale_oval', 'eu_german_kurve_arena'],
+    small: ['eu_iberian_municipal_campo', 'eu_nordic_forest_track'],
+    medium: ['eu_italian_comunale_oval', 'eu_german_kurve_arena', 'eu_central_steel_bowl'],
     large: ['eu_mediterranean_terracotta_bowl', 'eu_turkish_stepped_cauldron'],
     colossus: ['eu_iberian_quad_arch_bowl', 'eu_etfe_cushion_cathedral'],
   },
   POR: {
-    small: ['eu_iberian_municipal_campo'],
-    medium: ['eu_italian_comunale_oval', 'eu_lowlands_glass_box'],
+    small: ['eu_iberian_municipal_campo', 'eu_nordic_forest_track'],
+    medium: ['eu_italian_comunale_oval', 'eu_lowlands_glass_box', 'eu_central_steel_bowl'],
     large: ['eu_mediterranean_terracotta_bowl', 'eu_french_cable_stayed_arena'],
     colossus: ['eu_iberian_quad_arch_bowl', 'eu_euro_sky_arch_national'],
   },
   FRA: {
     small: ['eu_wallanlage_terrace', 'eu_nordic_forest_track'],
-    medium: ['eu_lowlands_glass_box', 'eu_german_kurve_arena'],
+    medium: ['eu_lowlands_glass_box', 'eu_german_kurve_arena', 'eu_italian_comunale_oval', 'eu_central_steel_bowl'],
     large: ['eu_french_cable_stayed_arena', 'eu_bundesliga_glass_arena'],
     colossus: ['eu_euro_sky_arch_national', 'eu_etfe_cushion_cathedral'],
   },
@@ -2063,25 +2063,25 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
   },
   TUR: {
     small: ['eu_iberian_municipal_campo', 'eu_nordic_forest_track'],
-    medium: ['eu_central_steel_bowl'],
+    medium: ['eu_central_steel_bowl', 'eu_german_kurve_arena', 'eu_italian_comunale_oval'],
     large: ['eu_turkish_stepped_cauldron'],
     colossus: ['eu_san_siro_girder_giant', 'eu_euro_sky_arch_national'],
   },
   SWE: {
-    small: ['eu_nordic_forest_track'],
-    medium: ['eu_central_steel_bowl'],
+    small: ['eu_nordic_forest_track', 'eu_alpine_timber_park'],
+    medium: ['eu_central_steel_bowl', 'eu_lowlands_glass_box', 'eu_italian_comunale_oval'],
     large: ['eu_bundesliga_glass_arena'],
     colossus: ['eu_euro_sky_arch_national'],
   },
   NOR: {
-    small: ['eu_nordic_forest_track'],
-    medium: ['eu_central_steel_bowl'],
+    small: ['eu_nordic_forest_track', 'eu_alpine_timber_park'],
+    medium: ['eu_central_steel_bowl', 'eu_lowlands_glass_box', 'eu_italian_comunale_oval'],
     large: ['eu_bundesliga_glass_arena'],
     colossus: ['eu_euro_sky_arch_national'],
   },
   DEN: {
-    small: ['eu_nordic_forest_track'],
-    medium: ['eu_lowlands_glass_box'],
+    small: ['eu_nordic_forest_track', 'eu_alpine_timber_park'],
+    medium: ['eu_lowlands_glass_box', 'eu_italian_comunale_oval', 'eu_central_steel_bowl'],
     large: ['eu_bundesliga_glass_arena'],
     colossus: ['eu_euro_sky_arch_national'],
   },
@@ -2148,8 +2148,8 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     colossus: ['ap_melbourne_great_colosseum', 'ap_pacific_sky_arch_dome'],
   },
   KOR: {
-    small: ['ap_civic_athletics_park'],
-    medium: ['ap_kleague_wave_bowl'],
+    small: ['ap_civic_athletics_park', 'ap_suburban_jpark_ground', 'ap_pacific_timber_pavilion'],
+    medium: ['ap_kleague_wave_bowl', 'ap_tropical_monsoon_oval', 'ap_harbour_glass_box'],
     large: ['ap_east_asian_floating_halo'],
     colossus: ['ap_lotus_petal_mega_arena'],
   },
@@ -2289,7 +2289,8 @@ export function getCuratedRegionalRemodelOptions(
     'id' | 'name' | 'country' | 'stadium' | 'stadiumName' | 'stadiumStyle' | 'stadiumBlueprintId'
   >,
   effectiveCapacity?: number,
-  explicitBlueprintId?: string | null
+  explicitBlueprintId?: string | null,
+  preferredBaseStyle?: StadiumArchitectureStyle | null
 ): ReadonlyArray<RegionalStadiumArchetype> {
   const region = resolveClubStadiumRegion(club.country);
   const cap = Math.max(500, Math.round(effectiveCapacity ?? club.stadium ?? 12000));
@@ -2297,7 +2298,8 @@ export function getCuratedRegionalRemodelOptions(
   const defaultArchetype = resolveClubRegionalStadium(
     { ...club, stadiumBlueprintId: undefined },
     cap,
-    null
+    null,
+    preferredBaseStyle
   );
 
   // Only show the alternative archetypes in this club's own region AND current capacity tier (max 4),

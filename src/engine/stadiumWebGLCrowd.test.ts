@@ -2,18 +2,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildStadiumSeatLayout,
+  computeAwayCurvaProfile,
   computePyroBurstEnvelope,
   computeStadiumDimensions3D,
+  computeUltraSecurityDeployment,
   computeUltrasSectionTierScale,
   CrowdSection,
   evaluateInstancedFanWave,
   FAN_3D_METRICS,
+  isAwayStandingExtraOccupied,
   isFanOnAwaySide,
   isSeatOccupied,
   isStandingExtraOccupied,
   PLAYER_3D_METRICS,
   PLAYER_TUNNEL_CLEARANCE,
   resolveArenaMediaLevel,
+  resolveAwayCurvaCulture,
   resolveFanGoalReaction,
   resolveLive3DGoalSide,
   resolveUltraChantPhase,
@@ -990,14 +994,14 @@ test('all clubs across Tier 1-11 receive authentic stadium styles and Magdeburg 
     assert.ok(validStyles.has(style), `Invalid stadium style '${style}' for ${club.country}:${club.id}`);
   }
 
-  // English lower-league clubs (except West Ham London Stadium ENG:710) must never get random Olympic tracks
+  // English lower-league clubs (except real-world track venues West Ham ENG:710 and Gateshead ENG:800) must never get random Olympic tracks
   const engRandomTracks = ALL_CLUBS.filter(
-    (c) => c.country === 'ENG' && c.id !== 710 && resolveClubStadiumStyle(c) === 'olympic_track'
+    (c) => c.country === 'ENG' && c.id !== 710 && c.id !== 800 && resolveClubStadiumStyle(c) === 'olympic_track'
   );
   assert.equal(
     engRandomTracks.length,
     0,
-    `Expected 0 non-West-Ham English clubs with olympic_track, found: ${engRandomTracks.map((c) => `${c.id}:${c.name}`).join(', ')}`
+    `Expected 0 non-West-Ham/Gateshead English clubs with olympic_track, found: ${engRandomTracks.map((c) => `${c.id}:${c.name}`).join(', ')}`
   );
 
   // Authentic Tier 2-4 real-world German stadium spot checks
@@ -1343,4 +1347,240 @@ test('General seated fan section stays calm at rest, leans on attacking danger, 
   }
   assert.ok(diffSum / 30 > 0.04, 'AwayEnd must move on its own independent chant rhythm rather than mirroring HomeCurva');
 });
+
+test('away curva culture and profile authentically differentiate countries, tiers, club stature, reserves, and international trips', () => {
+  // 1. Country culture classification
+  assert.equal(resolveAwayCurvaCulture('GER', 'GER', false), 'strong_curva');
+  assert.equal(resolveAwayCurvaCulture('ITA', 'ITA', false), 'strong_curva');
+  assert.equal(resolveAwayCurvaCulture('POL', 'POL', false), 'strong_curva');
+  assert.equal(resolveAwayCurvaCulture('JPN', 'JPN', false), 'organized_no_pyro');
+  assert.equal(resolveAwayCurvaCulture('ENG', 'ENG', false), 'british_away');
+  assert.equal(resolveAwayCurvaCulture('ESP', 'ESP', false), 'moderate_curva');
+  assert.equal(resolveAwayCurvaCulture('ARG', 'ARG', false), 'no_away_curva');
+  assert.equal(resolveAwayCurvaCulture('USA', 'USA', false), 'no_away_curva');
+  assert.equal(resolveAwayCurvaCulture('AUS', 'AUS', false), 'no_away_curva');
+  // Cross-border continental away trips override domestic restrictions
+  assert.equal(resolveAwayCurvaCulture('ARG', 'BRA', false), 'moderate_curva');
+  assert.equal(resolveAwayCurvaCulture('USA', 'GER', false), 'strong_curva');
+  assert.equal(resolveAwayCurvaCulture('USA', 'USA', true), 'strong_curva');
+
+  // 2. Strong European away curva (GER Tier 1 big city club)
+  const gerBigT1 = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 1, name: 'Borussia Dortmund', country: 'GER', tier: 1, stadium: 81365 },
+    tier: 1,
+    awayEndFill: 0.85,
+  });
+  assert.equal(gerBigT1.culture, 'strong_curva');
+  assert.equal(gerBigT1.sizeTier, 'big');
+  assert.equal(gerBigT1.hasAwayCurva, true);
+  assert.equal(gerBigT1.allowAwayStanding, true);
+  assert.ok(gerBigT1.maxAwayFlags >= 4 && gerBigT1.maxAwayTwoSticks >= 5 && gerBigT1.maxAwayPyro >= 2);
+
+  // 3. Organized no-pyro away curva (JPN Tier 1)
+  const jpnT1 = computeAwayCurvaProfile({
+    hostCountry: 'JPN',
+    awayClub: { id: 1801, name: 'Urawa Red Diamonds', country: 'JPN', tier: 1, stadium: 63700 },
+    tier: 1,
+    awayEndFill: 0.85,
+  });
+  assert.equal(jpnT1.culture, 'organized_no_pyro');
+  assert.equal(jpnT1.hasAwayCurva, true);
+  assert.equal(jpnT1.allowAwayStanding, true);
+  assert.equal(jpnT1.maxAwayPyro, 0, 'Japan J-League away curva must never use pyro');
+  assert.ok(jpnT1.maxAwayFlags >= 3 && jpnT1.maxAwayTwoSticks >= 4);
+
+  // 4. British Away End (ENG Tier 1 vs Tier 3)
+  const engT1 = computeAwayCurvaProfile({
+    hostCountry: 'ENG',
+    awayClub: { id: 701, name: 'Arsenal', country: 'ENG', tier: 1, stadium: 60704 },
+    tier: 1,
+    awayEndFill: 0.85,
+  });
+  assert.equal(engT1.culture, 'british_away');
+  assert.equal(engT1.maxAwayTwoSticks, 0, 'English away ends do not use continental two-stick banners');
+  assert.equal(engT1.maxAwayPyro, 0, 'English away ends must have zero pyro');
+
+  // 5. No-away-curva domestic leagues (ARG sin público visitante, USA MLS)
+  const argDom = computeAwayCurvaProfile({
+    hostCountry: 'ARG',
+    awayClub: { id: 1901, name: 'Boca Juniors', country: 'ARG', tier: 1, stadium: 54000 },
+    tier: 1,
+    awayEndFill: 0.85,
+  });
+  assert.equal(argDom.culture, 'no_away_curva');
+  assert.equal(argDom.sizeTier, 'none');
+  assert.equal(argDom.hasAwayCurva, false);
+  assert.equal(argDom.allowAwayStanding, false);
+  assert.equal(argDom.maxAwayFlags, 0);
+  assert.equal(argDom.maxAwayTwoSticks, 0);
+  assert.equal(argDom.maxAwayPyro, 0);
+  assert.ok(argDom.turnoutScale <= 0.15);
+
+  const usaDom = computeAwayCurvaProfile({
+    hostCountry: 'USA',
+    awayClub: { id: 2001, name: 'LA Galaxy', country: 'USA', tier: 1, stadium: 27000 },
+    tier: 1,
+    awayEndFill: 0.8,
+  });
+  assert.equal(usaDom.culture, 'no_away_curva');
+  assert.equal(usaDom.allowAwayStanding, false);
+  assert.equal(usaDom.maxAwayTwoSticks, 0);
+  assert.equal(usaDom.maxAwayPyro, 0);
+
+  // 6. Tier scaling (GER Tier 1 > Tier 4 > Tier 10)
+  const gerT4 = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 74, name: 'Kickers Offenbach', country: 'GER', tier: 4, stadium: 20500 },
+    tier: 4,
+    awayEndFill: 0.8,
+  });
+  const gerT10 = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 199, name: 'SV Kreisliga', country: 'GER', tier: 10, stadium: 1200 },
+    tier: 10,
+    awayEndFill: 0.8,
+  });
+  assert.ok(gerBigT1.spanFrac > gerT4.spanFrac && gerT4.spanFrac > gerT10.spanFrac);
+  assert.ok(gerBigT1.maxAwayFlags >= gerT4.maxAwayFlags && gerT4.maxAwayFlags >= gerT10.maxAwayFlags);
+
+  // 7. Visiting club stature in same tier: big city > small-town/village (Unterhaching) > reserve team
+  const gerDuisburgT3 = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 44, name: 'MSV Duisburg', country: 'GER', tier: 3, stadium: 31500 },
+    tier: 3,
+    awayEndFill: 0.8,
+  });
+  const gerUnterhachingT3 = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 56, name: 'SpVgg Unterhaching', country: 'GER', tier: 3, stadium: 15053 },
+    tier: 3,
+    awayEndFill: 0.8,
+  });
+  const gerReserveT3 = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 62, name: 'Borussia Dortmund II', country: 'GER', tier: 3, stadium: 10000, isReserve: true },
+    tier: 3,
+    awayEndFill: 0.8,
+  });
+  assert.ok(gerDuisburgT3.spanFrac > gerUnterhachingT3.spanFrac);
+  assert.ok(gerUnterhachingT3.spanFrac > gerReserveT3.spanFrac);
+  assert.equal(gerReserveT3.hasAwayCurva, false);
+  assert.equal(gerReserveT3.allowAwayStanding, false);
+  assert.equal(gerReserveT3.maxAwayFlags, 0);
+  assert.equal(gerReserveT3.maxAwayTwoSticks, 0);
+  assert.equal(gerReserveT3.maxAwayPyro, 0);
+
+  // 8. Derby surge & Ultras First away policy boost
+  const gerT4DerbyUltras = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 74, name: 'Kickers Offenbach', country: 'GER', tier: 4, stadium: 20500 },
+    tier: 4,
+    awayStadiumPolicy: 'ultras',
+    isDerby: true,
+    awayEndFill: 0.9,
+  });
+  assert.ok(gerT4DerbyUltras.spanFrac > gerT4.spanFrac);
+  assert.ok(gerT4DerbyUltras.maxAwayFlags >= gerT4.maxAwayFlags);
+});
+
+test('awayStandingExtra pre-allocates cleanly on rectangular and oval bowls and gates occupancy by away curva profile', () => {
+  const rectArch = computeStadiumArchitecture(48000, 'continental_bowl');
+  const rectLayout = buildStadiumSeatLayout(computeStadiumDimensions3D(rectArch, false), 1, false);
+  const ovalArch = computeStadiumArchitecture(54000, 'olympic_track');
+  const ovalLayout = buildStadiumSeatLayout(computeStadiumDimensions3D(ovalArch, false), 1, false);
+
+  assert.ok(
+    rectLayout.awayStandingExtra.count >= 40,
+    `Expected pre-allocated rectangular awayStandingExtra slots, got ${rectLayout.awayStandingExtra.count}`
+  );
+  assert.ok(
+    ovalLayout.awayStandingExtra.count >= 30,
+    `Expected pre-allocated oval awayStandingExtra slots, got ${ovalLayout.awayStandingExtra.count}`
+  );
+
+  const fullProfile = computeSeatOccupancyProfile(44000, 48000, true);
+  const gerBigProfile = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 1, name: 'Borussia Dortmund', country: 'GER', tier: 1, stadium: 81365 },
+    tier: 1,
+    awayEndFill: fullProfile.awayEndFill,
+  });
+  const gerMicroProfile = computeAwayCurvaProfile({
+    hostCountry: 'GER',
+    awayClub: { id: 56, name: 'SpVgg Unterhaching', country: 'GER', tier: 4, stadium: 15053 },
+    tier: 4,
+    awayEndFill: fullProfile.awayEndFill,
+  });
+  const usaDomesticProfile = computeAwayCurvaProfile({
+    hostCountry: 'USA',
+    awayClub: { id: 2001, name: 'LA Galaxy', country: 'USA', tier: 1, stadium: 27000 },
+    tier: 1,
+    awayEndFill: fullProfile.awayEndFill,
+  });
+
+  const countAwayActive = (profile: ReturnType<typeof computeAwayCurvaProfile>, empty = false) => {
+    let baseAway = 0;
+    let extraAway = 0;
+    for (let i = 0; i < rectLayout.count; i++) {
+      if (
+        rectLayout.section[i] === CrowdSection.AwayEnd &&
+        isSeatOccupied(rectLayout, i, fullProfile, 'balanced', empty, 3, false, null, profile)
+      ) {
+        baseAway++;
+      }
+    }
+    for (let ae = 0; ae < rectLayout.awayStandingExtra.count; ae++) {
+      if (isAwayStandingExtraOccupied(rectLayout, ae, fullProfile, empty, profile, 3, false, null)) {
+        extraAway++;
+      }
+    }
+    return { baseAway, extraAway, total: baseAway + extraAway };
+  };
+
+  const gerBigCounts = countAwayActive(gerBigProfile);
+  const gerMicroCounts = countAwayActive(gerMicroProfile);
+  const usaDomCounts = countAwayActive(usaDomesticProfile);
+  const emptyCounts = countAwayActive(gerBigProfile, true);
+
+  assert.ok(gerBigCounts.extraAway > 25, `GER T1 big away curva should pack dense standing extras, got ${gerBigCounts.extraAway}`);
+  assert.ok(
+    gerBigCounts.total > gerMicroCounts.total * 1.4,
+    `GER T1 big away curva (${gerBigCounts.total}) must clearly dwarf T4 small-town pocket (${gerMicroCounts.total})`
+  );
+  assert.equal(usaDomCounts.extraAway, 0, 'USA domestic away pocket must have 0 dense standing extras');
+  assert.ok(usaDomCounts.total < gerBigCounts.total * 0.45, 'USA domestic away pocket must be far smaller than GER T1 away curva');
+  assert.equal(emptyCounts.total, 0, 'Empty bowl must render 0 away fans');
+
+  // Security steward deployment scales down for no-away-curva domestic matches
+  const secGer = computeUltraSecurityDeployment({
+    tier: 1,
+    capacity: 48000,
+    stadiumPolicy: 'balanced',
+    isDerby: true,
+    emptyBowl: false,
+    isMatchdayActive: true,
+    homeEndFill: 0.9,
+    awayEndFill: 0.9,
+    awayCurvaScaleMult: gerBigProfile.spanFrac,
+    awayCurvaCulture: gerBigProfile.culture,
+  });
+  const secUsa = computeUltraSecurityDeployment({
+    tier: 1,
+    capacity: 48000,
+    stadiumPolicy: 'balanced',
+    isDerby: false,
+    emptyBowl: false,
+    isMatchdayActive: true,
+    homeEndFill: 0.9,
+    awayEndFill: 0.9,
+    awayCurvaScaleMult: usaDomesticProfile.spanFrac,
+    awayCurvaCulture: usaDomesticProfile.culture,
+  });
+  assert.ok(
+    secGer.awayCount > secUsa.awayCount,
+    `Strong European away derby (${secGer.awayCount}) should deploy more away stewards than quiet MLS fixture (${secUsa.awayCount})`
+  );
+});
+
 

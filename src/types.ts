@@ -106,6 +106,10 @@ export interface Club {
   stadiumStyle?: StadiumArchitectureStyle;
   stadiumBlueprintId?: string;
   customKit?: ClubKitConfig;
+  hasCustomName?: boolean;
+  hasCustomLogo?: boolean;
+  hasCustomColor?: boolean;
+  hasCustomNarrative?: boolean;
 }
 
 export interface ClubSeasonRecord {

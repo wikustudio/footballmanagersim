@@ -129,10 +129,12 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   const effectiveCapForCurated = infraPreviewCap ?? maxAtt;
   const currentSizeBand = resolveStadiumSizeBand(effectiveCapForCurated);
   const currentSizeMeta = STADIUM_SIZE_BAND_META[currentSizeBand];
+  const resolvedAuto = resolveClubStadiumStyle({ ...club, stadiumStyle: undefined }, null);
   const defaultRegionalBlueprint = resolveClubRegionalStadium(
     { ...club, stadiumBlueprintId: undefined },
     effectiveCapForCurated,
-    null
+    null,
+    resolvedAuto
   );
   const iconicDefault = resolveIconicClubStadium(
     { ...club, stadiumStyle: undefined },
@@ -149,10 +151,10 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   const curatedRemodelOptions = getCuratedRegionalRemodelOptions(
     club,
     effectiveCapForCurated,
-    explicitBlueprintId
+    explicitBlueprintId,
+    resolvedAuto
   );
 
-  const resolvedAuto = resolveClubStadiumStyle({ ...club, stadiumStyle: undefined }, null);
   const explicitStyle = stadiumStyle ?? club.stadiumStyle;
   const activeStyleMeta = STADIUM_STYLE_OPTIONS.find(
     (s) => s.id === (explicitStyle || resolvedAuto)

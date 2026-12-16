@@ -9,6 +9,31 @@
 
 import { SeatOccupancyProfile, StadiumArchitectureProfile } from './liveSimVisualEngine';
 import type { RareStadiumEventType } from '../types';
+import {
+  type AwayCurvaCulture,
+  type AwayCurvaProfile,
+  type AwayCurvaProfileInput,
+  type AwayCurvaSizeTier,
+  type ClubCurvaCategory,
+  type ClubCurvaScaleContext,
+  type ClubCurvaScaleProfile,
+  computeAwayCurvaProfile,
+  resolveAwayCurvaCulture,
+  resolveClubCurvaScaleProfile,
+} from './clubCurvaScale';
+
+export {
+  type AwayCurvaCulture,
+  type AwayCurvaProfile,
+  type AwayCurvaProfileInput,
+  type AwayCurvaSizeTier,
+  type ClubCurvaCategory,
+  type ClubCurvaScaleContext,
+  type ClubCurvaScaleProfile,
+  computeAwayCurvaProfile,
+  resolveAwayCurvaCulture,
+  resolveClubCurvaScaleProfile,
+};
 
 /**
  * Calibrated 3D scale constants guaranteeing seated spectators in the stands
@@ -135,6 +160,13 @@ export interface StadiumStandingExtraBuffers {
   seatToScarf: Int32Array;
 }
 
+export interface StadiumAwayStandingExtraBuffers extends StadiumStandingExtraBuffers {
+  /** Normalized lateral distance (0 = center of away sector, 1 = outer flank) for dynamic per-opponent organic dome scaling */
+  localLat: Float32Array;
+  /** 1 for staggered intermediate half-row core fans, 0 for same-row interstitial standing fans */
+  isMidRow: Uint8Array;
+}
+
 export interface StadiumSeatLayoutBuffers {
   count: number;
   scarfCount: number;
@@ -150,6 +182,8 @@ export interface StadiumSeatLayoutBuffers {
   isWing: Uint8Array;
   seatBlock: Uint8Array;
   rowFrac: Float32Array;
+  /** Normalized lateral distance (0..1) from the AwayEnd sector center for dynamic away curva shaping */
+  awayLocalLat: Float32Array;
   colorBucket: Uint8Array;
   skinIndex: Uint8Array;
   /** Maps scarf instance index -> seat index */
@@ -158,11 +192,118 @@ export interface StadiumSeatLayoutBuffers {
   seatToScarf: Int32Array;
   /** Extra shoulder-to-shoulder standing supporters active in HomeCurva when ultrasStandingSection is ON */
   standingExtra: StadiumStandingExtraBuffers;
+  /** Extra shoulder-to-shoulder standing supporters active in AwayEnd when visiting club/country brings an organized Away Curva */
+  awayStandingExtra: StadiumAwayStandingExtraBuffers;
 }
 
 export function hashDeterministic(seed: number): number {
   const s = Math.sin(seed * 127.1 + 311.7) * 43758.5453123;
   return s - Math.floor(s);
+}
+
+export interface OrganicCurvaEnvelopeSample {
+  /** True when the curva spans virtually the entire home end stand (Tier 1 full-wall mode) */
+  isFullStand: boolean;
+  /** True when a base seat at this coordinate belongs to HomeCurva */
+  isCurvaSeat: boolean;
+  /** True when a same-row standing-terrace interstitial supporter may spawn here */
+  allowStandingBase: boolean;
+  /** True when a super-dense half-row intermediate standing supporter may spawn here */
+  allowStandingMidRow: boolean;
+  /** Normalized radial distance from the front-center capo core (0 = core, ~1 = outer skirt, >1 = halo) */
+  radialNorm: number;
+  /** Row position normalized to this curva's own depth (0 = front fence, 1 = nominal top of curva) */
+  localRowFrac: number;
+  /** Lateral position normalized to this curva's width at the current row (0 = center, 1 = flank) */
+  localLateralNorm: number;
+  /** Tapered scarf probability blending smoothly from dense core (0.66) into surrounding stands (0.30) */
+  scarfProb: number;
+  /** Soft fill-threshold reduction (0..0.24) for adjacent CornerHome seats flanking a compact curva */
+  haloBoost: number;
+}
+
+/**
+ * Evaluates a realistic, organic dome-shaped HomeCurva envelope rather than a rigid
+ * rectangular box.
+ *
+ * - Real standing curvas are widest along the lower front rows behind the goal & capo
+ *   podium and taper smoothly inward as rows climb up the terrace, with organic edge
+ *   variation and a feathered transition from double-packed core -> single-row standing
+ *   skirt -> casual seated spillover in adjacent lower-stand seats.
+ * - Full-stand Tier 1 curvas (`spanFrac >= 0.96 && depthFrac >= 0.96`) fill the entire
+ *   stand cleanly without artificial cropping.
+ */
+export function evaluateOrganicCurvaEnvelope(
+  lateralDist: number,
+  rowFrac: number,
+  spanFrac: number,
+  depthFrac: number,
+  edgeNoise: number
+): OrganicCurvaEnvelopeSample {
+  const safeLat = Math.max(0, Math.min(1, lateralDist));
+  const safeRow = Math.max(0, Math.min(1, rowFrac));
+  const safeSpan = Math.max(0.14, Math.min(1, spanFrac));
+  const safeDepth = Math.max(0.20, Math.min(1, depthFrac));
+  const safeNoise = Math.max(0, Math.min(1, edgeNoise));
+
+  const isFullStand = safeSpan >= 0.96 && safeDepth >= 0.96;
+  if (isFullStand) {
+    const radialNorm = Math.hypot(safeLat * 0.72, safeRow * 0.92);
+    return {
+      isFullStand: true,
+      isCurvaSeat: true,
+      allowStandingBase: true,
+      allowStandingMidRow: true,
+      radialNorm,
+      localRowFrac: safeRow,
+      localLateralNorm: safeLat,
+      scarfProb: 0.66,
+      haloBoost: 0,
+    };
+  }
+
+  // Row normalized to this curva's own local depth
+  const v = safeRow / safeDepth;
+  // Front-wider inverted-bell / fan-shaped dome taper: ~62% wider along row 0 behind the goal fence,
+  // tapering gracefully inward toward the upper rows so the curva forms an organic terrace crowd
+  // rather than a rectangular column or flat-topped stamp.
+  const rowTaper = 1.62 - 0.90 * Math.min(1.25, Math.pow(v, 0.84));
+  const effectiveWidthAtRow = Math.min(1.0, safeSpan * rowTaper);
+  const u = safeLat / Math.max(0.12, effectiveWidthAtRow);
+
+  // Deterministic organic cluster wobble breaks up straight horizontal/vertical cut lines
+  const wobble = (safeNoise - 0.5) * 0.34;
+  const radialNorm = Math.max(0, Math.hypot(u * 0.94, v * 0.98) + wobble);
+
+  // Three smoothly nested zones:
+  // 1) Inner core (radialNorm <= 0.76): double-packed shoulder-to-shoulder capo heart
+  // 2) Feathered mid-ring (<= 1.24): single-row standing pockets trailing organically into flanks
+  // 3) Outer halo (1.00..2.30): natural lower-terrace spillover in adjacent CornerHome seats
+  const isCurvaSeat = radialNorm <= 1.00;
+  const allowStandingBase = radialNorm <= 1.24;
+  const allowStandingMidRow = radialNorm <= 0.76;
+
+  const coreBlend = Math.max(0, Math.min(1, (1.06 - radialNorm) / 0.56));
+  const scarfProb = isCurvaSeat
+    ? Number((0.18 + 0.34 * coreBlend).toFixed(3))
+    : Number((0.12 + 0.14 * Math.max(0, 1 - (radialNorm - 0.96) / 0.85)).toFixed(3));
+
+  const haloBoost =
+    !isCurvaSeat && radialNorm <= 2.30
+      ? Math.max(0, (1 - (radialNorm - 0.98) / 1.32) * (1 - safeRow * 0.58) * 0.36)
+      : 0;
+
+  return {
+    isFullStand: false,
+    isCurvaSeat,
+    allowStandingBase,
+    allowStandingMidRow,
+    radialNorm,
+    localRowFrac: v,
+    localLateralNorm: Math.min(1.4, u),
+    scarfProb,
+    haloBoost,
+  };
 }
 
 /**
@@ -289,12 +430,14 @@ export function buildStadiumSeatLayout(
   dims: StadiumDimensions3D,
   clubTier?: number,
   worldCupActive?: boolean,
-  stadiumPolicy?: string
+  stadiumPolicy?: string,
+  clubContext?: ClubCurvaScaleContext | null
 ): StadiumSeatLayoutBuffers {
   const ultrasTierProfile = computeUltrasSectionTierScale(
     clubTier === undefined ? 1 : clubTier,
     worldCupActive,
-    stadiumPolicy
+    stadiumPolicy,
+    clubContext
   );
   interface TempSeat {
     x: number;
@@ -306,13 +449,19 @@ export function buildStadiumSeatLayout(
     isWing: number;
     seatBlock: number;
     rowFrac: number;
+    awayLocalLat: number;
     colorBucket: number;
     skinIndex: number;
     hasScarf: boolean;
   }
 
+  interface TempAwayStandingSeat extends TempSeat {
+    isMidRow: number;
+  }
+
   const seats: TempSeat[] = [];
   const standingExtras: TempSeat[] = [];
+  const awayStandingExtras: TempAwayStandingSeat[] = [];
   let seed = 1;
 
   const pushSeat = (
@@ -325,7 +474,10 @@ export function buildStadiumSeatLayout(
     section: CrowdSection,
     isWing: boolean,
     scarfProb: number,
-    seatBlock = 0
+    seatBlock = 0,
+    curvaRadialNorm?: number,
+    haloBoost = 0,
+    awayLocalLat = 0
   ) => {
     const r1 = hashDeterministic(seed * 13.7 + x * 0.71 + z * 0.53);
     const r2 = hashDeterministic(seed * 29.3 - x * 0.43 + z * 0.89);
@@ -342,9 +494,15 @@ export function buildStadiumSeatLayout(
 
     let naturalOrder: number;
     if (section === CrowdSection.HomeCurva) {
-      // Home Curva (Fan Section) stays passionate, dense, and cohesive!
-      const baseCurva = rowFrac * 0.28 + edgeDistFrac * 0.1 + r1 * 0.48 + pocketWave * 0.14;
-      const isUpperUltra = rScatter < 0.18;
+      // Home Curva stays passionate and cohesive in the core, while compact curves feather
+      // gently near their outer skirt (curvaRadialNorm > 0.72) instead of ending in a cliff-edge
+      const skirtPenalty =
+        typeof curvaRadialNorm === 'number'
+          ? Math.max(0, curvaRadialNorm - 0.68) * 0.48
+          : 0;
+      const baseCurva =
+        rowFrac * 0.26 + edgeDistFrac * 0.1 + skirtPenalty + r1 * 0.46 + pocketWave * 0.14;
+      const isUpperUltra = rScatter < 0.18 && skirtPenalty < 0.08;
       naturalOrder = isUpperUltra ? baseCurva * 0.45 + r1 * 0.18 : baseCurva;
     } else if (section === CrowdSection.AwayEnd) {
       // Away supporters stay grouped cohesively in the Away End
@@ -352,9 +510,11 @@ export function buildStadiumSeatLayout(
       naturalOrder = rScatter < 0.16 ? baseAway * 0.5 + r1 * 0.16 : baseAway;
     } else {
       // Organic arena-style dispersion (lower prime rows dense with subtle gaps -> mid/upper rows
-      // smoothly thinning into scattered pockets, pairs, and lone upper-tier fans against dark seats)
+      // smoothly thinning into scattered pockets, pairs, and lone upper-tier fans against dark seats).
+      // Adjacent seats flanking a compact HomeCurva get a subtle haloBoost so supporters cluster
+      // naturally around the active curve rather than leaving an empty moat around it.
       const baseBowl =
-        rowFrac * 0.42 + edgeDistFrac * 0.08 + r1 * 0.36 + pocketWave * 0.14;
+        rowFrac * 0.42 + edgeDistFrac * 0.08 + r1 * 0.36 + pocketWave * 0.14 - haloBoost;
       const isScatteredRegular = rScatter < 0.21;
       naturalOrder = isScatteredRegular
         ? baseBowl * 0.38 + r1 * 0.18
@@ -376,6 +536,7 @@ export function buildStadiumSeatLayout(
       isWing: isWing ? 1 : 0,
       seatBlock: seatBlock & 1,
       rowFrac,
+      awayLocalLat,
       colorBucket,
       skinIndex,
       hasScarf: r1 < scarfProb,
@@ -391,7 +552,10 @@ export function buildStadiumSeatLayout(
     rowFrac: number,
     edgeDistFrac: number,
     scarfProb: number,
-    seatBlock = 0
+    seatBlock = 0,
+    localRowFrac?: number,
+    radialNorm?: number,
+    isFullStand = true
   ) => {
     const r1 = hashDeterministic(standingSeed * 17.3 + x * 0.83 + z * 0.67);
     const r2 = hashDeterministic(standingSeed * 31.7 - x * 0.59 + z * 0.91);
@@ -403,14 +567,21 @@ export function buildStadiumSeatLayout(
         Math.cos(x * 0.31 - z * 0.47);
     standingSeed++;
 
-    // Attendance-faithful front-center-to-back-corner packing: small crowds cluster tightly
-    // behind the goal & capo podium, expanding outward and up the terrace as attendance climbs
+    // Attendance-faithful front-center-to-back-corner packing:
+    // - Full-stand curves (Tier 1) keep the classic front-center-to-back progression.
+    // - Compact/small-town curves normalize row/edge progression to their own local dome
+    //   radius so the outer skirt feathers softly into scattered standing pockets at mid
+    //   attendance instead of packing 100% solid up to a rectangular wall.
+    const effRow = isFullStand ? rowFrac : Math.min(1.18, localRowFrac ?? rowFrac);
+    const edgeFeather = isFullStand
+      ? edgeDistFrac * 0.22
+      : Math.max(0, (radialNorm ?? 0.5) - 0.30) * 0.72 + Math.min(1, edgeDistFrac) * 0.10;
     const baseCurva =
-      rowFrac * 0.44 +
-      edgeDistFrac * 0.22 +
-      r1 * 0.24 +
-      pocketWave * 0.10;
-    const naturalOrder = Math.min(0.985, Math.max(0.006, baseCurva));
+      effRow * (isFullStand ? 0.44 : 0.34) +
+      edgeFeather +
+      r1 * (isFullStand ? 0.24 : 0.28) +
+      pocketWave * (isFullStand ? 0.10 : 0.14);
+    const naturalOrder = Math.min(0.988, Math.max(0.006, baseCurva));
 
     const colorBucket = r2 < 0.54 ? 0 : r2 < 0.82 ? 1 : r2 < 0.93 ? 2 : 3;
     const skinIndex = Math.floor(r3 * 5) % 5;
@@ -425,9 +596,61 @@ export function buildStadiumSeatLayout(
       isWing: 0,
       seatBlock: seatBlock & 1,
       rowFrac,
+      awayLocalLat: 0,
       colorBucket,
       skinIndex,
       hasScarf: r1 < scarfProb,
+    });
+  };
+
+  let awayStandingSeed = 20011;
+  const pushAwayStandingExtra = (
+    x: number,
+    y: number,
+    z: number,
+    rotY: number,
+    rowFrac: number,
+    localLat: number,
+    scarfProb: number,
+    seatBlock = 0,
+    isMidRow = false
+  ) => {
+    const r1 = hashDeterministic(awayStandingSeed * 19.1 + x * 0.77 + z * 0.61);
+    const r2 = hashDeterministic(awayStandingSeed * 37.3 - x * 0.53 + z * 0.87);
+    const r3 = hashDeterministic(awayStandingSeed * 59.9 + x * 0.43 + z * 0.31);
+    const pocketWave =
+      0.5 +
+      0.5 *
+        Math.sin(x * 0.49 + z * 0.41 + seatBlock * 1.2) *
+        Math.cos(x * 0.33 - z * 0.52);
+    awayStandingSeed++;
+
+    // Front-center-to-outer-skirt fill progression so small/medium/big away curvas pack tightly at the front rail first
+    const baseAway =
+      rowFrac * 0.42 +
+      Math.min(1, localLat) * 0.24 +
+      r1 * 0.24 +
+      pocketWave * 0.10;
+    const naturalOrder = Math.min(0.985, Math.max(0.008, baseAway));
+
+    const colorBucket = r2 < 0.56 ? 0 : r2 < 0.84 ? 1 : r2 < 0.94 ? 2 : 3;
+    const skinIndex = Math.floor(r3 * 5) % 5;
+
+    awayStandingExtras.push({
+      x,
+      y,
+      z,
+      rotY,
+      fillThreshold: naturalOrder,
+      section: CrowdSection.AwayEnd,
+      isWing: 0,
+      seatBlock: seatBlock & 1,
+      rowFrac,
+      awayLocalLat: Math.max(0, Math.min(1, localLat)),
+      colorBucket,
+      skinIndex,
+      hasScarf: r1 < scarfProb,
+      isMidRow: isMidRow ? 1 : 0,
     });
   };
 
@@ -550,24 +773,38 @@ export function buildStadiumSeatLayout(
 
         let sec = CrowdSection.NorthMain;
         let scarfProb = 0.30;
+        let curvaRadial: number | undefined = undefined;
+        let haloBoost = 0;
+        let awayLocalLat = 0;
+        const ovalFullWestArc = dims.isSmallOvalVenue ? 0.62 : 0.9;
         if (cosT < -0.62 && (!dims.isSmallOvalVenue || dims.hasHomeEndStand)) {
-          // West curve behind the home goal: active Ultra Section grows from a compact
-          // lower-central pocket in lower tiers to the full curve in Tier 1.
+          // West curve behind the home goal: organic dome-shaped Ultra Section
+          // tapers smoothly outward & upward instead of stopping at a hard rectangular cliff.
           const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-          const maxUltraAng = (dims.isSmallOvalVenue ? 0.62 : 0.9) * ultrasTierProfile.spanFrac;
-          const isInsideUltraZone =
-            angFromWest <= maxUltraAng + 0.02 && rf <= ultrasTierProfile.depthFrac + 0.02;
-          if (isInsideUltraZone) {
+          const lateralNorm = Math.min(1, angFromWest / Math.max(0.25, ovalFullWestArc));
+          const edgeNoise = hashDeterministic(r * 23.7 + s * 11.3 + cx * 0.31 + cz * 0.47);
+          const env = evaluateOrganicCurvaEnvelope(
+            lateralNorm,
+            rf,
+            ultrasTierProfile.spanFrac,
+            ultrasTierProfile.depthFrac,
+            edgeNoise
+          );
+          if (env.isCurvaSeat) {
             sec = CrowdSection.HomeCurva;
-            scarfProb = 0.66;
+            scarfProb = env.scarfProb;
+            curvaRadial = env.isFullStand ? undefined : env.radialNorm;
           } else {
             sec = CrowdSection.CornerHome;
-            scarfProb = 0.32;
+            scarfProb = env.scarfProb;
+            haloBoost = env.haloBoost;
           }
         } else if (sinT < -0.50 && cosT > 0.36 && cosT < 0.78) {
           // Compact dedicated Away Sector on the far-right North sideline (not behind the goal)
           sec = CrowdSection.AwayEnd;
-          scarfProb = 0.48;
+          scarfProb = 0.54;
+          // Center of oval away sector sits at cosT ≈ 0.57 (theta ≈ -0.96 rad)
+          awayLocalLat = Math.min(1, Math.abs(cosT - 0.57) / 0.21);
         } else if (sinT >= 0 && !dims.isSmallOvalVenue) {
           sec = CrowdSection.SouthMain;
           scarfProb = 0.28;
@@ -575,12 +812,31 @@ export function buildStadiumSeatLayout(
         const isWing =
           (Math.abs(cosT) > 0.35 && Math.abs(cosT) <= 0.62 && sec !== CrowdSection.AwayEnd) ||
           (cosT < -0.62 && sec === CrowdSection.CornerHome);
-        pushSeat(cx, y, cz, rotY, rf, Math.abs(cosT) * 0.28, sec, isWing, scarfProb, blockIdx);
+        pushSeat(
+          cx,
+          y,
+          cz,
+          rotY,
+          rf,
+          sec === CrowdSection.AwayEnd ? awayLocalLat * 0.85 : Math.abs(cosT) * 0.28,
+          sec,
+          isWing,
+          scarfProb,
+          blockIdx,
+          curvaRadial,
+          haloBoost,
+          awayLocalLat
+        );
       }
 
-      // Pack dense standing-terrace supporters inside the oval HomeCurva (only when West curve stand exists)
+      // Pack dense standing-terrace supporters inside the oval HomeCurva with organic dome feathering
       if (!dims.isSmallOvalVenue || dims.hasHomeEndStand) {
-        const maxUltraAng = (dims.isSmallOvalVenue ? 0.62 : 0.9) * ultrasTierProfile.spanFrac;
+        const ovalFullWestArc = dims.isSmallOvalVenue ? 0.62 : 0.9;
+        const maxSearchAng = Math.min(
+          ovalFullWestArc,
+          ovalFullWestArc * Math.min(1, ultrasTierProfile.spanFrac * 1.95 + 0.06)
+        );
+        const maxSearchDepth = Math.min(1.0, ultrasTierProfile.depthFrac * 1.32 + 0.05);
         const ovalSegs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
         const arcHalf = (dims.isSmallOvalVenue ? 0.58 : 0.86) * ultrasTierProfile.spanFrac;
         const effArcStart = Math.PI - arcHalf;
@@ -592,7 +848,7 @@ export function buildStadiumSeatLayout(
           return Math.abs(theta - g1) < 0.032 || Math.abs(theta - g2) < 0.032;
         };
 
-        if (rf <= ultrasTierProfile.depthFrac + 0.02) {
+        if (rf <= maxSearchDepth) {
           // Same-row interstitial fans halfway between every base oval seat along the West curve
           for (let s = 0; s < seatSteps; s++) {
             const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
@@ -601,8 +857,18 @@ export function buildStadiumSeatLayout(
             if (cosT >= -0.62) continue;
             const sinT = Math.sin(theta);
             const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-            if (angFromWest > maxUltraAng + 0.02) continue;
+            if (angFromWest > maxSearchAng + 0.02) continue;
             if (isOvalStandingGangway(theta)) continue;
+            const lateralNorm = Math.min(1, angFromWest / Math.max(0.25, ovalFullWestArc));
+            const edgeNoise = hashDeterministic(r * 37.9 + s * 17.3 + theta * 5.1);
+            const env = evaluateOrganicCurvaEnvelope(
+              lateralNorm,
+              rf,
+              ultrasTierProfile.spanFrac,
+              ultrasTierProfile.depthFrac,
+              edgeNoise
+            );
+            if (!env.allowStandingBase) continue;
             const jRad = (hashDeterministic(r * 73.1 + s * 19.7) - 0.5) * 0.05;
             const jAng = (hashDeterministic(r * 41.3 + s * 29.1) - 0.5) * 0.004;
             const tJ = theta + jAng;
@@ -615,21 +881,33 @@ export function buildStadiumSeatLayout(
             const y = tierOffsetY(rf, maxH) + 0.02;
             const rotY = Math.atan2(-cx, -cz);
             const blockIdx = Math.floor(s / aisleStride);
-            pushStandingExtra(cx, y, cz, rotY, rf, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.54, blockIdx);
+            pushStandingExtra(
+              cx,
+              y,
+              cz,
+              rotY,
+              rf,
+              Math.min(1, env.localLateralNorm) * 0.7,
+              env.scarfProb * 0.85,
+              blockIdx,
+              env.localRowFrac,
+              env.radialNorm,
+              env.isFullStand
+            );
           }
         }
 
         if (r < ovalRows - 1) {
           const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
-          if (rfMid <= ultrasTierProfile.depthFrac + 0.02) {
+          if (rfMid <= maxSearchDepth) {
             const dMid = tierOffsetDepth(rfMid);
             const rxMid = dims.ovalInnerRx + dMid;
             const rzMid = dims.ovalInnerRz + dMid;
             const perimMid =
               Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
             const denseSteps = Math.max(192, Math.round(perimMid / 0.30));
-            const startTheta = Math.PI - maxUltraAng - 0.02;
-            const endTheta = Math.PI + maxUltraAng + 0.02;
+            const startTheta = Math.PI - maxSearchAng - 0.02;
+            const endTheta = Math.PI + maxSearchAng + 0.02;
             const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
             const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
             for (let s = sMin; s <= sMax; s++) {
@@ -639,8 +917,18 @@ export function buildStadiumSeatLayout(
               if (cosT >= -0.62) continue;
               const sinT = Math.sin(theta);
               const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-              if (angFromWest > maxUltraAng + 0.02) continue;
+              if (angFromWest > maxSearchAng + 0.02) continue;
               if (isOvalStandingGangway(theta)) continue;
+              const lateralNorm = Math.min(1, angFromWest / Math.max(0.25, ovalFullWestArc));
+              const edgeNoise = hashDeterministic(r * 47.1 + s * 13.7 + theta * 6.3);
+              const env = evaluateOrganicCurvaEnvelope(
+                lateralNorm,
+                rfMid,
+                ultrasTierProfile.spanFrac,
+                ultrasTierProfile.depthFrac,
+                edgeNoise
+              );
+              if (!env.allowStandingMidRow) continue;
               const jRad = (hashDeterministic(r * 97.3 + s * 23.9) - 0.5) * 0.05;
               const jAng = (hashDeterministic(r * 59.7 + s * 37.3) - 0.5) * 0.004;
               const tJ = theta + jAng;
@@ -652,9 +940,68 @@ export function buildStadiumSeatLayout(
                 : dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
               const y = tierOffsetY(rfMid, maxH) + 0.02;
               const rotY = Math.atan2(-cx, -cz);
-              pushStandingExtra(cx, y, cz, rotY, rfMid, (angFromWest / Math.max(0.18, maxUltraAng)) * 0.7, 0.52, s & 1);
+              pushStandingExtra(
+                cx,
+                y,
+                cz,
+                rotY,
+                rfMid,
+                Math.min(1, env.localLateralNorm) * 0.7,
+                env.scarfProb * 0.82,
+                s & 1,
+                env.localRowFrac,
+                env.radialNorm,
+                env.isFullStand
+              );
             }
           }
+        }
+      }
+
+      // Pack dense standing-terrace supporters inside the oval Away Sector (dynamically gated per opponent!)
+      for (let s = 0; s < seatSteps; s++) {
+        if (s % aisleStride === 0) continue;
+        const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
+        if (!isAngleInSmallOvalStand(theta)) continue;
+        const cosT = Math.cos(theta);
+        const sinT = Math.sin(theta);
+        if (!(sinT < -0.50 && cosT > 0.36 && cosT < 0.78)) continue;
+        const localLat = Math.min(1, Math.abs(cosT - 0.57) / 0.21);
+        const jRad = (hashDeterministic(r * 67.3 + s * 23.1) - 0.5) * 0.045;
+        const jAng = (hashDeterministic(r * 43.9 + s * 17.7) - 0.5) * 0.003;
+        const tJ = theta + jAng;
+        const cx = Math.cos(tJ) * (rx + jRad);
+        const cz = Math.sin(tJ) * (rz + jRad);
+        const y = tierOffsetY(rf, dims.standHeight) + 0.02;
+        const rotY = Math.atan2(-cx, -cz);
+        pushAwayStandingExtra(cx, y, cz, rotY, rf, localLat, 0.54, Math.floor(s / aisleStride), false);
+      }
+      if (r < ovalRows - 1) {
+        const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
+        const dMid = tierOffsetDepth(rfMid);
+        const rxMid = dims.ovalInnerRx + dMid;
+        const rzMid = dims.ovalInnerRz + dMid;
+        const perimMid =
+          Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
+        const denseSteps = Math.max(160, Math.round(perimMid / 0.34));
+        // Away sector arc lies in theta ∈ [2π - 1.21, 2π - 0.67]
+        const startTheta = Math.PI * 2 - 1.21;
+        const endTheta = Math.PI * 2 - 0.67;
+        const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
+        const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
+        for (let s = sMin; s <= sMax; s++) {
+          const theta = ((s + 0.25) / denseSteps) * Math.PI * 2;
+          if (!isAngleInSmallOvalStand(theta)) continue;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+          if (!(sinT < -0.50 && cosT > 0.37 && cosT < 0.77)) continue;
+          const localLat = Math.min(1, Math.abs(cosT - 0.57) / 0.20);
+          const jRad = (hashDeterministic(r * 83.7 + s * 31.3) - 0.5) * 0.045;
+          const cx = Math.cos(theta) * (rxMid + jRad);
+          const cz = Math.sin(theta) * (rzMid + jRad);
+          const y = tierOffsetY(rfMid, dims.standHeight) + 0.02;
+          const rotY = Math.atan2(-cx, -cz);
+          pushAwayStandingExtra(cx, y, cz, rotY, rfMid, localLat, 0.52, s & 1, true);
         }
       }
     }
@@ -679,20 +1026,57 @@ export function buildStadiumSeatLayout(
         }
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = sidelineBlockIndex(c, colsSideline);
-        // Far-right sideline block (block 4, cf > 0.80) hosts the compact Away Supporters section
+        // Far-right sideline block (block 4, cf > 0.80) hosts the dedicated Away Supporters Curva / Sector
         const isAwaySidelineBlock = cf > 0.8;
+        const awayLocalLat = isAwaySidelineBlock
+          ? Math.min(1, Math.abs(cf - 0.90) / 0.10)
+          : 0;
         pushSeat(
           x,
           y,
           z,
           0,
           rf,
-          isAwaySidelineBlock ? Math.abs(cf - 0.9) * 1.5 : edgeDist,
+          isAwaySidelineBlock ? awayLocalLat * 0.85 : edgeDist,
           isAwaySidelineBlock ? CrowdSection.AwayEnd : CrowdSection.NorthMain,
           !isAwaySidelineBlock && edgeDist > 0.58,
-          isAwaySidelineBlock ? 0.48 : 0.30,
-          blk
+          isAwaySidelineBlock ? 0.54 : 0.30,
+          blk,
+          undefined,
+          0,
+          awayLocalLat
         );
+      }
+
+      // Dense shoulder-to-shoulder Away Curva standing supporters inside far-right North sideline block
+      // (Pre-allocated once; dynamically filtered per visiting club, country culture, tier & derby!)
+      const awayMinX = halfSpan * 0.62;
+      const awayMaxX = halfSpan * 0.985;
+      const awayMidX = (awayMinX + awayMaxX) * 0.5;
+      const awayHalfW = Math.max(0.5, (awayMaxX - awayMinX) * 0.5);
+      const awayPitchX = dims.isAmateurGround ? 0.36 : 0.30;
+      const awaySteps = Math.max(4, Math.floor((awayMaxX - awayMinX) / awayPitchX));
+      for (let s = 0; s <= awaySteps; s++) {
+        const sf = s / Math.max(1, awaySteps);
+        const ax = awayMinX + sf * (awayMaxX - awayMinX);
+        const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
+        const jX = (hashDeterministic(r * 71.3 + s * 19.1) - 0.5) * 0.045;
+        const jZ = (hashDeterministic(r * 41.9 + s * 29.3) - 0.5) * 0.05;
+        pushAwayStandingExtra(ax + jX, y, z + jZ, 0, rf, localLat, 0.54, 4, false);
+      }
+      if (r < rowsSideline - 1) {
+        const rfMid = (r + 0.5) / Math.max(1, rowsSideline - 1);
+        const yMid = tierOffsetY(rfMid, dims.standHeight);
+        const zMid = -(dims.standInnerZ + tierOffsetDepth(rfMid));
+        const stagger = awayPitchX * 0.48;
+        for (let s = 0; s < awaySteps; s++) {
+          const ax = awayMinX + stagger + s * awayPitchX;
+          if (ax > awayMaxX) break;
+          const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
+          const jX = (hashDeterministic(r * 97.1 + s * 23.7) - 0.5) * 0.045;
+          const jZ = (hashDeterministic(r * 53.3 + s * 37.9) - 0.5) * 0.045;
+          pushAwayStandingExtra(ax + jX, yMid, zMid + jZ, 0, rfMid, localLat, 0.52, 4, true);
+        }
       }
     }
   }
@@ -726,7 +1110,10 @@ export function buildStadiumSeatLayout(
     const isStandingGangway = (zVal: number): boolean =>
       hasMultiBayStanding &&
       (Math.abs(zVal - -gangwayZ) < 0.34 || Math.abs(zVal - gangwayZ) < 0.34);
-    const ultraHalfZ = halfSpan * Math.min(1, ultrasTierProfile.spanFrac + 0.02);
+    // Search slightly beyond nominal spanFrac & depthFrac so the organic dome & feathered skirt
+    // taper smoothly outward along the lower fence and upward into pockets with zero hard cliff-edges
+    const searchHalfZ = halfSpan * Math.min(1, ultrasTierProfile.spanFrac * 1.95 + 0.06);
+    const searchDepthMax = Math.min(1.0, ultrasTierProfile.depthFrac * 1.32 + 0.05);
     const standingPitchZ = 0.26;
 
     for (let r = 0; r < rowsEnd; r++) {
@@ -741,26 +1128,66 @@ export function buildStadiumSeatLayout(
         const z = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = endBlockIndex(c, colsEnd);
-        const isInsideUltraZone =
-          edgeDist <= ultrasTierProfile.spanFrac + 0.02 &&
-          rf <= ultrasTierProfile.depthFrac + 0.02;
-        if (isInsideUltraZone) {
-          const localEdge = edgeDist / Math.max(0.18, ultrasTierProfile.spanFrac);
-          pushSeat(x, y, z, Math.PI / 2, rf, Math.min(1, localEdge) * 0.7, CrowdSection.HomeCurva, false, 0.66, blk);
+        const edgeNoise = hashDeterministic(r * 23.7 + c * 11.3 + z * 0.51);
+        const env = evaluateOrganicCurvaEnvelope(
+          edgeDist,
+          rf,
+          ultrasTierProfile.spanFrac,
+          ultrasTierProfile.depthFrac,
+          edgeNoise
+        );
+        if (env.isCurvaSeat) {
+          pushSeat(
+            x,
+            y,
+            z,
+            Math.PI / 2,
+            rf,
+            Math.min(1, env.localLateralNorm) * 0.7,
+            CrowdSection.HomeCurva,
+            false,
+            env.scarfProb,
+            blk,
+            env.isFullStand ? undefined : env.radialNorm,
+            0
+          );
           baseUltraZ.push(z);
         } else {
-          pushSeat(x, y, z, Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerHome, true, 0.30, blk);
+          pushSeat(
+            x,
+            y,
+            z,
+            Math.PI / 2,
+            rf,
+            edgeDist * 0.8,
+            CrowdSection.CornerHome,
+            true,
+            env.scarfProb,
+            blk,
+            undefined,
+            env.haloBoost
+          );
         }
       }
 
-      // Pack dense shoulder-to-shoulder standing supporters on this row between base seats
-      // and right up to the crisp yellow stair gangways (active only when ultrasStandingSection is ON)
-      if (rf <= ultrasTierProfile.depthFrac + 0.02 && ultraHalfZ > 0.25) {
-        const denseCount = Math.max(4, Math.floor((ultraHalfZ * 2) / standingPitchZ));
+      // Pack dense standing-terrace supporters on this row between base seats
+      // with organic dome tapering (wider along lower rows, smoothly feathering into pockets)
+      if (rf <= searchDepthMax && searchHalfZ > 0.25) {
+        const denseCount = Math.max(4, Math.floor((searchHalfZ * 2) / standingPitchZ));
         for (let dIdx = 0; dIdx <= denseCount; dIdx++) {
           const df = dIdx / Math.max(1, denseCount);
-          const zCand = -ultraHalfZ + df * ultraHalfZ * 2;
+          const zCand = -searchHalfZ + df * searchHalfZ * 2;
           if (isStandingGangway(zCand)) continue;
+          const lateralNorm = Math.min(1, Math.abs(zCand) / Math.max(0.5, halfSpan));
+          const edgeNoise = hashDeterministic(r * 37.9 + dIdx * 13.1 + zCand * 0.43);
+          const env = evaluateOrganicCurvaEnvelope(
+            lateralNorm,
+            rf,
+            ultrasTierProfile.spanFrac,
+            ultrasTierProfile.depthFrac,
+            edgeNoise
+          );
+          if (!env.allowStandingBase) continue;
           let overlapsBase = false;
           for (let b = 0; b < baseUltraZ.length; b++) {
             if (Math.abs(zCand - baseUltraZ[b]) < 0.165) {
@@ -769,33 +1196,66 @@ export function buildStadiumSeatLayout(
             }
           }
           if (overlapsBase) continue;
-          const jZ = (hashDeterministic(r * 79.3 + dIdx * 17.1) - 0.5) * 0.038;
-          const jX = (hashDeterministic(r * 43.7 + dIdx * 31.9) - 0.5) * 0.05;
+          const jZ = (hashDeterministic(r * 79.3 + dIdx * 17.1) - 0.5) * 0.045;
+          const jX = (hashDeterministic(r * 43.7 + dIdx * 31.9) - 0.5) * 0.055;
           const finalZ = isStandingGangway(zCand + jZ) ? zCand : zCand + jZ;
-          const localEdge = Math.min(1, Math.abs(finalZ) / Math.max(0.25, ultraHalfZ));
           const blk = hasMultiBayStanding ? (finalZ < -gangwayZ ? 0 : finalZ > gangwayZ ? 2 : 1) : 0;
-          pushStandingExtra(x + jX, y, finalZ, Math.PI / 2, rf, localEdge * 0.7, 0.54, blk);
+          pushStandingExtra(
+            x + jX,
+            y,
+            finalZ,
+            Math.PI / 2,
+            rf,
+            Math.min(1, env.localLateralNorm) * 0.7,
+            env.scarfProb * 0.85,
+            blk,
+            env.localRowFrac,
+            env.radialNorm,
+            env.isFullStand
+          );
         }
       }
 
-      // Staggered intermediate half-row standing supporters filling concrete depth strips between rows
+      // Staggered intermediate half-row standing supporters concentrated in the energetic inner core
+      // so density ramps smoothly: double-packed core -> single-row standing skirt -> seated fringe
       if (r < rowsEnd - 1) {
         const rfMid = (r + 0.5) / Math.max(1, rowsEnd - 1);
-        if (rfMid <= ultrasTierProfile.depthFrac + 0.02 && ultraHalfZ > 0.25) {
+        if (rfMid <= searchDepthMax && searchHalfZ > 0.25) {
           const yMid = tierOffsetY(rfMid, dims.standHeight);
           const xMid = -(dims.standInnerX + tierOffsetDepth(rfMid));
-          const denseCount = Math.max(4, Math.floor((ultraHalfZ * 2) / standingPitchZ));
+          const denseCount = Math.max(4, Math.floor((searchHalfZ * 2) / standingPitchZ));
           const staggerOffset = standingPitchZ * 0.48;
           for (let dIdx = 0; dIdx < denseCount; dIdx++) {
-            const zBase = -ultraHalfZ + staggerOffset + dIdx * standingPitchZ;
-            if (zBase > ultraHalfZ) break;
+            const zBase = -searchHalfZ + staggerOffset + dIdx * standingPitchZ;
+            if (zBase > searchHalfZ) break;
             if (isStandingGangway(zBase)) continue;
-            const jZ = (hashDeterministic(r * 101.7 + dIdx * 23.3) - 0.5) * 0.048;
-            const jX = (hashDeterministic(r * 61.3 + dIdx * 41.1) - 0.5) * 0.045;
+            const lateralNorm = Math.min(1, Math.abs(zBase) / Math.max(0.5, halfSpan));
+            const edgeNoise = hashDeterministic(r * 51.3 + dIdx * 19.7 + zBase * 0.47);
+            const env = evaluateOrganicCurvaEnvelope(
+              lateralNorm,
+              rfMid,
+              ultrasTierProfile.spanFrac,
+              ultrasTierProfile.depthFrac,
+              edgeNoise
+            );
+            if (!env.allowStandingMidRow) continue;
+            const jZ = (hashDeterministic(r * 101.7 + dIdx * 23.3) - 0.5) * 0.052;
+            const jX = (hashDeterministic(r * 61.3 + dIdx * 41.1) - 0.5) * 0.05;
             const finalZ = isStandingGangway(zBase + jZ) ? zBase : zBase + jZ;
-            const localEdge = Math.min(1, Math.abs(finalZ) / Math.max(0.25, ultraHalfZ));
             const blk = hasMultiBayStanding ? (finalZ < -gangwayZ ? 0 : finalZ > gangwayZ ? 2 : 1) : 0;
-            pushStandingExtra(xMid + jX, yMid, finalZ, Math.PI / 2, rfMid, localEdge * 0.7, 0.52, blk);
+            pushStandingExtra(
+              xMid + jX,
+              yMid,
+              finalZ,
+              Math.PI / 2,
+              rfMid,
+              Math.min(1, env.localLateralNorm) * 0.7,
+              env.scarfProb * 0.82,
+              blk,
+              env.localRowFrac,
+              env.radialNorm,
+              env.isFullStand
+            );
           }
         }
       }
@@ -913,6 +1373,7 @@ export function buildStadiumSeatLayout(
   const isWing = new Uint8Array(count);
   const seatBlock = new Uint8Array(count);
   const rowFrac = new Float32Array(count);
+  const awayLocalLat = new Float32Array(count);
   const colorBucket = new Uint8Array(count);
   const skinIndex = new Uint8Array(count);
   const seatToScarf = new Int32Array(count);
@@ -933,6 +1394,7 @@ export function buildStadiumSeatLayout(
     isWing[i] = s.isWing;
     seatBlock[i] = s.seatBlock;
     rowFrac[i] = s.rowFrac;
+    awayLocalLat[i] = s.awayLocalLat;
     colorBucket[i] = s.colorBucket;
     skinIndex[i] = s.skinIndex;
 
@@ -983,6 +1445,49 @@ export function buildStadiumSeatLayout(
     }
   }
 
+  const awCount = awayStandingExtras.length;
+  const awX = new Float32Array(awCount);
+  const awY = new Float32Array(awCount);
+  const awZ = new Float32Array(awCount);
+  const awRotY = new Float32Array(awCount);
+  const awBowlAngle = new Float32Array(awCount);
+  const awPhase = new Float32Array(awCount);
+  const awFreq = new Float32Array(awCount);
+  const awFillThreshold = new Float32Array(awCount);
+  const awSeatBlock = new Uint8Array(awCount);
+  const awRowFrac = new Float32Array(awCount);
+  const awLocalLat = new Float32Array(awCount);
+  const awIsMidRow = new Uint8Array(awCount);
+  const awColorBucket = new Uint8Array(awCount);
+  const awSkinIndex = new Uint8Array(awCount);
+  const awSeatToScarf = new Int32Array(awCount);
+  const awScarfList: number[] = [];
+
+  for (let i = 0; i < awCount; i++) {
+    const s = awayStandingExtras[i];
+    awX[i] = s.x;
+    awY[i] = s.y;
+    awZ[i] = s.z;
+    awRotY[i] = s.rotY;
+    awBowlAngle[i] = Math.atan2(s.z, s.x);
+    awPhase[i] = hashDeterministic((i + 14923) * 29.1 + 7.3) * Math.PI * 2;
+    awFreq[i] = 0.74 + hashDeterministic((i + 14923) * 41.7 + 13.1) * 0.64;
+    awFillThreshold[i] = s.fillThreshold;
+    awSeatBlock[i] = s.seatBlock;
+    awRowFrac[i] = s.rowFrac;
+    awLocalLat[i] = s.awayLocalLat;
+    awIsMidRow[i] = s.isMidRow;
+    awColorBucket[i] = s.colorBucket;
+    awSkinIndex[i] = s.skinIndex;
+
+    if (s.hasScarf) {
+      awSeatToScarf[i] = awScarfList.length;
+      awScarfList.push(i);
+    } else {
+      awSeatToScarf[i] = -1;
+    }
+  }
+
   return {
     count,
     scarfCount: scarfList.length,
@@ -998,6 +1503,7 @@ export function buildStadiumSeatLayout(
     isWing,
     seatBlock,
     rowFrac,
+    awayLocalLat,
     colorBucket,
     skinIndex,
     scarfSeatIndex: Int32Array.from(scarfList),
@@ -1019,6 +1525,26 @@ export function buildStadiumSeatLayout(
       skinIndex: stSkinIndex,
       scarfSeatIndex: Int32Array.from(stScarfList),
       seatToScarf: stSeatToScarf,
+    },
+    awayStandingExtra: {
+      count: awCount,
+      scarfCount: awScarfList.length,
+      x: awX,
+      y: awY,
+      z: awZ,
+      rotY: awRotY,
+      bowlAngle: awBowlAngle,
+      phase: awPhase,
+      freq: awFreq,
+      fillThreshold: awFillThreshold,
+      seatBlock: awSeatBlock,
+      rowFrac: awRowFrac,
+      localLat: awLocalLat,
+      isMidRow: awIsMidRow,
+      colorBucket: awColorBucket,
+      skinIndex: awSkinIndex,
+      scarfSeatIndex: Int32Array.from(awScarfList),
+      seatToScarf: awSeatToScarf,
     },
   };
 }
@@ -1116,7 +1642,8 @@ export function isSeatOccupied(
   emptyBowl: boolean,
   matchdaySpreadSeed: number = 0,
   isWorldCup: boolean = false,
-  rareEventType?: RareStadiumEventType | null
+  rareEventType?: RareStadiumEventType | null,
+  awayCurvaProfile?: AwayCurvaProfile | null
 ): boolean {
   if (emptyBowl) return false;
   if (rareEventType === 'stadium_ban') return false;
@@ -1152,6 +1679,7 @@ export function isSeatOccupied(
   );
 
   let sectionFill = southMidFill;
+  let awayEnvelopePenalty = 0;
   if (sec === CrowdSection.HomeCurva) {
     sectionFill =
       stadiumPolicy === 'ultras'
@@ -1160,11 +1688,30 @@ export function isSeatOccupied(
         ? Math.max(0.22, seatProfile.homeEndFill * 0.76)
         : seatProfile.homeEndFill;
   } else if (sec === CrowdSection.AwayEnd) {
-    // Honor dynamic per-matchday away turnout directly so sparse away trips (~18-35%)
-    // and packed derby allocations (~88-100%) are immediately visible in the stands!
-    sectionFill = isWorldCup
-      ? Math.max(0.92, seatProfile.awayEndFill)
-      : seatProfile.awayEndFill;
+    // Honor dynamic per-matchday away turnout + country/tier/club away-curva footprint!
+    if (isWorldCup) {
+      sectionFill = Math.max(0.92, seatProfile.awayEndFill);
+    } else if (awayCurvaProfile) {
+      sectionFill = Math.min(1, seatProfile.awayEndFill * awayCurvaProfile.turnoutScale);
+      if (awayCurvaProfile.spanFrac < 0.94 || awayCurvaProfile.depthFrac < 0.94) {
+        const edgeNoise = hashDeterministic(index * 23.1 + layout.x[index] * 0.43 + layout.z[index] * 0.37);
+        const env = evaluateOrganicCurvaEnvelope(
+          layout.awayLocalLat[index],
+          layout.rowFrac[index],
+          awayCurvaProfile.spanFrac,
+          awayCurvaProfile.depthFrac,
+          edgeNoise
+        );
+        if (!env.isCurvaSeat) {
+          // Smooth organic feathering outside a compact/small away curva instead of a hard box cutoff
+          awayEnvelopePenalty = Math.min(0.88, 0.34 + Math.max(0, env.radialNorm - 1.0) * 0.55);
+        } else {
+          awayEnvelopePenalty = Math.max(0, env.radialNorm - 0.74) * 0.28;
+        }
+      }
+    } else {
+      sectionFill = seatProfile.awayEndFill;
+    }
   } else if (sec === CrowdSection.NorthMain) {
     sectionFill = wing ? northWingFill : northMidFill;
   } else if (sec === CrowdSection.SouthMain) {
@@ -1183,14 +1730,14 @@ export function isSeatOccupied(
   // Per-matchday organic pocket & ring dispersion:
   // Prevents crowds from turning on/off as a rigid front-to-back sheet when attendance fluctuates slightly.
   // Fades cleanly to 0 at >=96% sellouts so sold-out matches pack every seat!
-  let adjustedThreshold = layout.fillThreshold[index];
+  let adjustedThreshold = Math.min(0.995, layout.fillThreshold[index] + awayEnvelopePenalty);
   if (matchdaySpreadSeed !== 0 && sectionFill > 0.04 && sectionFill < 0.96) {
     const selloutFade = Math.min(1, (0.96 - sectionFill) / 0.24);
     const secSpreadWeight =
       sec === CrowdSection.HomeCurva
         ? 0.35
         : sec === CrowdSection.AwayEnd
-        ? 0.58
+        ? 0.52
         : wing || sec === CrowdSection.CornerHome || sec === CrowdSection.CornerAway
         ? 1.08
         : 0.90;
@@ -1203,7 +1750,7 @@ export function isSeatOccupied(
       (hashDeterministic(index * 13.7 + matchdaySpreadSeed * 19.3) - 0.5) * 0.19;
     adjustedThreshold = Math.max(
       0.01,
-      Math.min(0.99, adjustedThreshold + (pocketWave + microScatter) * secSpreadWeight * selloutFade)
+      Math.min(0.995, adjustedThreshold + (pocketWave + microScatter) * secSpreadWeight * selloutFade)
     );
   }
 
@@ -1268,6 +1815,88 @@ export function isStandingExtraOccupied(
     adjustedThreshold = Math.max(
       0.01,
       Math.min(0.99, adjustedThreshold + (pocketWave + microScatter) * 0.28 * selloutFade)
+    );
+  }
+
+  return adjustedThreshold <= sectionFill;
+}
+
+/**
+ * Evaluates whether a dense standing-terrace Away Curva supporter slot (`layout.awayStandingExtra`)
+ * is occupied on the current matchday. Dynamically respects country fan culture (zero in USA/CAN/AUS/ARG domestic),
+ * visiting club tier/stature (big away curva vs small-town pocket vs reserve team), organic dome feathering,
+ * and live matchday away turnout (`seatProfile.awayEndFill`).
+ */
+export function isAwayStandingExtraOccupied(
+  layout: StadiumSeatLayoutBuffers,
+  awayExtraIndex: number,
+  seatProfile: SeatOccupancyProfile,
+  emptyBowl: boolean,
+  awayCurvaProfile?: AwayCurvaProfile | null,
+  matchdaySpreadSeed: number = 0,
+  isWorldCup: boolean = false,
+  rareEventType?: RareStadiumEventType | null
+): boolean {
+  if (emptyBowl) return false;
+  if (rareEventType === 'stadium_ban') return false;
+  if (isWorldCup) return false;
+  if (seatProfile.totalRatio <= 0) return false;
+  if (!awayCurvaProfile || !awayCurvaProfile.allowAwayStanding) return false;
+
+  const extra = layout.awayStandingExtra;
+  if (awayExtraIndex < 0 || awayExtraIndex >= extra.count) return false;
+
+  const lat = extra.localLat[awayExtraIndex];
+  const rf = extra.rowFrac[awayExtraIndex];
+  const isMid = extra.isMidRow[awayExtraIndex] === 1;
+  const edgeNoise = hashDeterministic(
+    (awayExtraIndex + 9011) * 17.3 + extra.x[awayExtraIndex] * 0.53 + extra.z[awayExtraIndex] * 0.41
+  );
+  const env = evaluateOrganicCurvaEnvelope(
+    lat,
+    rf,
+    awayCurvaProfile.spanFrac,
+    awayCurvaProfile.depthFrac,
+    edgeNoise
+  );
+  if (isMid ? !env.allowStandingMidRow : !env.allowStandingBase) {
+    return false;
+  }
+
+  const rawAway = Math.max(0, Math.min(1, seatProfile.awayEndFill * awayCurvaProfile.turnoutScale));
+  if (rawAway <= 0.04) return false;
+
+  // Big away curvas pack shoulder-to-shoulder cleanly; smaller away curvas feather smoothly outward
+  const selloutSurge = rawAway > 0.84 ? ((rawAway - 0.84) / 0.16) * 0.14 : 0;
+  const cultureDensityMult =
+    awayCurvaProfile.culture === 'strong_curva'
+      ? 1.06
+      : awayCurvaProfile.culture === 'organized_no_pyro'
+      ? 1.02
+      : 0.88;
+  const sectionFill = Math.min(
+    1,
+    Math.pow(rawAway, 0.88) * cultureDensityMult + selloutSurge
+  );
+
+  // Use local dome coordinates for compact away curves so small away groups still pack tightly at their front core
+  const edgeFeather = env.isFullStand
+    ? extra.fillThreshold[awayExtraIndex]
+    : Math.min(
+        0.99,
+        Math.min(1.12, env.localRowFrac) * 0.34 +
+          Math.max(0, env.radialNorm - 0.28) * 0.58 +
+          extra.fillThreshold[awayExtraIndex] * 0.26
+      );
+
+  let adjustedThreshold = edgeFeather;
+  if (matchdaySpreadSeed !== 0 && sectionFill > 0.05 && sectionFill < 0.92) {
+    const selloutFade = Math.min(1, (0.92 - sectionFill) / 0.24);
+    const microScatter =
+      (hashDeterministic((awayExtraIndex + 12007) * 13.7 + matchdaySpreadSeed * 19.3) - 0.5) * 0.18;
+    adjustedThreshold = Math.max(
+      0.01,
+      Math.min(0.99, adjustedThreshold + microScatter * 0.32 * selloutFade)
     );
   }
 
@@ -1408,7 +2037,8 @@ export function evaluateInstancedFanWave(
   rowFrac: number = 0.5,
   goalSide?: GoalCelebrationSide,
   isAwayFanOverride?: boolean,
-  ballDanger: number = 0
+  ballDanger: number = 0,
+  awayChantIntensity: number = 1.0
 ): InstancedFanMotionSample {
   const clampedRow = Math.max(0, Math.min(1, rowFrac));
   const clampedFreq = Math.max(0.55, Math.min(1.65, freq));
@@ -1593,7 +2223,10 @@ export function evaluateInstancedFanWave(
       ampMult = 1.18 + ((personalitySeed - 0.68) / 0.32) * 0.44;
     }
 
-    const energy = celebratingGoal ? 2.28 : isLive ? 1.32 : 0.78;
+    const clampedAwayIntensity = Math.max(0.2, Math.min(1.0, awayChantIntensity));
+    const energy = celebratingGoal
+      ? 2.28
+      : (isLive ? 1.32 : 0.78) * clampedAwayIntensity;
     const routineJumpGain =
       awayChant.bounceWeight * 0.96 +
       awayChant.swayWeight * 0.36 +
@@ -1605,12 +2238,12 @@ export function evaluateInstancedFanWave(
     const swayPhase = awayChant.drumPhase * 0.5 - bowlAngle * 0.8 + phase * 0.12;
     const swayAmp = celebratingGoal
       ? 0.20
-      : awayChant.swayWeight * 0.19 + 0.04;
+      : (awayChant.swayWeight * 0.19 + 0.04) * clampedAwayIntensity;
     const bodySway = Math.sin(swayPhase) * swayAmp;
     const pitchLean = celebratingGoal
       ? 0.11 + groundedAir * 0.06
-      : 0.03 + clampedDanger * 0.05 + groundedAir * 0.04;
-    const squashY = 1 + groundedAir * 0.04 - kneeLoad * 0.065;
+      : 0.03 + clampedDanger * 0.05 + groundedAir * 0.04 * clampedAwayIntensity;
+    const squashY = 1 + groundedAir * 0.04 * clampedAwayIntensity - kneeLoad * 0.065 * clampedAwayIntensity;
     const headYaw = Math.sin(swayPhase) * 0.08 + Math.sin(phase * 1.7) * 0.06;
 
     const awayScarfWave =
@@ -1620,10 +2253,12 @@ export function evaluateInstancedFanWave(
       celebratingGoal
         ? 0.74 + groundedAir * 0.22
         : (awayChant.scarfWeight * 0.72 + awayScarfWave * 0.36 + (personalitySeed > 0.68 ? 0.24 : 0)) *
-            (isLive ? 1.0 : 0.65)
+            (isLive ? 1.0 : 0.65) *
+            clampedAwayIntensity
     );
     const scarfTilt =
-      Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0)) * (celebratingGoal ? 0.36 : 0.22);
+      Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0)) *
+      (celebratingGoal ? 0.36 : 0.22 * clampedAwayIntensity);
 
     return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
   }
@@ -1852,7 +2487,8 @@ export interface UltrasSectionTierProfile {
 export function computeUltrasSectionTierScale(
   tier?: number,
   worldCupActive?: boolean,
-  stadiumPolicy?: string
+  stadiumPolicy?: string,
+  clubContext?: ClubCurvaScaleContext | null
 ): UltrasSectionTierProfile {
   if (worldCupActive) {
     return {
@@ -1905,52 +2541,86 @@ export function computeUltrasSectionTierScale(
     11: { spanFrac: 0.38, depthFrac: 0.52, maxHomeFlags: 2, maxBackFlags: 2, maxTwoStickBanners: 4,  pyroCoreCount: 2, pyroUltrasExtraCount: 2, pyroRigBoxCount: 0, capoScale: 0.72, hasDualDrums: false },
   };
 
+  let profile: UltrasSectionTierProfile;
+
   if (stadiumPolicy === 'ultras') {
-    return {
+    profile = {
       tier: resolvedTier,
       ...ULTRAS_FIRST_TABLE[resolvedTier],
     };
+  } else {
+    const base = BALANCED_TABLE[resolvedTier];
+
+    if (stadiumPolicy === 'family') {
+      // Grassroots & Family: slower ultra-section expansion as affordable family stands lead growth
+      profile = {
+        tier: resolvedTier,
+        spanFrac: Number(Math.max(0.20, Math.min(0.86, base.spanFrac * 0.86)).toFixed(2)),
+        depthFrac: Number(Math.max(0.34, Math.min(0.88, base.depthFrac * 0.88)).toFixed(2)),
+        maxHomeFlags: Math.max(1, Math.round(base.maxHomeFlags * 0.82)),
+        maxBackFlags: Math.max(1, Math.round(base.maxBackFlags * 0.75)),
+        maxTwoStickBanners: Math.max(2, Math.round(base.maxTwoStickBanners * 0.8)),
+        pyroCoreCount: Math.max(1, Math.round(base.pyroCoreCount * 0.78)),
+        pyroUltrasExtraCount: Math.max(1, Math.round(base.pyroUltrasExtraCount * 0.75)),
+        pyroRigBoxCount: base.pyroRigBoxCount >= 4 ? 2 : 0,
+        capoScale: Number(Math.max(0.58, base.capoScale * 0.94).toFixed(2)),
+        hasDualDrums: resolvedTier <= 5,
+      };
+    } else if (stadiumPolicy === 'commercial') {
+      // Executive Hospitality: noticeably smaller, squeezed ultra terrace across every division
+      profile = {
+        tier: resolvedTier,
+        spanFrac: Number(Math.max(0.16, Math.min(0.58, base.spanFrac * 0.58)).toFixed(2)),
+        depthFrac: Number(Math.max(0.28, Math.min(0.64, base.depthFrac * 0.64)).toFixed(2)),
+        maxHomeFlags: Math.max(1, Math.round(base.maxHomeFlags * 0.5)),
+        maxBackFlags: Math.max(1, Math.round(base.maxBackFlags * 0.5)),
+        maxTwoStickBanners: Math.max(1, Math.round(base.maxTwoStickBanners * 0.5)),
+        pyroCoreCount: Math.max(1, Math.round(base.pyroCoreCount * 0.5)),
+        pyroUltrasExtraCount: 1,
+        pyroRigBoxCount: 0,
+        capoScale: Number(Math.max(0.52, base.capoScale * 0.86).toFixed(2)),
+        hasDualDrums: resolvedTier <= 2,
+      };
+    } else {
+      profile = {
+        tier: resolvedTier,
+        ...base,
+      };
+    }
   }
 
-  const base = BALANCED_TABLE[resolvedTier];
+  if (!clubContext) return profile;
 
-  if (stadiumPolicy === 'family') {
-    // Grassroots & Family: slower ultra-section expansion as affordable family stands lead growth
-    return {
-      tier: resolvedTier,
-      spanFrac: Number(Math.max(0.20, Math.min(0.86, base.spanFrac * 0.86)).toFixed(2)),
-      depthFrac: Number(Math.max(0.34, Math.min(0.88, base.depthFrac * 0.88)).toFixed(2)),
-      maxHomeFlags: Math.max(1, Math.round(base.maxHomeFlags * 0.82)),
-      maxBackFlags: Math.max(1, Math.round(base.maxBackFlags * 0.75)),
-      maxTwoStickBanners: Math.max(2, Math.round(base.maxTwoStickBanners * 0.8)),
-      pyroCoreCount: Math.max(1, Math.round(base.pyroCoreCount * 0.78)),
-      pyroUltrasExtraCount: Math.max(1, Math.round(base.pyroUltrasExtraCount * 0.75)),
-      pyroRigBoxCount: base.pyroRigBoxCount >= 4 ? 2 : 0,
-      capoScale: Number(Math.max(0.58, base.capoScale * 0.94).toFixed(2)),
-      hasDualDrums: resolvedTier <= 5,
-    };
-  }
+  const curvaScale = resolveClubCurvaScaleProfile({
+    ...clubContext,
+    tier: clubContext.tier ?? resolvedTier,
+  });
+  if (curvaScale.category === 'standard') return profile;
 
-  if (stadiumPolicy === 'commercial') {
-    // Executive Hospitality: noticeably smaller, squeezed ultra terrace across every division
-    return {
-      tier: resolvedTier,
-      spanFrac: Number(Math.max(0.16, Math.min(0.58, base.spanFrac * 0.58)).toFixed(2)),
-      depthFrac: Number(Math.max(0.28, Math.min(0.64, base.depthFrac * 0.64)).toFixed(2)),
-      maxHomeFlags: Math.max(1, Math.round(base.maxHomeFlags * 0.5)),
-      maxBackFlags: Math.max(1, Math.round(base.maxBackFlags * 0.5)),
-      maxTwoStickBanners: Math.max(1, Math.round(base.maxTwoStickBanners * 0.5)),
-      pyroCoreCount: Math.max(1, Math.round(base.pyroCoreCount * 0.5)),
-      pyroUltrasExtraCount: 1,
-      pyroRigBoxCount: 0,
-      capoScale: Number(Math.max(0.52, base.capoScale * 0.86).toFixed(2)),
-      hasDualDrums: resolvedTier <= 2,
-    };
-  }
+  const scaledSpan = Number(
+    Math.max(0.14, Math.min(1.0, profile.spanFrac * curvaScale.spanMult)).toFixed(2)
+  );
+  const scaledDepth = Number(
+    Math.max(0.22, Math.min(1.0, profile.depthFrac * curvaScale.depthMult)).toFixed(2)
+  );
+  const propMult = curvaScale.propMult;
 
   return {
-    tier: resolvedTier,
-    ...base,
+    ...profile,
+    spanFrac: scaledSpan,
+    depthFrac: scaledDepth,
+    maxHomeFlags: Math.max(1, Math.round(profile.maxHomeFlags * propMult)),
+    maxBackFlags:
+      curvaScale.category === 'reserve'
+        ? 0
+        : Math.max(curvaScale.category === 'micro' ? 1 : 1, Math.round(profile.maxBackFlags * propMult)),
+    maxTwoStickBanners: Math.max(1, Math.round(profile.maxTwoStickBanners * propMult)),
+    pyroCoreCount: Math.max(1, Math.round(profile.pyroCoreCount * propMult)),
+    pyroUltrasExtraCount: Math.max(1, Math.round(profile.pyroUltrasExtraCount * propMult)),
+    pyroRigBoxCount:
+      scaledSpan < 0.42 ? 0 : profile.pyroRigBoxCount >= 4 && propMult < 0.7 ? 2 : profile.pyroRigBoxCount,
+    capoScale: Number(Math.max(0.48, profile.capoScale * (0.76 + 0.24 * propMult)).toFixed(2)),
+    hasDualDrums: profile.hasDualDrums && scaledSpan >= 0.45,
   };
 }
 
@@ -1970,6 +2640,12 @@ export interface UltraSecurityDeploymentInput {
   rareEventType?: RareStadiumEventType | null;
   homeEndFill?: number;
   awayEndFill?: number;
+  /** Optional club Curva span multiplier (0.28–1.0) to trim home-end stewards for small-town/reserve curvas */
+  homeCurvaScaleMult?: number;
+  /** Optional away Curva span multiplier (0.22–1.0) to scale away-end stewards for small/tiny visiting sections */
+  awayCurvaScaleMult?: number;
+  /** Optional country away-curva culture (minimal steward presence in countries without away curvas) */
+  awayCurvaCulture?: AwayCurvaCulture;
 }
 
 export interface UltraSecurityDeployment {
@@ -2122,6 +2798,31 @@ export function computeUltraSecurityDeployment(
   if (isWC) {
     homeRaw += 2;
     awayRaw += 2;
+  }
+
+  // Small-town / village / reserve home Curva scales home-end steward cordon proportionally
+  if (
+    typeof input.homeCurvaScaleMult === 'number' &&
+    Number.isFinite(input.homeCurvaScaleMult) &&
+    input.homeCurvaScaleMult < 0.99 &&
+    !isWC
+  ) {
+    const clampedCurvaMult = Math.max(0.28, Math.min(1.0, input.homeCurvaScaleMult));
+    homeRaw = Math.max(1, Math.round(homeRaw * (0.45 + 0.55 * clampedCurvaMult)));
+  }
+
+  // Visiting club / country away-curva footprint scales away-end steward cordon authentically
+  if (!isWC) {
+    if (input.awayCurvaCulture === 'no_away_curva') {
+      awayRaw = isDerby ? Math.min(awayRaw, 2) : Math.min(awayRaw, 1);
+    } else if (
+      typeof input.awayCurvaScaleMult === 'number' &&
+      Number.isFinite(input.awayCurvaScaleMult) &&
+      input.awayCurvaScaleMult < 0.95
+    ) {
+      const clampedAwayMult = Math.max(0.22, Math.min(1.0, input.awayCurvaScaleMult));
+      awayRaw = Math.max(1, Math.round(awayRaw * (0.35 + 0.65 * clampedAwayMult)));
+    }
   }
 
   // Dynamic crowd-turnout scale-down / scale-up

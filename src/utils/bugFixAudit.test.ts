@@ -2,20 +2,23 @@ import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 
 describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', () => {
-  it('ensures Customization Erasure Bug (Mod Sync) is surgically guarded for custom Blob/Base64 logos', () => {
+  it('ensures Customization Erasure Bug (Mod Sync) is surgically guarded for custom Blob/Base64 logos and custom identity', () => {
     const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const syncSrc = fs.readFileSync('src/engine/clubIdentitySync.ts', 'utf-8');
 
-    // 1. clubNeedsUpdate ignores data:image and blob:
-    expect(appSrc).toContain("!gameState.club.logo?.startsWith('data:image/') && !gameState.club.logo?.startsWith('blob:')");
-    expect(appSrc).toContain("!gameState.club.fallbackLogo?.startsWith('data:image/') && !gameState.club.fallbackLogo?.startsWith('blob:')");
+    // 1. App.tsx delegates club sync and customization persistence to clubIdentitySync
+    expect(appSrc).toContain('isClubDatabaseSyncNeeded(gameState.club, dbClub, isModActive, modTeam)');
+    expect(appSrc).toContain('syncClubWithDatabasePreservingCustom(prev.club, dbClub, isModActive, modTeam)');
+    expect(appSrc).toContain('applyCustomClubIdentity(');
 
-    // 2. updatedHistory preserves user-uploaded logos
+    // 2. clubIdentitySync guards data:image/, blob:, hasCustomName, and hasCustomLogo
+    expect(syncSrc).toContain("logo.startsWith('data:image/') || logo.startsWith('blob:')");
+    expect(syncSrc).toContain('prevClub.hasCustomName');
+    expect(syncSrc).toContain('prevClub.hasCustomLogo');
+
+    // 3. updatedHistory preserves user-uploaded logos
     expect(appSrc).toContain("(h.logo?.startsWith('data:image/') || h.logo?.startsWith('blob:')) ? h.logo : (isModActive ? hLogo : undefined)");
     expect(appSrc).toContain("(h.fallbackLogo?.startsWith('data:image/') || h.fallbackLogo?.startsWith('blob:')) ? h.fallbackLogo : (isModActive ? hFallback : undefined)");
-
-    // 3. active club preserves user-uploaded logos
-    expect(appSrc).toContain("(prev.club.logo?.startsWith('data:image/') || prev.club.logo?.startsWith('blob:')) ? prev.club.logo : (isModActive ? (dbClub.logo || modTeam?.logo) : undefined)");
-    expect(appSrc).toContain("(prev.club.fallbackLogo?.startsWith('data:image/') || prev.club.fallbackLogo?.startsWith('blob:')) ? prev.club.fallbackLogo : (isModActive ? (dbClub.fallbackLogo || modTeam?.fallbackLogo) : undefined)");
   });
 
   it('ensures "Time Travel" Cup Bug (Chronological Desync) records completedSeasonYear for all cup runs and trophy history', () => {

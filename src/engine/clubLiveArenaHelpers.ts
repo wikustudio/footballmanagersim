@@ -11,7 +11,16 @@ import {
   StadiumSeatPattern,
   WorldCupShootoutKick,
 } from '../types';
-import { MatchTimeOfDay } from './liveSimVisualEngine';
+import {
+  MatchTimeOfDay,
+  getEffectiveStadiumName,
+  resolveClubStadiumStyle,
+} from './liveSimVisualEngine';
+import {
+  getRegionalStadiumById,
+  isRegionalStadiumAllowedForRegion,
+  resolveClubStadiumRegion,
+} from './regionalStadiums';
 import { formatStadiumStyleLabel, resolveWorldCupVenueHardware } from './worldCupStadiums';
 
 export interface ClubLiveEvent {
@@ -28,6 +37,7 @@ export interface ClubMatchVenueConfig {
   capacity: number;
   attendance: number;
   stadiumStyle: StadiumArchitectureStyle;
+  explicitStadiumStyle?: StadiumArchitectureStyle;
   pitchDesignId: PitchDesignId;
   roofType: StadiumRoofType;
   floodlightType: StadiumFloodlightType;
@@ -35,6 +45,8 @@ export interface ClubMatchVenueConfig {
   timeOfDay: MatchTimeOfDay;
   atmosphereTag: string;
   stadiumBlueprintId?: string;
+  stadiumColor?: string;
+  stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
   stadiumPolicy: StadiumPolicy;
@@ -188,6 +200,23 @@ export function resolveDecisionDayTimeOfDay(params: {
 }
 
 /**
+ * Resolves the active club pitch-side sponsor label for live home arenas,
+ * matching Overview/Venue priority (recent signed sponsor -> custom kit sponsor -> naming partner).
+ */
+export function resolveClubLiveSponsorName(
+  gameState: Pick<GameState, 'stadiumNamingRights'> & { club?: Pick<Club, 'customKit'> },
+  explicitSponsorName?: string
+): string | undefined {
+  const trimmedExplicit = explicitSponsorName?.trim();
+  if (trimmedExplicit) return trimmedExplicit;
+  const customKitSponsor = gameState.club?.customKit?.home?.sponsorText?.trim();
+  if (customKitSponsor) return customKitSponsor;
+  const namingPartner = gameState.stadiumNamingRights?.partnerName?.trim();
+  if (namingPartner) return namingPartner;
+  return undefined;
+}
+
+/**
  * Resolves the authentic 3D stadium hardware, lighting, and atmosphere for
  * Cup Run ties (quarter-final, semi-final, neutral grand final) and Decision Day
  * matches (home league decider or two-legged playoff away/home).
@@ -196,6 +225,7 @@ export function resolveClubMatchVenueConfig(params: {
   club: Club;
   gameState: GameState;
   opponentName: string;
+  hostClub?: Partial<Club> | null;
   isHomeMatch: boolean;
   isFinal?: boolean;
   competitionId?: string;
@@ -207,6 +237,7 @@ export function resolveClubMatchVenueConfig(params: {
     club,
     gameState,
     opponentName,
+    hostClub,
     isHomeMatch,
     isFinal = false,
     competitionId = 'league',
@@ -218,30 +249,35 @@ export function resolveClubMatchVenueConfig(params: {
   const isContinental = ['cl', 'el', 'ecl', 'cwc'].includes(competitionId);
   const isLowerCup = competitionId === 'reg' || competitionId === 'lower';
 
-  // Home match (Decision Day MD 34 / Leg 2 at home): use the player's own upgraded 3D stadium!
+  // Home match (Cup Run QF/SF at home, Decision Day MD 34 / Leg 2 at home):
+  // Mirror the player's exact current 3D venue from Overview & Venue tab.
   if (isHomeMatch && !isFinal) {
-    const capacity = Math.max(1500, club.stadium || 15000);
+    const capacity = Math.max(100, club.stadium || 10000);
+    const isClosedDoors = Boolean(
+      gameState.activeRareStadiumEvent?.type === 'stadium_ban' ||
+        gameState.activeRareStadiumEvent?.emptyAllStands
+    );
     const fillRate = isDecisionDay || isDerby ? 0.99 : 0.94;
-    const attendance = Math.min(capacity, Math.round(capacity * fillRate));
-    const stadiumName =
-      gameState.stadiumNamingRights?.stadiumDisplayName ||
-      club.stadiumName ||
-      `${club.name} Stadium`;
-    const stadiumStyle: StadiumArchitectureStyle =
-      (gameState.stadiumStyle as StadiumArchitectureStyle) ||
-      (club.stadiumStyle as StadiumArchitectureStyle) ||
-      inferStyleFromVenueName(stadiumName, capacity);
+    const attendance = isClosedDoors ? 0 : Math.min(capacity, Math.round(capacity * fillRate));
+    const stadiumName = getEffectiveStadiumName(club, gameState.stadiumNamingRights);
+    const homeRegion = resolveClubStadiumRegion(club.country);
+    const rawBlueprintId = gameState.stadiumBlueprintId ?? club.stadiumBlueprintId;
+    const validBlueprintId =
+      rawBlueprintId && isRegionalStadiumAllowedForRegion(rawBlueprintId, homeRegion)
+        ? rawBlueprintId
+        : undefined;
+    const explicitBlueprint = validBlueprintId ? getRegionalStadiumById(validBlueprintId) : null;
+    const explicitStadiumStyle = gameState.stadiumStyle as StadiumArchitectureStyle | undefined;
+    const stadiumStyle: StadiumArchitectureStyle = explicitBlueprint
+      ? explicitBlueprint.baseStyle
+      : resolveClubStadiumStyle(club, explicitStadiumStyle);
 
-    const fallbackHw = resolveWorldCupVenueHardware(stadiumName, stadiumStyle, capacity);
-    const roofType: StadiumRoofType =
-      gameState.stadiumRoofType || fallbackHw.roofType;
-    const floodlightType: StadiumFloodlightType =
-      gameState.stadiumFloodlightType || fallbackHw.floodlightType;
-    const scoreboardType: StadiumScoreboardType =
-      gameState.stadiumScoreboardType || fallbackHw.scoreboardType;
-    const pitchDesignId: PitchDesignId =
-      gameState.pitchDesign ||
-      (club.tier === 1 ? 'emerald_stripe' : 'classic_cut');
+    // Keep 'auto' when the user hasn't explicitly customized roof/floodlights/scoreboard so
+    // iconic club landmarks and regional blueprint defaults render identically to Overview & Venue.
+    const roofType: StadiumRoofType = gameState.stadiumRoofType || 'auto';
+    const floodlightType: StadiumFloodlightType = gameState.stadiumFloodlightType || 'auto';
+    const scoreboardType: StadiumScoreboardType = gameState.stadiumScoreboardType || 'auto';
+    const pitchDesignId: PitchDesignId = gameState.pitchDesign || 'emerald_stripe';
 
     const timeOfDay: MatchTimeOfDay = isDecisionDay
       ? resolveDecisionDayTimeOfDay({
@@ -251,42 +287,67 @@ export function resolveClubMatchVenueConfig(params: {
           isPlayoffLeg: false,
           isDerby,
         })
-      : isContinental || isDerby
-      ? 'night'
+      : isLowerCup
+      ? 'day'
       : 'night';
 
     return {
       name: stadiumName,
-      subtitle: `${formatStadiumStyleLabel(stadiumStyle)} · ${attendance.toLocaleString()} fans`,
+      subtitle: isClosedDoors
+        ? `${formatStadiumStyleLabel(stadiumStyle)} · Behind Closed Doors`
+        : `${formatStadiumStyleLabel(stadiumStyle)} · ${attendance.toLocaleString()} fans`,
       capacity,
       attendance,
       stadiumStyle,
+      explicitStadiumStyle,
       pitchDesignId,
       roofType,
       floodlightType,
       scoreboardType,
       timeOfDay,
-      atmosphereTag: isDecisionDay ? 'Home Fortress · Sold Out' : 'Home Cup Night',
-      stadiumBlueprintId: gameState.stadiumBlueprintId,
+      atmosphereTag: isClosedDoors
+        ? 'Behind Closed Doors · Stadium Ban'
+        : isDecisionDay
+        ? 'Home Fortress · Sold Out'
+        : 'Home Cup Night',
+      stadiumBlueprintId: validBlueprintId,
+      stadiumColor: gameState.stadiumColor,
+      stadiumSecondaryColor: gameState.stadiumSecondaryColor,
       stadiumSeatPattern: gameState.stadiumSeatPattern as StadiumSeatPattern | undefined,
-      ultrasStandingSection: Boolean(gameState.ultrasStandingSection),
+      ultrasStandingSection: gameState.ultrasStandingSection,
       stadiumPolicy: (gameState.stadiumPolicy as StadiumPolicy) || (isDecisionDay ? 'ultras' : 'balanced'),
-      vipHospitalityActive: Boolean(gameState.vipHospitality || club.tier === 1),
+      vipHospitalityActive: Boolean(gameState.vipHospitality || gameState.stadiumPolicy === 'commercial'),
       useClubIdentity: true,
     };
   }
 
   // Neutral Final or Away Cup / Playoff Leg 1 Venue
-  const rawName = stadiumOverride?.name || `${opponentName} Stadium`;
+  const isAwayClubHost = !isFinal && Boolean(hostClub);
+  const rawName =
+    stadiumOverride?.name ||
+    (isAwayClubHost && hostClub
+      ? getEffectiveStadiumName(hostClub, null)
+      : `${opponentName} Stadium`);
   const { venueName, city } = splitVenueNameAndCity(rawName);
   const capacity = Math.max(
     1200,
-    stadiumOverride?.capacity || (isFinal ? 72000 : isLowerCup ? 8500 : 38000)
+    stadiumOverride?.capacity ||
+      (isAwayClubHost ? hostClub?.stadium : undefined) ||
+      (isFinal ? 72000 : isLowerCup ? 8500 : 38000)
   );
   const fillRate = isFinal ? 0.995 : isContinental ? 0.97 : 0.93;
   const attendance = Math.min(capacity, Math.round(capacity * fillRate));
-  const stadiumStyle = inferStyleFromVenueName(venueName, capacity);
-  const hw = resolveWorldCupVenueHardware(venueName, stadiumStyle, capacity);
+  const stadiumStyle: StadiumArchitectureStyle =
+    isAwayClubHost && hostClub
+      ? resolveClubStadiumStyle(hostClub as Club)
+      : inferStyleFromVenueName(venueName, capacity);
+  const hw = isAwayClubHost
+    ? {
+        roofType: 'auto' as StadiumRoofType,
+        floodlightType: 'auto' as StadiumFloodlightType,
+        scoreboardType: 'auto' as StadiumScoreboardType,
+      }
+    : resolveWorldCupVenueHardware(venueName, stadiumStyle, capacity);
   const pitchDesignId: PitchDesignId =
     isFinal || isContinental
       ? 'continental_carpet'
@@ -308,7 +369,7 @@ export function resolveClubMatchVenueConfig(params: {
       })
     : 'night';
 
-  const countryCode = (club.country || 'GER').toUpperCase();
+  const countryCode = ((isAwayClubHost && hostClub?.country) || club.country || 'GER').toUpperCase();
   const isConmebol = ['BRA', 'ARG', 'COL', 'ECU', 'PER', 'BOL', 'PAR', 'CHI'].includes(countryCode);
   const isConcacaf = ['USA', 'CAN', 'MEX'].includes(countryCode);
   const isAfc = ['JPN', 'KOR', 'AUS', 'KSA', 'IND', 'IDN'].includes(countryCode);

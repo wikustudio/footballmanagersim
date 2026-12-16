@@ -36,12 +36,31 @@ import {
   resolveTacticalPhilosophyProfile,
   stepMatch3DSimulation,
 } from '../engine/match3DSimEngine';
-import type { MatchdayWeatherType } from '../engine/stadiumWeatherEngine';
 import {
+  type ArticulatedLegPose,
+  computeArticulatedLegGait,
+  deformGoalNetRipple,
+} from '../engine/match3DVisualRig';
+import type { MatchdayWeatherType } from '../engine/stadiumWeatherEngine';
+
+const _gaitPose: ArticulatedLegPose = {
+  leftHipX: 0,
+  leftKneeX: 0,
+  rightHipX: 0,
+  rightKneeX: 0,
+  leftArmX: 0,
+  rightArmX: 0,
+  torsoTwistY: 0,
+  runBob: 0,
+  sprintLean: 0,
+};
+import {
+  type ClubCurvaScaleContext,
   type GoalCelebrationSide,
   type StadiumDimensions3D,
   computeUltrasSectionTierScale,
   isCommercializedGoalLightShowAllowed,
+  resolveClubCurvaScaleProfile,
   resolveLive3DGoalSide,
 } from '../engine/stadiumWebGLCrowd';
 import {
@@ -112,10 +131,17 @@ export interface StadiumWebGL3DProps {
   forcedGoalSide?: GoalCelebrationSide;
   shootoutState?: ShootoutChoreographyState | null;
   tacticLabel: string;
+  homeStrength?: number;
+  awayStrength?: number;
+  homeRank?: number;
+  awayRank?: number;
+  leagueTeamCount?: number;
+  userSideOnPitch?: 'home' | 'away';
   userGoals: number;
   oppGoals: number;
   opponentName: string;
   opponentColor: string;
+  awayClub?: (ClubCurvaScaleContext & { stadiumPolicy?: string }) | null;
   cameraAngle: CameraAngle;
   matchdaySpreadSeed?: number;
   allowPyro?: boolean;
@@ -243,6 +269,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
     });
     const emitHudRef = useRef<(() => void) | null>(null);
     const forceRenderRef = useRef<(() => void) | null>(null);
+    const syncRigActorsRef = useRef<((targetRig: StadiumWebGLSceneRig) => void) | null>(null);
 
     const persistLiveCameraPose = (
       markModified = false,
@@ -833,6 +860,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             isLive: cur.isLive,
             outcome: cur.currentOutcome,
             shootout: cur.shootoutState,
+            isOvalTrackBowl: rig.dims.isOvalTrackBowl,
+            homeStrength: cur.homeStrength,
+            awayStrength: cur.awayStrength,
+            homeRank: cur.homeRank,
+            awayRank: cur.awayRank,
+            leagueTeamCount: cur.leagueTeamCount,
+            userSideOnPitch: cur.userSideOnPitch,
+            forcedGoalSide: cur.forcedGoalSide ?? null,
           });
 
           if (matchSim.actionKind !== lastActionAttr) {
@@ -908,43 +943,86 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           container.setAttribute('data-exterior-walkers', exteriorWalkersAttr);
         }
 
-        // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee
+        // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee + Touchline Officials
+        applyRigPitchActors(rig);
+
+        safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
+        afterDraw(tick);
+      };
+
+      const applyRigPitchActors = (targetRig: StadiumWebGLSceneRig) => {
+        const cur = liveRef.current;
+        const isMatchPitchActive = !cur.emptyBowl && cur.isMatchdayActive;
         if (!isMatchPitchActive) {
-          rig.playersGroup.visible = false;
-          rig.mowerGroup.visible = cur.emptyBowl;
+          targetRig.playersGroup.visible = false;
+          targetRig.mowerGroup.visible = cur.emptyBowl;
           if (cur.emptyBowl) {
             const laneProgress = (elapsedSec * 0.22) % 2;
             const forward = laneProgress < 1;
             const frac = forward ? laneProgress : 2 - laneProgress;
-            const mx = -rig.dims.pitchHalfX * 0.78 + frac * rig.dims.pitchHalfX * 1.56;
-            const mz = Math.sin(elapsedSec * 0.14) * rig.dims.pitchHalfZ * 0.6;
-            rig.mowerGroup.position.set(mx, 0.04, mz);
-            rig.mowerGroup.rotation.y = forward ? 0 : Math.PI;
+            const mx = -targetRig.dims.pitchHalfX * 0.78 + frac * targetRig.dims.pitchHalfX * 1.56;
+            const mz = Math.sin(elapsedSec * 0.14) * targetRig.dims.pitchHalfZ * 0.6;
+            targetRig.mowerGroup.position.set(mx, 0.04, mz);
+            targetRig.mowerGroup.rotation.y = forward ? 0 : Math.PI;
           }
-        } else {
-          rig.mowerGroup.visible = false;
-          rig.playersGroup.visible = true;
+          return;
+        }
+
+        // Ensure matchSim is seeded before first synchronous paint on initial mount or venue swap
+        if (matchSim.home[0].x === 0 && matchSim.away[0].x === 0) {
+          const seedPhase: MatchPhase =
+            cur.forcedMatchPhase ??
+            getMatchPhaseForOutcome(cur.currentOutcome, Math.floor(cur.subTick / 3), cur.isLive);
+          stepMatch3DSimulation(matchSim, {
+            dt: 0.016,
+            elapsedSec,
+            pitchHalfX: targetRig.dims.pitchHalfX,
+            pitchHalfZ: targetRig.dims.pitchHalfZ,
+            tacticLabel: cur.tacticLabel,
+            matchPhase: seedPhase,
+            subTick: cur.subTick,
+            isLive: cur.isLive,
+            outcome: cur.currentOutcome,
+            shootout: cur.shootoutState,
+            isOvalTrackBowl: targetRig.dims.isOvalTrackBowl,
+            homeStrength: cur.homeStrength,
+            awayStrength: cur.awayStrength,
+            homeRank: cur.homeRank,
+            awayRank: cur.awayRank,
+            leagueTeamCount: cur.leagueTeamCount,
+            userSideOnPitch: cur.userSideOnPitch,
+            forcedGoalSide: cur.forcedGoalSide ?? null,
+          });
+        }
+
+        targetRig.mowerGroup.visible = false;
+        targetRig.playersGroup.visible = true;
 
           const applyPlayerPose = (
-            handle: (typeof rig.homePlayers)[number],
+            handle: (typeof targetRig.homePlayers)[number],
             kin: Player3DRuntimeKinematics
           ) => {
-            const runBlend = Math.min(1, kin.speed / 5.2);
-            const runBob = Math.abs(Math.sin(kin.stridePhase)) * runBlend * 0.085;
+            const pose = computeArticulatedLegGait(
+              kin.stridePhase,
+              kin.speed,
+              kin.kickTimer,
+              kin.diveBlend,
+              _gaitPose
+            );
             handle.group.position.set(kin.x, 0, kin.z);
-            handle.bodyPivot.position.y = kin.y + runBob;
+            handle.bodyPivot.position.y = kin.y + pose.runBob;
             handle.bodyPivot.rotation.y = kin.facing;
 
-            // Dynamic forward sprint lean + horizontal goalkeeper dive roll
-            const sprintLean = runBlend * 0.17;
-            handle.bodyPivot.rotation.x = sprintLean * (1 - kin.diveBlend);
+            // Dynamic forward sprint lean + horizontal goalkeeper dive roll + athletic torso twist
+            handle.bodyPivot.rotation.x = pose.sprintLean;
             handle.bodyPivot.rotation.z = kin.diveSign * kin.diveBlend * 1.18;
+            handle.torso.rotation.y = pose.torsoTwistY;
 
-            // Articulated leg stride + striking kick follow-through
-            const legSwing = Math.sin(kin.stridePhase) * (0.14 + runBlend * 0.72);
-            const kickBoost = kin.kickTimer > 0 ? Math.sin((kin.kickTimer / 0.44) * Math.PI) * 1.05 : 0;
-            handle.leftLegPivot.rotation.x = legSwing;
-            handle.rightLegPivot.rotation.x = -legSwing - kickBoost;
+            // Two-segment articulated leg stride (hip flexion + natural knee bend + 2-stage kick whip)
+            handle.leftLegPivot.rotation.x = pose.leftHipX;
+            handle.leftKneePivot.rotation.x = pose.leftKneeX;
+            handle.rightLegPivot.rotation.x = pose.rightHipX;
+            handle.rightKneePivot.rotation.x = pose.rightKneeX;
 
             // Articulated arm swing opposite to legs, outstretched during GK dive, or raised high celebrating
             if (kin.diveBlend > 0.25) {
@@ -959,66 +1037,227 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
               handle.leftArmPivot.rotation.z = (0.34 + wave) * kin.armsUp;
               handle.rightArmPivot.rotation.z = -(0.34 + wave) * kin.armsUp;
             } else {
-              handle.leftArmPivot.rotation.x = -legSwing * 0.75;
-              handle.rightArmPivot.rotation.x = legSwing * 0.75;
+              handle.leftArmPivot.rotation.x = pose.leftArmX;
+              handle.rightArmPivot.rotation.x = pose.rightArmX;
               handle.leftArmPivot.rotation.z = 0.08;
               handle.rightArmPivot.rotation.z = -0.08;
             }
           };
 
           for (let i = 0; i < 11; i++) {
-            applyPlayerPose(rig.homePlayers[i], matchSim.home[i]);
-            applyPlayerPose(rig.awayPlayers[i], matchSim.away[i]);
+            applyPlayerPose(targetRig.homePlayers[i], matchSim.home[i]);
+            applyPlayerPose(targetRig.awayPlayers[i], matchSim.away[i]);
           }
-          applyPlayerPose(rig.referee, matchSim.referee);
+          applyPlayerPose(targetRig.referee, matchSim.referee);
+
+          // Touchline Actors: 2 Linesmen (with checkered flags), 2 Head Coaches, Fourth Official (LED board) & 4 Warmup Subs
+          for (let li = 0; li < 2; li++) {
+            const lmHandle = targetRig.linesmen[li];
+            const lmKin = matchSim.linesmen[li];
+            const lmPose = computeArticulatedLegGait(lmKin.stridePhase, lmKin.speed, 0, 0, _gaitPose);
+            const lmRun = Math.min(1, lmKin.speed / 4.2);
+            lmHandle.group.position.set(lmKin.x, 0, lmKin.z);
+            lmHandle.bodyPivot.position.y = lmPose.runBob * 0.85;
+            lmHandle.bodyPivot.rotation.set(lmPose.sprintLean * 0.72, lmKin.facing, 0);
+            lmHandle.leftLegPivot.rotation.set(lmPose.leftHipX, 0, 0);
+            lmHandle.leftKneePivot.rotation.set(lmPose.leftKneeX, 0, 0);
+            lmHandle.rightLegPivot.rotation.set(lmPose.rightHipX, 0, 0);
+            lmHandle.rightKneePivot.rotation.set(lmPose.rightKneeX, 0, 0);
+            lmHandle.leftArmPivot.rotation.set(lmPose.leftArmX * 0.85, 0, 0.08);
+            const flagElevation = lmKin.flagAngle * lmKin.flagRaise;
+            lmHandle.rightArmPivot.rotation.set(
+              -0.28 - flagElevation,
+              0,
+              -0.08 - lmKin.flagRaise * 0.12
+            );
+            lmHandle.flagCloth.rotation.z =
+              Math.sin(elapsedSec * 9.5 + li * 1.9) * (0.06 + lmRun * 0.10 + lmKin.flagRaise * 0.14);
+          }
+
+          for (let ci = 0; ci < 2; ci++) {
+            const cHandle = targetRig.coaches[ci];
+            const cKin = matchSim.coaches[ci];
+            const cPose = computeArticulatedLegGait(cKin.stridePhase, cKin.speed * 1.25, 0, 0, _gaitPose);
+            cHandle.group.position.set(cKin.x, 0, cKin.z);
+            cHandle.bodyPivot.rotation.y = cKin.facing;
+            cHandle.leftLegPivot.rotation.set(cPose.leftHipX * 0.72, 0, 0);
+            cHandle.leftKneePivot.rotation.set(cPose.leftKneeX * 0.68, 0, 0);
+            cHandle.rightLegPivot.rotation.set(cPose.rightHipX * 0.72, 0, 0);
+            cHandle.rightKneePivot.rotation.set(cPose.rightKneeX * 0.68, 0, 0);
+
+            if (cKin.mood === 'celebrating' || cKin.armsUp > 0.2) {
+              const hop = Math.abs(Math.sin(elapsedSec * 10 + ci)) * 0.14 * Math.max(cKin.armsUp, 0.5);
+              cHandle.bodyPivot.position.y = hop;
+              cHandle.bodyPivot.rotation.x = -0.06;
+              cHandle.bodyPivot.rotation.z = 0;
+              cHandle.leftArmPivot.rotation.set(-Math.PI * 0.84, 0, 0.32);
+              cHandle.rightArmPivot.rotation.set(-Math.PI * 0.88, 0, -0.32);
+            } else if (cKin.mood === 'frustrated') {
+              const shake = Math.sin(elapsedSec * 12) * 0.12;
+              cHandle.bodyPivot.position.y = 0;
+              cHandle.bodyPivot.rotation.set(0.14, cKin.facing + shake, 0);
+              cHandle.leftArmPivot.rotation.set(-1.35, 0, 0.42);
+              cHandle.rightArmPivot.rotation.set(-1.45, 0, -0.42);
+            } else {
+              cHandle.bodyPivot.position.y = cPose.runBob * 0.5;
+              cHandle.bodyPivot.rotation.set(0.06 + cKin.gestureIntensity * 0.07, cKin.facing, 0);
+              cHandle.leftArmPivot.rotation.set(-0.68, 0, 0.14);
+              const pointLift =
+                0.38 + Math.abs(Math.sin(cKin.gesturePhase)) * cKin.gestureIntensity * 1.15;
+              const pointSweep =
+                Math.sin(cKin.gesturePhase * 0.7) * cKin.gestureIntensity * 0.28;
+              cHandle.rightArmPivot.rotation.set(-pointLift, 0, -0.12 - pointSweep);
+            }
+          }
+
+          {
+            const foHandle = targetRig.fourthOfficial;
+            const foKin = matchSim.fourthOfficial;
+            const raise = foKin.boardRaised;
+            foHandle.group.position.set(foKin.x, 0, foKin.z);
+            foHandle.bodyPivot.position.y = 0;
+            foHandle.bodyPivot.rotation.set(0, foKin.facing, 0);
+            foHandle.leftLegPivot.rotation.set(0, 0, 0);
+            foHandle.leftKneePivot.rotation.set(0, 0, 0);
+            foHandle.rightLegPivot.rotation.set(0, 0, 0);
+            foHandle.rightKneePivot.rotation.set(0, 0, 0);
+            foHandle.leftArmPivot.rotation.set(-0.55 - raise * 2.02, 0, 0.16);
+            foHandle.rightArmPivot.rotation.set(-0.55 - raise * 2.02, 0, -0.16);
+            foHandle.boardGroup.position.set(0, 0.68 + raise * 0.64, 0.23 - raise * 0.05);
+          }
+
+          for (let wi = 0; wi < targetRig.warmupSubs.length; wi++) {
+            const wHandle = targetRig.warmupSubs[wi];
+            const wKin = matchSim.warmupSubs[wi];
+            if (!wKin) continue;
+            wHandle.group.position.set(wKin.x, 0, wKin.z);
+            wHandle.bodyPivot.rotation.y = wKin.facing;
+
+            if (wKin.drill === 'high_knees') {
+              const s = Math.sin(wKin.drillPhase);
+              const lLift = Math.max(0, s);
+              const rLift = Math.max(0, -s);
+              wHandle.bodyPivot.position.y = Math.abs(s) * 0.085;
+              wHandle.bodyPivot.rotation.x = 0.08;
+              wHandle.bodyPivot.rotation.z = 0;
+              wHandle.leftLegPivot.rotation.set(-lLift * 1.18, 0, 0);
+              wHandle.leftKneePivot.rotation.set(lLift * 1.48, 0, 0);
+              wHandle.rightLegPivot.rotation.set(-rLift * 1.18, 0, 0);
+              wHandle.rightKneePivot.rotation.set(rLift * 1.48, 0, 0);
+              wHandle.leftArmPivot.rotation.set(-0.55 - rLift * 0.75, 0, 0.14);
+              wHandle.rightArmPivot.rotation.set(-0.55 - lLift * 0.75, 0, -0.14);
+            } else if (wKin.drill === 'shuffle') {
+              const s = Math.sin(wKin.drillPhase);
+              wHandle.bodyPivot.position.y = -0.04 + Math.abs(s) * 0.04;
+              wHandle.bodyPivot.rotation.x = 0.20;
+              wHandle.bodyPivot.rotation.z = s * 0.08;
+              wHandle.leftLegPivot.rotation.set(-0.18, 0, 0.12 + Math.max(0, s) * 0.30);
+              wHandle.leftKneePivot.rotation.set(0.36, 0, 0);
+              wHandle.rightLegPivot.rotation.set(-0.18, 0, -0.12 - Math.max(0, -s) * 0.30);
+              wHandle.rightKneePivot.rotation.set(0.36, 0, 0);
+              wHandle.leftArmPivot.rotation.set(-0.45, 0, 0.38);
+              wHandle.rightArmPivot.rotation.set(-0.45, 0, -0.38);
+            } else if (wKin.drill === 'stretch') {
+              const pulse = 0.5 + 0.5 * Math.sin(wKin.drillPhase);
+              wHandle.bodyPivot.position.y = -0.05 - pulse * 0.065;
+              wHandle.bodyPivot.rotation.x = 0.22 + pulse * 0.22;
+              wHandle.bodyPivot.rotation.z = 0;
+              wHandle.leftLegPivot.rotation.set(-0.52 - pulse * 0.24, 0, 0);
+              wHandle.leftKneePivot.rotation.set(0.62 + pulse * 0.24, 0, 0);
+              wHandle.rightLegPivot.rotation.set(0.42 + pulse * 0.22, 0, 0);
+              wHandle.rightKneePivot.rotation.set(0.32 + pulse * 0.16, 0, 0);
+              wHandle.leftArmPivot.rotation.set(-0.35 - pulse * 0.35, 0, 0.16);
+              wHandle.rightArmPivot.rotation.set(-0.35 - pulse * 0.35, 0, -0.16);
+            } else {
+              const wPose = computeArticulatedLegGait(wKin.stridePhase, Math.max(2.4, wKin.speed), 0, 0, _gaitPose);
+              wHandle.bodyPivot.position.y = wPose.runBob * 0.88;
+              wHandle.bodyPivot.rotation.x = wPose.sprintLean * 0.82;
+              wHandle.bodyPivot.rotation.z = 0;
+              wHandle.leftLegPivot.rotation.set(wPose.leftHipX, 0, 0);
+              wHandle.leftKneePivot.rotation.set(wPose.leftKneeX, 0, 0);
+              wHandle.rightLegPivot.rotation.set(wPose.rightHipX, 0, 0);
+              wHandle.rightKneePivot.rotation.set(wPose.rightKneeX, 0, 0);
+              wHandle.leftArmPivot.rotation.set(wPose.leftArmX, 0, 0.10);
+              wHandle.rightArmPivot.rotation.set(wPose.rightArmX, 0, -0.10);
+            }
+          }
 
           // 3D Ball flight, realistic height arc, spin & altitude-reactive turf shadow
           const b = matchSim.ball;
-          rig.ballGroup.position.set(b.x, 0, b.z);
-          rig.ballMesh.position.y = b.y;
-          rig.ballMesh.rotation.x = b.spinX;
-          rig.ballMesh.rotation.z = b.spinZ;
+          targetRig.ballGroup.position.set(b.x, 0, b.z);
+          targetRig.ballMesh.position.y = b.y;
+          targetRig.ballMesh.rotation.x = b.spinX;
+          targetRig.ballMesh.rotation.z = b.spinZ;
           const shadowScale = Math.max(0.42, 1 - (b.y - 0.22) * 0.18);
-          rig.ballShadow.scale.set(shadowScale, shadowScale, 1);
+          targetRig.ballShadow.scale.set(shadowScale, shadowScale, 1);
 
           // Curved flight trail arc during shots, lofted crosses & long switches
           const showTrail = b.inFlight && (b.isShot || b.flightPeakY > 0.95);
           if (showTrail) {
-            rig.shotArcLine.visible = true;
-            const posAttr = rig.shotArcLine.geometry.attributes.position as THREE.BufferAttribute;
+            targetRig.shotArcLine.visible = true;
+            const posAttr = targetRig.shotArcLine.geometry.attributes.position as THREE.BufferAttribute;
             const nPts = Math.min(posAttr.count, b.trailCount);
             for (let s = 0; s < nPts; s++) {
               posAttr.setXYZ(s, b.trailX[s], b.trailY[s], b.trailZ[s]);
             }
             posAttr.needsUpdate = true;
-            const lineMat = rig.shotArcLine.material as THREE.LineBasicMaterial;
+            targetRig.shotArcLine.geometry.setDrawRange(0, nPts);
+            const lineMat = targetRig.shotArcLine.material as THREE.LineBasicMaterial;
             lineMat.color.set(b.isGoalShot ? '#34D399' : b.isShot ? '#FEF08A' : '#E0F2FE');
             lineMat.opacity = b.isShot ? 0.92 : 0.62;
           } else {
-            rig.shotArcLine.visible = false;
+            targetRig.shotArcLine.visible = false;
           }
 
-          // Goal net ripple physics when the ball hits the back of the net!
-          if (matchSim.goalNetRippleTimer > 0 && matchSim.goalNetRippleSide !== 0) {
-            const amp = Math.sin(elapsedSec * 36) * 0.14 * matchSim.goalNetRippleTimer;
-            const net = matchSim.goalNetRippleSide > 0 ? rig.awayGoalNet : rig.homeGoalNet;
-            net.scale.set(1 + Math.abs(amp) * 1.4, 1 + amp * 0.35, 1 + amp * 0.5);
-          } else {
-            rig.homeGoalNet.scale.set(1, 1, 1);
-            rig.awayGoalNet.scale.set(1, 1, 1);
-          }
+          // True vertex-wave goal net ripple physics when the ball strikes the back of the net!
+          const updateNetMesh = (netMesh: THREE.Mesh, activeIntensity: number) => {
+            const ud = netMesh.userData as {
+              basePositions?: Float32Array;
+              pinWeights?: Float32Array;
+              xSign?: -1 | 1;
+              isDirty?: boolean;
+            };
+            const posAttr = netMesh.geometry.attributes.position as THREE.BufferAttribute | undefined;
+            if (!posAttr || !ud.basePositions || !ud.pinWeights || !ud.xSign) return;
+            if (activeIntensity > 0.001) {
+              deformGoalNetRipple(
+                posAttr.array as Float32Array,
+                ud.basePositions,
+                ud.pinWeights,
+                ud.xSign,
+                elapsedSec,
+                activeIntensity,
+                b.z
+              );
+              posAttr.needsUpdate = true;
+              ud.isDirty = true;
+            } else if (ud.isDirty) {
+              (posAttr.array as Float32Array).set(ud.basePositions);
+              posAttr.needsUpdate = true;
+              ud.isDirty = false;
+            }
+          };
+
+          const homeNetIntensity =
+            matchSim.goalNetRippleTimer > 0 && matchSim.goalNetRippleSide < 0
+              ? matchSim.goalNetRippleTimer
+              : 0;
+          const awayNetIntensity =
+            matchSim.goalNetRippleTimer > 0 && matchSim.goalNetRippleSide > 0
+              ? matchSim.goalNetRippleTimer
+              : 0;
+          updateNetMesh(targetRig.homeGoalNet, homeNetIntensity);
+          updateNetMesh(targetRig.awayGoalNet, awayNetIntensity);
 
           // 3D Tactical Turf Overlay (formation links, pressing engagement line & zone wash)
-          rig.updateTacticalOverlay(
+          targetRig.updateTacticalOverlay(
             Boolean(cur.showTacticalOverlay && !cur.emptyBowl && cur.isMatchdayActive),
             resolveTacticalPhilosophyProfile(cur.tacticLabel),
             matchSim.home
           );
-        }
-
-        safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
-        afterDraw(tick);
       };
+
+      syncRigActorsRef.current = applyRigPitchActors;
 
       forceRenderRef.current = () => {
         if (disposed || !rigRef.current) return;
@@ -1045,6 +1284,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         }
         disposed = true;
         forceRenderRef.current = null;
+        syncRigActorsRef.current = null;
         stopLoop();
         unsubscribeModalPause();
         resizeObserver?.disconnect();
@@ -1162,13 +1402,18 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         matchdaySpreadSeed: cur.matchdaySpreadSeed,
         worldCupMode: cur.worldCupMode,
         rareStadiumEvent: cur.activeRareStadiumEvent,
+        awayClub: cur.awayClub,
       });
 
       const curHomeKit =
         cur.homeKit !== undefined
           ? cur.homeKit
           : resolveEffectiveHomeKitVariant(cur.club, Boolean(cur.isModActive));
+      const awayCurva = rig.getAwayCurvaProfile();
       container.setAttribute('data-occupied-fans', String(rig.occupiedCount));
+      container.setAttribute('data-away-curva-culture', awayCurva.culture);
+      container.setAttribute('data-away-curva-size', awayCurva.sizeTier);
+      container.setAttribute('data-away-standing-fans', String(rig.awayStandingCount));
       container.setAttribute('data-home-kit-pattern', curHomeKit?.pattern || 'default');
       container.setAttribute('data-away-kit-pattern', cur.awayKit?.pattern || 'default');
       container.setAttribute('data-stadium-policy', cur.stadiumPolicy);
@@ -1192,13 +1437,19 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           ? 'commercial'
           : 'classic'
       );
+      const clubCurvaCtx = { ...cur.club, effectiveCapacity: cur.capacity };
       container.setAttribute(
         'data-ultras-scale',
         computeUltrasSectionTierScale(
           cur.club.tier,
           cur.worldCupMode?.active,
-          cur.stadiumPolicy
+          cur.stadiumPolicy,
+          clubCurvaCtx
         ).spanFrac.toFixed(2)
+      );
+      container.setAttribute(
+        'data-curva-category',
+        resolveClubCurvaScaleProfile(clubCurvaCtx).category
       );
       container.setAttribute('data-stand-depth', rig.dims.standDepth.toFixed(2));
       container.setAttribute(
@@ -1302,6 +1553,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         cameraAngle: cur.cameraAngle,
       };
 
+      // Synchronously pose all 11v11 players, ball, and touchline officials BEFORE Frame 0 paint
+      // so Home <-> Away swaps during live matchday NEVER flash actors stacked at (0,0,0)!
+      syncRigActorsRef.current?.(rig);
+
       // Render immediately so Home <-> Away swaps paint synchronously in 1 frame with zero blank flicker
       const isEndzone = cur.cameraAngle === 'endzone';
       safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
@@ -1334,9 +1589,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         matchdaySpreadSeed: props.matchdaySpreadSeed,
         worldCupMode: props.worldCupMode,
         rareStadiumEvent: props.activeRareStadiumEvent,
+        awayClub: props.awayClub,
       });
       if (mountRef.current) {
+        const awayCurva = rig.getAwayCurvaProfile();
         mountRef.current.setAttribute('data-occupied-fans', String(rig.occupiedCount));
+        mountRef.current.setAttribute('data-away-curva-culture', awayCurva.culture);
+        mountRef.current.setAttribute('data-away-curva-size', awayCurva.sizeTier);
+        mountRef.current.setAttribute('data-away-standing-fans', String(rig.awayStandingCount));
         mountRef.current.setAttribute('data-stadium-policy', props.stadiumPolicy);
         mountRef.current.setAttribute('data-rare-stadium-event', props.activeRareStadiumEvent?.type || 'none');
         mountRef.current.setAttribute('data-world-cup-mode', props.worldCupMode?.active ? 'true' : 'false');
@@ -1366,6 +1626,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       props.isMatchdayActive,
       props.isDerby,
       props.opponentColor,
+      props.awayClub?.id,
+      props.awayClub?.name,
+      props.awayClub?.country,
+      props.awayClub?.tier,
+      props.awayClub?.stadium,
+      props.awayClub?.effectiveCapacity,
+      props.awayClub?.isReserve,
+      props.awayClub?.stadiumPolicy,
     ]);
 
     // 2. Day / Night Floodlight & Sky Toggle

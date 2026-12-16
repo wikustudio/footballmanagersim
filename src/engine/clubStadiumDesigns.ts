@@ -6,8 +6,10 @@
  */
 
 import type { Club, StadiumArchitectureStyle } from '../types';
+import { LOWER_TIER_CLUB_STADIUM_STYLES } from './lowerTierStadiumDesigns';
 
 export const EXTENDED_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureStyle> = {
+  ...LOWER_TIER_CLUB_STADIUM_STYLES,
   // === GER Tier 2 (2. Bundesliga — 18 clubs) ===
   'GER:16': 'english_box',      // VfL Bochum — Vonovia Ruhrstadion
   'GER:9':  'english_box',      // 1. FC Heidenheim — Voith-Arena
@@ -29,7 +31,7 @@ export const EXTENDED_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureSty
   'GER:47': 'english_box',      // FC Energie Cottbus — LEAG Energie Stadion
 
   // === GER Tier 3 (3. Liga — 18 clubs) ===
-  'GER:21': 'continental_bowl', // Fortuna Düsseldorf — Merkur Spiel-Arena
+  'GER:21': 'english_box',      // Fortuna Düsseldorf — Merkur Spiel-Arena
   'GER:36': 'english_box',      // SSV Jahn Regensburg — Jahnstadion Regensburg
   'GER:35': 'english_box',      // SC Preußen Münster — Preußenstadion
   'GER:41': 'english_box',      // F.C. Hansa Rostock — Ostseestadion
@@ -310,7 +312,7 @@ export const EXTENDED_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureSty
   // === BRA Tier 2 (Série B — 18 clubs) ===
   'BRA:1419': 'continental_bowl', // Goiás EC — Serra Dourada / Serrinha
   'BRA:1420': 'english_box',      // EC Juventude — Alfredo Jaconi
-  'BRA:1421': 'continental_bowl', // Coritiba — Couto Pereira
+  'BRA:1421': 'english_box',      // Coritiba — Couto Pereira
   'BRA:1422': 'continental_bowl', // Ceará SC — Arena Castelão
   'BRA:1423': 'continental_bowl', // Sport Recife — Ilha do Retiro
   'BRA:1424': 'english_box',      // Atlético Goianiense — Antônio Accioly

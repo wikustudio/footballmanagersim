@@ -348,6 +348,11 @@ export const getEffectiveStadiumName = (
     return known.stadium;
   }
 
+  const iconic = resolveIconicClubStadium(club);
+  if (iconic?.displayLandmarkName) {
+    return iconic.displayLandmarkName;
+  }
+
   const cityWord = name
     .replace(/^(FC|1\. FC|SC|SV|VfB|TSG|RB|Borussia|Eintracht|Real|AC|AS|Olympique|Sporting|C\.F\. Os|CF Os|SD|CD)\s+/i, '')
     .trim();

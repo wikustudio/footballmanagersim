@@ -172,11 +172,16 @@ interface StadiumBowl3DProps {
   opponentName?: string;
   opponentColor?: string;
   opponentClub?: StadiumOpponentPreview | null;
+  userOvr?: number;
+  userRank?: number;
+  oppRank?: number;
+  leagueTeamCount?: number;
   userGoals?: number;
   oppGoals?: number;
   userRecord?: string;
   oppRecord?: string;
   tacticLabel?: string;
+  userSideOnPitch?: 'home' | 'away';
   onOpenTactic?: () => void;
   onSelectTactic?: (tactic: string) => void;
   supercupEligibility?: SupercupEligibility | null;
@@ -248,11 +253,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   opponentName,
   opponentColor = '#DC2626',
   opponentClub,
+  userOvr,
+  userRank,
+  oppRank,
+  leagueTeamCount = 18,
   userGoals = 0,
   oppGoals = 0,
   userRecord = '0–0–0',
   oppRecord = '0–0–0',
   tacticLabel = 'Balanced',
+  userSideOnPitch,
   supercupEligibility,
   seasonPhase,
   hasPendingSeasonWrapup = false,
@@ -289,6 +299,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const [venueMode, setVenueMode] = useState<StadiumVenueMode>('auto');
   const canToggleAwayVenue =
     !emptyBowl &&
+    !compactMode &&
     !Boolean(worldCupMode?.active) &&
     Boolean(opponentClub && opponentClub.name && opponentClub.name.trim().length > 0);
   const resolvedVenueView = resolveActiveStadiumVenueView({
@@ -1109,24 +1120,22 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   );
 
   // Resolve architectural style & regional archetype in strict sync with StadiumConfiguratorDock:
-  // explicit regional blueprint -> iconic/explicit style override -> authentic default regional archetype
-  const hasExplicitStyleOverride = Boolean(stadiumStyle || club.stadiumStyle);
+  // explicit regional blueprint -> curated/iconic/explicit club architecture -> authentic regional archetype matching that exact shape
   const homeRegionalStadium = useMemo(() => {
     if (explicitBlueprint) return explicitBlueprint;
-    if (iconicStadium || hasExplicitStyleOverride) {
-      const preferred = resolveClubStadiumStyle(club, stadiumStyle);
-      return resolveClubRegionalStadium(club, capacity, validExplicitBlueprintId, preferred);
-    }
-    return resolveClubRegionalStadium({ ...club, stadiumBlueprintId: undefined }, capacity, null);
-  }, [explicitBlueprint, iconicStadium, hasExplicitStyleOverride, club, stadiumStyle, capacity, validExplicitBlueprintId]);
+    const preferred = resolveClubStadiumStyle(club, stadiumStyle);
+    return resolveClubRegionalStadium(
+      { ...club, stadiumBlueprintId: undefined },
+      capacity,
+      null,
+      preferred
+    );
+  }, [explicitBlueprint, club, stadiumStyle, capacity]);
 
   const resolvedStyle = useMemo(() => {
     if (explicitBlueprint) return explicitBlueprint.baseStyle;
-    if (iconicStadium || hasExplicitStyleOverride) {
-      return resolveClubStadiumStyle(club, stadiumStyle);
-    }
-    return homeRegionalStadium.baseStyle;
-  }, [explicitBlueprint, iconicStadium, hasExplicitStyleOverride, club, stadiumStyle, homeRegionalStadium.baseStyle]);
+    return resolveClubStadiumStyle(club, stadiumStyle);
+  }, [explicitBlueprint, club, stadiumStyle]);
 
   const standGeom = useMemo(
     () =>
@@ -1197,6 +1206,32 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   }, [club, matchdayFanColors.homeFanColor]);
 
   const displayHostClub = awayHostClub ?? homeHostClub;
+  const displayAwayClubContext = useMemo(() => {
+    if (isViewingAwayStadium) {
+      return {
+        id: club.id,
+        name: club.name,
+        country: club.country,
+        tier: club.tier,
+        stadium: club.stadium,
+        effectiveCapacity: capacity,
+        isReserve: club.isReserve,
+        stadiumPolicy,
+      };
+    }
+    if (!opponentClub) return null;
+    return {
+      id:
+        typeof opponentClub.id === 'number'
+          ? opponentClub.id
+          : Number(opponentClub.id) || undefined,
+      name: effectiveOppName,
+      country: opponentClub.country || club.country,
+      tier: opponentClub.tier ?? club.tier,
+      stadium: opponentClub.stadium,
+      isReserve: opponentClub.isReserve,
+    };
+  }, [isViewingAwayStadium, club, capacity, stadiumPolicy, opponentClub, effectiveOppName]);
   const displayCapacity = awayHostClub ? Math.max(1000, awayHostClub.stadium) : capacity;
   const displayStadiumName = useMemo(
     () => (awayHostClub ? getEffectiveStadiumName(awayHostClub, null) : stadiumName),
@@ -1208,19 +1243,18 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   );
   const displayRegionalStadium = useMemo(() => {
     if (!awayHostClub) return homeRegionalStadium;
-    if (displayIconicStadium || awayHostClub.stadiumStyle) {
-      const preferred = resolveClubStadiumStyle(awayHostClub);
-      return resolveClubRegionalStadium(awayHostClub, displayCapacity, null, preferred);
-    }
-    return resolveClubRegionalStadium({ ...awayHostClub, stadiumBlueprintId: undefined }, displayCapacity, null);
-  }, [awayHostClub, displayIconicStadium, displayCapacity, homeRegionalStadium]);
+    const preferred = resolveClubStadiumStyle(awayHostClub);
+    return resolveClubRegionalStadium(
+      { ...awayHostClub, stadiumBlueprintId: undefined },
+      displayCapacity,
+      null,
+      preferred
+    );
+  }, [awayHostClub, displayCapacity, homeRegionalStadium]);
   const displayResolvedStyle = useMemo(() => {
     if (!awayHostClub) return resolvedStyle;
-    if (displayIconicStadium || awayHostClub.stadiumStyle) {
-      return resolveClubStadiumStyle(awayHostClub);
-    }
-    return displayRegionalStadium.baseStyle;
-  }, [awayHostClub, displayIconicStadium, resolvedStyle, displayRegionalStadium.baseStyle]);
+    return resolveClubStadiumStyle(awayHostClub);
+  }, [awayHostClub, resolvedStyle]);
   const displayStandGeom = useMemo(
     () =>
       awayHostClub
@@ -1525,9 +1559,10 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   );
 
   const ultrasTierProfile = computeUltrasSectionTierScale(
-    club.tier,
+    displayHostClub.tier,
     worldCupMode?.active,
-    stadiumPolicy
+    stadiumPolicy,
+    { ...displayHostClub, effectiveCapacity: displayCapacity }
   );
 
   // Behind-goal Home Curva parapet banner layout with Club Crest + Label (tier-scaled within homeStandHalfV)
@@ -3957,10 +3992,25 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               forcedGoalSide={displayForcedGoalSide}
               shootoutState={shootoutState}
               tacticLabel={tacticLabel}
+              homeStrength={
+                isViewingAwayStadium
+                  ? (opponentClub?.baseOvr ?? Math.max(60, (userOvr ?? club.baseOvr ?? 76) - 4))
+                  : (userOvr ?? club.baseOvr ?? 78)
+              }
+              awayStrength={
+                isViewingAwayStadium
+                  ? (userOvr ?? club.baseOvr ?? 78)
+                  : (opponentClub?.baseOvr ?? Math.max(60, (userOvr ?? club.baseOvr ?? 76) - 4))
+              }
+              homeRank={isViewingAwayStadium ? oppRank : userRank}
+              awayRank={isViewingAwayStadium ? userRank : oppRank}
+              leagueTeamCount={leagueTeamCount}
+              userSideOnPitch={userSideOnPitch ?? (isViewingAwayStadium ? 'away' : 'home')}
               userGoals={isViewingAwayStadium ? oppGoals : userGoals}
               oppGoals={isViewingAwayStadium ? userGoals : oppGoals}
               opponentName={isViewingAwayStadium ? club.name : effectiveOppName}
               opponentColor={matchdayFanColors.awayFanColor}
+              awayClub={displayAwayClubContext}
               cameraAngle={camera}
               matchdaySpreadSeed={matchdaySpreadSeed}
               allowPyro={displayAllowPyro}
@@ -6630,7 +6680,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           isGoal={matchPhase === 'goal'}
           goalSide={resolveLive3DGoalSide({
             isGoal: matchPhase === 'goal',
-            forcedGoalSide,
+            forcedGoalSide: displayForcedGoalSide,
             shootoutActive: shootoutState?.active,
             shootoutScored: shootoutState?.scored,
             shootoutTaker: shootoutState?.taker,
@@ -7429,7 +7479,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           isGoal={matchPhase === 'goal'}
           goalSide={resolveLive3DGoalSide({
             isGoal: matchPhase === 'goal',
-            forcedGoalSide,
+            forcedGoalSide: displayForcedGoalSide,
             shootoutActive: shootoutState?.active,
             shootoutScored: shootoutState?.scored,
             shootoutTaker: shootoutState?.taker,

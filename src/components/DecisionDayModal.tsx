@@ -37,6 +37,7 @@ import { ClubLiveMatchArena } from './ClubLiveMatchArena';
 import { CompetitionLogo } from './CompetitionLogo';
 import { ClubLiveEvent, buildClubShootoutSequence } from '../engine/clubLiveArenaHelpers';
 import { resolveCompetitionBroadcastBrand } from '../engine/competitionBroadcastBrand';
+import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
 import { WorldCupShootoutKick } from '../types';
 
 interface DecisionDayModalProps {
@@ -66,6 +67,7 @@ interface DecisionDayModalProps {
   isModActive?: boolean;
   userPos?: number;
   standings?: any[];
+  recentSponsorName?: string;
 }
 
 const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
@@ -87,6 +89,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
   isModActive = false,
   userPos = 4,
   standings,
+  recentSponsorName,
 }) => {
   const normalizedDdType: DecisionDayType =
     ddType === 'relegation' || ddType === 'promotion_playoff' ? ddType : 'title';
@@ -246,8 +249,14 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
       logo: isModActive ? (modTeam?.logo || match?.logo) : match?.logo,
       fallbackLogo: isModActive ? (modTeam?.fallbackLogo || match?.fallbackLogo) : match?.fallbackLogo,
       color: modTeam?.color || match?.color,
+      country: match?.country || gameState.club.country,
+      tier: match?.tier ?? gameState.club.tier,
+      stadium: match?.stadium,
+      stadiumName: match?.stadiumName,
+      stadiumStyle: match?.stadiumStyle,
+      isReserve: match?.isReserve,
     };
-  }, [clubsDb, opponentName, isModActive]);
+  }, [clubsDb, opponentName, isModActive, gameState.club.country, gameState.club.tier]);
 
   function dbTeamName(m?: any, c?: any) {
     return m?.name || c?.name;
@@ -1910,17 +1919,25 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                   color: oppClub.color,
                   logo: oppClub.logo,
                   fallbackLogo: oppClub.fallbackLogo,
+                  country: oppClub.country,
+                  tier: oppClub.tier,
+                  stadium: oppClub.stadium,
+                  stadiumName: oppClub.stadiumName,
+                  stadiumStyle: oppClub.stadiumStyle,
+                  isReserve: oppClub.isReserve,
                 }}
                 isHomeMatch={!isTwoLegged || currentLeg === 2}
                 isFinal={false}
                 isDecisionDay={true}
                 isDerby={isDirectHeadToHead}
                 isModActive={Boolean(isModActive)}
+                activeSponsorName={recentSponsorName}
                 stadiumOverride={
                   isTwoLegged && currentLeg === 1
                     ? {
-                        name: `${oppClub.name} Stadium`,
+                        name: getEffectiveStadiumName(oppClub, null),
                         capacity:
+                          oppClub.stadium ||
                           (clubsDb.find((c) => c.id === oppClub.id || c.name === oppClub.name)?.stadium) ||
                           Math.max(8000, gameState.club.stadium || 25000),
                       }

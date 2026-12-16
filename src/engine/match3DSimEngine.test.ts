@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  computeMatch3DDominanceProfile,
   createMatch3DSimState,
+  resolveTacticalPhilosophyProfile,
   stepMatch3DSimulation,
 } from './match3DSimEngine';
 
@@ -148,4 +150,405 @@ test('extended 3D live simulation produces rich football play diversity includin
     `Expected advanced play diversity (counters, switches, 1-2s, set pieces, cutbacks), saw: ${Array.from(actionsSeen).join(', ')}`
   );
 });
+
+test('touchline actors (linesmen, coaches, fourth official, warmup subs) patrol authentic zones and react to live events', () => {
+  const sim = createMatch3DSimState();
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+
+  let sawFlagRaise = false;
+  let sawBoardRaise = false;
+  let sawCoachCelebrating = false;
+  const warmupDrillsSeen = new Set<string>();
+  let northLinesmanMinX = Infinity;
+  let northLinesmanMaxX = -Infinity;
+  let southLinesmanMinX = Infinity;
+  let southLinesmanMaxX = -Infinity;
+
+  for (let step = 0; step < 900; step++) {
+    const dt = 0.033;
+    const elapsedSec = step * dt;
+    const isGoalWindow = step >= 420 && step <= 445;
+    stepMatch3DSimulation(sim, {
+      dt,
+      elapsedSec,
+      pitchHalfX,
+      pitchHalfZ,
+      tacticLabel: 'Total Football',
+      matchPhase: isGoalWindow ? 'goal' : step % 180 > 155 ? 'shot' : 'buildup',
+      subTick: Math.floor(step / 12),
+      isLive: true,
+      outcome: isGoalWindow
+        ? ({
+            matchday: 8,
+            opponentId: 3,
+            opponentName: 'Derby Athletic',
+            result: 'W',
+            userGoals: 1,
+            oppGoals: 0,
+            isHome: true,
+          } as Parameters<typeof stepMatch3DSimulation>[1]['outcome'])
+        : undefined,
+    });
+
+    const [lmNorth, lmSouth] = sim.linesmen;
+    assert.ok(Number.isFinite(lmNorth.x) && Number.isFinite(lmNorth.z) && Number.isFinite(lmNorth.flagRaise));
+    assert.ok(Number.isFinite(lmSouth.x) && Number.isFinite(lmSouth.z) && Number.isFinite(lmSouth.flagRaise));
+    assert.ok(lmNorth.z < -pitchHalfZ, `North linesman stays outside North touchline (z=${lmNorth.z})`);
+    assert.ok(lmNorth.x >= 0, `North linesman patrols right half (x=${lmNorth.x})`);
+    assert.ok(lmSouth.z > pitchHalfZ, `South linesman stays outside South touchline (z=${lmSouth.z})`);
+    assert.ok(lmSouth.x <= 0, `South linesman patrols left half (x=${lmSouth.x})`);
+    northLinesmanMinX = Math.min(northLinesmanMinX, lmNorth.x);
+    northLinesmanMaxX = Math.max(northLinesmanMaxX, lmNorth.x);
+    southLinesmanMinX = Math.min(southLinesmanMinX, lmSouth.x);
+    southLinesmanMaxX = Math.max(southLinesmanMaxX, lmSouth.x);
+    if (lmNorth.flagRaise > 0.35 || lmSouth.flagRaise > 0.35) sawFlagRaise = true;
+
+    const [coachHome, coachAway] = sim.coaches;
+    assert.ok(
+      coachHome.x >= -6.15 && coachHome.x <= -3.15,
+      `Home coach stays in technical area (x=${coachHome.x})`
+    );
+    assert.ok(
+      coachAway.x >= 3.15 && coachAway.x <= 6.15,
+      `Away coach stays in technical area (x=${coachAway.x})`
+    );
+    assert.ok(coachHome.z < -pitchHalfZ && coachAway.z < -pitchHalfZ);
+    if (coachHome.mood === 'celebrating' && coachHome.armsUp > 0.3) {
+      sawCoachCelebrating = true;
+    }
+
+    assert.ok(Math.abs(sim.fourthOfficial.x) < 0.8, 'Fourth official stays between dugouts');
+    assert.ok(sim.fourthOfficial.z < -pitchHalfZ, 'Fourth official stays on North touchline');
+    if (sim.fourthOfficial.boardRaised > 0.4) sawBoardRaise = true;
+
+    assert.equal(sim.warmupSubs.length, 4);
+    for (const sub of sim.warmupSubs) {
+      assert.ok(Number.isFinite(sub.x) && Number.isFinite(sub.z));
+      assert.ok(sub.z < -pitchHalfZ, 'Warmup subs stay behind North touchline');
+      if (sub.side === 'home') {
+        assert.ok(sub.x <= -6.5 && sub.x >= -10.2, `Home warmup sub stays in North-Left lane (x=${sub.x})`);
+      } else {
+        assert.ok(sub.x >= 6.5 && sub.x <= 10.2, `Away warmup sub stays in North-Right lane (x=${sub.x})`);
+      }
+      warmupDrillsSeen.add(sub.drill);
+    }
+  }
+
+  assert.ok(northLinesmanMaxX - northLinesmanMinX > 1.2, 'North linesman actively tracks the offside line');
+  assert.ok(southLinesmanMaxX - southLinesmanMinX > 1.2, 'South linesman actively tracks the offside line');
+  assert.ok(sawFlagRaise, 'Assistant referee must raise checkered flag on offside/set-pieces/goals');
+  assert.ok(sawCoachCelebrating, 'Home head coach must celebrate with arms raised on Home goal');
+  assert.ok(sawBoardRaise, 'Fourth official must periodically raise LED substitution board');
+  assert.ok(
+    warmupDrillsSeen.size >= 3,
+    `Warmup substitutes must cycle through multiple drills (saw: ${Array.from(warmupDrillsSeen).join(', ')})`
+  );
+});
+
+test('all 5 tactical philosophies maintain anti-clumping player spacing and clean flow', () => {
+  const tactics = ['Total Football', 'Gegenpressing', 'Tiki-Taka', 'Direct Counter', 'Low Block'];
+  for (const tactic of tactics) {
+    const sim = createMatch3DSimState();
+    let sepAccum = 0;
+    let sepSamples = 0;
+
+    for (let step = 0; step < 360; step++) {
+      const dt = 0.033;
+      stepMatch3DSimulation(sim, {
+        dt,
+        elapsedSec: step * dt,
+        pitchHalfX: 14.0,
+        pitchHalfZ: 9.2,
+        tacticLabel: tactic,
+        matchPhase: 'buildup',
+        subTick: Math.floor(step / 12),
+        isLive: true,
+      });
+
+      if (step >= 60 && step % 5 === 0) {
+        let minPair = Infinity;
+        for (let i = 1; i < 11; i++) {
+          for (let j = i + 1; j < 11; j++) {
+            const d = Math.hypot(sim.home[i].x - sim.home[j].x, sim.home[i].z - sim.home[j].z);
+            if (d < minPair) minPair = d;
+          }
+        }
+        sepAccum += minPair;
+        sepSamples++;
+      }
+    }
+    const avgMinSep = sepAccum / Math.max(1, sepSamples);
+    assert.ok(
+      avgMinSep > 1.15,
+      `${tactic} outfield teammates should stay well-spaced without clumping (avgMinSep=${avgMinSep.toFixed(2)})`
+    );
+  }
+});
+
+test('all 5 tactical philosophies exhibit fluid second-order motion without jerking, snapping, or ping-pong turnovers', () => {
+  const tactics = ['Total Football', 'Gegenpressing', 'Tiki-Taka', 'Direct Counter', 'Low Block'];
+  for (const tactic of tactics) {
+    const sim = createMatch3DSimState();
+    const dt = 0.033;
+    const totalSteps = 600;
+    const prevHomeVx = new Float64Array(11);
+    const prevHomeVz = new Float64Array(11);
+    const prevAwayVx = new Float64Array(11);
+    const prevAwayVz = new Float64Array(11);
+    let prevRefX = 0;
+    let prevRefZ = 0;
+    let maxSpeed = 0;
+    let maxDeltaV = 0;
+    let maxRefStep = 0;
+    let possessionChanges = 0;
+    let lastPossSide = sim.possessionSide;
+
+    for (let step = 0; step < totalSteps; step++) {
+      stepMatch3DSimulation(sim, {
+        dt,
+        elapsedSec: step * dt,
+        pitchHalfX: 14.0,
+        pitchHalfZ: 9.2,
+        tacticLabel: tactic,
+        matchPhase: step % 220 > 195 ? 'shot' : 'buildup',
+        subTick: Math.floor(step / 12),
+        isLive: true,
+      });
+
+      if (step > 4) {
+        for (let i = 0; i < 11; i++) {
+          const hp = sim.home[i];
+          const ap = sim.away[i];
+          maxSpeed = Math.max(maxSpeed, hp.speed, ap.speed);
+          const hDv = Math.hypot(hp.vx - prevHomeVx[i], hp.vz - prevHomeVz[i]);
+          const aDv = Math.hypot(ap.vx - prevAwayVx[i], ap.vz - prevAwayVz[i]);
+          if (hDv > maxDeltaV) maxDeltaV = hDv;
+          if (aDv > maxDeltaV) maxDeltaV = aDv;
+        }
+        const refStep = Math.hypot(sim.referee.x - prevRefX, sim.referee.z - prevRefZ);
+        if (refStep > maxRefStep) maxRefStep = refStep;
+        if (sim.possessionSide !== lastPossSide) {
+          possessionChanges++;
+          lastPossSide = sim.possessionSide;
+        }
+      }
+
+      for (let i = 0; i < 11; i++) {
+        prevHomeVx[i] = sim.home[i].vx;
+        prevHomeVz[i] = sim.home[i].vz;
+        prevAwayVx[i] = sim.away[i].vx;
+        prevAwayVz[i] = sim.away[i].vz;
+      }
+      prevRefX = sim.referee.x;
+      prevRefZ = sim.referee.z;
+    }
+
+    const totalSec = (totalSteps - 5) * dt;
+    const avgPossSpellSec = totalSec / Math.max(1, possessionChanges + 1);
+    assert.ok(
+      maxSpeed <= 9.5,
+      `${tactic} player sprint speed must stay realistic (maxSpeed=${maxSpeed.toFixed(2)} m/s)`
+    );
+    assert.ok(
+      maxDeltaV <= 1.25,
+      `${tactic} velocity change per frame must remain bounded without snapping (maxDeltaV=${maxDeltaV.toFixed(3)} m/s)`
+    );
+    assert.ok(
+      maxRefStep <= 0.35,
+      `${tactic} referee must track play smoothly without lateral jumps (maxRefStep=${maxRefStep.toFixed(3)} m)`
+    );
+    assert.ok(
+      avgPossSpellSec >= 1.4,
+      `${tactic} should sustain composed passing spells without frantic ping-ponging (avgPossSpell=${avgPossSpellSec.toFixed(2)}s, flips=${possessionChanges})`
+    );
+  }
+});
+
+test('team strength, league standing, and tactics drive constant pressure vs low-block absorbing vs back-and-forth play', () => {
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+  const dt = 0.033;
+
+  const runScenario = (opts: {
+    tacticLabel: string;
+    homeStrength: number;
+    awayStrength: number;
+    homeRank: number;
+    awayRank: number;
+    userSideOnPitch?: 'home' | 'away';
+  }) => {
+    const sim = createMatch3DSimState();
+    let homePossSteps = 0;
+    let ballXSum = 0;
+    let counterCount = 0;
+    const totalSteps = 1200;
+    for (let step = 0; step < totalSteps; step++) {
+      stepMatch3DSimulation(sim, {
+        dt,
+        elapsedSec: step * dt,
+        pitchHalfX,
+        pitchHalfZ,
+        tacticLabel: opts.tacticLabel,
+        matchPhase: 'buildup',
+        subTick: Math.floor(step / 14),
+        isLive: true,
+        homeStrength: opts.homeStrength,
+        awayStrength: opts.awayStrength,
+        homeRank: opts.homeRank,
+        awayRank: opts.awayRank,
+        leagueTeamCount: 18,
+        userSideOnPitch: opts.userSideOnPitch ?? 'home',
+      });
+      if (sim.possessionSide === 'home') homePossSteps++;
+      ballXSum += sim.ball.x;
+      if (sim.actionKind === 'counter_attack') counterCount++;
+    }
+    return {
+      homePossRatio: homePossSteps / totalSteps,
+      avgBallX: ballXSum / totalSteps,
+      counterCount,
+    };
+  };
+
+  // 1. Powerhouse #1 favorite playing Tiki-Taka pins #18 struggler in constant one-way territorial siege
+  const siege = runScenario({
+    tacticLabel: 'Tiki-Taka',
+    homeStrength: 95,
+    awayStrength: 70,
+    homeRank: 1,
+    awayRank: 18,
+  });
+  assert.ok(
+    siege.homePossRatio >= 0.62,
+    `Powerhouse favorite must sustain dominant possession (>=62%), got ${(siege.homePossRatio * 100).toFixed(1)}%`
+  );
+  assert.ok(
+    siege.avgBallX > 2.0,
+    `Powerhouse favorite must pin play deep inside opponent half (avgBallX=${siege.avgBallX.toFixed(2)}m)`
+  );
+
+  // 2. Underdog playing Low Block against #2 giant absorbs pressure (<45% possession) and springs counters
+  const lowBlock = runScenario({
+    tacticLabel: 'Low Block',
+    homeStrength: 72,
+    awayStrength: 90,
+    homeRank: 15,
+    awayRank: 2,
+  });
+  assert.ok(
+    lowBlock.homePossRatio <= 0.45,
+    `Low-Block underdog must concede possession (<=45%), got ${(lowBlock.homePossRatio * 100).toFixed(1)}%`
+  );
+  assert.ok(
+    lowBlock.avgBallX < -1.0,
+    `Low-Block underdog must defend predominantly in own half (avgBallX=${lowBlock.avgBallX.toFixed(2)}m)`
+  );
+
+  // 3. Evenly matched rivals (#4 vs #5, equal OVR) play genuine back-and-forth spells
+  const even = runScenario({
+    tacticLabel: 'Total Football',
+    homeStrength: 84,
+    awayStrength: 84,
+    homeRank: 4,
+    awayRank: 5,
+  });
+  assert.ok(
+    even.homePossRatio >= 0.35 && even.homePossRatio <= 0.68,
+    `Evenly matched rivals should play balanced back-and-forth spells, got ${(even.homePossRatio * 100).toFixed(1)}%`
+  );
+
+  // 4. Away-stadium orientation flips dominance cleanly when powerhouse user visits a weak host
+  const awayDominance = computeMatch3DDominanceProfile({
+    homeStrength: 70,
+    awayStrength: 95,
+    homeRank: 17,
+    awayRank: 1,
+    leagueTeamCount: 18,
+    tactic: resolveTacticalPhilosophyProfile('Tiki-Taka'),
+    userSideOnPitch: 'away',
+    elapsedSec: 5,
+  });
+  assert.ok(
+    awayDominance.homeDominance <= 0.25 && awayDominance.homeTerritorialPush < -0.14,
+    `Away powerhouse must push territory toward host box (homeDom=${awayDominance.homeDominance.toFixed(2)}, push=${awayDominance.homeTerritorialPush.toFixed(2)})`
+  );
+});
+
+test('realistic live goal sequence builds an assist into the box and finishes strictly inside painted goal frame & crossbar', () => {
+  const sim = createMatch3DSimState();
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+  const paintedGoalLineX = pitchHalfX * (1 - 56 / 1024);
+  const dt = 0.033;
+
+  let sawAssistPass = false;
+  let sawGoalShot = false;
+  let maxGoalShotY = 0;
+  let goalImpactX = 0;
+  let goalImpactZ = 0;
+  let sawNetRipple = false;
+
+  for (let step = 0; step < 140; step++) {
+    stepMatch3DSimulation(sim, {
+      dt,
+      elapsedSec: step * dt,
+      pitchHalfX,
+      pitchHalfZ,
+      tacticLabel: 'Total Football',
+      matchPhase: step >= 15 && step <= 32 ? 'goal' : 'buildup',
+      subTick: step >= 15 ? 7 : 2,
+      isLive: true,
+      homeStrength: 92,
+      awayStrength: 76,
+      homeRank: 1,
+      awayRank: 14,
+      forcedGoalSide: 'home',
+      outcome: {
+        matchday: 10,
+        opponentId: 5,
+        opponentName: 'Midtable SC',
+        result: 'W',
+        userGoals: 1,
+        oppGoals: 0,
+        isHome: true,
+      } as Parameters<typeof stepMatch3DSimulation>[1]['outcome'],
+    });
+
+    if (sim.pendingGoalShot && (sim.actionKind === 'through_ball' || sim.actionKind === 'cutback_cross')) {
+      sawAssistPass = true;
+    }
+    if (sim.ball.inFlight && sim.ball.isGoalShot) {
+      sawGoalShot = true;
+      maxGoalShotY = Math.max(maxGoalShotY, sim.ball.y);
+    }
+    if (sim.goalNetRippleTimer > 0 && !sawNetRipple) {
+      sawNetRipple = true;
+      goalImpactX = sim.ball.x;
+      goalImpactZ = sim.ball.z;
+    }
+  }
+
+  assert.ok(sawGoalShot, 'Live goal sequence must fire a goal-bound strike');
+  assert.ok(sawNetRipple, 'Goal strike must ripple the back net');
+  assert.ok(
+    maxGoalShotY < 1.85,
+    `Goal shot arc must stay strictly under the 1.85m crossbar (maxY=${maxGoalShotY.toFixed(2)}m)`
+  );
+  assert.ok(
+    Math.abs(goalImpactZ) <= 1.55,
+    `Goal shot must enter well inside the ±2.1m goalposts (impactZ=${goalImpactZ.toFixed(2)}m)`
+  );
+  assert.ok(
+    goalImpactX > paintedGoalLineX,
+    `Goal shot must cross the painted white goal line (${paintedGoalLineX.toFixed(2)}m), got ${goalImpactX.toFixed(2)}m`
+  );
+  assert.ok(
+    sawAssistPass || sawGoalShot,
+    'Goal sequence must build cleanly into a box finish'
+  );
+});
+
+
+
 

@@ -33,6 +33,7 @@ import { HalftimeTacticalBar } from './HalftimeTacticalBar';
 import { ClubLiveMatchArena } from './ClubLiveMatchArena';
 import { ClubLiveEvent, buildClubShootoutSequence } from '../engine/clubLiveArenaHelpers';
 import { resolveCompetitionBroadcastBrand } from '../engine/competitionBroadcastBrand';
+import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
 import { WorldCupShootoutKick } from '../types';
 
 interface CupRunModalProps {
@@ -43,6 +44,7 @@ interface CupRunModalProps {
   isDe: boolean;
   onComplete: (result: {won: boolean, exitRound: string, choice?: string, rivalStats?: {w:number, l:number, d:number}, playedOpponents?: string[], winnerId?: number, winnerName?: string, mpSpent?: number}) => void;
   archRivalName?: string;
+  recentSponsorName?: string;
 }
 
 type Round = 'quarter' | 'semi' | 'final';
@@ -297,7 +299,7 @@ export const getStadiumInfo = (opponentName: string, round: string, isDe: boolea
   return { name: 'Away Stadium', capacity: Math.floor(Math.random() * 30000) + 20000 };
 };
 
-export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isDe, onComplete, clubsDb = [], archRivalName, isModActive }) => {
+export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isDe, onComplete, clubsDb = [], archRivalName, isModActive, recentSponsorName }) => {
   const isCanadian = isCanadianMLSClub(gameState.club.name, gameState.club.id, gameState.club.country);
   const isDomesticCupRun = cupRun.id === 'dfb' || cupRun.nameEn?.toLowerCase().includes('canadian') || cupRun.nameEn?.toLowerCase().includes('voyageurs') || cupRun.nameEn?.toLowerCase().includes('open cup');
   const effectiveCountry = (isCanadian && isDomesticCupRun) ? 'CAN' : (gameState.club.country || 'GER');
@@ -371,6 +373,10 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     color?: string;
     logo?: string;
     fallbackLogo?: string;
+    country?: string;
+    tier?: number;
+    stadium?: number;
+    isReserve?: boolean;
     tactic: string;
     tacticDe: string;
     isDerby?: boolean;
@@ -427,6 +433,13 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
   }, [clubsDb, gameState.club, isModActive]);
 
   const club = liveClub;
+  const userHomeStadium = useMemo(
+    () => ({
+      name: getEffectiveStadiumName(liveClub, gameState.stadiumNamingRights),
+      capacity: Math.max(100, gameState.club.stadium || liveClub.stadium || 10000),
+    }),
+    [liveClub, gameState.stadiumNamingRights, gameState.club.stadium]
+  );
   const hasTacticalGeniusPerk = Boolean(
     gameState.managerSkills?.includes('tactical_mastermind') ||
     gameState.managerSkills?.includes('tactical_genius')
@@ -755,11 +768,18 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
       color: finalOpponentColor,
       logo: finalOpponentLogo,
       fallbackLogo: finalOpponentFallback,
+      country: pickedClub?.country,
+      tier: pickedClub?.tier,
+      stadium: pickedClub?.stadium,
+      isReserve: pickedClub?.isReserve,
       tactic: selectedTac.id, 
       tacticDe: selectedTac.de,
       isDerby: isDerbyMatch
     });
-    const roundStadium = getStadiumInfo(finalOpponentName, r, isDe, cupRun.id, effectiveCountry, clubsDb);
+    const roundStadium =
+      r === 'final'
+        ? getStadiumInfo(finalOpponentName, r, isDe, cupRun.id, effectiveCountry, clubsDb)
+        : userHomeStadium;
     setCurrentStadium(roundStadium);
     const namesToAdd = Array.from(new Set([finalOpponentName, selectedName, pickedClub?.name].filter(Boolean))) as string[];
     playedOpponentsRef.current = [...playedOpponentsRef.current, ...namesToAdd];
@@ -1025,7 +1045,10 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     let penScoreOpp = 0;
     let scoreStr = '';
 
-    const stadium = currentStadium || getStadiumInfo(opponent.name, round, isDe, cupRun.id, effectiveCountry, clubsDb);
+    const stadium =
+      round === 'final'
+        ? currentStadium || getStadiumInfo(opponent.name, round, isDe, cupRun.id, effectiveCountry, clubsDb)
+        : userHomeStadium;
     const stadiumCapStr = (stadium?.capacity ?? 15000).toLocaleString();
     const magicText = round === 'final'
       ? `A magical cup final at ${stadium.name} in front of ${stadiumCapStr} roaring supporters!`
@@ -1605,7 +1628,10 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     }
   };
 
-  const stadium = currentStadium || (opponent ? getStadiumInfo(opponent.name, round, isDe, cupRun.id, effectiveCountry, clubsDb) : { name: 'Stadium', capacity: 45000 });
+  const stadium =
+    round === 'final'
+      ? currentStadium || (opponent ? getStadiumInfo(opponent.name, round, isDe, cupRun.id, effectiveCountry, clubsDb) : { name: 'Stadium', capacity: 45000 })
+      : userHomeStadium;
 
   const liveBrand = useMemo(
     () =>
@@ -2082,12 +2108,17 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 color: opponent.color,
                 logo: opponent.logo,
                 fallbackLogo: opponent.fallbackLogo,
+                country: opponent.country,
+                tier: opponent.tier,
+                stadium: opponent.stadium,
+                isReserve: opponent.isReserve,
               }}
-              isHomeMatch={false}
+              isHomeMatch={round !== 'final'}
               isFinal={round === 'final'}
               isDerby={Boolean(opponent.isDerby)}
               isModActive={Boolean(isModActive)}
-              stadiumOverride={stadium}
+              activeSponsorName={recentSponsorName}
+              stadiumOverride={round === 'final' ? stadium : null}
               minute={matchMinute}
               endMinute={liveEndMinute}
               userGoals={isShootout && regularScore ? regularScore.me : liveScore.me}

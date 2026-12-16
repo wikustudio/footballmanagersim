@@ -231,9 +231,10 @@ test('All 18 English Premier League Tier 1 clubs + 12 historic EFL cathedrals re
     resolveIconicClubStadium({ id: 817, country: 'ENG', name: 'FC United of Manchester', stadium: 4400, tier: 7 }),
     null
   );
+  // Birmingham City now resolves to its own St Andrew's blueprint (never Aston Villa's Villa Park)
   assert.equal(
-    resolveIconicClubStadium({ id: 737, country: 'ENG', name: 'Birmingham City', stadium: 29409, tier: 2 }),
-    null
+    resolveIconicClubStadium({ id: 737, country: 'ENG', name: 'Birmingham City', stadium: 29409, tier: 2 })?.id,
+    'st_andrews_birmingham'
   );
 });
 

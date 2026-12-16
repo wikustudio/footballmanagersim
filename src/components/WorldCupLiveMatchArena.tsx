@@ -12,11 +12,13 @@ import { StadiumBowl3D } from './StadiumBowl3D';
 import { ShootoutChoreographyState } from '../engine/liveSimVisualEngine';
 import {
   WorldCupVenueStage,
+  buildWorldCupAwayClubPreview,
   computeWorldCupAttendance,
   formatStadiumStyleLabel,
   getWorldCupMatchVenue,
   inferWorldCupVenueStage,
   mapWorldCupDirectiveToTactic,
+  resolveWorldCupShootoutGoalSide,
 } from '../engine/worldCupStadiums';
 
 export interface WorldCupLiveEvent {
@@ -148,6 +150,11 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
       fanBase: venue.capacity,
     }),
     [team.name, team.color, team.ovr, effectiveUserOvr, venue.capacity, venue.name, venue.stadiumStyle, hostNation.code, year]
+  );
+
+  const syntheticAwayClub = useMemo<Club>(
+    () => buildWorldCupAwayClubPreview(opponent, venue.capacity, year ?? 2026),
+    [opponent.name, opponent.code, opponent.color, opponent.ovr, venue.capacity, year]
   );
 
   const tacticLabel = useMemo(
@@ -605,6 +612,8 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
           subTick={phase === 'shootout' ? kickIndex : Math.floor(minute / 6)}
           opponentName={opponent.name}
           opponentColor={opponent.color || '#DC2626'}
+          opponentClub={syntheticAwayClub}
+          userOvr={Math.max(1, effectiveUserOvr || team.ovr || 80)}
           userGoals={liveUserGoals}
           oppGoals={liveOppGoals}
           tacticLabel={tacticLabel}
@@ -620,9 +629,10 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
           }
           forcedGoalSide={
             phase === 'shootout'
-              ? shootoutViewState.currentKick?.scored
-                ? shootoutViewState.currentKick.taker
-                : null
+              ? resolveWorldCupShootoutGoalSide(
+                  shootoutViewState.currentKick?.taker,
+                  shootoutViewState.currentKick?.scored
+                )
               : goalBanner
               ? goalBanner.forUser
                 ? 'home'

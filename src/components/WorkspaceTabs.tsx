@@ -1138,14 +1138,18 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           data-testid="center-match-card"
         >
             {(() => {
-              const liveUserRow = liveStandings.find((r) => r.isUser);
+              const liveUserIdx = liveStandings.findIndex((r) => r.isUser);
+              const liveUserRow = liveUserIdx >= 0 ? liveStandings[liveUserIdx] : undefined;
+              const liveUserRank = liveUserIdx >= 0 ? liveUserIdx + 1 : undefined;
               const userRec =
                 playedMatchdays > 0 || Boolean(state.pendingSeasonFinishData)
                   ? liveUserRow
                     ? `${liveUserRow.w}–${liveUserRow.d}–${liveUserRow.l}`
                     : `${snapshotStats.w}–${snapshotStats.d}–${snapshotStats.l}`
                   : '0–0–0';
-              const oppRow = liveStandings.find((r) => r.id === previewOpponent.id);
+              const oppIdx = liveStandings.findIndex((r) => r.id === previewOpponent.id);
+              const oppRow = oppIdx >= 0 ? liveStandings[oppIdx] : undefined;
+              const liveOppRank = oppIdx >= 0 ? oppIdx + 1 : undefined;
               const oppRec =
                 playedMatchdays > 0 && oppRow ? `${oppRow.w}–${oppRow.d}–${oppRow.l}` : '0–0–0';
 
@@ -1226,6 +1230,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     opponentName={previewOpponent.name}
                     opponentColor={previewOpponent.color}
                     opponentClub={previewOpponent}
+                    userOvr={state.club.ovr ?? state.club.baseOvr}
+                    userRank={liveUserRank}
+                    oppRank={liveOppRank}
+                    leagueTeamCount={liveStandings.length || 18}
                     userGoals={currentOutcome?.userGoals ?? 0}
                     oppGoals={currentOutcome?.oppGoals ?? 0}
                     userRecord={userRec}

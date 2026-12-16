@@ -5,9 +5,11 @@ import {
   abbreviateClubCode,
   buildClubShootoutSequence,
   computeClubLiveTelemetry,
+  resolveClubLiveSponsorName,
   resolveClubMatchVenueConfig,
   resolveSupercupNeutralVenue,
 } from '../engine/clubLiveArenaHelpers';
+import { resolveWorldCupVenueHardware } from '../engine/worldCupStadiums';
 import { Club, GameState } from '../types';
 
 const makeClub = (overrides: Partial<Club> = {}): Club =>
@@ -397,5 +399,224 @@ describe('clubLiveArenaHelpers', () => {
     expect(homeDerbyNights).toBeGreaterThanOrEqual(2);
     expect(awayPlayoffDays).toBeGreaterThanOrEqual(8);
     expect(awayPlayoffNights).toBeGreaterThanOrEqual(4);
+  });
+
+  it('mirrors the exact current user venue for Home Cup Run ties (preserving auto hardware, custom colors, blueprint, iconic name, and ultras standing)', () => {
+    const dortmund = makeClub({
+      id: 2,
+      name: 'Prussia Dortmund',
+      country: 'GER',
+      tier: 1,
+      stadium: 81365,
+      stadiumName: undefined,
+      stadiumStyle: undefined,
+    });
+    const uncustomizedGs = {
+      year: 2026,
+      stadiumPolicy: 'balanced',
+      vipHospitality: false,
+    } as unknown as GameState;
+
+    const homeCupDefault = resolveClubMatchVenueConfig({
+      club: dortmund,
+      gameState: uncustomizedGs,
+      opponentName: 'Bavaria München',
+      isHomeMatch: true,
+      isFinal: false,
+      competitionId: 'dfb',
+    });
+
+    expect(homeCupDefault.useClubIdentity).toBe(true);
+    expect(homeCupDefault.name).toBe('Westfalenstadion');
+    expect(homeCupDefault.capacity).toBe(81365);
+    expect(homeCupDefault.explicitStadiumStyle).toBeUndefined();
+    expect(homeCupDefault.roofType).toBe('auto');
+    expect(homeCupDefault.floodlightType).toBe('auto');
+    expect(homeCupDefault.scoreboardType).toBe('auto');
+    expect(homeCupDefault.pitchDesignId).toBe('emerald_stripe');
+    expect(homeCupDefault.ultrasStandingSection).toBeUndefined();
+    expect(homeCupDefault.vipHospitalityActive).toBe(false);
+
+    const customizedGs = makeGameState({
+      stadiumBlueprintId: 'eu_victorian_brick_box',
+      stadiumColor: '#1E3A8A',
+      stadiumSecondaryColor: '#FACC15',
+      stadiumSeatPattern: 'confetti',
+      stadiumRoofType: 'cable_tension',
+      stadiumFloodlightType: 'halo_paddles',
+      stadiumScoreboardType: 'ribbon_wall',
+      pitchDesign: 'club_heritage',
+      ultrasStandingSection: true,
+      stadiumPolicy: 'commercial',
+      vipHospitality: false,
+    });
+
+    const homeCupCustom = resolveClubMatchVenueConfig({
+      club: makeClub({ id: 48, name: 'SpVgg Unterhaching', country: 'GER', tier: 3, stadium: 32500, stadiumName: undefined, stadiumStyle: undefined }),
+      gameState: customizedGs,
+      opponentName: 'FC Bayern München',
+      isHomeMatch: true,
+      isFinal: false,
+      competitionId: 'dfb',
+    });
+
+    expect(homeCupCustom.useClubIdentity).toBe(true);
+    expect(homeCupCustom.capacity).toBe(32500);
+    expect(homeCupCustom.stadiumBlueprintId).toBe('eu_victorian_brick_box');
+    expect(homeCupCustom.stadiumColor).toBe('#1E3A8A');
+    expect(homeCupCustom.stadiumSecondaryColor).toBe('#FACC15');
+    expect(homeCupCustom.stadiumSeatPattern).toBe('confetti');
+    expect(homeCupCustom.roofType).toBe('cable_tension');
+    expect(homeCupCustom.floodlightType).toBe('halo_paddles');
+    expect(homeCupCustom.scoreboardType).toBe('ribbon_wall');
+    expect(homeCupCustom.pitchDesignId).toBe('club_heritage');
+    expect(homeCupCustom.ultrasStandingSection).toBe(true);
+    expect(homeCupCustom.vipHospitalityActive).toBe(true);
+
+    // Contract check: CupRunModal uses user home stadium for QF/SF and neutral override only for finals,
+    // and ClubLiveMatchArena forwards stadiumColor & stadiumSecondaryColor to StadiumBowl3D.
+    const cupSrc = fs.readFileSync(path.resolve('src/components/CupRunModal.tsx'), 'utf8');
+    const arenaSrc = fs.readFileSync(path.resolve('src/components/ClubLiveMatchArena.tsx'), 'utf8');
+    expect(cupSrc).toContain("isHomeMatch={round !== 'final'}");
+    expect(cupSrc).toContain("stadiumOverride={round === 'final' ? stadium : null}");
+    expect(arenaSrc).toContain('stadiumColor={venue.useClubIdentity ? venue.stadiumColor : undefined}');
+    expect(arenaSrc).toContain('stadiumSecondaryColor={venue.useClubIdentity ? venue.stadiumSecondaryColor : undefined}');
+  });
+
+  it('resolves Away Playoff Leg 1 to the real host opponent ground with auto iconic hardware and flips pitch identity cleanly', () => {
+    const userClub = makeClub({
+      id: 48,
+      name: 'SpVgg Unterhaching',
+      country: 'GER',
+      tier: 3,
+      stadium: 15053,
+      color: '#dc2626',
+    });
+    const hostOpponent: Partial<Club> = {
+      id: 19,
+      name: 'FC Schalke 04',
+      country: 'GER',
+      tier: 2,
+      stadium: 62271,
+      color: '#004D9D',
+    };
+    const awayLeg = resolveClubMatchVenueConfig({
+      club: userClub,
+      gameState: makeGameState(),
+      opponentName: 'FC Schalke 04',
+      hostClub: hostOpponent,
+      isHomeMatch: false,
+      isFinal: false,
+      isDecisionDay: true,
+      competitionId: 'promotion_playoff',
+    });
+
+    expect(awayLeg.useClubIdentity).toBe(false);
+    expect(awayLeg.name).toBe('Veltins-Arena');
+    expect(awayLeg.capacity).toBe(62271);
+    expect(awayLeg.roofType).toBe('auto');
+    expect(awayLeg.floodlightType).toBe('auto');
+    expect(awayLeg.scoreboardType).toBe('auto');
+
+    const ddSrc = fs.readFileSync(path.resolve('src/components/DecisionDayModal.tsx'), 'utf8');
+    expect(ddSrc).toContain('name: getEffectiveStadiumName(oppClub, null)');
+    expect(ddSrc).not.toContain('`${oppClub.name} Stadium`');
+  });
+
+  it('defers roofType to auto for iconic neutral Final/World Cup grounds with bespoke roof landmarks while preserving Wembley arch', () => {
+    expect(resolveWorldCupVenueHardware('Wembley Stadium', 'english_box', 90000).roofType).toBe('arch_crown');
+    expect(resolveWorldCupVenueHardware('San Siro', 'continental_bowl', 75923).roofType).toBe('auto');
+    expect(resolveWorldCupVenueHardware('Santiago Bernabéu', 'continental_bowl', 83186).roofType).toBe('auto');
+    expect(resolveWorldCupVenueHardware('Olympiastadion Berlin', 'olympic_track', 74475).roofType).toBe('auto');
+    expect(resolveWorldCupVenueHardware('Anfield', 'english_box', 61276).roofType).toBe('auto');
+  });
+
+  it('enforces behind-closed-doors stadium bans and resolves real sponsor names on home live arenas', () => {
+    const club = makeClub({ id: 2, name: 'Borussia Dortmund', country: 'GER', stadium: 81365 });
+    const bannedState = makeGameState({
+      activeRareStadiumEvent: {
+        id: 'ban_1',
+        type: 'stadium_ban',
+        year: 2026,
+        title: 'Closed-Doors Stadium Ban',
+        badge: 'STADIUM BAN',
+        bannerText: 'CLOSED DOORS',
+        summary: 'Disciplinary sanction',
+        triggerReason: 'Pyro incident',
+        tone: 'ban',
+        blocksUltrasOvrBonus: true,
+        emptyCurvaOnly: false,
+        emptyAllStands: true,
+        forceSellout: false,
+        attendanceMultiplier: 0,
+        gateRevenueMultiplier: 0,
+        ovrModifier: 0,
+        moraleDelta: -2,
+      },
+      stadiumNamingRights: {
+        partnerName: 'Apex Aviation',
+        stadiumDisplayName: 'Apex Park',
+        tier: 'global',
+        annualPayoutK: 2000,
+        signingBonusK: 1000,
+        totalYears: 5,
+        yearsLeft: 4,
+        signedYear: 2026,
+      },
+    });
+
+    const venue = resolveClubMatchVenueConfig({
+      club,
+      gameState: bannedState,
+      opponentName: 'RB Leipzig',
+      isHomeMatch: true,
+      isFinal: false,
+      competitionId: 'dfb',
+    });
+
+    expect(venue.attendance).toBe(0);
+    expect(venue.atmosphereTag).toContain('Stadium Ban');
+    expect(venue.subtitle).toContain('Behind Closed Doors');
+
+    expect(resolveClubLiveSponsorName(bannedState, 'NovaBank')).toBe('NovaBank');
+    expect(resolveClubLiveSponsorName(bannedState)).toBe('Apex Aviation');
+    expect(
+      resolveClubLiveSponsorName(
+        makeGameState({
+          club: makeClub({
+            customKit: {
+              home: {
+                pattern: 'solid',
+                collar: 'crew',
+                primaryColor: '#111111',
+                secondaryColor: '#222222',
+                trimColor: '#ffffff',
+                shortsColor: '#111111',
+                socksColor: '#111111',
+                showCrest: true,
+                showSponsor: true,
+                sponsorText: 'Custom Corp',
+              },
+              away: {
+                pattern: 'solid',
+                collar: 'crew',
+                primaryColor: '#ffffff',
+                secondaryColor: '#111111',
+                trimColor: '#111111',
+                shortsColor: '#ffffff',
+                socksColor: '#ffffff',
+                showCrest: true,
+                showSponsor: true,
+              },
+            },
+          }),
+        })
+      )
+    ).toBe('Custom Corp');
+
+    const arenaSrc = fs.readFileSync(path.resolve('src/components/ClubLiveMatchArena.tsx'), 'utf8');
+    expect(arenaSrc).toContain('activeRareStadiumEvent={venue.useClubIdentity ? gameState.activeRareStadiumEvent : null}');
+    expect(arenaSrc).not.toContain('activeSponsors');
+    expect(arenaSrc).not.toContain('if (!venue.useClubIdentity) return null;');
   });
 });

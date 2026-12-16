@@ -117,7 +117,21 @@ describe('liveSimVisualEngine', () => {
     };
     expect(getEffectiveStadiumName(reserveClub, naming)).toBe('Grünwalder Stadion');
     expect(getEffectiveStadiumName(mockClub, naming)).toBe('Apex Arena');
-    expect(getEffectiveStadiumName(mockClub, null)).toBe('Magdeburg Arena');
+    expect(getEffectiveStadiumName(mockClub, null)).toBe('Avnet Arena (MDCC-Arena)');
+    expect(
+      getEffectiveStadiumName(
+        {
+          id: 99998,
+          name: 'FC Teststadt',
+          tier: 3,
+          baseOvr: 64,
+          color: '#224466',
+          stadium: 8500,
+          country: 'GER',
+        },
+        null
+      )
+    ).toBe('Teststadt Arena');
   });
 
   it('derives accessible secondary/text colors from club primary hex', () => {

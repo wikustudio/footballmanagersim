@@ -49,6 +49,8 @@ import {
 import { buildStadiumExterior3D } from './stadiumExterior3D';
 import {
   ArenaMediaLevel,
+  type AwayCurvaProfile,
+  type ClubCurvaScaleContext,
   CrowdSection,
   FAN_3D_METRICS,
   GoalCelebrationSide,
@@ -59,6 +61,7 @@ import {
   StadiumSeatLayoutBuffers,
   type UltraSecurityDeployment,
   buildStadiumSeatLayout,
+  computeAwayCurvaProfile,
   computePyroBurstEnvelope,
   computeStadiumDimensions3D,
   computeUltraSecurityDeployment,
@@ -66,18 +69,21 @@ import {
   computeUltrasSectionTierScale,
   evaluateInstancedFanWave,
   hashDeterministic,
+  isAwayStandingExtraOccupied,
   isFanOnAwaySide,
   isSeatOccupied,
   isStandingExtraOccupied,
   isWorldCupAwayHalfSeat,
   isCommercializedGoalLightShowAllowed,
   resolveArenaMediaLevel,
+  resolveClubCurvaScaleProfile,
   resolveUltraChantPhase,
 } from './stadiumWebGLCrowd';
 import type {
   Player3DRuntimeKinematics,
   TacticalPhilosophy3DProfile,
 } from './match3DSimEngine';
+import { buildGoalNetGeometryBuffers } from './match3DVisualRig';
 import type { MatchdayWeatherType } from './stadiumWeatherEngine';
 import {
   DUSSELDORF_CONFETTI_PALETTE,
@@ -143,6 +149,8 @@ export interface StadiumWebGLLiveCrowdState {
   matchdaySpreadSeed?: number;
   worldCupMode?: WorldCupAtmosphereConfig;
   rareStadiumEvent?: ActiveRareStadiumEvent | null;
+  /** Visiting club context driving authentic country/tier/club-scaled Away Curva presence. */
+  awayClub?: (ClubCurvaScaleContext & { stadiumPolicy?: string }) | null;
 }
 
 export interface WavingFlagHandle {
@@ -159,6 +167,7 @@ export interface PyroEmitterSpec {
   z: number;
   isAway: boolean;
   isUltrasOnly?: boolean;
+  awayPyroOrdinal?: number;
   phase: number;
   color: THREE.Color;
 }
@@ -170,6 +179,8 @@ export interface Player3DHandle {
   shorts: THREE.Mesh;
   leftLegPivot: THREE.Group;
   rightLegPivot: THREE.Group;
+  leftKneePivot: THREE.Group;
+  rightKneePivot: THREE.Group;
   leftArmPivot: THREE.Group;
   rightArmPivot: THREE.Group;
   head: THREE.Mesh;
@@ -188,6 +199,40 @@ export interface Player3DHandle {
   sockMat: THREE.MeshToonMaterial;
 }
 
+export interface TouchlineActor3DHandle {
+  group: THREE.Group;
+  bodyPivot: THREE.Group;
+  leftLegPivot: THREE.Group;
+  rightLegPivot: THREE.Group;
+  leftKneePivot: THREE.Group;
+  rightKneePivot: THREE.Group;
+  leftArmPivot: THREE.Group;
+  rightArmPivot: THREE.Group;
+  head: THREE.Mesh;
+}
+
+export interface Linesman3DHandle extends TouchlineActor3DHandle {
+  flagGroup: THREE.Group;
+  flagCloth: THREE.Mesh;
+}
+
+export interface Coach3DHandle extends TouchlineActor3DHandle {
+  side: 'home' | 'away';
+  tieMat: THREE.MeshToonMaterial;
+}
+
+export interface FourthOfficial3DHandle extends TouchlineActor3DHandle {
+  boardGroup: THREE.Group;
+}
+
+export interface WarmupSub3DHandle extends TouchlineActor3DHandle {
+  side: 'home' | 'away';
+  bibMat: THREE.MeshToonMaterial;
+  sleeveMat: THREE.MeshToonMaterial;
+  shortsMat: THREE.MeshToonMaterial;
+  sockMat: THREE.MeshToonMaterial;
+}
+
 export interface StadiumWebGLSceneRig {
   dims: StadiumDimensions3D;
   layout: StadiumSeatLayoutBuffers;
@@ -195,6 +240,7 @@ export interface StadiumWebGLSceneRig {
   occupiedFlags: Uint8Array;
   occupiedIndices: Int32Array;
   occupiedCount: number;
+  awayStandingCount: number;
   occupiedScarfIndices: Int32Array;
   occupiedScarfCount: number;
   // Core lights & environment refs for zero-teardown Day/Night updates
@@ -228,11 +274,15 @@ export interface StadiumWebGLSceneRig {
   jumbotronCanvas: HTMLCanvasElement;
   jumbotronCtx: CanvasRenderingContext2D | null;
   jumbotronTexture: THREE.CanvasTexture;
-  // Live 11v11 3D players + referee + ball + shot arc + goal nets + lawn mower
+  // Live 11v11 3D players + referee + touchline officials/coaches/subs + ball + shot arc + goal nets + lawn mower
   playersGroup: THREE.Group;
   homePlayers: Player3DHandle[];
   awayPlayers: Player3DHandle[];
   referee: Player3DHandle;
+  linesmen: [Linesman3DHandle, Linesman3DHandle];
+  coaches: [Coach3DHandle, Coach3DHandle];
+  fourthOfficial: FourthOfficial3DHandle;
+  warmupSubs: WarmupSub3DHandle[];
   ballGroup: THREE.Group;
   ballMesh: THREE.Mesh;
   ballShadow: THREE.Mesh;
@@ -297,6 +347,7 @@ export interface StadiumWebGLSceneRig {
   exteriorAmenityCount: number;
   getActiveExteriorWalkerCount: () => number;
   getSecurityDeployment: () => UltraSecurityDeployment;
+  getAwayCurvaProfile: () => AwayCurvaProfile;
   dispose: () => void;
 }
 
@@ -429,7 +480,7 @@ function createPitchTexture(
   ctx.fillStyle = sheen;
   ctx.fillRect(0, 0, w, h);
 
-  // Regulation crisp white pitch markings
+  // Regulation crisp white pitch markings (exported inset ratios match 3D goal & corner placement!)
   const padX = 28;
   const padY = 24;
   const fw = w - padX * 2;
@@ -437,6 +488,8 @@ function createPitchTexture(
   ctx.strokeStyle = 'rgba(255,255,255,0.95)';
   ctx.fillStyle = 'rgba(255,255,255,0.95)';
   ctx.lineWidth = 4.2;
+  ctx.lineJoin = 'miter';
+  ctx.lineCap = 'butt';
 
   // Outer touchlines & goal lines
   ctx.strokeRect(padX, padY, fw, fh);
@@ -463,6 +516,8 @@ function createPitchTexture(
   const sixH = fh * 0.27;
   const penSpotOff = fw * 0.106;
   const penArcR = centerR * 0.94;
+  // Exact geometric intersection angle so the penalty D-arc meets the vertical penalty box edge flush with zero gap
+  const penArcAngle = Math.acos(Math.min(0.99, Math.max(0.05, (penW - penSpotOff) / penArcR)));
 
   // Left penalty area
   ctx.strokeRect(padX, h / 2 - penH / 2, penW, penH);
@@ -471,7 +526,7 @@ function createPitchTexture(
   ctx.arc(padX + penSpotOff, h / 2, 4.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(padX + penSpotOff, h / 2, penArcR, -0.64, 0.64);
+  ctx.arc(padX + penSpotOff, h / 2, penArcR, -penArcAngle, penArcAngle);
   ctx.stroke();
 
   // Right penalty area
@@ -481,7 +536,7 @@ function createPitchTexture(
   ctx.arc(w - padX - penSpotOff, h / 2, 4.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(w - padX - penSpotOff, h / 2, penArcR, Math.PI - 0.64, Math.PI + 0.64);
+  ctx.arc(w - padX - penSpotOff, h / 2, penArcR, Math.PI - penArcAngle, Math.PI + penArcAngle);
   ctx.stroke();
 
   // Corner arcs
@@ -1210,6 +1265,56 @@ function createAwayBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+/**
+ * Generates a white-base Away Curva Two-Stick Banner ("Doppelhalter") texture
+ * that tints instantly via material.color in updateAwayTeamColors() without rebuilding textures.
+ */
+function createAwayTwoStickTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 192;
+  canvas.height = 144;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    return tex;
+  }
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, 192, 144);
+
+  // Clean vertical side bands + tonal dark Ultras footer bar
+  ctx.fillStyle = 'rgba(15,23,42,0.22)';
+  ctx.fillRect(0, 0, 28, 144);
+  ctx.fillRect(164, 0, 28, 144);
+  ctx.fillStyle = 'rgba(15,23,42,0.58)';
+  ctx.fillRect(0, 114, 192, 30);
+
+  // Crisp stitched white border
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 188, 140);
+
+  // Central supporters crest shield outline
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.beginPath();
+  ctx.moveTo(96, 20);
+  ctx.lineTo(132, 54);
+  ctx.lineTo(96, 94);
+  ctx.lineTo(60, 54);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(15,23,42,0.42)';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createEtfeDiamondTexture(accentHex: string): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -1484,34 +1589,172 @@ function paintJumbotron(
   texture.needsUpdate = true;
 }
 
+function createGoalNetTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, size, size);
+    const cells = 4;
+    const step = size / cells;
+
+    // Subtle soft shadow behind twine for contrast against both bright sun and dark stands
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.30)';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    for (let i = 0; i <= cells; i++) {
+      const p = i * step;
+      ctx.moveTo(p + 1.5, 0);
+      ctx.lineTo(p + 1.5, size);
+      ctx.moveTo(0, p + 1.5);
+      ctx.lineTo(size, p + 1.5);
+    }
+    ctx.stroke();
+
+    // Crisp woven white nylon stadium twine
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.lineWidth = 4.6;
+    ctx.beginPath();
+    for (let i = 0; i <= cells; i++) {
+      const p = i * step;
+      ctx.moveTo(p, 0);
+      ctx.lineTo(p, size);
+      ctx.moveTo(0, p);
+      ctx.lineTo(size, p);
+    }
+    ctx.stroke();
+
+    // Subtle knotted mesh intersections
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.98)';
+    for (let r = 0; r <= cells; r++) {
+      for (let c = 0; c <= cells; c++) {
+        ctx.beginPath();
+        ctx.arc(c * step, r * step, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function buildGoalAssembly(
   matPost: THREE.Material,
+  matStanchion: THREE.Material,
   matNet: THREE.Material,
   xSign: -1 | 1,
-  pitchHalfX: number
+  pitchHalfX: number,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T
 ): { group: THREE.Group; netBox: THREE.Mesh } {
   const g = new THREE.Group();
-  const goalW = 3.45;
-  const goalH = 1.52;
-  const goalD = 1.25;
-  const postR = 0.06;
+  const goalW = 3.55;
+  const goalH = 1.56;
+  const topD = 0.94;
+  const bottomD = 1.48;
+  const postR = 0.064;
+  const stanchionR = 0.032;
+  const halfW = goalW * 0.5;
 
-  const postGeo = new THREE.CylinderGeometry(postR, postR, goalH, 6);
-  const barGeo = new THREE.CylinderGeometry(postR, postR, goalW, 6);
+  // Smooth cylindrical aluminum goalposts, crossbar & welded top corner knuckles
+  const postGeo = trackGeo(new THREE.CylinderGeometry(postR, postR, goalH, 12));
+  const barGeo = trackGeo(new THREE.CylinderGeometry(postR, postR, goalW, 12));
+  const cornerGeo = trackGeo(new THREE.SphereGeometry(postR * 1.06, 10, 8));
 
   const leftPost = new THREE.Mesh(postGeo, matPost);
-  leftPost.position.set(0, goalH / 2, -goalW / 2);
+  leftPost.position.set(0, goalH / 2, -halfW);
   const rightPost = new THREE.Mesh(postGeo, matPost);
-  rightPost.position.set(0, goalH / 2, goalW / 2);
+  rightPost.position.set(0, goalH / 2, halfW);
   const crossbar = new THREE.Mesh(barGeo, matPost);
   crossbar.rotation.x = Math.PI / 2;
   crossbar.position.set(0, goalH, 0);
 
-  // Net volume (clean translucent white cage behind goal line)
-  const netBox = new THREE.Mesh(new THREE.BoxGeometry(goalD, goalH - 0.04, goalW - 0.04), matNet);
-  netBox.position.set(xSign * (goalD / 2), goalH / 2, 0);
+  const leftCorner = new THREE.Mesh(cornerGeo, matPost);
+  leftCorner.position.set(0, goalH, -halfW);
+  const rightCorner = new THREE.Mesh(cornerGeo, matPost);
+  rightCorner.position.set(0, goalH, halfW);
 
-  g.add(leftPost, rightPost, crossbar, netBox);
+  // Authentic pro-stadium rear stanchions, roof support arms, sloped back stays & ground anchor frame
+  const roofArmGeo = trackGeo(new THREE.CylinderGeometry(stanchionR, stanchionR, topD, 8));
+  const groundSideGeo = trackGeo(new THREE.CylinderGeometry(stanchionR, stanchionR, bottomD, 8));
+  const backGroundBarGeo = trackGeo(new THREE.CylinderGeometry(stanchionR, stanchionR, goalW, 8));
+  const backTopBarGeo = trackGeo(new THREE.CylinderGeometry(stanchionR * 0.85, stanchionR * 0.85, goalW, 8));
+
+  const strutMeshes: THREE.Mesh[] = [];
+  for (const zSide of [-1, 1] as const) {
+    const zPos = zSide * halfW;
+    // Top roof bracket arm
+    const roofArm = new THREE.Mesh(roofArmGeo, matStanchion);
+    roofArm.rotation.z = Math.PI / 2;
+    roofArm.position.set(xSign * (topD * 0.5), goalH - 0.02, zPos);
+    strutMeshes.push(roofArm);
+
+    // Bottom side ground bar
+    const groundSide = new THREE.Mesh(groundSideGeo, matStanchion);
+    groundSide.rotation.z = Math.PI / 2;
+    groundSide.position.set(xSign * (bottomD * 0.5), 0.025, zPos);
+    strutMeshes.push(groundSide);
+
+    // Sloped rear stay from top stanchion corner down to rear ground corner
+    const rearStay = createStrutBetween(
+      new THREE.Vector3(xSign * topD, goalH - 0.02, zPos),
+      new THREE.Vector3(xSign * bottomD, 0.025, zPos),
+      stanchionR,
+      matStanchion
+    );
+    trackGeo(rearStay.geometry);
+    strutMeshes.push(rearStay);
+
+    // Outer stadium tension pole behind back corners (clean European top-flight look)
+    const tensionPole = createStrutBetween(
+      new THREE.Vector3(xSign * (bottomD + 0.24), 0.0, zPos * 1.03),
+      new THREE.Vector3(xSign * (topD + 0.14), goalH + 0.14, zPos * 1.03),
+      stanchionR * 0.72,
+      matStanchion
+    );
+    trackGeo(tensionPole.geometry);
+    strutMeshes.push(tensionPole);
+  }
+
+  // Rear bottom & top horizontal net tension bars
+  const backGroundBar = new THREE.Mesh(backGroundBarGeo, matStanchion);
+  backGroundBar.rotation.x = Math.PI / 2;
+  backGroundBar.position.set(xSign * bottomD, 0.025, 0);
+  const backTopBar = new THREE.Mesh(backTopBarGeo, matStanchion);
+  backTopBar.rotation.x = Math.PI / 2;
+  backTopBar.position.set(xSign * topD, goalH - 0.02, 0);
+  strutMeshes.push(backGroundBar, backTopBar);
+
+  // Open-front 4-panel tapered woven goal net BufferGeometry (Back + Roof + Left/Right Sides)
+  const netBuffers = buildGoalNetGeometryBuffers(
+    goalW - 0.05,
+    goalH - 0.02,
+    topD,
+    bottomD,
+    xSign
+  );
+  const netGeo = trackGeo(new THREE.BufferGeometry());
+  netGeo.setAttribute('position', new THREE.BufferAttribute(netBuffers.positions, 3));
+  netGeo.setAttribute('uv', new THREE.BufferAttribute(netBuffers.uvs, 2));
+  netGeo.setIndex(new THREE.BufferAttribute(netBuffers.indices, 1));
+  netGeo.computeVertexNormals();
+
+  const netBox = new THREE.Mesh(netGeo, matNet);
+  netBox.renderOrder = 3;
+  netBox.userData = {
+    basePositions: netBuffers.basePositions,
+    pinWeights: netBuffers.pinWeights,
+    xSign,
+    isDirty: false,
+  };
+
+  g.add(leftPost, rightPost, crossbar, leftCorner, rightCorner, ...strutMeshes, netBox);
   g.position.set(xSign * pitchHalfX, 0.02, 0);
   return { group: g, netBox };
 }
@@ -1541,23 +1784,13 @@ function buildCompositePlayer3D(
   skinHex: string,
   toonGrad: THREE.DataTexture,
   trackMat: <T extends THREE.Material>(m: T) => T,
-  sharedGeos: {
-    shadow: THREE.CircleGeometry;
-    groundRingOuter: THREE.RingGeometry;
-    groundRingInner: THREE.RingGeometry;
-    leg: THREE.BoxGeometry;
-    boot: THREE.BoxGeometry;
-    shorts: THREE.BoxGeometry;
-    torso: THREE.BoxGeometry;
-    arm: THREE.BoxGeometry;
-    head: THREE.SphereGeometry;
-    hair: THREE.SphereGeometry;
-  },
+  sharedGeos: SharedPlayerGeos,
   shadowMat: THREE.MeshBasicMaterial,
   groundRingOuterMat: THREE.MeshBasicMaterial,
   groundRingInnerMat: THREE.MeshBasicMaterial,
   hairMat: THREE.MeshToonMaterial,
-  bootMat: THREE.MeshToonMaterial
+  bootMat: THREE.MeshToonMaterial,
+  bootSoleMat: THREE.MeshToonMaterial
 ): Player3DHandle {
   const group = new THREE.Group();
   const bodyPivot = new THREE.Group();
@@ -1618,26 +1851,44 @@ function buildCompositePlayer3D(
   groundRingInner.rotation.x = -Math.PI / 2;
   groundRingInner.position.y = 0.044;
 
-  // Articulated Left & Right Legs (pivoted at hips y = 0.32)
+  // Two-Segment Articulated Left & Right Legs (Hip Pivot at y = 0.36 -> Knee Pivot at y = -0.175)
   const leftLegPivot = new THREE.Group();
-  leftLegPivot.position.set(-0.095, 0.32, 0);
-  const leftLeg = new THREE.Mesh(sharedGeos.leg, sockMat);
-  leftLeg.position.y = -0.15;
+  leftLegPivot.position.set(-0.095, 0.36, 0);
+  const leftThigh = new THREE.Mesh(sharedGeos.thighCuff, shortsMat);
+  leftThigh.position.y = -0.05;
+  const leftKneeCap = new THREE.Mesh(sharedGeos.kneeJoint, skinMat);
+  leftKneeCap.position.y = -0.138;
+  const leftKneePivot = new THREE.Group();
+  leftKneePivot.position.set(0, -0.175, 0);
+  const leftShin = new THREE.Mesh(sharedGeos.shin, sockMat);
+  leftShin.position.y = -0.075;
   const leftBoot = new THREE.Mesh(sharedGeos.boot, bootMat);
-  leftBoot.position.set(0, -0.29, 0.035);
-  leftLegPivot.add(leftLeg, leftBoot);
+  leftBoot.position.set(0, -0.155, 0.036);
+  const leftBootSole = new THREE.Mesh(sharedGeos.bootSole, bootSoleMat);
+  leftBootSole.position.set(0, -0.186, 0.036);
+  leftKneePivot.add(leftShin, leftBoot, leftBootSole);
+  leftLegPivot.add(leftThigh, leftKneeCap, leftKneePivot);
 
   const rightLegPivot = new THREE.Group();
-  rightLegPivot.position.set(0.095, 0.32, 0);
-  const rightLeg = new THREE.Mesh(sharedGeos.leg, sockMat);
-  rightLeg.position.y = -0.15;
+  rightLegPivot.position.set(0.095, 0.36, 0);
+  const rightThigh = new THREE.Mesh(sharedGeos.thighCuff, shortsMat);
+  rightThigh.position.y = -0.05;
+  const rightKneeCap = new THREE.Mesh(sharedGeos.kneeJoint, skinMat);
+  rightKneeCap.position.y = -0.138;
+  const rightKneePivot = new THREE.Group();
+  rightKneePivot.position.set(0, -0.175, 0);
+  const rightShin = new THREE.Mesh(sharedGeos.shin, sockMat);
+  rightShin.position.y = -0.075;
   const rightBoot = new THREE.Mesh(sharedGeos.boot, bootMat);
-  rightBoot.position.set(0, -0.29, 0.035);
-  rightLegPivot.add(rightLeg, rightBoot);
+  rightBoot.position.set(0, -0.155, 0.036);
+  const rightBootSole = new THREE.Mesh(sharedGeos.bootSole, bootSoleMat);
+  rightBootSole.position.set(0, -0.186, 0.036);
+  rightKneePivot.add(rightShin, rightBoot, rightBootSole);
+  rightLegPivot.add(rightThigh, rightKneeCap, rightKneePivot);
 
   // Athletic Shorts & Sculpted Jersey Torso
   const shorts = new THREE.Mesh(sharedGeos.shorts, shortsMat);
-  shorts.position.y = 0.40;
+  shorts.position.y = 0.42;
 
   const torso = new THREE.Mesh(sharedGeos.torso, jerseyMat);
   torso.position.y = 0.72;
@@ -1673,6 +1924,8 @@ function buildCompositePlayer3D(
     shorts,
     leftLegPivot,
     rightLegPivot,
+    leftKneePivot,
+    rightKneePivot,
     leftArmPivot,
     rightArmPivot,
     head,
@@ -1690,6 +1943,481 @@ function buildCompositePlayer3D(
     shortsMat,
     sockMat,
   };
+}
+
+function createCheckeredFlagTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#FACC15';
+    ctx.fillRect(0, 0, 64, 64);
+    ctx.fillStyle = '#F97316';
+    ctx.fillRect(0, 0, 32, 32);
+    ctx.fillRect(32, 32, 32, 32);
+    ctx.strokeStyle = 'rgba(15,23,42,0.28)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 62, 62);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  return tex;
+}
+
+function createLedSubBoardTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d');
+  if (ctx) {
+    ctx.fillStyle = '#090D16';
+    ctx.fillRect(0, 0, 128, 64);
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(3, 3, 122, 58);
+    ctx.font = 'bold 34px monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#EF4444';
+    ctx.fillText('11', 36, 34);
+    ctx.fillStyle = '#22C55E';
+    ctx.fillText('17', 92, 34);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+type SharedPlayerGeos = {
+  shadow: THREE.CircleGeometry;
+  groundRingOuter: THREE.RingGeometry;
+  groundRingInner: THREE.RingGeometry;
+  thighCuff: THREE.BoxGeometry;
+  kneeJoint: THREE.BoxGeometry;
+  shin: THREE.BoxGeometry;
+  boot: THREE.BoxGeometry;
+  bootSole: THREE.BoxGeometry;
+  shorts: THREE.BoxGeometry;
+  torso: THREE.BoxGeometry;
+  arm: THREE.BoxGeometry;
+  head: THREE.SphereGeometry;
+  hair: THREE.SphereGeometry;
+};
+
+function buildArticulatedTouchlineBase(
+  torsoMat: THREE.Material,
+  sleeveMat: THREE.Material,
+  shortsMat: THREE.Material,
+  sockMat: THREE.Material,
+  skinHex: string,
+  toonGrad: THREE.DataTexture,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  sharedGeos: SharedPlayerGeos,
+  shadowMat: THREE.MeshBasicMaterial,
+  hairMat: THREE.MeshToonMaterial,
+  bootMat: THREE.MeshToonMaterial
+): TouchlineActor3DHandle {
+  const group = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+
+  const skinMat = trackMat(
+    new THREE.MeshToonMaterial({ color: skinHex, gradientMap: toonGrad })
+  );
+  // Suit trousers (when shortsMat === sockMat) stay trouser-colored across the knee; athletes show skin knee
+  const kneeMat = shortsMat === sockMat ? shortsMat : skinMat;
+
+  // Subtle turf contact shadow only (no broadcast player ring so 11v11 players stay visually distinct)
+  const shadow = new THREE.Mesh(sharedGeos.shadow, shadowMat);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.036;
+
+  const leftLegPivot = new THREE.Group();
+  leftLegPivot.position.set(-0.095, 0.36, 0);
+  const leftThigh = new THREE.Mesh(sharedGeos.thighCuff, shortsMat);
+  leftThigh.position.y = -0.05;
+  const leftKneeCap = new THREE.Mesh(sharedGeos.kneeJoint, kneeMat);
+  leftKneeCap.position.y = -0.138;
+  const leftKneePivot = new THREE.Group();
+  leftKneePivot.position.set(0, -0.175, 0);
+  const leftShin = new THREE.Mesh(sharedGeos.shin, sockMat);
+  leftShin.position.y = -0.075;
+  const leftBoot = new THREE.Mesh(sharedGeos.boot, bootMat);
+  leftBoot.position.set(0, -0.155, 0.036);
+  leftKneePivot.add(leftShin, leftBoot);
+  leftLegPivot.add(leftThigh, leftKneeCap, leftKneePivot);
+
+  const rightLegPivot = new THREE.Group();
+  rightLegPivot.position.set(0.095, 0.36, 0);
+  const rightThigh = new THREE.Mesh(sharedGeos.thighCuff, shortsMat);
+  rightThigh.position.y = -0.05;
+  const rightKneeCap = new THREE.Mesh(sharedGeos.kneeJoint, kneeMat);
+  rightKneeCap.position.y = -0.138;
+  const rightKneePivot = new THREE.Group();
+  rightKneePivot.position.set(0, -0.175, 0);
+  const rightShin = new THREE.Mesh(sharedGeos.shin, sockMat);
+  rightShin.position.y = -0.075;
+  const rightBoot = new THREE.Mesh(sharedGeos.boot, bootMat);
+  rightBoot.position.set(0, -0.155, 0.036);
+  rightKneePivot.add(rightShin, rightBoot);
+  rightLegPivot.add(rightThigh, rightKneeCap, rightKneePivot);
+
+  const shorts = new THREE.Mesh(sharedGeos.shorts, shortsMat);
+  shorts.position.y = 0.42;
+
+  const torso = new THREE.Mesh(sharedGeos.torso, torsoMat);
+  torso.position.y = 0.72;
+
+  const leftArmPivot = new THREE.Group();
+  leftArmPivot.position.set(-0.265, 0.88, 0);
+  const leftArm = new THREE.Mesh(sharedGeos.arm, sleeveMat);
+  leftArm.position.y = -0.15;
+  leftArmPivot.add(leftArm);
+
+  const rightArmPivot = new THREE.Group();
+  rightArmPivot.position.set(0.265, 0.88, 0);
+  const rightArm = new THREE.Mesh(sharedGeos.arm, sleeveMat);
+  rightArm.position.y = -0.15;
+  rightArmPivot.add(rightArm);
+
+  const head = new THREE.Mesh(sharedGeos.head, skinMat);
+  head.position.y = 1.07;
+
+  const hair = new THREE.Mesh(sharedGeos.hair, hairMat);
+  hair.position.set(0, 1.11, -0.02);
+  hair.scale.set(1.03, 0.72, 1.04);
+
+  bodyPivot.add(
+    leftLegPivot,
+    rightLegPivot,
+    shorts,
+    torso,
+    leftArmPivot,
+    rightArmPivot,
+    head,
+    hair
+  );
+  group.add(shadow, bodyPivot);
+
+  return {
+    group,
+    bodyPivot,
+    leftLegPivot,
+    rightLegPivot,
+    leftKneePivot,
+    rightKneePivot,
+    leftArmPivot,
+    rightArmPivot,
+    head,
+  };
+}
+
+function buildLinesman3D(
+  skinHex: string,
+  toonGrad: THREE.DataTexture,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  sharedGeos: SharedPlayerGeos,
+  shadowMat: THREE.MeshBasicMaterial,
+  hairMat: THREE.MeshToonMaterial,
+  bootMat: THREE.MeshToonMaterial,
+  flagStickMat: THREE.MeshToonMaterial,
+  flagClothMat: THREE.MeshBasicMaterial
+): Linesman3DHandle {
+  const shirtMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#FACC15', gradientMap: toonGrad })
+  );
+  const darkMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#0F172A', gradientMap: toonGrad })
+  );
+  const base = buildArticulatedTouchlineBase(
+    shirtMat,
+    shirtMat,
+    darkMat,
+    darkMat,
+    skinHex,
+    toonGrad,
+    trackMat,
+    sharedGeos,
+    shadowMat,
+    hairMat,
+    bootMat
+  );
+
+  const collarBadge = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.14, 0.08, 0.25)),
+    darkMat
+  );
+  collarBadge.position.set(0, 0.89, 0.01);
+  base.bodyPivot.add(collarBadge);
+
+  // Composite Offside Flag attached to Right Hand
+  const flagGroup = new THREE.Group();
+  flagGroup.position.set(0, -0.30, 0.03);
+
+  const stick = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.024, 0.024, 0.68, 6)),
+    flagStickMat
+  );
+  stick.position.set(0, -0.28, 0);
+
+  const flagCloth = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.48, 0.34)),
+    flagClothMat
+  );
+  flagCloth.position.set(0, -0.46, 0.23);
+  flagCloth.rotation.y = Math.PI / 2;
+
+  flagGroup.add(stick, flagCloth);
+  base.rightArmPivot.add(flagGroup);
+
+  return {
+    ...base,
+    flagGroup,
+    flagCloth,
+  };
+}
+
+function buildCoach3D(
+  side: 'home' | 'away',
+  clubAccentHex: string,
+  skinHex: string,
+  toonGrad: THREE.DataTexture,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  sharedGeos: SharedPlayerGeos,
+  shadowMat: THREE.MeshBasicMaterial,
+  hairMat: THREE.MeshToonMaterial,
+  bootMat: THREE.MeshToonMaterial
+): Coach3DHandle {
+  const suitHex = side === 'home' ? '#334155' : '#475569';
+  const suitMat = trackMat(
+    new THREE.MeshToonMaterial({ color: suitHex, gradientMap: toonGrad })
+  );
+  const trouserMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#1E293B', gradientMap: toonGrad })
+  );
+  const shirtWhiteMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#FFFFFF', gradientMap: toonGrad })
+  );
+  const tieMat = trackMat(
+    new THREE.MeshToonMaterial({ color: safeHex(clubAccentHex, '#2563EB'), gradientMap: toonGrad })
+  );
+
+  const base = buildArticulatedTouchlineBase(
+    suitMat,
+    suitMat,
+    trouserMat,
+    trouserMat,
+    skinHex,
+    toonGrad,
+    trackMat,
+    sharedGeos,
+    shadowMat,
+    hairMat,
+    bootMat
+  );
+
+  const shirtFront = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.16, 0.29, 0.032)),
+    shirtWhiteMat
+  );
+  shirtFront.position.set(0, 0.77, 0.115);
+  const tie = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.068, 0.26, 0.038)),
+    tieMat
+  );
+  tie.position.set(0, 0.74, 0.128);
+  base.bodyPivot.add(shirtFront, tie);
+
+  // Tactical clipboard held in left hand (high-contrast white frame + green pitch sheet)
+  const boardMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#E2E8F0', gradientMap: toonGrad })
+  );
+  const pitchSheetMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#22C55E' })
+  );
+  const clipboard = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.22, 0.28, 0.026)),
+    boardMat
+  );
+  clipboard.position.set(0.04, -0.32, 0.10);
+  clipboard.rotation.x = -0.55;
+  const sheet = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.16, 0.22)),
+    pitchSheetMat
+  );
+  sheet.position.set(0, 0, 0.016);
+  clipboard.add(sheet);
+  base.leftArmPivot.add(clipboard);
+
+  return {
+    ...base,
+    side,
+    tieMat,
+  };
+}
+
+function buildFourthOfficial3D(
+  skinHex: string,
+  toonGrad: THREE.DataTexture,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  sharedGeos: SharedPlayerGeos,
+  shadowMat: THREE.MeshBasicMaterial,
+  hairMat: THREE.MeshToonMaterial,
+  bootMat: THREE.MeshToonMaterial,
+  ledBoardTex: THREE.CanvasTexture | null
+): FourthOfficial3DHandle {
+  const officialBlackMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#111827', gradientMap: toonGrad })
+  );
+  const yellowTrimMat = trackMat(
+    new THREE.MeshToonMaterial({ color: '#FACC15', gradientMap: toonGrad })
+  );
+
+  const base = buildArticulatedTouchlineBase(
+    officialBlackMat,
+    officialBlackMat,
+    officialBlackMat,
+    officialBlackMat,
+    skinHex,
+    toonGrad,
+    trackMat,
+    sharedGeos,
+    shadowMat,
+    hairMat,
+    bootMat
+  );
+
+  const trim = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.36, 0.07, 0.23)),
+    yellowTrimMat
+  );
+  trim.position.set(0, 0.88, 0);
+  base.bodyPivot.add(trim);
+
+  const boardGroup = new THREE.Group();
+  boardGroup.position.set(0, 0.72, 0.24);
+  const casing = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.58, 0.32, 0.048)),
+    officialBlackMat
+  );
+  const screenMat = trackMat(
+    new THREE.MeshBasicMaterial(
+      ledBoardTex ? { map: ledBoardTex } : { color: '#22C55E' }
+    )
+  );
+  const frontScreen = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.50, 0.24)),
+    screenMat
+  );
+  frontScreen.position.set(0, 0, 0.028);
+  const backScreen = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(0.50, 0.24)),
+    screenMat
+  );
+  backScreen.position.set(0, 0, -0.026);
+  backScreen.rotation.y = Math.PI;
+
+  boardGroup.add(casing, frontScreen, backScreen);
+  base.bodyPivot.add(boardGroup);
+
+  return {
+    ...base,
+    boardGroup,
+  };
+}
+
+function buildWarmupSub3D(
+  side: 'home' | 'away',
+  teamPrimaryHex: string,
+  teamShortsHex: string,
+  skinHex: string,
+  toonGrad: THREE.DataTexture,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  sharedGeos: SharedPlayerGeos,
+  shadowMat: THREE.MeshBasicMaterial,
+  hairMat: THREE.MeshToonMaterial,
+  bootMat: THREE.MeshToonMaterial
+): WarmupSub3DHandle {
+  const bibMat = trackMat(
+    new THREE.MeshToonMaterial({
+      color: side === 'home' ? '#A3E635' : '#FB923C',
+      gradientMap: toonGrad,
+    })
+  );
+  const sleeveMat = trackMat(
+    new THREE.MeshToonMaterial({ color: safeHex(teamPrimaryHex, '#2563EB'), gradientMap: toonGrad })
+  );
+  const shortsMat = trackMat(
+    new THREE.MeshToonMaterial({ color: safeHex(teamShortsHex, '#FFFFFF'), gradientMap: toonGrad })
+  );
+  const sockMat = trackMat(
+    new THREE.MeshToonMaterial({ color: safeHex(teamPrimaryHex, '#2563EB'), gradientMap: toonGrad })
+  );
+
+  const base = buildArticulatedTouchlineBase(
+    bibMat,
+    sleeveMat,
+    shortsMat,
+    sockMat,
+    skinHex,
+    toonGrad,
+    trackMat,
+    sharedGeos,
+    shadowMat,
+    hairMat,
+    bootMat
+  );
+
+  return {
+    ...base,
+    side,
+    bibMat,
+    sleeveMat,
+    shortsMat,
+    sockMat,
+  };
+}
+
+function buildSeatedDugoutFigure3D(
+  torsoMat: THREE.MeshToonMaterial,
+  shortsMat: THREE.MeshToonMaterial,
+  skinHex: string,
+  toonGrad: THREE.DataTexture,
+  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  sharedGeos: SharedPlayerGeos,
+  hairMat: THREE.MeshToonMaterial
+): THREE.Group {
+  const g = new THREE.Group();
+  const skinMat = trackMat(
+    new THREE.MeshToonMaterial({ color: skinHex, gradientMap: toonGrad })
+  );
+  const thighs = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.32, 0.14, 0.30)),
+    shortsMat
+  );
+  thighs.position.set(0, 0.08, 0.10);
+  const shins = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.28, 0.26, 0.12)),
+    shortsMat
+  );
+  shins.position.set(0, -0.08, 0.24);
+  const torso = new THREE.Mesh(sharedGeos.torso, torsoMat);
+  torso.position.set(0, 0.34, 0);
+  const head = new THREE.Mesh(sharedGeos.head, skinMat);
+  head.position.set(0, 0.67, 0);
+  const hair = new THREE.Mesh(sharedGeos.hair, hairMat);
+  hair.position.set(0, 0.71, -0.02);
+  hair.scale.set(1.02, 0.72, 1.03);
+  g.add(thighs, shins, torso, head, hair);
+  g.scale.setScalar(0.88);
+  return g;
 }
 
 /**
@@ -1752,16 +2480,22 @@ export function buildStadiumWebGLScene(
   );
   const biomePal = getRegionalBiomePalette(regional?.biome);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
+  const clubCurvaContext = {
+    ...config.club,
+    effectiveCapacity: config.capacity,
+  };
   const ultrasTierProfile = computeUltrasSectionTierScale(
     config.club.tier,
     config.worldCupMode?.active,
-    config.stadiumPolicy
+    config.stadiumPolicy,
+    clubCurvaContext
   );
   const layout = buildStadiumSeatLayout(
     dims,
     config.club.tier,
     config.worldCupMode?.active,
-    config.stadiumPolicy
+    config.stadiumPolicy,
+    clubCurvaContext
   );
 
   const resolveStadiumPalette = (rawPrimary?: string, rawSecondary?: string) => {
@@ -2254,28 +2988,37 @@ export function buildStadiumWebGLScene(
   pitchWeatherSheen.visible = false;
   scene.add(pitchWeatherSheen);
 
-  // 3D Goals + Nets
-  const postMat = makeToon('#F8FAFC');
+  // 3D Pro Stadium Goals + Open-Front Woven Nets & Stanchions
+  // Align goalposts & corner flags directly onto the painted white pitch lines (accounting for canvas padX=28/1024, padY=24/680)
+  const paintedGoalLineX = dims.pitchHalfX * (1 - (2 * 28) / 1024);
+  const paintedTouchLineZ = dims.pitchHalfZ * (1 - (2 * 24) / 680);
+  const postMat = makeToon('#FFFFFF');
+  const stanchionMat = makeToon('#CBD5E1');
+  const goalNetTex = createGoalNetTexture();
+  if (goalNetTex) trackTex(goalNetTex);
   const netMat = trackMat(
     new THREE.MeshBasicMaterial({
       color: '#FFFFFF',
+      map: goalNetTex ?? undefined,
       transparent: true,
-      opacity: 0.34,
-      wireframe: true,
+      opacity: goalNetTex ? 0.92 : 0.34,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      alphaTest: goalNetTex ? 0.08 : 0,
     })
   );
-  const homeGoalAsm = buildGoalAssembly(postMat, netMat, -1, dims.pitchHalfX);
-  const awayGoalAsm = buildGoalAssembly(postMat, netMat, 1, dims.pitchHalfX);
+  const homeGoalAsm = buildGoalAssembly(postMat, stanchionMat, netMat, -1, paintedGoalLineX, trackGeo);
+  const awayGoalAsm = buildGoalAssembly(postMat, stanchionMat, netMat, 1, paintedGoalLineX, trackGeo);
   scene.add(homeGoalAsm.group, awayGoalAsm.group);
 
-  // Corner Flags
+  // Corner Flags squarely on the 4 painted corner arcs
   const poleMat = makeToon('#F8FAFC');
   const cornerFlagMat = makeToon(accentPrimary);
   const cornerCoords: Array<[number, number]> = [
-    [-dims.pitchHalfX + 0.15, -dims.pitchHalfZ + 0.15],
-    [dims.pitchHalfX - 0.15, -dims.pitchHalfZ + 0.15],
-    [-dims.pitchHalfX + 0.15, dims.pitchHalfZ - 0.15],
-    [dims.pitchHalfX - 0.15, dims.pitchHalfZ - 0.15],
+    [-paintedGoalLineX, -paintedTouchLineZ],
+    [paintedGoalLineX, -paintedTouchLineZ],
+    [-paintedGoalLineX, paintedTouchLineZ],
+    [paintedGoalLineX, paintedTouchLineZ],
   ];
   const cfPoleGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.9, 5));
   const cfClothGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.22, 0.03));
@@ -2469,17 +3212,40 @@ export function buildStadiumWebGLScene(
   const dugoutRoofMat = makeToon(accentPrimary);
   const dugoutZ = -(dims.pitchHalfZ + 0.96);
   for (const dx of [-4.65, 4.65]) {
-    const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 0.88, 0.14)), dugoutMat);
-    backWall.position.set(dx, 0.44, dugoutZ - 0.42);
-    const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 0.42, 0.62)), dugoutSeatMat);
-    bench.position.set(dx, 0.22, dugoutZ - 0.04);
-    const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.12, 1.08)), dugoutRoofMat);
-    canopy.position.set(dx, 0.92, dugoutZ + 0.04);
-    const sideGlassL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.84, 0.96)), dugoutGlassMat);
-    sideGlassL.position.set(dx - 1.66, 0.44, dugoutZ);
-    const sideGlassR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.84, 0.96)), dugoutGlassMat);
-    sideGlassR.position.set(dx + 1.66, 0.44, dugoutZ);
+    // Human-scale shelter canopy (y = 1.30) giving seated bench players clean headroom under the roof
+    const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.26, 0.14)), dugoutMat);
+    backWall.position.set(dx, 0.63, dugoutZ - 0.42);
+    const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 0.38, 0.62)), dugoutSeatMat);
+    bench.position.set(dx, 0.19, dugoutZ - 0.04);
+    const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.12, 1.12)), dugoutRoofMat);
+    canopy.position.set(dx, 1.30, dugoutZ + 0.06);
+    const sideGlassL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.22, 0.98)), dugoutGlassMat);
+    sideGlassL.position.set(dx - 1.66, 0.63, dugoutZ);
+    const sideGlassR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.22, 0.98)), dugoutGlassMat);
+    sideGlassR.position.set(dx + 1.66, 0.63, dugoutZ);
     scene.add(backWall, bench, canopy, sideGlassL, sideGlassR);
+
+    // Painted White Technical Area box directly in front of each dugout (FIFA Law 1)
+    const techAreaMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F8FAFC' }));
+    const taWidth = 3.20;
+    const taZFront = -(dims.pitchHalfZ + 0.16);
+    const taZBack = -(dims.pitchHalfZ + 0.62);
+    const taDepth = Math.abs(taZBack - taZFront);
+    const taZMid = (taZFront + taZBack) * 0.5;
+    const taLineW = 0.055;
+    const taFront = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taWidth, taLineW)), techAreaMat);
+    taFront.rotation.x = -Math.PI / 2;
+    taFront.position.set(dx, 0.028, taZFront);
+    const taBack = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taWidth, taLineW)), techAreaMat);
+    taBack.rotation.x = -Math.PI / 2;
+    taBack.position.set(dx, 0.028, taZBack);
+    const taLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taLineW, taDepth)), techAreaMat);
+    taLeft.rotation.x = -Math.PI / 2;
+    taLeft.position.set(dx - taWidth * 0.5, 0.028, taZMid);
+    const taRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taLineW, taLineW + taDepth)), techAreaMat);
+    taRight.rotation.x = -Math.PI / 2;
+    taRight.position.set(dx + taWidth * 0.5, 0.028, taZMid);
+    scene.add(taFront, taBack, taLeft, taRight);
   }
 
   // Scrolling Pitchside LED Advertising Boards (split cleanly on North touchline to frame the Player Entrance Tunnel!)
@@ -6991,8 +7757,18 @@ export function buildStadiumWebGLScene(
   const scarfMat = makeToon('#FFFFFF', { map: scarfTex });
 
   const standingExtra = layout.standingExtra;
-  const totalFanCapacity = Math.max(1, layout.count + standingExtra.count);
-  const totalScarfCapacity = Math.max(1, layout.scarfCount + standingExtra.scarfCount);
+  const awayStandingExtra = layout.awayStandingExtra;
+  const homeExtraOffset = layout.count;
+  const awayExtraOffset = layout.count + standingExtra.count;
+  const awayScarfOffset = layout.scarfCount + standingExtra.scarfCount;
+  const totalFanCapacity = Math.max(
+    1,
+    layout.count + standingExtra.count + awayStandingExtra.count
+  );
+  const totalScarfCapacity = Math.max(
+    1,
+    layout.scarfCount + standingExtra.scarfCount + awayStandingExtra.scarfCount
+  );
 
   const seatMesh = new THREE.InstancedMesh(seatGeo, seatMat, Math.max(1, layout.count));
   const fanTorsoMesh = new THREE.InstancedMesh(torsoGeo, torsoMat, totalFanCapacity);
@@ -7140,13 +7916,23 @@ export function buildStadiumWebGLScene(
   dummy.scale.set(0, 0, 0);
   dummy.updateMatrix();
   for (let e = 0; e < standingExtra.count; e++) {
-    const mIdx = layout.count + e;
+    const mIdx = homeExtraOffset + e;
     fanHeadMesh.setColorAt(mIdx, skinColors[standingExtra.skinIndex[e] % skinColors.length]);
     fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
     fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
     const sLocal = standingExtra.seatToScarf[e];
     if (sLocal >= 0) {
       scarfMesh.setMatrixAt(layout.scarfCount + sLocal, dummy.matrix);
+    }
+  }
+  for (let ae = 0; ae < awayStandingExtra.count; ae++) {
+    const mIdx = awayExtraOffset + ae;
+    fanHeadMesh.setColorAt(mIdx, skinColors[awayStandingExtra.skinIndex[ae] % skinColors.length]);
+    fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
+    fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
+    const sLocal = awayStandingExtra.seatToScarf[ae];
+    if (sLocal >= 0) {
+      scarfMesh.setMatrixAt(awayScarfOffset + sLocal, dummy.matrix);
     }
   }
   if (fanHeadMesh.instanceColor) fanHeadMesh.instanceColor.needsUpdate = true;
@@ -7182,10 +7968,12 @@ export function buildStadiumWebGLScene(
 
   scene.add(seatMesh, fanTorsoMesh, fanHeadMesh, scarfMesh);
 
-  const totalFanSlots = layout.count + standingExtra.count;
+  const totalFanSlots = layout.count + standingExtra.count + awayStandingExtra.count;
   const occupiedFlags = new Uint8Array(totalFanSlots);
   const occupiedIndices = new Int32Array(totalFanSlots);
-  const occupiedScarfIndices = new Int32Array(layout.scarfCount + standingExtra.scarfCount);
+  const occupiedScarfIndices = new Int32Array(
+    layout.scarfCount + standingExtra.scarfCount + awayStandingExtra.scarfCount
+  );
   const fanCosRot = new Float32Array(totalFanSlots);
   const fanSinRot = new Float32Array(totalFanSlots);
   for (let i = 0; i < layout.count; i++) {
@@ -7193,8 +7981,12 @@ export function buildStadiumWebGLScene(
     fanSinRot[i] = Math.sin(layout.rotY[i]);
   }
   for (let e = 0; e < standingExtra.count; e++) {
-    fanCosRot[layout.count + e] = Math.cos(standingExtra.rotY[e]);
-    fanSinRot[layout.count + e] = Math.sin(standingExtra.rotY[e]);
+    fanCosRot[homeExtraOffset + e] = Math.cos(standingExtra.rotY[e]);
+    fanSinRot[homeExtraOffset + e] = Math.sin(standingExtra.rotY[e]);
+  }
+  for (let ae = 0; ae < awayStandingExtra.count; ae++) {
+    fanCosRot[awayExtraOffset + ae] = Math.cos(awayStandingExtra.rotY[ae]);
+    fanSinRot[awayExtraOffset + ae] = Math.sin(awayStandingExtra.rotY[ae]);
   }
   // Zero-allocation per-frame kinematics cache shared between torso/head and overhead scarf passes
   const cachedHop = new Float32Array(totalFanSlots);
@@ -7206,6 +7998,7 @@ export function buildStadiumWebGLScene(
   const crowdDummy = new THREE.Object3D();
   crowdDummy.rotation.order = 'YXZ';
   let occupiedCount = 0;
+  let awayStandingOccupiedCount = 0;
   let occupiedScarfCount = 0;
 
   const tempColor = new THREE.Color();
@@ -7222,6 +8015,12 @@ export function buildStadiumWebGLScene(
   let currentAwayEndFill = 0.65;
   let currentWorldCupActive = Boolean(config.worldCupMode?.active);
   let currentWorldCupFinal = Boolean(config.worldCupMode?.isFinal);
+  let currentAwayCurvaProfile: AwayCurvaProfile = computeAwayCurvaProfile({
+    hostCountry: config.club.country,
+    tier: config.club.tier,
+    worldCupActive: Boolean(config.worldCupMode?.active),
+    awayEndFill: 0.65,
+  });
   let lastCrowdState: StadiumWebGLLiveCrowdState | null = null;
 
   // =========================================================================
@@ -7388,7 +8187,19 @@ export function buildStadiumWebGLScene(
     currentWorldCupFinal = Boolean(state.worldCupMode?.isFinal || config.worldCupMode?.isFinal);
     currentAwayEndFill = state.seatProfile.awayEndFill;
 
+    // Resolve authentic country, tier, and visiting-club Away Curva profile for this matchday
+    currentAwayCurvaProfile = computeAwayCurvaProfile({
+      hostCountry: config.club.country,
+      awayClub: state.awayClub,
+      tier: config.club.tier,
+      awayStadiumPolicy: state.awayClub?.stadiumPolicy,
+      isDerby: state.isDerby,
+      worldCupActive: isWC,
+      awayEndFill: state.seatProfile.awayEndFill,
+    });
+
     // Scale security steward cordons up/down in front of Home Ultras & Away Ultras
+    const homeCurvaScale = resolveClubCurvaScaleProfile(clubCurvaContext);
     currentSecurityDeployment = computeUltraSecurityDeployment({
       tier: config.club.tier,
       capacity: config.capacity,
@@ -7400,11 +8211,15 @@ export function buildStadiumWebGLScene(
       rareEventType: rareType,
       homeEndFill: state.seatProfile.homeEndFill,
       awayEndFill: state.seatProfile.awayEndFill,
+      homeCurvaScaleMult: homeCurvaScale.spanMult,
+      awayCurvaScaleMult: currentAwayCurvaProfile.spanFrac,
+      awayCurvaCulture: currentAwayCurvaProfile.culture,
     });
     const activeUltrasProfile = computeUltrasSectionTierScale(
       config.club.tier,
       isWC,
-      state.stadiumPolicy
+      state.stadiumPolicy,
+      clubCurvaContext
     );
     const { homeSlots, awaySlots } = computeUltraSecuritySlots(
       dims,
@@ -7421,13 +8236,25 @@ export function buildStadiumWebGLScene(
     const awayTintCol = awayPriCol.clone().lerp(whiteCol, 0.22);
     const awayDeepCol = awayPriCol.clone().lerp(darkCol, 0.24);
     const showAwaySectionIdentity = !state.emptyBowl && rareType !== 'stadium_ban' && !isWC;
+    const showAwayBanners =
+      showAwaySectionIdentity &&
+      currentAwayCurvaProfile.showFrontBanners &&
+      currentAwayEndFill >= 0.02;
     for (let b = 0; b < awayBannerMeshes.length; b++) {
-      awayBannerMeshes[b].visible = showAwaySectionIdentity && currentAwayEndFill >= 0.02;
+      if (awayBannerMeshes.length === 1) {
+        awayBannerMeshes[b].visible = showAwayBanners;
+        awayBannerMeshes[b].scale.set(currentAwayCurvaProfile.bannerWidthScale, 1, 1);
+      } else {
+        awayBannerMeshes[b].visible =
+          showAwayBanners && (b === 0 || currentAwayCurvaProfile.bannerWidthScale >= 0.66);
+      }
     }
     const spreadSeed = state.matchdaySpreadSeed ?? 0;
 
     occupiedCount = 0;
+    awayStandingOccupiedCount = 0;
     occupiedScarfCount = 0;
+    const standingCurvaMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
 
     for (let i = 0; i < layout.count; i++) {
       const occ = isSeatOccupied(
@@ -7438,7 +8265,8 @@ export function buildStadiumWebGLScene(
         state.emptyBowl,
         spreadSeed,
         isWC,
-        rareType
+        rareType,
+        currentAwayCurvaProfile
       );
       occupiedFlags[i] = occ ? 1 : 0;
 
@@ -7494,7 +8322,10 @@ export function buildStadiumWebGLScene(
       }
       fanTorsoMesh.setColorAt(i, tempColor);
 
-      const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
+      const standMetrics =
+        sec === CrowdSection.AwayEnd && !isWC && currentAwayCurvaProfile.allowAwayStanding
+          ? standingCurvaMetrics
+          : computeStandingFanMetrics(sec, currentUltrasStanding);
       dummy.position.set(layout.x[i], layout.y[i] + standMetrics.torsoOffsetY, layout.z[i]);
       dummy.rotation.set(0, layout.rotY[i], 0);
       dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
@@ -7549,10 +8380,9 @@ export function buildStadiumWebGLScene(
       }
     }
 
-    // Extra dense standing-terrace supporters (active strictly when ultrasStandingSection is ON)
-    const standingCurvaMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
+    // Extra dense standing-terrace Home Curva supporters (active strictly when ultrasStandingSection is ON)
     for (let e = 0; e < standingExtra.count; e++) {
-      const mIdx = layout.count + e;
+      const mIdx = homeExtraOffset + e;
       const occ = isStandingExtraOccupied(
         layout,
         e,
@@ -7646,6 +8476,81 @@ export function buildStadiumWebGLScene(
       }
     }
 
+    // Extra dense standing-terrace Away Curva supporters (active dynamically per country, tier & visiting club)
+    for (let ae = 0; ae < awayStandingExtra.count; ae++) {
+      const mIdx = awayExtraOffset + ae;
+      const occ = isAwayStandingExtraOccupied(
+        layout,
+        ae,
+        state.seatProfile,
+        state.emptyBowl,
+        currentAwayCurvaProfile,
+        spreadSeed,
+        isWC,
+        rareType
+      );
+      occupiedFlags[mIdx] = occ ? 1 : 0;
+
+      if (!occ) {
+        dummy.position.set(awayStandingExtra.x[ae], awayStandingExtra.y[ae], awayStandingExtra.z[ae]);
+        dummy.rotation.set(0, awayStandingExtra.rotY[ae], 0);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
+        fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
+        const sLocal = awayStandingExtra.seatToScarf[ae];
+        if (sLocal >= 0) {
+          scarfMesh.setMatrixAt(awayScarfOffset + sLocal, dummy.matrix);
+        }
+        continue;
+      }
+
+      occupiedIndices[occupiedCount++] = mIdx;
+      awayStandingOccupiedCount += 1;
+      const bucket = awayStandingExtra.colorBucket[ae];
+      if (bucket === 0) tempColor.copy(awayPriCol);
+      else if (bucket === 1) tempColor.copy(awayTintCol);
+      else if (bucket === 2) tempColor.copy(awayDeepCol);
+      else tempColor.copy(ae % 7 === 0 ? whiteCol : awayPriCol);
+      fanTorsoMesh.setColorAt(mIdx, tempColor);
+
+      const hJitter = ((ae * 19) % 11 - 5) * 0.005;
+      dummy.position.set(
+        awayStandingExtra.x[ae],
+        awayStandingExtra.y[ae] + standingCurvaMetrics.torsoOffsetY + hJitter,
+        awayStandingExtra.z[ae]
+      );
+      dummy.rotation.set(0, awayStandingExtra.rotY[ae], 0);
+      dummy.scale.set(standingCurvaMetrics.torsoScaleX, standingCurvaMetrics.torsoScaleY, 1);
+      dummy.updateMatrix();
+      fanTorsoMesh.setMatrixAt(mIdx, dummy.matrix);
+
+      dummy.position.set(
+        awayStandingExtra.x[ae],
+        awayStandingExtra.y[ae] + standingCurvaMetrics.headOffsetY + hJitter,
+        awayStandingExtra.z[ae]
+      );
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      fanHeadMesh.setMatrixAt(mIdx, dummy.matrix);
+
+      const sLocal = awayStandingExtra.seatToScarf[ae];
+      if (sLocal >= 0) {
+        const sGlobal = awayScarfOffset + sLocal;
+        occupiedScarfIndices[occupiedScarfCount++] = sGlobal;
+        scarfMesh.setColorAt(sGlobal, bucket % 2 === 0 ? awayPriCol : awayTintCol);
+        dummy.position.set(
+          awayStandingExtra.x[ae],
+          awayStandingExtra.y[ae] + standingCurvaMetrics.scarfOffsetY + hJitter,
+          awayStandingExtra.z[ae]
+        );
+        dummy.rotation.set(0, awayStandingExtra.rotY[ae], 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        scarfMesh.setMatrixAt(sGlobal, dummy.matrix);
+      }
+    }
+
     fanTorsoMesh.instanceMatrix.needsUpdate = true;
     fanHeadMesh.instanceMatrix.needsUpdate = true;
     scarfMesh.instanceMatrix.needsUpdate = true;
@@ -7680,6 +8585,7 @@ export function buildStadiumWebGLScene(
     }
 
     rig.occupiedCount = occupiedCount;
+    rig.awayStandingCount = awayStandingOccupiedCount;
     rig.occupiedScarfCount = occupiedScarfCount;
   };
 
@@ -7707,19 +8613,63 @@ export function buildStadiumWebGLScene(
         ? Math.max(0, Math.min(1, (Math.abs(ballX) / Math.max(1, dims.pitchHalfX) - 0.36) / 0.54))
         : 0;
 
+    const awayStandingMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
+    const awayChantIntensity = currentAwayCurvaProfile.ultraChantIntensity;
+
     for (let k = 0; k < occupiedCount; k++) {
       const mIdx = occupiedIndices[k];
-      const isExtra = mIdx >= layout.count;
-      const idx = isExtra ? mIdx - layout.count : mIdx;
-      const sec = isExtra ? CrowdSection.HomeCurva : (layout.section[idx] as CrowdSection);
-      const bx = isExtra ? standingExtra.x[idx] : layout.x[idx];
-      const by = isExtra ? standingExtra.y[idx] : layout.y[idx];
-      const bz = isExtra ? standingExtra.z[idx] : layout.z[idx];
-      const rot = isExtra ? standingExtra.rotY[idx] : layout.rotY[idx];
-      const bAngle = isExtra ? standingExtra.bowlAngle[idx] : layout.bowlAngle[idx];
-      const ph = isExtra ? standingExtra.phase[idx] : layout.phase[idx];
-      const fq = isExtra ? standingExtra.freq[idx] : layout.freq[idx];
-      const rf = isExtra ? standingExtra.rowFrac[idx] : layout.rowFrac[idx];
+      const isAwayExtra = mIdx >= awayExtraOffset;
+      const isHomeExtra = !isAwayExtra && mIdx >= homeExtraOffset;
+      const idx = isAwayExtra
+        ? mIdx - awayExtraOffset
+        : isHomeExtra
+        ? mIdx - homeExtraOffset
+        : mIdx;
+      const sec = isAwayExtra
+        ? CrowdSection.AwayEnd
+        : isHomeExtra
+        ? CrowdSection.HomeCurva
+        : (layout.section[idx] as CrowdSection);
+      const bx = isAwayExtra
+        ? awayStandingExtra.x[idx]
+        : isHomeExtra
+        ? standingExtra.x[idx]
+        : layout.x[idx];
+      const by = isAwayExtra
+        ? awayStandingExtra.y[idx]
+        : isHomeExtra
+        ? standingExtra.y[idx]
+        : layout.y[idx];
+      const bz = isAwayExtra
+        ? awayStandingExtra.z[idx]
+        : isHomeExtra
+        ? standingExtra.z[idx]
+        : layout.z[idx];
+      const rot = isAwayExtra
+        ? awayStandingExtra.rotY[idx]
+        : isHomeExtra
+        ? standingExtra.rotY[idx]
+        : layout.rotY[idx];
+      const bAngle = isAwayExtra
+        ? awayStandingExtra.bowlAngle[idx]
+        : isHomeExtra
+        ? standingExtra.bowlAngle[idx]
+        : layout.bowlAngle[idx];
+      const ph = isAwayExtra
+        ? awayStandingExtra.phase[idx]
+        : isHomeExtra
+        ? standingExtra.phase[idx]
+        : layout.phase[idx];
+      const fq = isAwayExtra
+        ? awayStandingExtra.freq[idx]
+        : isHomeExtra
+        ? standingExtra.freq[idx]
+        : layout.freq[idx];
+      const rf = isAwayExtra
+        ? awayStandingExtra.rowFrac[idx]
+        : isHomeExtra
+        ? standingExtra.rowFrac[idx]
+        : layout.rowFrac[idx];
 
       const isAwayFan = isFanOnAwaySide(sec, bx, currentWorldCupActive);
       const motion = evaluateInstancedFanWave(
@@ -7734,11 +8684,21 @@ export function buildStadiumWebGLScene(
         rf,
         effectiveGoalSide,
         isAwayFan,
-        ballDanger
+        ballDanger,
+        awayChantIntensity
       );
-      const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
+      const standMetrics =
+        sec === CrowdSection.AwayEnd &&
+        !currentWorldCupActive &&
+        (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)
+          ? awayStandingMetrics
+          : computeStandingFanMetrics(sec, currentUltrasStanding);
       const hop = motion.jumpY * 0.92 * standMetrics.hopMultiplier;
-      const hJitter = isExtra ? (((idx * 17) % 11) - 5) * 0.005 : 0;
+      const hJitter = isAwayExtra
+        ? (((idx * 19) % 11) - 5) * 0.005
+        : isHomeExtra
+        ? (((idx * 17) % 11) - 5) * 0.005
+        : 0;
 
       cachedHop[mIdx] = hop;
       cachedSway[mIdx] = motion.bodySway;
@@ -7807,23 +8767,67 @@ export function buildStadiumWebGLScene(
 
     for (let k = 0; k < occupiedScarfCount; k++) {
       const sGlobal = occupiedScarfIndices[k];
-      const isExtra = sGlobal >= layout.scarfCount;
-      const idx = isExtra
+      const isAwayExtra = sGlobal >= awayScarfOffset;
+      const isHomeExtra = !isAwayExtra && sGlobal >= layout.scarfCount;
+      const idx = isAwayExtra
+        ? awayStandingExtra.scarfSeatIndex[sGlobal - awayScarfOffset]
+        : isHomeExtra
         ? standingExtra.scarfSeatIndex[sGlobal - layout.scarfCount]
         : layout.scarfSeatIndex[sGlobal];
-      const mIdx = isExtra ? layout.count + idx : idx;
-      const sec = isExtra ? CrowdSection.HomeCurva : (layout.section[idx] as CrowdSection);
-      const bx = isExtra ? standingExtra.x[idx] : layout.x[idx];
-      const by = isExtra ? standingExtra.y[idx] : layout.y[idx];
-      const bz = isExtra ? standingExtra.z[idx] : layout.z[idx];
-      const rot = isExtra ? standingExtra.rotY[idx] : layout.rotY[idx];
-      const ph = isExtra ? standingExtra.phase[idx] : layout.phase[idx];
-      const fq = isExtra ? standingExtra.freq[idx] : layout.freq[idx];
+      const mIdx = isAwayExtra
+        ? awayExtraOffset + idx
+        : isHomeExtra
+        ? homeExtraOffset + idx
+        : idx;
+      const sec = isAwayExtra
+        ? CrowdSection.AwayEnd
+        : isHomeExtra
+        ? CrowdSection.HomeCurva
+        : (layout.section[idx] as CrowdSection);
+      const bx = isAwayExtra
+        ? awayStandingExtra.x[idx]
+        : isHomeExtra
+        ? standingExtra.x[idx]
+        : layout.x[idx];
+      const by = isAwayExtra
+        ? awayStandingExtra.y[idx]
+        : isHomeExtra
+        ? standingExtra.y[idx]
+        : layout.y[idx];
+      const bz = isAwayExtra
+        ? awayStandingExtra.z[idx]
+        : isHomeExtra
+        ? standingExtra.z[idx]
+        : layout.z[idx];
+      const rot = isAwayExtra
+        ? awayStandingExtra.rotY[idx]
+        : isHomeExtra
+        ? standingExtra.rotY[idx]
+        : layout.rotY[idx];
+      const ph = isAwayExtra
+        ? awayStandingExtra.phase[idx]
+        : isHomeExtra
+        ? standingExtra.phase[idx]
+        : layout.phase[idx];
+      const fq = isAwayExtra
+        ? awayStandingExtra.freq[idx]
+        : isHomeExtra
+        ? standingExtra.freq[idx]
+        : layout.freq[idx];
 
       const scarfLift = cachedScarfLift[mIdx];
       const scarfTilt = cachedScarfTilt[mIdx];
-      const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
-      const hJitter = isExtra ? (((idx * 17) % 11) - 5) * 0.005 : 0;
+      const standMetrics =
+        sec === CrowdSection.AwayEnd &&
+        !currentWorldCupActive &&
+        (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)
+          ? awayStandingMetrics
+          : computeStandingFanMetrics(sec, currentUltrasStanding);
+      const hJitter = isAwayExtra
+        ? (((idx * 19) % 11) - 5) * 0.005
+        : isHomeExtra
+        ? (((idx * 17) % 11) - 5) * 0.005
+        : 0;
 
       // Smooth scarf-raise curve so scarves glide cleanly overhead without abrupt pop-in
       const raiseNorm = Math.max(0, Math.min(1, (scarfLift - 0.14) / 0.86));
@@ -7952,6 +8956,35 @@ export function buildStadiumWebGLScene(
   );
   awayBannerMaterials.push(sharedAwayBannerMat);
 
+  // Away Curva Two-Stick Banners ("Doppelhalter", 2 GPU-instanced draw calls, center-first ordering)
+  const awayTwoStickTex = trackTex(createAwayTwoStickTexture(maxAnisotropy));
+  const sharedAwayTwoStickMat = trackMat(
+    new THREE.MeshToonMaterial({
+      map: awayTwoStickTex,
+      color: '#DC2626',
+      gradientMap: toonGrad,
+      side: THREE.DoubleSide,
+    })
+  );
+  awayBannerMaterials.push(sharedAwayTwoStickMat);
+  const awayTwoStickPoleMat = makeToon('#F8FAFC');
+  const awayTwoStickPoleGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.028, 1.65, 5));
+  const awayTwoStickClothGeo = trackGeo(new THREE.PlaneGeometry(1.06, 0.78));
+  const awayTwoStickSpecs: Array<{
+    x: number;
+    y: number;
+    z: number;
+    rotY: number;
+    phase: number;
+  }> = [];
+
+  // Single Away Curva Bass Drum accent positioned behind the front rail of the Away Sector
+  const awayDrumShellMat = makeToon('#DC2626');
+  awayBannerMaterials.push(awayDrumShellMat);
+  const awayDrumSkinMat = makeToon('#F8FAFC');
+  const awayDrumGroup = new THREE.Group();
+  awayDrumGroup.visible = false;
+
   // Single shared away flag material tracked for instant zero-teardown opponent color sync
   const awayFlagMaterials: THREE.MeshToonMaterial[] = [sharedAwayFlagMat];
   if (dims.isOvalTrackBowl) {
@@ -7979,21 +9012,61 @@ export function buildStadiumWebGLScene(
         i * 0.9
       );
     }
-    // Oval-aligned Away Sector flags & front-rail supporters banners (far-right North sideline block)
-    const awayFlagCount = 3;
-    for (let i = 0; i < awayFlagCount; i++) {
-      const f = i / Math.max(1, awayFlagCount - 1);
-      const theta = -1.12 + f * 0.36;
-      const rf = 0.28 + (i % 2) * 0.26;
+    // Oval-aligned Away Curva flags (up to 5, ordered center-first so 1..5 flags stay centered)
+    const ovalAwayFlagOffsets = [0, -0.10, 0.10, -0.19, 0.19];
+    const ovalAwayFlagRfs = [0.34, 0.24, 0.48, 0.54, 0.28];
+    for (let i = 0; i < ovalAwayFlagOffsets.length; i++) {
+      const theta = -0.94 + ovalAwayFlagOffsets[i];
+      const rf = ovalAwayFlagRfs[i];
       const d = deckProfileDepth(rf);
       const fx = Math.cos(theta) * (dims.ovalInnerRx + d);
       const fz = Math.sin(theta) * (dims.ovalInnerRz + d);
       const fy = deckProfileY(rf, dims.standHeight) + 0.35;
       addWavingFlag(fx, fy, fz, Math.atan2(-fx, -fz) - Math.PI * 0.25, sharedAwayFlagMat, 'away', i * 1.1 + 2.0);
     }
+    // Oval-aligned Away Two-Stick Banner slots (up to 6, ordered center-first)
+    const ovalTwoStickOffsets = [0, -0.08, 0.08, -0.15, 0.15, 0.04];
+    const ovalTwoStickRfs = [0.22, 0.32, 0.30, 0.24, 0.42, 0.48];
+    for (let i = 0; i < ovalTwoStickOffsets.length; i++) {
+      const theta = -0.94 + ovalTwoStickOffsets[i];
+      const rf = ovalTwoStickRfs[i];
+      const d = deckProfileDepth(rf);
+      const tx = Math.cos(theta) * (dims.ovalInnerRx + d);
+      const tz = Math.sin(theta) * (dims.ovalInnerRz + d);
+      const ty = deckProfileY(rf, dims.standHeight) + 0.18;
+      awayTwoStickSpecs.push({
+        x: tx,
+        y: ty,
+        z: tz,
+        rotY: Math.atan2(-tx, -tz),
+        phase: i * 1.15 + 0.7,
+      });
+    }
+    // Oval Away Drum accent behind front rail
+    {
+      const theta = -0.94;
+      const d = deckProfileDepth(0.08);
+      const dx = Math.cos(theta) * (dims.ovalInnerRx + d);
+      const dz = Math.sin(theta) * (dims.ovalInnerRz + d);
+      const dy = deckProfileY(0.08, dims.standHeight) + 0.30;
+      const drumShell = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10)),
+        awayDrumShellMat
+      );
+      drumShell.rotation.x = Math.PI / 2;
+      const drumHead = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.295, 10)),
+        awayDrumSkinMat
+      );
+      drumHead.rotation.x = Math.PI / 2;
+      awayDrumGroup.add(drumShell, drumHead);
+      awayDrumGroup.position.set(dx, dy, dz);
+      awayDrumGroup.rotation.y = Math.atan2(-dx, -dz);
+      scene.add(awayDrumGroup);
+    }
     const ovalAwayBannerArcs: Array<[number, number]> = [
-      [-1.18, -0.96],
-      [-0.92, -0.7],
+      [-1.12, -0.76],
+      [-1.22, -1.12],
     ];
     for (const [arcStart, arcEnd] of ovalAwayBannerArcs) {
       const bannerGeo = buildOvalArcBannerGeo(
@@ -8032,7 +9105,11 @@ export function buildStadiumWebGLScene(
     if (dims.hasHomeEndStand) {
       const maxForStand = dims.isSemiProGround || dims.standDepth < 5.0 ? 4 : 7;
       const homeFlagCount = Math.min(maxForStand, ultrasTierProfile.maxHomeFlags);
-      const flagHalfZ = Math.max(1.2, (dims.straightHalfZ - 1.6) * ultrasTierProfile.spanFrac);
+      const compactFlagTighten = homeFlagCount <= 3 ? 0.72 : 1.0;
+      const flagHalfZ = Math.max(
+        0.95,
+        (dims.straightHalfZ - 1.6) * ultrasTierProfile.spanFrac * compactFlagTighten
+      );
       for (let i = 0; i < homeFlagCount; i++) {
         const f = homeFlagCount === 1 ? 0.5 : i / (homeFlagCount - 1);
         const rf = Math.min(0.84, (0.28 + (i % 2) * 0.32) * ultrasTierProfile.depthFrac);
@@ -8051,19 +9128,51 @@ export function buildStadiumWebGLScene(
       }
     }
 
-    // Compact Away Sector waving flags & front-rail banner (far-right block of North Main sideline, -Z)
+    // Dynamic Away Curva waving flags, two-sticks, drum & front-rail banner (far-right North Main block, -Z)
     if (dims.hasTopStand) {
       const northHalfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
-      const awayFlagCount = dims.isAmateurGround ? 2 : 3;
       const awayMinX = northHalfSpan * 0.64;
       const awayMaxX = northHalfSpan * 0.96;
-      for (let i = 0; i < awayFlagCount; i++) {
-        const f = i / Math.max(1, awayFlagCount - 1);
-        const rf = dims.isAmateurGround ? 0.32 + (i % 2) * 0.22 : 0.28 + (i % 2) * 0.28;
-        const fx = awayMinX + f * (awayMaxX - awayMinX);
+      const awayMidX = (awayMinX + awayMaxX) * 0.5;
+      const awayHalfSpan = Math.max(0.8, (awayMaxX - awayMinX) * 0.5);
+
+      // Center-first flag slots (3 on amateur grounds, 5 on pro/semi-pro grounds)
+      const flagOffsets = dims.isAmateurGround ? [0, -0.58, 0.58] : [0, -0.44, 0.44, -0.84, 0.84];
+      const flagRfs = dims.isAmateurGround ? [0.34, 0.46, 0.26] : [0.34, 0.24, 0.48, 0.54, 0.28];
+      for (let i = 0; i < flagOffsets.length; i++) {
+        const rf = flagRfs[i];
+        const fx = awayMidX + flagOffsets[i] * awayHalfSpan;
         const fy = (dims.isAmateurGround ? 0.55 : 0.85) + rf * Math.max(0.8, dims.standHeight - 1.1);
         const fz = -(dims.standInnerZ + 0.6 + rf * Math.max(1.2, dims.standDepth - 1.4));
         addWavingFlag(fx, fy, fz, 0, sharedAwayFlagMat, 'away', i * 1.1 + 2.0);
+      }
+
+      if (!dims.isAmateurGround) {
+        // Center-first GPU-instanced Away Two-Stick Banners (up to 6)
+        const twoStickOffsets = [0, -0.34, 0.34, -0.68, 0.68, 0.14];
+        const twoStickRfs = [0.22, 0.32, 0.30, 0.24, 0.42, 0.48];
+        for (let i = 0; i < twoStickOffsets.length; i++) {
+          const rf = twoStickRfs[i];
+          const tx = awayMidX + twoStickOffsets[i] * awayHalfSpan;
+          const ty = 0.76 + rf * Math.max(0.8, dims.standHeight - 1.1);
+          const tz = -(dims.standInnerZ + 0.65 + rf * Math.max(1.2, dims.standDepth - 1.4));
+          awayTwoStickSpecs.push({ x: tx, y: ty, z: tz, rotY: 0, phase: i * 1.15 + 0.7 });
+        }
+
+        // Single Away Curva Bass Drum behind front rail
+        const drumShell = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.28, 10)),
+          awayDrumShellMat
+        );
+        drumShell.rotation.x = Math.PI / 2;
+        const drumHead = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.19, 0.19, 0.295, 10)),
+          awayDrumSkinMat
+        );
+        drumHead.rotation.x = Math.PI / 2;
+        awayDrumGroup.add(drumShell, drumHead);
+        awayDrumGroup.position.set(awayMidX, 0.86, -(dims.standInnerZ + 0.36));
+        scene.add(awayDrumGroup);
       }
 
       const bannerSpan = Math.max(2.6, (northHalfSpan * 0.98) - (northHalfSpan * 0.62));
@@ -8096,6 +9205,23 @@ export function buildStadiumWebGLScene(
       }
     }
   }
+
+  const awayTwoStickPoleMesh =
+    awayTwoStickSpecs.length > 0
+      ? new THREE.InstancedMesh(awayTwoStickPoleGeo, awayTwoStickPoleMat, awayTwoStickSpecs.length * 2)
+      : null;
+  const awayTwoStickClothMesh =
+    awayTwoStickSpecs.length > 0
+      ? new THREE.InstancedMesh(awayTwoStickClothGeo, sharedAwayTwoStickMat, awayTwoStickSpecs.length)
+      : null;
+  if (awayTwoStickPoleMesh && awayTwoStickClothMesh) {
+    awayTwoStickPoleMesh.frustumCulled = false;
+    awayTwoStickClothMesh.frustumCulled = false;
+    awayTwoStickPoleMesh.visible = false;
+    awayTwoStickClothMesh.visible = false;
+    scene.add(awayTwoStickPoleMesh, awayTwoStickClothMesh);
+  }
+  const awayTwoStickDummy = new THREE.Object3D();
 
   // World Cup Dual-Nation Vibrant Festival Flags (East Goal End + Golden Championship Flags across the bowl!)
   if (config.worldCupMode?.active) {
@@ -8167,16 +9293,18 @@ export function buildStadiumWebGLScene(
         ),
       });
     }
-    for (let i = 0; i < 2; i++) {
-      const f = (i + 0.5) / 2;
-      const theta = -1.10 + f * 0.32;
-      const d = deckProfileDepth(0.2);
+    const ovalAwayPyroOffsets = [0, -0.13, 0.13];
+    for (let i = 0; i < ovalAwayPyroOffsets.length; i++) {
+      const theta = -0.94 + ovalAwayPyroOffsets[i];
+      const rf = i === 0 ? 0.22 : 0.28;
+      const d = deckProfileDepth(rf);
       pyroEmitters.push({
         x: Math.cos(theta) * (dims.ovalInnerRx + d),
-        y: deckProfileY(0.2, dims.standHeight) + 0.5,
+        y: deckProfileY(rf, dims.standHeight) + 0.5,
         z: Math.sin(theta) * (dims.ovalInnerRz + d),
         isAway: true,
-        phase: i * 1.6 + 0.7,
+        awayPyroOrdinal: i,
+        phase: i * 1.45 + 0.7,
         color: new THREE.Color('#FB7185'),
       });
     }
@@ -8201,17 +9329,20 @@ export function buildStadiumWebGLScene(
       }
     }
     if (dims.hasTopStand && !dims.isAmateurGround) {
-      const awayMinX = dims.straightHalfX * 0.66;
-      const awayMaxX = dims.straightHalfX * 0.92;
-      for (let i = 0; i < 2; i++) {
-        const f = (i + 0.5) / 2;
-        const x = awayMinX + f * (awayMaxX - awayMinX);
+      const awayMinX = dims.straightHalfX * 0.65;
+      const awayMaxX = dims.straightHalfX * 0.93;
+      const awayMidX = (awayMinX + awayMaxX) * 0.5;
+      const awayHalfSpan = (awayMaxX - awayMinX) * 0.5;
+      const rectAwayPyroOffsets = [0, -0.68, 0.68];
+      for (let i = 0; i < rectAwayPyroOffsets.length; i++) {
+        const x = awayMidX + rectAwayPyroOffsets[i] * awayHalfSpan;
         pyroEmitters.push({
           x,
-          y: 1.45,
-          z: -(dims.standInnerZ + 1.4),
+          y: i === 0 ? 1.45 : 1.72,
+          z: -(dims.standInnerZ + (i === 0 ? 1.35 : 1.95)),
           isAway: true,
-          phase: i * 1.6 + 0.7,
+          awayPyroOrdinal: i,
+          phase: i * 1.45 + 0.7,
           color: new THREE.Color('#FB7185'),
         });
       }
@@ -8503,16 +9634,100 @@ export function buildStadiumWebGLScene(
       capoDrumMeshes[d].scale.setScalar(drumScale);
     }
 
-    // 1. Waving 3D Club-Logo Cloth Flags (side-aware: scoring end erupts while conceding end droops quietly)
+    // 0B. Away Curva Two-Stick Banners ("Doppelhalter") & Away Bass Drum (independent chant tempo)
+    const effectiveAwayTurnout = currentAwayEndFill * currentAwayCurvaProfile.turnoutScale;
+    const awayChant = resolveUltraChantPhase(tSec * 0.94 + 1.3, opts.isLive, isAwayGoal, 0);
+    const awayDrumVisible =
+      showCrowdFx &&
+      !isWC &&
+      !isStadiumBan &&
+      currentAwayCurvaProfile.hasAwayCurva &&
+      currentAwayCurvaProfile.sizeTier !== 'tiny' &&
+      effectiveAwayTurnout >= 0.18;
+    awayDrumGroup.visible = awayDrumVisible;
+    if (awayDrumVisible) {
+      const awayDrumScale = !isHomeGoal
+        ? 1 + awayChant.drumBeatPulse * (isAwayGoal ? 0.18 : opts.isLive ? 0.12 : 0.075)
+        : 1;
+      awayDrumGroup.scale.setScalar(awayDrumScale);
+    }
+    if (awayTwoStickPoleMesh && awayTwoStickClothMesh) {
+      const awayTwoTurnoutCap =
+        effectiveAwayTurnout >= 0.64
+          ? 6
+          : effectiveAwayTurnout >= 0.44
+          ? 4
+          : effectiveAwayTurnout >= 0.26
+          ? 2
+          : effectiveAwayTurnout >= 0.14
+          ? 1
+          : 0;
+      const activeAwayTwoSticks =
+        showCrowdFx && !isWC && !isStadiumBan
+          ? Math.min(awayTwoStickSpecs.length, currentAwayCurvaProfile.maxAwayTwoSticks, awayTwoTurnoutCap)
+          : 0;
+      const showAwayTwoSticks = activeAwayTwoSticks > 0;
+      awayTwoStickPoleMesh.visible = showAwayTwoSticks;
+      awayTwoStickClothMesh.visible = showAwayTwoSticks;
+      if (showAwayTwoSticks) {
+        const awayBounceAmp = isAwayGoal ? 0.40 : isHomeGoal ? 0.03 : opts.isLive ? 0.24 : 0.13;
+        const swayW = isHomeGoal ? 0 : awayChant.swayWeight;
+        for (let i = 0; i < awayTwoStickSpecs.length; i++) {
+          if (i >= activeAwayTwoSticks) {
+            awayTwoStickDummy.scale.set(0, 0, 0);
+            awayTwoStickDummy.updateMatrix();
+            awayTwoStickClothMesh.setMatrixAt(i, awayTwoStickDummy.matrix);
+            awayTwoStickPoleMesh.setMatrixAt(i * 2, awayTwoStickDummy.matrix);
+            awayTwoStickPoleMesh.setMatrixAt(i * 2 + 1, awayTwoStickDummy.matrix);
+            continue;
+          }
+          const sp = awayTwoStickSpecs[i];
+          const bounce = Math.abs(Math.sin(awayChant.drumPhase + sp.phase)) * awayBounceAmp;
+          const sway = Math.sin(tSec * 2.4 + sp.phase) * (0.05 + swayW * 0.09);
+          const cosR = Math.cos(sp.rotY);
+          const sinR = Math.sin(sp.rotY);
+          const poleOffset = 0.52;
+          const baseY = sp.y + 0.86 + bounce;
+
+          awayTwoStickDummy.position.set(sp.x, baseY + 0.34, sp.z);
+          awayTwoStickDummy.rotation.set(0, sp.rotY, sway);
+          awayTwoStickDummy.scale.set(1, 1, 1);
+          awayTwoStickDummy.updateMatrix();
+          awayTwoStickClothMesh.setMatrixAt(i, awayTwoStickDummy.matrix);
+
+          awayTwoStickDummy.position.set(sp.x - cosR * poleOffset, baseY, sp.z + sinR * poleOffset);
+          awayTwoStickDummy.rotation.set(0, sp.rotY, sway);
+          awayTwoStickDummy.scale.set(1, 1, 1);
+          awayTwoStickDummy.updateMatrix();
+          awayTwoStickPoleMesh.setMatrixAt(i * 2, awayTwoStickDummy.matrix);
+
+          awayTwoStickDummy.position.set(sp.x + cosR * poleOffset, baseY, sp.z - sinR * poleOffset);
+          awayTwoStickDummy.rotation.set(0, sp.rotY, sway);
+          awayTwoStickDummy.scale.set(1, 1, 1);
+          awayTwoStickDummy.updateMatrix();
+          awayTwoStickPoleMesh.setMatrixAt(i * 2 + 1, awayTwoStickDummy.matrix);
+        }
+        awayTwoStickPoleMesh.instanceMatrix.needsUpdate = true;
+        awayTwoStickClothMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // 1. Waving 3D Club-Logo Cloth Flags (side-aware + dynamically scaled Away Curva flags)
+    const awayFlagTurnoutCap =
+      effectiveAwayTurnout >= 0.68
+        ? 5
+        : effectiveAwayTurnout >= 0.48
+        ? 4
+        : effectiveAwayTurnout >= 0.30
+        ? 3
+        : effectiveAwayTurnout >= 0.16
+        ? 2
+        : effectiveAwayTurnout >= 0.04
+        ? 1
+        : 0;
     const allowedAwayFlags = isWC
       ? 99
-      : currentAwayEndFill >= 0.52
-      ? 3
-      : currentAwayEndFill >= 0.22
-      ? 2
-      : currentAwayEndFill >= 0.04
-      ? 1
-      : 0;
+      : Math.min(currentAwayCurvaProfile.maxAwayFlags, awayFlagTurnoutCap);
     let awayFlagSeen = 0;
     for (let f = 0; f < flags.length; f++) {
       const fl = flags[f];
@@ -8529,8 +9744,17 @@ export function buildStadiumWebGLScene(
       const flagIsAway = fl.section === 'away';
       const flagCelebrating = (isHomeGoal && !flagIsAway) || (isAwayGoal && flagIsAway);
       const flagConceding = (isHomeGoal && flagIsAway) || (isAwayGoal && !flagIsAway);
-      // Subtle Home Curva club-logo flag presence boost under Ultras First or Legend Testimonial
-      const flagScale = (isUltrasPolicy || isLegendMode) && fl.section === 'home' ? 1.12 : 1.0;
+      // Subtle Home Curva club-logo flag presence boost under Ultras First or Legend Testimonial;
+      // Away flags scale with Away Curva size tier (big curva = full bold flags, small = compact)
+      const flagScale = flagIsAway
+        ? currentAwayCurvaProfile.sizeTier === 'big'
+          ? 1.06
+          : currentAwayCurvaProfile.sizeTier === 'medium'
+          ? 0.96
+          : 0.84
+        : (isUltrasPolicy || isLegendMode) && fl.section === 'home'
+        ? 1.12
+        : 1.0;
       fl.group.scale.setScalar(flagScale);
       const swaySpeed = flagCelebrating
         ? 6.6
@@ -8570,16 +9794,25 @@ export function buildStadiumWebGLScene(
     }
 
     // 2. Intermittent On-and-Off Glowing Pyro Flares + Rising 3D Smoke Plumes
-    // (Side-aware: only the scoring team's supporters erupt in pyro; conceding supporters stay silent!)
-    const awayPyroAllowed = isWC || isAwayGoal || (!isHomeGoal && currentAwayEndFill >= 0.56);
+    // (Side-aware & culture-aware: away pyro only fires when the away culture/tier permits it!)
+    const awayPyroAllowed =
+      isWC ||
+      (currentAwayCurvaProfile.maxAwayPyro > 0 &&
+        (isAwayGoal || (!isHomeGoal && effectiveAwayTurnout >= 0.46)));
     for (let i = 0; i < pyroEmitters.length; i++) {
       const em = pyroEmitters[i];
       const emCelebrating = (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway);
       const emStunned = (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway);
+      const awayOrdinalBlocked =
+        em.isAway &&
+        !isWC &&
+        typeof em.awayPyroOrdinal === 'number' &&
+        em.awayPyroOrdinal >= currentAwayCurvaProfile.maxAwayPyro;
       const env = computePyroBurstEnvelope(tSec, emCelebrating, isUltras, (em.phase % 1.2) * 0.65);
       if (
         !pyroEnabled ||
         emStunned ||
+        awayOrdinalBlocked ||
         env.flareIntensity <= 0.02 ||
         (isUltraStrike && !em.isAway) ||
         (em.isAway && !awayPyroAllowed) ||
@@ -8609,6 +9842,12 @@ export function buildStadiumWebGLScene(
       const em = pyroEmitters.length > 0 ? pyroEmitters[i % pyroEmitters.length] : null;
       const emCelebrating = em ? (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway) : false;
       const emStunned = em ? (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway) : false;
+      const awayOrdinalBlocked =
+        em != null &&
+        em.isAway &&
+        !isWC &&
+        typeof em.awayPyroOrdinal === 'number' &&
+        em.awayPyroOrdinal >= currentAwayCurvaProfile.maxAwayPyro;
       const env = em
         ? computePyroBurstEnvelope(tSec, emCelebrating, isUltras, (em.phase % 1.2) * 0.65)
         : { flareIntensity: 0, smokeIntensity: 0 };
@@ -8616,6 +9855,7 @@ export function buildStadiumWebGLScene(
         !pyroEnabled ||
         !em ||
         emStunned ||
+        awayOrdinalBlocked ||
         env.smokeIntensity <= 0.02 ||
         (isUltraStrike && !em.isAway) ||
         (em.isAway && !awayPyroAllowed) ||
@@ -8865,14 +10105,29 @@ export function buildStadiumWebGLScene(
         16
       )
     ),
-    leg: trackGeo(
+    thighCuff: trackGeo(
       new THREE.BoxGeometry(
-        PLAYER_3D_METRICS.legWidth,
-        PLAYER_3D_METRICS.legHeight,
-        PLAYER_3D_METRICS.legDepth
+        PLAYER_3D_METRICS.legWidth * 1.18,
+        0.11,
+        PLAYER_3D_METRICS.legDepth * 1.18
       )
     ),
-    boot: trackGeo(new THREE.BoxGeometry(0.125, 0.08, 0.18)),
+    kneeJoint: trackGeo(
+      new THREE.BoxGeometry(
+        PLAYER_3D_METRICS.legWidth * 0.96,
+        0.085,
+        PLAYER_3D_METRICS.legDepth * 0.96
+      )
+    ),
+    shin: trackGeo(
+      new THREE.BoxGeometry(
+        PLAYER_3D_METRICS.legWidth * 0.92,
+        0.155,
+        PLAYER_3D_METRICS.legDepth * 0.92
+      )
+    ),
+    boot: trackGeo(new THREE.BoxGeometry(0.12, 0.068, 0.185)),
+    bootSole: trackGeo(new THREE.BoxGeometry(0.124, 0.018, 0.19)),
     shorts: trackGeo(
       new THREE.BoxGeometry(
         PLAYER_3D_METRICS.shortsWidth,
@@ -8911,6 +10166,7 @@ export function buildStadiumWebGLScene(
   const hairMatBlonde = makeToon('#CA8A04');
   const hairPalette = [hairMatDark, hairMatBrown, hairMatDark, hairMatBlonde, hairMatBrown];
   const bootMat = makeToon('#0F172A');
+  const bootSoleMat = makeToon('#F8FAFC');
 
   const homePlayers: Player3DHandle[] = [];
   const awayPlayers: Player3DHandle[] = [];
@@ -8930,7 +10186,8 @@ export function buildStadiumWebGLScene(
       playerGroundRingOuterMat,
       playerGroundRingInnerMat,
       hairPalette[i % hairPalette.length],
-      bootMat
+      bootMat,
+      bootSoleMat
     );
     homePlayers.push(hp);
     playersGroup.add(hp.group);
@@ -8950,7 +10207,8 @@ export function buildStadiumWebGLScene(
       playerGroundRingOuterMat,
       playerGroundRingInnerMat,
       hairPalette[(i + 2) % hairPalette.length],
-      bootMat
+      bootMat,
+      bootSoleMat
     );
     awayPlayers.push(ap);
     playersGroup.add(ap.group);
@@ -8972,9 +10230,187 @@ export function buildStadiumWebGLScene(
     playerGroundRingOuterMat,
     playerGroundRingInnerMat,
     hairMatDark,
-    bootMat
+    bootMat,
+    bootSoleMat
   );
   playersGroup.add(referee.group);
+
+  // =========================================================================
+  // 9A. TOUCHLINE ACTORS: LINESMEN, HEAD COACHES, FOURTH OFFICIAL, WARMUP SUBS & BENCH
+  // =========================================================================
+  const checkeredFlagTex = createCheckeredFlagTexture();
+  if (checkeredFlagTex) trackTex(checkeredFlagTex);
+  const flagStickMat = makeToon('#E2E8F0');
+  const flagClothMat = trackMat(
+    new THREE.MeshBasicMaterial(
+      checkeredFlagTex
+        ? { map: checkeredFlagTex, side: THREE.DoubleSide }
+        : { color: '#FACC15', side: THREE.DoubleSide }
+    )
+  );
+  const linesmanNorth = buildLinesman3D(
+    SKIN_HEX[0],
+    toonGrad,
+    trackGeo,
+    trackMat,
+    sharedPlayerGeos,
+    playerShadowMat,
+    hairMatBrown,
+    bootMat,
+    flagStickMat,
+    flagClothMat
+  );
+  const linesmanSouth = buildLinesman3D(
+    SKIN_HEX[2],
+    toonGrad,
+    trackGeo,
+    trackMat,
+    sharedPlayerGeos,
+    playerShadowMat,
+    hairMatDark,
+    bootMat,
+    flagStickMat,
+    flagClothMat
+  );
+  const linesmen: [Linesman3DHandle, Linesman3DHandle] = [linesmanNorth, linesmanSouth];
+  playersGroup.add(linesmanNorth.group, linesmanSouth.group);
+
+  // Two Head Coaches pacing inside the North Technical Areas
+  const coachHome = buildCoach3D(
+    'home',
+    bannerTheme.primary,
+    SKIN_HEX[1],
+    toonGrad,
+    trackGeo,
+    trackMat,
+    sharedPlayerGeos,
+    playerShadowMat,
+    hairMatDark,
+    bootMat
+  );
+  const coachAway = buildCoach3D(
+    'away',
+    '#DC2626',
+    SKIN_HEX[3],
+    toonGrad,
+    trackGeo,
+    trackMat,
+    sharedPlayerGeos,
+    playerShadowMat,
+    hairMatBrown,
+    bootMat
+  );
+  const coaches: [Coach3DHandle, Coach3DHandle] = [coachHome, coachAway];
+  playersGroup.add(coachHome.group, coachAway.group);
+
+  // Fourth Official between the two dugouts with glowing LED Substitution Board
+  const ledSubTex = createLedSubBoardTexture();
+  if (ledSubTex) trackTex(ledSubTex);
+  const fourthOfficial = buildFourthOfficial3D(
+    SKIN_HEX[4],
+    toonGrad,
+    trackGeo,
+    trackMat,
+    sharedPlayerGeos,
+    playerShadowMat,
+    hairMatDark,
+    bootMat,
+    ledSubTex
+  );
+  playersGroup.add(fourthOfficial.group);
+
+  // Four Animated Warming-Up Substitutes (2 Home in lime bibs, 2 Away in orange bibs)
+  const homeDefaultShorts =
+    bannerTheme.secondary === bannerTheme.primary ? '#FFFFFF' : bannerTheme.secondary;
+  const warmupSubs: WarmupSub3DHandle[] = [
+    buildWarmupSub3D(
+      'home',
+      bannerTheme.primary,
+      homeDefaultShorts,
+      SKIN_HEX[0],
+      toonGrad,
+      trackMat,
+      sharedPlayerGeos,
+      playerShadowMat,
+      hairMatDark,
+      bootMat
+    ),
+    buildWarmupSub3D(
+      'home',
+      bannerTheme.primary,
+      homeDefaultShorts,
+      SKIN_HEX[2],
+      toonGrad,
+      trackMat,
+      sharedPlayerGeos,
+      playerShadowMat,
+      hairMatBlonde,
+      bootMat
+    ),
+    buildWarmupSub3D(
+      'away',
+      '#DC2626',
+      '#1E293B',
+      SKIN_HEX[1],
+      toonGrad,
+      trackMat,
+      sharedPlayerGeos,
+      playerShadowMat,
+      hairMatBrown,
+      bootMat
+    ),
+    buildWarmupSub3D(
+      'away',
+      '#DC2626',
+      '#1E293B',
+      SKIN_HEX[4],
+      toonGrad,
+      trackMat,
+      sharedPlayerGeos,
+      playerShadowMat,
+      hairMatDark,
+      bootMat
+    ),
+  ];
+  for (const sub of warmupSubs) {
+    playersGroup.add(sub.group);
+  }
+
+  // Populated Seated Dugout Bench Figures (3 Home + 3 Away, tucked cleanly under the 1.30m dugout canopy!)
+  const homeBenchJerseyMat = makeToon(bannerTheme.primary);
+  const awayBenchJerseyMat = makeToon('#DC2626');
+  const benchStaffJacketMat = makeToon('#1E293B');
+  const benchShortsDarkMat = makeToon('#0F172A');
+  const dugoutBenchY = 0.36;
+  const dugoutBenchZ = -(dims.pitchHalfZ + 0.96) - 0.04;
+  const benchOffsets = [-0.95, 0.0, 0.95];
+  for (let bIdx = 0; bIdx < 3; bIdx++) {
+    const homeFig = buildSeatedDugoutFigure3D(
+      bIdx === 2 ? benchStaffJacketMat : homeBenchJerseyMat,
+      benchShortsDarkMat,
+      SKIN_HEX[(bIdx * 2 + 1) % SKIN_HEX.length],
+      toonGrad,
+      trackGeo,
+      trackMat,
+      sharedPlayerGeos,
+      hairPalette[bIdx % hairPalette.length]
+    );
+    homeFig.position.set(-4.65 + benchOffsets[bIdx], dugoutBenchY, dugoutBenchZ);
+    playersGroup.add(homeFig);
+
+    const awayFig = buildSeatedDugoutFigure3D(
+      bIdx === 0 ? benchStaffJacketMat : awayBenchJerseyMat,
+      benchShortsDarkMat,
+      SKIN_HEX[(bIdx * 3 + 2) % SKIN_HEX.length],
+      toonGrad,
+      trackGeo,
+      trackMat,
+      sharedPlayerGeos,
+      hairPalette[(bIdx + 2) % hairPalette.length]
+    );
+    awayFig.position.set(4.65 + benchOffsets[bIdx], dugoutBenchY, dugoutBenchZ);
+    playersGroup.add(awayFig);
+  }
 
   // 3D Soccer Ball + Ground Shadow
   const ballGroup = new THREE.Group();
@@ -9327,6 +10763,14 @@ export function buildStadiumWebGLScene(
     for (const p of awayPlayers) {
       if (!p.isGk && !p.jerseyMat.map) p.jerseyMat.color.copy(col);
     }
+    coachAway.tieMat.color.copy(col);
+    awayBenchJerseyMat.color.copy(col);
+    for (const sub of warmupSubs) {
+      if (sub.side === 'away') {
+        sub.sleeveMat.color.copy(col);
+        sub.sockMat.color.copy(col);
+      }
+    }
     exteriorRig.updateAwayColor(resolvedHex);
   };
 
@@ -9348,6 +10792,15 @@ export function buildStadiumWebGLScene(
         p.sleeveMat.color.set(bannerTheme.primary);
         p.shortsMat.color.set(defaultShorts);
         p.sockMat.color.set(bannerTheme.primary);
+      }
+      coachHome.tieMat.color.set(bannerTheme.primary);
+      homeBenchJerseyMat.color.set(bannerTheme.primary);
+      for (const sub of warmupSubs) {
+        if (sub.side === 'home') {
+          sub.sleeveMat.color.set(bannerTheme.primary);
+          sub.shortsMat.color.set(defaultShorts);
+          sub.sockMat.color.set(bannerTheme.primary);
+        }
       }
       return;
     }
@@ -9388,6 +10841,15 @@ export function buildStadiumWebGLScene(
       p.shortsMat.color.set(shortsHex);
       p.sockMat.color.set(socksHex);
     }
+    coachHome.tieMat.color.set(primaryHex);
+    homeBenchJerseyMat.color.set(primaryHex);
+    for (const sub of warmupSubs) {
+      if (sub.side === 'home') {
+        sub.sleeveMat.color.set(primaryHex);
+        sub.shortsMat.color.set(shortsHex);
+        sub.sockMat.color.set(socksHex);
+      }
+    }
   };
 
   let awayKitCanvas: HTMLCanvasElement | null = null;
@@ -9407,6 +10869,15 @@ export function buildStadiumWebGLScene(
         p.sleeveMat.color.set(colHex);
         p.shortsMat.color.set('#1E293B');
         p.sockMat.color.set(colHex);
+      }
+      coachAway.tieMat.color.set(colHex);
+      awayBenchJerseyMat.color.set(colHex);
+      for (const sub of warmupSubs) {
+        if (sub.side === 'away') {
+          sub.sleeveMat.color.set(colHex);
+          sub.shortsMat.color.set('#1E293B');
+          sub.sockMat.color.set(colHex);
+        }
       }
       return;
     }
@@ -9446,6 +10917,15 @@ export function buildStadiumWebGLScene(
       p.sleeveMat.color.set(primaryHex);
       p.shortsMat.color.set(shortsHex);
       p.sockMat.color.set(socksHex);
+    }
+    coachAway.tieMat.color.set(primaryHex);
+    awayBenchJerseyMat.color.set(primaryHex);
+    for (const sub of warmupSubs) {
+      if (sub.side === 'away') {
+        sub.sleeveMat.color.set(primaryHex);
+        sub.shortsMat.color.set(shortsHex);
+        sub.sockMat.color.set(socksHex);
+      }
     }
   };
 
@@ -9540,6 +11020,7 @@ export function buildStadiumWebGLScene(
     occupiedFlags,
     occupiedIndices,
     occupiedCount: 0,
+    awayStandingCount: 0,
     occupiedScarfIndices,
     occupiedScarfCount: 0,
     ambientLight,
@@ -9573,6 +11054,10 @@ export function buildStadiumWebGLScene(
     homePlayers,
     awayPlayers,
     referee,
+    linesmen,
+    coaches,
+    fourthOfficial,
+    warmupSubs,
     ballGroup,
     ballMesh,
     ballShadow,
@@ -9596,6 +11081,7 @@ export function buildStadiumWebGLScene(
     exteriorAmenityCount: exteriorPlan.amenities.length,
     getActiveExteriorWalkerCount: exteriorRig.getActiveWalkerCount,
     getSecurityDeployment: () => currentSecurityDeployment,
+    getAwayCurvaProfile: () => currentAwayCurvaProfile,
     dispose,
   };
 

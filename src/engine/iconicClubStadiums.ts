@@ -1,6 +1,7 @@
 import { Club, StadiumArchitectureStyle } from '../types';
 import { isReserveClub } from '../data/gameConstants';
 import { GLOBAL_ICONIC_CLUB_STADIUMS } from './iconicClubStadiumsGlobal';
+import { LOWER_TIER_ICONIC_CLUB_STADIUMS } from './iconicLowerTierStadiums';
 
 /**
  * Composable 3D exterior facade architectural modules rendered in StadiumBowl3D's
@@ -1362,6 +1363,7 @@ export const ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBlueprint> = [
     tierBandColors: ['#FACC15', '#DC2626'],
   },
   ...GLOBAL_ICONIC_CLUB_STADIUMS,
+  ...LOWER_TIER_ICONIC_CLUB_STADIUMS,
 ];
 
 // Fast O(1) lookup table keyed by `${COUNTRY}:${CLUB_ID}`
@@ -1419,12 +1421,18 @@ export const resolveIconicClubStadium = (
     }
   }
 
-  // Name/stadium fallback only when no direct ID match was found and club isn't a different known lower-tier club
-  if (!matched && clubName) {
-    const haystack = `${clubName} ${club.stadiumName || ''}`.toLowerCase();
+  // Name/stadium fallback only when no direct ID match was found and club isn't a different known lower-tier club.
+  // When club.id === -1 (neutral Cup Final / Supercup / away override venue), only match against the venue's
+  // stadiumName so the user's club name (e.g. Liverpool at Wembley, Bayern at Olympiastadion) never hijacks it.
+  const isNeutralOrOverrideVenue = club.id === -1;
+  if (!matched && (isNeutralOrOverrideVenue ? Boolean(club.stadiumName) : Boolean(clubName))) {
+    const matchClubName = isNeutralOrOverrideVenue ? '' : clubName;
+    const haystack = isNeutralOrOverrideVenue
+      ? (club.stadiumName || '').toLowerCase()
+      : `${clubName} ${club.stadiumName || ''}`.toLowerCase();
     const clubCountryUpper = club.country ? club.country.toUpperCase() : null;
     // Avoid false positives on generic lower-tier city clubs (e.g. "Barcelona Azul y Blanco", "Paris Charléty", "Manchester United Red" Tier 7)
-    const isLikelySeniorIcon = club.tier === undefined || club.tier <= 2 || cap >= 35000;
+    const isLikelySeniorIcon = isNeutralOrOverrideVenue || club.tier === undefined || club.tier <= 2 || cap >= 35000;
     const isCompactIconAlias =
       haystack.includes('bournemouth') ||
       haystack.includes('vitality stadium') ||
@@ -1440,19 +1448,19 @@ export const resolveIconicClubStadium = (
 
     if (isLikelySeniorIcon && (cap === 0 || cap >= minFallbackCap)) {
       for (const bp of ICONIC_CLUB_STADIUMS) {
-        if (clubCountryUpper && clubCountryUpper !== bp.country) {
+        if (!isNeutralOrOverrideVenue && clubCountryUpper && clubCountryUpper !== bp.country) {
           continue;
         }
         if (
           bp.nameAliases.some((alias) => {
             if (alias === 'barcelona') {
-              return clubName.toLowerCase() === 'barcelona' || hasWholeAlias(haystack, 'fc barcelona') || hasWholeAlias(haystack, 'camp nou');
+              return matchClubName.toLowerCase() === 'barcelona' || hasWholeAlias(haystack, 'fc barcelona') || hasWholeAlias(haystack, 'camp nou');
             }
             if (alias === 'marseille') {
-              return clubName.toLowerCase() === 'marseille' || hasWholeAlias(haystack, 'olympique de marseille') || hasWholeAlias(haystack, 'velodrome') || hasWholeAlias(haystack, 'vélodrome');
+              return matchClubName.toLowerCase() === 'marseille' || hasWholeAlias(haystack, 'olympique de marseille') || hasWholeAlias(haystack, 'velodrome') || hasWholeAlias(haystack, 'vélodrome');
             }
             if (alias === 'manchester united') {
-              return clubName.toLowerCase() === 'manchester united' || clubName.toLowerCase() === 'manchester united fc' || hasWholeAlias(haystack, 'old trafford');
+              return matchClubName.toLowerCase() === 'manchester united' || matchClubName.toLowerCase() === 'manchester united fc' || hasWholeAlias(haystack, 'old trafford');
             }
             return hasWholeAlias(haystack, alias);
           })
