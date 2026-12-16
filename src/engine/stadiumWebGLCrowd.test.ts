@@ -1583,4 +1583,126 @@ test('awayStandingExtra pre-allocates cleanly on rectangular and oval bowls and 
   );
 });
 
+test('Home Curva safe-standing concrete terrace cleanly separates from flanking bucket seats with zero overlap or divider clipping', () => {
+  // 1. Single-tier compact block (FSV Zwickau-style 10k Tier 4 english_box)
+  const zwickauArch = computeStadiumArchitecture(10134, 'english_box');
+  const zwickauDims = computeStadiumDimensions3D(zwickauArch, false);
+  assert.equal(zwickauDims.hasUpperRing, false, '10k stadium should be single-tier');
+  const zwickauLayout = buildStadiumSeatLayout(zwickauDims, 4, false, 'balanced');
+  const zFp = zwickauLayout.homeStandingFootprint;
+
+  assert.equal(zFp.enabled, true);
+  assert.equal(zFp.isFullHeight, true, 'Single-tier standing block must run full height so no red seats float behind it');
+  assert.equal(zFp.maxRowFrac, 1.0);
+  assert.equal(zFp.isFullWidth, false, 'Tier 4 balanced compact curva should have seated wing blocks flanking it');
+
+  let insideTerraceCount = 0;
+  let outsideHomeEndCount = 0;
+  let minOutsideClearance = Infinity;
+  for (let i = 0; i < zwickauLayout.count; i++) {
+    // Identify Home End seats (facing +X -> rotY === Math.PI/2, x <= -standInnerX)
+    const isHomeEndSeat =
+      Math.abs(zwickauLayout.rotY[i] - Math.PI / 2) < 1e-3 &&
+      zwickauLayout.x[i] <= -zwickauDims.standInnerX + 0.1;
+    if (!isHomeEndSeat) {
+      assert.equal(zwickauLayout.inHomeStandingTerrace[i], 0, 'Non-Home-End seat must never be flagged inHomeStandingTerrace');
+      continue;
+    }
+    const absZ = Math.abs(zwickauLayout.z[i]);
+    const expectedInside = absZ <= zFp.halfSpanZ + 1e-4 && zwickauLayout.rowFrac[i] <= zFp.maxRowFrac + 1e-4;
+    assert.equal(
+      zwickauLayout.inHomeStandingTerrace[i] === 1,
+      expectedInside,
+      `Seat z=${zwickauLayout.z[i].toFixed(2)} rf=${zwickauLayout.rowFrac[i].toFixed(2)} must match concrete terrace footprint exactly`
+    );
+    if (expectedInside) {
+      insideTerraceCount++;
+    } else {
+      outsideHomeEndCount++;
+      assert.notEqual(
+        zwickauLayout.section[i],
+        CrowdSection.HomeCurva,
+        'Seats outside the standing terrace must never be tagged HomeCurva'
+      );
+      minOutsideClearance = Math.min(minOutsideClearance, absZ - zFp.halfSpanZ);
+    }
+  }
+  assert.ok(insideTerraceCount > 40, `Expected substantial standing terrace seats, got ${insideTerraceCount}`);
+  assert.ok(outsideHomeEndCount > 40, `Expected flanking red bucket seat wings, got ${outsideHomeEndCount}`);
+  assert.ok(
+    minOutsideClearance >= 0.28,
+    `Outside bucket seats must maintain >= 0.28 clearance from divider kerb (got ${minOutsideClearance.toFixed(3)})`
+  );
+
+  // Zero standingExtra fans spilling past the side divider walls onto seated wings
+  assert.ok(zwickauLayout.standingExtra.count > 20);
+  for (let e = 0; e < zwickauLayout.standingExtra.count; e++) {
+    const absZ = Math.abs(zwickauLayout.standingExtra.z[e]);
+    assert.ok(
+      absZ <= zFp.halfSpanZ - 0.18,
+      `standingExtra fan z=${zwickauLayout.standingExtra.z[e].toFixed(2)} spilled past side divider ±${zFp.halfSpanZ.toFixed(2)}`
+    );
+  }
+
+  // 2. Multi-tier compact curve (35k continental_bowl Tier 5 -> lower-tier standing, upper-tier seated)
+  const multiArch = computeStadiumArchitecture(35000, 'continental_bowl');
+  const multiDims = computeStadiumDimensions3D(multiArch, false);
+  assert.equal(multiDims.hasUpperRing, true);
+  const multiLayout = buildStadiumSeatLayout(multiDims, 5, false, 'balanced');
+  const mFp = multiLayout.homeStandingFootprint;
+
+  assert.equal(mFp.isFullHeight, false, 'Compact Tier 5 curva on 2-tier bowl should occupy lower tier only');
+  assert.equal(mFp.maxRowFrac, 0.475);
+  let upperSeatedAboveTerrace = 0;
+  for (let i = 0; i < multiLayout.count; i++) {
+    const isHomeEndSeat =
+      Math.abs(multiLayout.rotY[i] - Math.PI / 2) < 1e-3 &&
+      multiLayout.x[i] <= -multiDims.standInnerX + 0.1;
+    if (!isHomeEndSeat) continue;
+    if (multiLayout.rowFrac[i] >= 0.48) {
+      assert.equal(multiLayout.inHomeStandingTerrace[i], 0, 'Upper-tier rows must remain seated above lower standing block');
+      upperSeatedAboveTerrace++;
+    }
+  }
+  assert.ok(upperSeatedAboveTerrace > 60);
+  for (let e = 0; e < multiLayout.standingExtra.count; e++) {
+    assert.ok(multiLayout.standingExtra.rowFrac[e] <= mFp.maxRowFrac, 'standingExtra must stay in lower tier');
+    assert.ok(Math.abs(multiLayout.standingExtra.z[e]) <= mFp.halfSpanZ - 0.18, 'standingExtra must stay inside side dividers');
+  }
+
+  // 3. Full-stand Tier 1 wall (48k english_box -> 100% of Home End seats inside terrace)
+  const wallArch = computeStadiumArchitecture(48000, 'english_box');
+  const wallDims = computeStadiumDimensions3D(wallArch, false);
+  const wallLayout = buildStadiumSeatLayout(wallDims, 1, false, 'ultras');
+  assert.equal(wallLayout.homeStandingFootprint.isFullWidth, true);
+  assert.equal(wallLayout.homeStandingFootprint.isFullHeight, true);
+  for (let i = 0; i < wallLayout.count; i++) {
+    const isHomeEndSeat =
+      Math.abs(wallLayout.rotY[i] - Math.PI / 2) < 1e-3 &&
+      wallLayout.x[i] <= -wallDims.standInnerX + 0.1;
+    if (isHomeEndSeat) {
+      assert.equal(wallLayout.inHomeStandingTerrace[i], 1, 'Full Tier 1 wall must convert 100% of Home End seats');
+    }
+  }
+
+  // 4. Oval track bowl (45k olympic_track Tier 4 -> strict angular & rowFrac containment)
+  const ovalArch = computeStadiumArchitecture(45000, 'olympic_track');
+  const ovalDims = computeStadiumDimensions3D(ovalArch, false);
+  const ovalLayout = buildStadiumSeatLayout(ovalDims, 4, false, 'balanced');
+  const oFp = ovalLayout.homeStandingFootprint;
+  assert.equal(oFp.enabled, true);
+  assert.equal(oFp.isOval, true);
+  for (let e = 0; e < ovalLayout.standingExtra.count; e++) {
+    const cx = ovalLayout.standingExtra.x[e];
+    const cz = ovalLayout.standingExtra.z[e];
+    const angFromWest = Math.abs(Math.atan2(cz / ovalDims.ovalInnerRz, -cx / ovalDims.ovalInnerRx));
+    assert.ok(
+      angFromWest <= oFp.halfArcRad + 0.03,
+      `Oval standingExtra angle ${angFromWest.toFixed(3)} exceeded terrace arc ${oFp.halfArcRad.toFixed(3)}`
+    );
+    assert.ok(ovalLayout.standingExtra.rowFrac[e] <= oFp.maxRowFrac + 0.01);
+  }
+});
+
+
 

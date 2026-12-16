@@ -5267,18 +5267,22 @@ export function buildStadiumWebGLScene(
     // Safe-standing metallic crush barrier rails tiered up the active Home Curva (ellipse-aligned on oval bowls!)
     // Grouped separately so they hide automatically when the dedicated Safe-Standing Terrace is installed.
     const policyUltrasRails = new THREE.Group();
+    const policyFootprint = layout.homeStandingFootprint;
     if (dims.isOvalTrackBowl) {
       if (showOvalWestUltras) {
         const segs = Math.max(2, Math.round(5 * ultrasTierProfile.spanFrac));
-        const railHalfArc = 0.32 * ultrasTierProfile.spanFrac;
+        const railHalfArc = policyFootprint.enabled
+          ? Math.max(0.18, policyFootprint.halfArcRad * 0.72)
+          : 0.32 * ultrasTierProfile.spanFrac;
         const arcStart = Math.PI - railHalfArc;
         const arcEnd = Math.PI + railHalfArc;
-        const ovalRailRows = Math.max(1, Math.round(3 * ultrasTierProfile.depthFrac));
+        const maxRailRf = policyFootprint.enabled ? policyFootprint.maxRowFrac : ultrasTierProfile.depthFrac;
+        const ovalRailRows = Math.max(1, Math.round(3 * Math.min(1, maxRailRf)));
         for (let r = 0; r < ovalRailRows; r++) {
           const rf =
             ovalRailRows === 1
-              ? Math.min(0.28, ultrasTierProfile.depthFrac * 0.55)
-              : 0.16 + (r / (ovalRailRows - 1)) * Math.max(0.18, ultrasTierProfile.depthFrac * 0.64);
+              ? Math.min(0.28, maxRailRf * 0.55)
+              : 0.16 + (r / (ovalRailRows - 1)) * Math.max(0.18, maxRailRf * 0.64);
           const d = deckProfileDepth(rf);
           for (let s = 0; s < segs; s++) {
             const t0 = arcStart + (s / segs) * (arcEnd - arcStart);
@@ -5305,13 +5309,16 @@ export function buildStadiumWebGLScene(
       }
     } else {
       const baseRailRows = isCompactStand ? 2 : 3;
-      const railRows = Math.max(1, Math.round(baseRailRows * ultrasTierProfile.depthFrac));
-      const railSpan = Math.max(2.6, ultraSpan * 0.84);
+      const maxRailRf = policyFootprint.enabled ? policyFootprint.maxRowFrac : ultrasTierProfile.depthFrac;
+      const railRows = Math.max(1, Math.round(baseRailRows * Math.min(1, maxRailRf)));
+      const railSpan = policyFootprint.enabled
+        ? Math.max(2.2, policyFootprint.standingSpan - 0.56)
+        : Math.max(2.6, ultraSpan * 0.84);
       for (let r = 0; r < railRows; r++) {
         const rf =
           railRows === 1
-            ? Math.min(0.26, ultrasTierProfile.depthFrac * 0.55)
-            : 0.18 + (r / (railRows - 1)) * Math.max(0.16, ultrasTierProfile.depthFrac * 0.62);
+            ? Math.min(0.26, maxRailRf * 0.55)
+            : 0.18 + (r / (railRows - 1)) * Math.max(0.16, maxRailRf * 0.62);
         const d = deckProfileDepth(rf);
         const ry = deckProfileY(rf, dims.standHeight) + 0.48;
         const rail = new THREE.Mesh(
@@ -5787,19 +5794,19 @@ export function buildStadiumWebGLScene(
   // =========================================================================
   // 5C-2. DEDICATED ULTRAS SAFE-STANDING TERRACE (STEHPLATZ CRUSH BARRIERS)
   // Independent architectural feature toggled via Venue -> Color & Seating.
-  // Converts the Home Curva into raw stepped concrete terracing with tiered
-  // galvanized steel crush-barrier rails, stanchion posts & safety gangways.
+  // Built from `layout.homeStandingFootprint` (single source of truth shared with
+  // seat removal & standingExtra fans) so stepped dark concrete, continuous sloped
+  // side divider kerbs/handrails, and galvanized crush barriers never overlap seats.
   // =========================================================================
   const ultrasStandingGroup = new THREE.Group();
-  if (dims.hasHomeEndStand) {
+  const standingFootprint = layout.homeStandingFootprint;
+  if (dims.hasHomeEndStand && standingFootprint.enabled) {
     const homeEdgeX = dims.isOvalTrackBowl ? dims.ovalInnerRx : dims.standInnerX;
-    const fullStandingSpan = dims.isOvalTrackBowl
-      ? 12.8
-      : Math.max(7.6, dims.straightHalfZ * 1.84);
-    const standingSpan = Math.max(2.6, fullStandingSpan * ultrasTierProfile.spanFrac);
-    const standingDepthFrac = Math.min(1.0, Math.max(0.36, ultrasTierProfile.depthFrac));
-    const terraceConcreteMat = makeToon('#7E8A9B');
-    const terraceRiserMat = makeToon('#5B6678');
+    const standingSpan = standingFootprint.standingSpan;
+    const maxRf = standingFootprint.isFullHeight ? 1.0 : 0.465;
+    const terraceConcreteMat = makeToon('#748194');
+    const terraceRiserMat = makeToon('#556072');
+    const dividerKerbMat = makeToon('#475569');
     const steelTopRailMat = makeToon('#E2E8F0');
     const steelLowerBarMat = makeToon('#64748B');
     const stanchionPostMat = makeToon('#334155');
@@ -5812,28 +5819,134 @@ export function buildStadiumWebGLScene(
       : dims.isMegaArena
       ? 7
       : 6;
-    const barrierRows = Math.max(2, Math.round(baseBarrierRows * standingDepthFrac));
+    const barrierRows = Math.max(3, Math.round(baseBarrierRows * maxRf));
 
     if (dims.isOvalTrackBowl) {
       // Exact match to oval HomeCurva angular span (cosT < -0.62 -> Math.PI ± 0.90 rad) scaled by tier
-      // and foreground South height taper so rails & treads hug the ellipse deck flush!
+      // and foreground South height taper so solid lofted deck, risers & rails hug the ellipse flush!
       const arcStart = Math.PI - 0.86;
       const arcEnd = Math.PI + 0.86;
-      const scaledArcHalf = ((arcEnd - arcStart) * 0.5) * ultrasTierProfile.spanFrac;
-      const effArcStart = Math.PI - scaledArcHalf;
-      const effArcEnd = Math.PI + scaledArcHalf;
-      const segs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
-      const postGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.44, 0.075));
-      const gangwayStepGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.06, 0.52));
+      const effArcStart = Math.PI - standingFootprint.halfArcRad;
+      const effArcEnd = Math.PI + standingFootprint.halfArcRad;
+      const segs = Math.max(4, standingFootprint.ovalSegs);
+      const deckU = Math.max(10, segs * 2);
+      const deckStops = standingFootprint.isFullHeight
+        ? dims.hasUpperRing
+          ? dims.hasThirdTier
+            ? [0.0, 0.46, 0.5, 0.72, 0.76, 1.0]
+            : [0.0, 0.46, 0.5, 1.0]
+          : [0.0, 0.5, 1.0]
+        : [0.0, 0.23, maxRf];
 
-      for (let r = 0; r < barrierRows; r++) {
-        const rf =
-          0.08 + (r / Math.max(1, barrierRows - 1)) * (0.82 * standingDepthFrac);
+      // 1. Solid continuous sloped concrete terrace deck (+0.035 Y clearance above base wedge, zero Z-fighting)
+      const ovalTerraceDeck = buildLoftedRingMesh(
+        deckU,
+        deckStops.length,
+        (u, v) => {
+          const theta = effArcStart + (u / deckU) * (effArcEnd - effArcStart);
+          const rf = deckStops[v];
+          const d = rf === 0 ? 0.08 : deckProfileDepth(rf) + (v === deckStops.length - 1 ? 0.16 : 0);
+          const localH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(theta)) * 0.65;
+          const y = deckProfileY(rf, localH) + 0.035;
+          return [Math.cos(theta) * (dims.ovalInnerRx + d), y, Math.sin(theta) * (dims.ovalInnerRz + d)];
+        },
+        false,
+        terraceConcreteMat,
+        false
+      );
+      ultrasStandingGroup.add(ovalTerraceDeck);
+
+      // 2. Crisp curved concrete step risers across the full depth of the standing terrace
+      const ovalStepRows = Math.max(6, Math.round(dims.standDepth * 1.35 * maxRf));
+      for (let sr = 0; sr < ovalStepRows; sr++) {
+        const rf = (sr / Math.max(1, ovalStepRows - 1)) * maxRf;
         const d = deckProfileDepth(rf);
-
         for (let s = 0; s < segs; s++) {
           const t0 = effArcStart + (s / segs) * (effArcEnd - effArcStart);
           const t1 = effArcStart + ((s + 1) / segs) * (effArcEnd - effArcStart);
+          const tMid = (t0 + t1) * 0.5;
+          const localH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(tMid)) * 0.65;
+          const baseY = deckProfileY(rf, localH);
+          const x0 = Math.cos(t0) * (dims.ovalInnerRx + d);
+          const z0 = Math.sin(t0) * (dims.ovalInnerRz + d);
+          const x1 = Math.cos(t1) * (dims.ovalInnerRx + d);
+          const z1 = Math.sin(t1) * (dims.ovalInnerRz + d);
+          const segLen = Math.hypot(x1 - x0, z1 - z0);
+          const yaw = Math.atan2(x1 - x0, z1 - z0);
+          const riser = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.18, 0.085, segLen * 1.01)),
+            sr % 2 === 0 ? terraceRiserMat : terraceConcreteMat
+          );
+          riser.position.set((x0 + x1) * 0.5, baseY + 0.055, (z0 + z1) * 0.5);
+          riser.rotation.y = yaw;
+          ultrasStandingGroup.add(riser);
+        }
+      }
+
+      // 3. Radial steel divider handrails framing compact oval standing blocks against flanking bucket seats
+      if (!standingFootprint.isFullWidth) {
+        const radialPostGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.58, 0.08));
+        for (const edgeTheta of [effArcStart, effArcEnd]) {
+          const cosE = Math.cos(edgeTheta);
+          const sinE = Math.sin(edgeTheta);
+          const edgeH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, sinE) * 0.65;
+          for (let k = 0; k < deckStops.length - 1; k++) {
+            const rfA = deckStops[k];
+            const rfB = deckStops[k + 1];
+            const dA = rfA === 0 ? 0.14 : deckProfileDepth(rfA);
+            const dB = deckProfileDepth(rfB) + (k + 1 === deckStops.length - 1 ? 0.12 : 0);
+            const pA = new THREE.Vector3(
+              cosE * (dims.ovalInnerRx + dA),
+              deckProfileY(rfA, edgeH) + 0.56,
+              sinE * (dims.ovalInnerRz + dA)
+            );
+            const pB = new THREE.Vector3(
+              cosE * (dims.ovalInnerRx + dB),
+              deckProfileY(rfB, edgeH) + 0.56,
+              sinE * (dims.ovalInnerRz + dB)
+            );
+            ultrasStandingGroup.add(createStrutBetween(pA, pB, 0.065, steelTopRailMat));
+            const kA = pA.clone();
+            kA.y -= 0.36;
+            const kB = pB.clone();
+            kB.y -= 0.36;
+            ultrasStandingGroup.add(createStrutBetween(kA, kB, 0.11, dividerKerbMat));
+          }
+          const postCount = Math.max(3, Math.round(5 * maxRf));
+          for (let p = 0; p < postCount; p++) {
+            const rf = (p / Math.max(1, postCount - 1)) * maxRf;
+            const d = rf === 0 ? 0.16 : deckProfileDepth(rf);
+            const post = new THREE.Mesh(radialPostGeo, stanchionPostMat);
+            post.position.set(
+              cosE * (dims.ovalInnerRx + d),
+              deckProfileY(rf, edgeH) + 0.29,
+              sinE * (dims.ovalInnerRz + d)
+            );
+            ultrasStandingGroup.add(post);
+          }
+        }
+      }
+
+      // 4. Tiered galvanized steel crush barriers cleanly inset inside the oval standing terrace
+      const postGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.44, 0.075));
+      const gangwayStepGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.06, 0.52));
+      const railArcStart = standingFootprint.isFullWidth ? effArcStart : effArcStart + 0.014;
+      const railArcEnd = standingFootprint.isFullWidth ? effArcEnd : effArcEnd - 0.014;
+      const ovalRfStart = 0.09;
+      const ovalRfEnd = Math.max(ovalRfStart + 0.12, maxRf - 0.08);
+      for (let r = 0; r < barrierRows; r++) {
+        const rf = ovalRfStart + (r / Math.max(1, barrierRows - 1)) * (ovalRfEnd - ovalRfStart);
+        const d = deckProfileDepth(rf);
+
+        for (let s = 0; s < segs; s++) {
+          const t0 = railArcStart + (s / segs) * (railArcEnd - railArcStart);
+          const t1 = railArcStart + ((s + 1) / segs) * (railArcEnd - railArcStart);
           const tMid = (t0 + t1) * 0.5;
           const localH =
             dims.standHeight +
@@ -5851,15 +5964,6 @@ export function buildStadiumWebGLScene(
           const mx = (x0 + x1) * 0.5;
           const mz = (z0 + z1) * 0.5;
 
-          // Concrete terrace step tread
-          const stepTread = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(0.62, 0.085, segLen * 1.02)),
-            r % 2 === 0 ? terraceConcreteMat : terraceRiserMat
-          );
-          stepTread.position.set(mx, baseY + 0.04, mz);
-          stepTread.rotation.y = yaw;
-          ultrasStandingGroup.add(stepTread);
-
           // Leave crisp break gaps at the two radial gangways once the ultra section grows wide enough
           if (segs >= 8 && (s === Math.floor(segs * 0.27) || s === Math.floor(segs * 0.72))) {
             const marker = new THREE.Mesh(gangwayStepGeo, safetyStepMat);
@@ -5869,7 +5973,6 @@ export function buildStadiumWebGLScene(
             continue;
           }
 
-          // Galvanized steel crush barrier top bar + mid knee bar
           const topBar = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(0.08, 0.08, segLen * 0.94)),
             steelTopRailMat
@@ -5884,7 +5987,6 @@ export function buildStadiumWebGLScene(
           midBar.position.set(mx, midRailY, mz);
           midBar.rotation.y = yaw;
 
-          // Vertical steel stanchion post at segment start
           const postLocalH =
             dims.standHeight +
             (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(t0)) * 0.65;
@@ -5895,59 +5997,195 @@ export function buildStadiumWebGLScene(
           ultrasStandingGroup.add(topBar, midBar, post);
         }
       }
+      // Keep arcStart / arcEnd referenced cleanly for oval geometry parity checks
+      void (arcEnd - arcStart);
     } else {
-      // Rectangular & Continental curved bowls: compact central standing block in lower tiers,
-      // expanding outward & upward into full-stand 3-bay stepped concrete terracing as the club climbs!
-      const stepCount = barrierRows + 2;
-      const stepMaxRf = 0.06 + 0.88 * standingDepthFrac;
+      // Rectangular & Continental curved bowls:
+      // 1. Solid continuous sloped concrete terrace deck matching `deckProfileDepth`/`deckProfileY`
+      //    so zero light-grey base-stand slivers ever peek through between rows!
+      const deckStops = standingFootprint.isFullHeight
+        ? dims.hasUpperRing
+          ? dims.hasThirdTier
+            ? [0.0, 0.46, 0.5, 0.72, 0.76, 1.0]
+            : [0.0, 0.46, 0.5, 1.0]
+          : [0.0, 1.0]
+        : [0.0, maxRf];
+
+      const dFront = 0.08;
+      const dBack = standingFootprint.isFullHeight
+        ? deckProfileDepth(1.0) + 0.22
+        : deckProfileDepth(maxRf) + 0.14;
+      const yFront = deckProfileY(0.0, dims.standHeight);
+      const yBack = deckProfileY(maxRf, dims.standHeight);
+
+      const terraceShape = new THREE.Shape();
+      terraceShape.moveTo(dFront, yFront - 0.1);
+      for (let k = 1; k < deckStops.length; k++) {
+        const rf = deckStops[k];
+        const dk = k === deckStops.length - 1 ? dBack : deckProfileDepth(rf);
+        terraceShape.lineTo(dk, deckProfileY(rf, dims.standHeight) - 0.12);
+      }
+      terraceShape.lineTo(dBack, yBack + 0.035);
+      for (let k = deckStops.length - 1; k >= 0; k--) {
+        const rf = deckStops[k];
+        terraceShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, dims.standHeight) + 0.035);
+      }
+      terraceShape.lineTo(dFront, yFront + 0.035);
+      terraceShape.closePath();
+
+      const terraceDeckGeo = trackGeo(
+        new THREE.ExtrudeGeometry(terraceShape, {
+          depth: standingSpan,
+          bevelEnabled: false,
+        })
+      );
+      terraceDeckGeo.translate(0, 0, -standingSpan * 0.5);
+      const terraceDeckMesh = new THREE.Mesh(terraceDeckGeo, terraceConcreteMat);
+      terraceDeckMesh.position.set(-homeEdgeX, 0, 0);
+      terraceDeckMesh.rotation.y = Math.PI;
+      ultrasStandingGroup.add(terraceDeckMesh);
+
+      // 2. Crisp alternating concrete terrace risers along every row of the standing slope
+      const stepCount = Math.max(6, Math.round(dims.standDepth * 1.48 * maxRf));
+      const stepSpan = Math.max(1.2, standingSpan - 0.08);
+      const riserGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.085, stepSpan));
       for (let s = 0; s < stepCount; s++) {
-        const rf = 0.06 + (s / Math.max(1, stepCount - 1)) * (stepMaxRf - 0.06);
+        const rf = (s / Math.max(1, stepCount - 1)) * maxRf;
         const d = deckProfileDepth(rf);
         const baseY = deckProfileY(rf, dims.standHeight);
-        const stepWidth = Math.max(0.55, (dims.standDepth * standingDepthFrac) / stepCount);
-        const tread = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(stepWidth, 0.09, standingSpan)),
-          s % 2 === 0 ? terraceConcreteMat : terraceRiserMat
+        const riser = new THREE.Mesh(
+          riserGeo,
+          s % 2 === 0 ? terraceRiserMat : terraceConcreteMat
         );
-        tread.position.set(-(homeEdgeX + d), baseY + 0.04, 0);
-        ultrasStandingGroup.add(tread);
+        riser.position.set(-(homeEdgeX + d), baseY + 0.055, 0);
+        ultrasStandingGroup.add(riser);
       }
 
-      const hasMultiBayStanding = ultrasTierProfile.spanFrac >= 0.58;
+      // 3. Continuous sloped concrete divider kerb walls + galvanized steel handrails at ±halfSpanZ
+      //    when flanked by seated wing blocks (guaranteed >= 0.31 clearance from outside bucket seats!)
+      if (!standingFootprint.isFullWidth) {
+        const kerbShape = new THREE.Shape();
+        kerbShape.moveTo(dFront, yFront - 0.02);
+        for (let k = 1; k < deckStops.length; k++) {
+          const rf = deckStops[k];
+          const dk = k === deckStops.length - 1 ? dBack : deckProfileDepth(rf);
+          kerbShape.lineTo(dk, deckProfileY(rf, dims.standHeight) - 0.02);
+        }
+        kerbShape.lineTo(dBack, yBack + 0.32);
+        for (let k = deckStops.length - 1; k >= 0; k--) {
+          const rf = deckStops[k];
+          kerbShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, dims.standHeight) + 0.32);
+        }
+        kerbShape.lineTo(dFront, yFront + 0.32);
+        kerbShape.closePath();
+
+        const kerbGeo = trackGeo(
+          new THREE.ExtrudeGeometry(kerbShape, {
+            depth: 0.12,
+            bevelEnabled: false,
+          })
+        );
+        kerbGeo.translate(0, 0, -0.06);
+
+        const fencePostGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.34, 0.08));
+        const fencePostsPerSide = Math.max(4, Math.round(6 * maxRf));
+
+        for (const sideSign of [-1, 1]) {
+          const fz = sideSign * standingFootprint.halfSpanZ;
+          const kerbMesh = new THREE.Mesh(kerbGeo, dividerKerbMat);
+          kerbMesh.position.set(-homeEdgeX, 0, fz);
+          kerbMesh.rotation.y = Math.PI;
+          ultrasStandingGroup.add(kerbMesh);
+
+          // Continuous galvanized steel top handrail & stanchions seated atop the concrete kerb
+          for (let k = 0; k < deckStops.length - 1; k++) {
+            const rfA = deckStops[k];
+            const rfB = deckStops[k + 1];
+            const dA = k === 0 ? dFront + 0.06 : deckProfileDepth(rfA);
+            const dB = k + 1 === deckStops.length - 1 ? dBack - 0.04 : deckProfileDepth(rfB);
+            const pA = new THREE.Vector3(-(homeEdgeX + dA), deckProfileY(rfA, dims.standHeight) + 0.56, fz);
+            const pB = new THREE.Vector3(-(homeEdgeX + dB), deckProfileY(rfB, dims.standHeight) + 0.56, fz);
+            ultrasStandingGroup.add(createStrutBetween(pA, pB, 0.065, steelTopRailMat));
+          }
+          for (let f = 0; f < fencePostsPerSide; f++) {
+            const rf = (f / Math.max(1, fencePostsPerSide - 1)) * maxRf;
+            const d = f === 0 ? dFront + 0.1 : deckProfileDepth(rf);
+            const baseY = deckProfileY(rf, dims.standHeight);
+            const fencePost = new THREE.Mesh(fencePostGeo, stanchionPostMat);
+            fencePost.position.set(-(homeEdgeX + d), baseY + 0.42, fz);
+            ultrasStandingGroup.add(fencePost);
+          }
+        }
+      }
+
+      // 4. Crisp horizontal concrete + steel parapet coping bar when lower-tier standing meets an upper seated tier
+      if (!standingFootprint.isFullHeight) {
+        const topBeam = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.16, 0.24, standingSpan + 0.08)),
+          dividerKerbMat
+        );
+        topBeam.position.set(-(homeEdgeX + dBack), yBack + 0.14, 0);
+        const topRail = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.08, 0.08, standingSpan + 0.08)),
+          steelTopRailMat
+        );
+        topRail.position.set(-(homeEdgeX + dBack), yBack + 0.34, 0);
+        ultrasStandingGroup.add(topBeam, topRail);
+      }
+
+      // 5. Twin amber-yellow vertical stair gangway markers once terrace expands beyond a single central block
+      const hasMultiBayStanding = standingFootprint.hasMultiBay;
+      const gangwayZ = standingFootprint.gangwayZ;
       if (hasMultiBayStanding) {
-        // Twin amber-yellow vertical stair gangway markers once terrace expands beyond a single central block
-        const aisleOffsetsZ = [-standingSpan * 0.17, standingSpan * 0.17];
+        const aisleOffsetsZ = [-gangwayZ, gangwayZ];
         const gangwayStepGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.06, 0.56));
+        const gangwayRows = barrierRows + 2;
         for (const az of aisleOffsetsZ) {
-          for (let g = 0; g < barrierRows + 1; g++) {
-            const rf = 0.08 + (g / Math.max(1, barrierRows)) * (0.84 * standingDepthFrac);
+          for (let g = 0; g < gangwayRows; g++) {
+            const rf = 0.06 + (g / Math.max(1, gangwayRows - 1)) * (maxRf - 0.1);
             const d = deckProfileDepth(rf);
             const baseY = deckProfileY(rf, dims.standHeight);
             const marker = new THREE.Mesh(gangwayStepGeo, safetyStepMat);
-            marker.position.set(-(homeEdgeX + d), baseY + 0.08, az);
+            marker.position.set(-(homeEdgeX + d), baseY + 0.085, az);
             ultrasStandingGroup.add(marker);
           }
         }
       }
 
-      // Tiered galvanized steel safe-standing crush barrier rows
+      // 6. Tiered galvanized steel safe-standing crush barrier rows cleanly inset inside the standing block
+      const sideInset = standingFootprint.isFullWidth ? 0.22 : 0.28;
+      const usableHalfZ = Math.max(0.8, standingFootprint.halfSpanZ - sideInset);
+      const gangwayHalfGap = 0.42;
       const blockSegments: Array<{ zCenter: number; span: number }> = hasMultiBayStanding
         ? [
-            { zCenter: -standingSpan * 0.335, span: standingSpan * 0.28 },
-            { zCenter: 0, span: standingSpan * 0.28 },
-            { zCenter: standingSpan * 0.335, span: standingSpan * 0.28 },
+            {
+              zCenter: (-usableHalfZ + -(gangwayZ + gangwayHalfGap)) * 0.5,
+              span: Math.max(0.6, usableHalfZ - (gangwayZ + gangwayHalfGap)),
+            },
+            {
+              zCenter: 0,
+              span: Math.max(0.8, (gangwayZ - gangwayHalfGap) * 2),
+            },
+            {
+              zCenter: (gangwayZ + gangwayHalfGap + usableHalfZ) * 0.5,
+              span: Math.max(0.6, usableHalfZ - (gangwayZ + gangwayHalfGap)),
+            },
           ]
-        : [{ zCenter: 0, span: standingSpan * 0.88 }];
+        : [{ zCenter: 0, span: Math.max(1.0, usableHalfZ * 2) }];
       const postGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.44, 0.08));
+      const rfStart = 0.1;
+      const rfEnd = Math.max(rfStart + 0.14, maxRf - 0.08);
 
       for (let r = 0; r < barrierRows; r++) {
-        const rf =
-          0.12 + (r / Math.max(1, barrierRows - 1)) * (0.78 * standingDepthFrac);
+        const rf = rfStart + (r / Math.max(1, barrierRows - 1)) * (rfEnd - rfStart);
+        // Avoid placing a crush barrier directly on top of the 2nd-tier fascia step in multi-tier full-wall mode
+        if (dims.hasUpperRing && Math.abs(rf - 0.48) < 0.045) continue;
         const d = deckProfileDepth(rf);
         const baseY = deckProfileY(rf, dims.standHeight);
         const rx = -(homeEdgeX + d);
 
         for (const seg of blockSegments) {
+          if (seg.span < 0.5) continue;
           const topBar = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(0.085, 0.085, seg.span)),
             steelTopRailMat
@@ -5962,30 +6200,11 @@ export function buildStadiumWebGLScene(
 
           ultrasStandingGroup.add(topBar, midBar);
 
-          // 3 stanchion posts per rail segment (left, center, right)
           for (const pFrac of [-0.46, 0, 0.46]) {
             const post = new THREE.Mesh(postGeo, stanchionPostMat);
             post.position.set(rx, baseY + 0.22, seg.zCenter + seg.span * pFrac);
             ultrasStandingGroup.add(post);
           }
-        }
-      }
-
-      // Flanking steel wave-breaker perimeter fences framing the active Ultra Section block
-      const fencePostsPerSide = Math.max(2, Math.round(4 * standingDepthFrac));
-      for (const sideSign of [-1, 1]) {
-        const fz = sideSign * (standingSpan * 0.505);
-        for (let f = 0; f < fencePostsPerSide; f++) {
-          const rf =
-            0.12 + (f / Math.max(1, fencePostsPerSide - 1)) * (0.74 * standingDepthFrac);
-          const d = deckProfileDepth(rf);
-          const baseY = deckProfileY(rf, dims.standHeight);
-          const fencePost = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(0.12, 0.62, 0.12)),
-            stanchionPostMat
-          );
-          fencePost.position.set(-(homeEdgeX + d), baseY + 0.31, fz);
-          ultrasStandingGroup.add(fencePost);
         }
       }
     }
@@ -7882,6 +8101,12 @@ export function buildStadiumWebGLScene(
     if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
   };
 
+  const isBaseSeatOnStandingTerrace = (seatIdx: number, ultrasStanding: boolean): boolean => {
+    if (!ultrasStanding) return false;
+    if (layout.inHomeStandingTerrace[seatIdx] === 1) return true;
+    return isStandingSectionSeat(layout.section[seatIdx] as CrowdSection, true);
+  };
+
   const applySeatMatricesForStanding = (ultrasStanding: boolean) => {
     currentUltrasStanding = Boolean(ultrasStanding);
     ultrasStandingGroup.visible = currentUltrasStanding && dims.hasHomeEndStand;
@@ -7892,8 +8117,7 @@ export function buildStadiumWebGLScene(
       policyRails.visible = !currentUltrasStanding;
     }
     for (let i = 0; i < layout.count; i++) {
-      const sec = layout.section[i] as CrowdSection;
-      if (isStandingSectionSeat(sec, currentUltrasStanding)) {
+      if (isBaseSeatOnStandingTerrace(i, currentUltrasStanding)) {
         dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.seatOffsetY, layout.z[i]);
         dummy.rotation.set(0, layout.rotY[i], 0);
         dummy.scale.set(0, 0, 0);
@@ -8323,9 +8547,10 @@ export function buildStadiumWebGLScene(
       fanTorsoMesh.setColorAt(i, tempColor);
 
       const standMetrics =
-        sec === CrowdSection.AwayEnd && !isWC && currentAwayCurvaProfile.allowAwayStanding
+        (sec === CrowdSection.AwayEnd && !isWC && currentAwayCurvaProfile.allowAwayStanding) ||
+        isBaseSeatOnStandingTerrace(i, currentUltrasStanding)
           ? standingCurvaMetrics
-          : computeStandingFanMetrics(sec, currentUltrasStanding);
+          : computeStandingFanMetrics(sec, false);
       dummy.position.set(layout.x[i], layout.y[i] + standMetrics.torsoOffsetY, layout.z[i]);
       dummy.rotation.set(0, layout.rotY[i], 0);
       dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);
@@ -8688,11 +8913,13 @@ export function buildStadiumWebGLScene(
         awayChantIntensity
       );
       const standMetrics =
-        sec === CrowdSection.AwayEnd &&
-        !currentWorldCupActive &&
-        (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)
+        (sec === CrowdSection.AwayEnd &&
+          !currentWorldCupActive &&
+          (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)) ||
+        isHomeExtra ||
+        (!isAwayExtra && isBaseSeatOnStandingTerrace(idx, currentUltrasStanding))
           ? awayStandingMetrics
-          : computeStandingFanMetrics(sec, currentUltrasStanding);
+          : computeStandingFanMetrics(sec, false);
       const hop = motion.jumpY * 0.92 * standMetrics.hopMultiplier;
       const hJitter = isAwayExtra
         ? (((idx * 19) % 11) - 5) * 0.005
@@ -8818,11 +9045,13 @@ export function buildStadiumWebGLScene(
       const scarfLift = cachedScarfLift[mIdx];
       const scarfTilt = cachedScarfTilt[mIdx];
       const standMetrics =
-        sec === CrowdSection.AwayEnd &&
-        !currentWorldCupActive &&
-        (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)
+        (sec === CrowdSection.AwayEnd &&
+          !currentWorldCupActive &&
+          (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)) ||
+        isHomeExtra ||
+        (!isAwayExtra && isBaseSeatOnStandingTerrace(idx, currentUltrasStanding))
           ? awayStandingMetrics
-          : computeStandingFanMetrics(sec, currentUltrasStanding);
+          : computeStandingFanMetrics(sec, false);
       const hJitter = isAwayExtra
         ? (((idx * 19) % 11) - 5) * 0.005
         : isHomeExtra
@@ -10730,8 +10959,11 @@ export function buildStadiumWebGLScene(
         const mIdx = occupiedIndices[k];
         if (mIdx >= layout.count) continue;
         const sec = layout.section[mIdx] as CrowdSection;
-        if (sec !== CrowdSection.HomeCurva) continue;
-        const standMetrics = computeStandingFanMetrics(sec, currentUltrasStanding);
+        const onTerrace = layout.inHomeStandingTerrace[mIdx] === 1 || sec === CrowdSection.HomeCurva;
+        if (!onTerrace) continue;
+        const standMetrics = isBaseSeatOnStandingTerrace(mIdx, currentUltrasStanding)
+          ? computeStandingFanMetrics(CrowdSection.HomeCurva, true)
+          : computeStandingFanMetrics(sec, false);
         dummy.position.set(layout.x[mIdx], layout.y[mIdx] + standMetrics.torsoOffsetY, layout.z[mIdx]);
         dummy.rotation.set(0, layout.rotY[mIdx], 0);
         dummy.scale.set(standMetrics.torsoScaleX, standMetrics.torsoScaleY, 1);

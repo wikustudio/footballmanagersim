@@ -167,6 +167,31 @@ export interface StadiumAwayStandingExtraBuffers extends StadiumStandingExtraBuf
   isMidRow: Uint8Array;
 }
 
+export interface HomeStandingTerraceFootprint {
+  /** Whether the venue has a buildable Home End stand */
+  enabled: boolean;
+  /** True for elliptical/oval track bowls, false for rectangular/continental stands */
+  isOval: boolean;
+  /** True when the standing terrace covers the entire width of the Home End stand (no flanking seated wings) */
+  isFullWidth: boolean;
+  /** True when the standing terrace runs full height from front fence to top wall (always true on single-tier stands) */
+  isFullHeight: boolean;
+  /** Maximum rowFrac (0..1) covered by the standing terrace (1.0 full height, 0.475 lower-tier only on multi-tier bowls) */
+  maxRowFrac: number;
+  /** Rectangular stands: exact symmetric Z half-span (`|z| <= halfSpanZ`) snapped cleanly between seat columns */
+  halfSpanZ: number;
+  /** Rectangular stands: total standing terrace width (`halfSpanZ * 2`) */
+  standingSpan: number;
+  /** Rectangular stands: true when wide enough for twin amber stair gangways & 3 barrier bays */
+  hasMultiBay: boolean;
+  /** Rectangular stands: exact gangway center offset from Z = 0 (`±gangwayZ`) */
+  gangwayZ: number;
+  /** Oval bowls: exact angular half-span from West (Math.PI) covered by the standing terrace */
+  halfArcRad: number;
+  /** Oval bowls: number of curved segments used for crush barriers & radial gangway spacing */
+  ovalSegs: number;
+}
+
 export interface StadiumSeatLayoutBuffers {
   count: number;
   scarfCount: number;
@@ -179,6 +204,8 @@ export interface StadiumSeatLayoutBuffers {
   freq: Float32Array;
   fillThreshold: Float32Array;
   section: Uint8Array;
+  /** 1 if this seat physically sits inside the Home End safe-standing concrete terrace footprint (0 otherwise) */
+  inHomeStandingTerrace: Uint8Array;
   isWing: Uint8Array;
   seatBlock: Uint8Array;
   rowFrac: Float32Array;
@@ -190,10 +217,160 @@ export interface StadiumSeatLayoutBuffers {
   scarfSeatIndex: Int32Array;
   /** Maps seat index -> scarf instance index (-1 if none) */
   seatToScarf: Int32Array;
+  /** Single source of truth for the Home End safe-standing concrete terrace footprint shared with 3D geometry */
+  homeStandingFootprint: HomeStandingTerraceFootprint;
   /** Extra shoulder-to-shoulder standing supporters active in HomeCurva when ultrasStandingSection is ON */
   standingExtra: StadiumStandingExtraBuffers;
   /** Extra shoulder-to-shoulder standing supporters active in AwayEnd when visiting club/country brings an organized Away Curva */
   awayStandingExtra: StadiumAwayStandingExtraBuffers;
+}
+
+/** Symmetric end-stand column count shared between seat layout and standing terrace boundary snapping. */
+export function computeHomeEndCols(dims: StadiumDimensions3D): number {
+  return dims.isSemiProGround
+    ? Math.max(22, Math.round(18 + dims.standDepth * 1.35))
+    : Math.max(26, Math.min(44, Math.round(23 + dims.standDepth * 1.15)));
+}
+
+/** Mirror-symmetric end-stand stair aisle predicate so left/right wing blocks are perfectly balanced. */
+export function isEndStandAisle(c: number, totalCols: number): boolean {
+  if (totalCols < 20) return false;
+  if (totalCols >= 24) {
+    const a1 = Math.floor(totalCols * 0.33);
+    return c === a1 || c === totalCols - 1 - a1;
+  }
+  return c === Math.floor(totalCols * 0.5);
+}
+
+/**
+ * Computes the exact architectural footprint of the Home End safe-standing concrete terrace
+ * so the 3D stepped concrete deck, side divider walls, hidden bucket seats, and extra standing
+ * supporters share ONE exact boundary with zero seat/terrace overlap or divider clipping.
+ */
+export function computeHomeStandingTerraceFootprint(
+  dims: StadiumDimensions3D,
+  ultrasTierProfile: Pick<UltrasSectionTierProfile, 'spanFrac' | 'depthFrac'>
+): HomeStandingTerraceFootprint {
+  const safeSpan = Math.max(0.14, Math.min(1, ultrasTierProfile.spanFrac));
+  const safeDepth = Math.max(0.2, Math.min(1, ultrasTierProfile.depthFrac));
+
+  if (!dims.hasHomeEndStand) {
+    return {
+      enabled: false,
+      isOval: dims.isOvalTrackBowl,
+      isFullWidth: false,
+      isFullHeight: false,
+      maxRowFrac: 0,
+      halfSpanZ: 0,
+      standingSpan: 0,
+      hasMultiBay: false,
+      gangwayZ: 0,
+      halfArcRad: 0,
+      ovalSegs: 0,
+    };
+  }
+
+  // Single-tier stands ALWAYS run full height (front fence to back wall) so red bucket seats never
+  // float awkwardly behind a half-height concrete terrace on the same slope.
+  // Multi-tier bowls cleanly stop at the lower-tier fascia (rf = 0.475) for compact curves and
+  // expand to full height (rf = 1.0) once depthFrac >= 0.82.
+  const isFullHeight = !dims.hasUpperRing || safeDepth >= 0.82;
+  const maxRowFrac = isFullHeight ? 1.0 : 0.475;
+  const isFullWidth = safeSpan >= 0.88;
+
+  if (dims.isOvalTrackBowl) {
+    const ovalMaxArcHalf = dims.isSmallOvalVenue ? 0.58 : 0.86;
+    const ovalFullWestArc = dims.isSmallOvalVenue ? 0.62 : 0.9;
+    const halfArcRad = isFullWidth
+      ? ovalFullWestArc + 0.005
+      : Math.max(0.22, ovalMaxArcHalf * safeSpan);
+    const ovalSegs = Math.max(4, Math.round(12 * safeSpan));
+    return {
+      enabled: true,
+      isOval: true,
+      isFullWidth,
+      isFullHeight,
+      maxRowFrac,
+      halfSpanZ: 0,
+      standingSpan: 0,
+      hasMultiBay: ovalSegs >= 8,
+      gangwayZ: 0,
+      halfArcRad,
+      ovalSegs,
+    };
+  }
+
+  const standLen = dims.isSemiProGround ? dims.straightHalfZ * 1.7 : dims.straightHalfZ * 2;
+  const seatHalfSpan = dims.isSemiProGround ? dims.straightHalfZ * 0.82 : dims.straightHalfZ - 0.4;
+  const colsEnd = computeHomeEndCols(dims);
+  const maxTerraceHalfZ = Math.max(
+    3.6,
+    Math.min(standLen * 0.5 - 0.08, Math.max(seatHalfSpan + 0.35, dims.straightHalfZ * 0.92))
+  );
+
+  let halfSpanZ = maxTerraceHalfZ;
+  if (!isFullWidth) {
+    // Collect sorted positive seat column Z coordinates (mirror-symmetric across Z = 0)
+    const posZ: number[] = [];
+    for (let c = 0; c < colsEnd; c++) {
+      if (isEndStandAisle(c, colsEnd)) continue;
+      const cf = c / Math.max(1, colsEnd - 1);
+      const zVal = -seatHalfSpan + cf * seatHalfSpan * 2;
+      if (zVal >= -1e-4) {
+        posZ.push(Math.abs(zVal));
+      }
+    }
+    posZ.sort((a, b) => a - b);
+
+    const targetHalfZ = Math.max(
+      1.5,
+      Math.min(seatHalfSpan - 0.85, maxTerraceHalfZ * safeSpan)
+    );
+
+    let bestDivZ = targetHalfZ;
+    let bestScore = Infinity;
+    for (let i = 0; i < posZ.length - 1; i++) {
+      const zIn = posZ[i];
+      const zOut = posZ[i + 1];
+      const gap = zOut - zIn;
+      if (gap < 0.35 || zIn < 0.95) continue;
+      // Place divider cleanly between zIn (hidden inside terrace) and zOut (visible outside bucket seat).
+      // Ensure zOut - divZ >= 0.31 so a 0.12-wide concrete kerb + 0.44-wide bucket seat NEVER clip!
+      const divZ =
+        gap * 0.5 >= 0.32
+          ? (zIn + zOut) * 0.5
+          : Math.max(zIn + 0.14, zOut - 0.31);
+      if (divZ <= zIn + 0.05 || divZ >= zOut - 0.25) continue;
+      // Gently favor snapping flush into an existing stair aisle when nearby (authentic Stehplatz block edge)
+      const isAisleGap = gap >= 0.9;
+      const score = Math.abs(divZ - targetHalfZ) - (isAisleGap ? 0.55 : 0);
+      if (score < bestScore) {
+        bestScore = score;
+        bestDivZ = divZ;
+      }
+    }
+    halfSpanZ = bestDivZ;
+  }
+
+  const standingSpan = halfSpanZ * 2;
+  const hasMultiBay = safeSpan >= 0.58 && standingSpan >= 6.4;
+  const gangwayZ = isFullWidth
+    ? Math.max(7.6, dims.straightHalfZ * 1.84) * 0.17
+    : standingSpan * 0.17;
+
+  return {
+    enabled: true,
+    isOval: false,
+    isFullWidth,
+    isFullHeight,
+    maxRowFrac,
+    halfSpanZ,
+    standingSpan,
+    hasMultiBay,
+    gangwayZ,
+    halfArcRad: 0,
+    ovalSegs: 0,
+  };
 }
 
 export function hashDeterministic(seed: number): number {
@@ -439,6 +616,8 @@ export function buildStadiumSeatLayout(
     stadiumPolicy,
     clubContext
   );
+  const homeStandingFootprint = computeHomeStandingTerraceFootprint(dims, ultrasTierProfile);
+
   interface TempSeat {
     x: number;
     y: number;
@@ -446,6 +625,7 @@ export function buildStadiumSeatLayout(
     rotY: number;
     fillThreshold: number;
     section: CrowdSection;
+    inHomeStandingTerrace: number;
     isWing: number;
     seatBlock: number;
     rowFrac: number;
@@ -477,7 +657,8 @@ export function buildStadiumSeatLayout(
     seatBlock = 0,
     curvaRadialNorm?: number,
     haloBoost = 0,
-    awayLocalLat = 0
+    awayLocalLat = 0,
+    inHomeStandingTerrace = false
   ) => {
     const r1 = hashDeterministic(seed * 13.7 + x * 0.71 + z * 0.53);
     const r2 = hashDeterministic(seed * 29.3 - x * 0.43 + z * 0.89);
@@ -533,6 +714,7 @@ export function buildStadiumSeatLayout(
       rotY,
       fillThreshold: naturalOrder,
       section,
+      inHomeStandingTerrace: inHomeStandingTerrace ? 1 : 0,
       isWing: isWing ? 1 : 0,
       seatBlock: seatBlock & 1,
       rowFrac,
@@ -593,6 +775,7 @@ export function buildStadiumSeatLayout(
       rotY,
       fillThreshold: naturalOrder,
       section: CrowdSection.HomeCurva,
+      inHomeStandingTerrace: 1,
       isWing: 0,
       seatBlock: seatBlock & 1,
       rowFrac,
@@ -643,6 +826,7 @@ export function buildStadiumSeatLayout(
       rotY,
       fillThreshold: naturalOrder,
       section: CrowdSection.AwayEnd,
+      inHomeStandingTerrace: 0,
       isWing: 0,
       seatBlock: seatBlock & 1,
       rowFrac,
@@ -668,9 +852,7 @@ export function buildStadiumSeatLayout(
     ? Math.max(24, Math.round(dims.standDepth * 7.8))
     : Math.max(40, Math.min(68, Math.round(36 + dims.standDepth * 1.85)));
 
-  const colsEnd = dims.isSemiProGround
-    ? Math.max(22, Math.round(18 + dims.standDepth * 1.35))
-    : Math.max(26, Math.min(44, Math.round(23 + dims.standDepth * 1.15)));
+  const colsEnd = computeHomeEndCols(dims);
 
   // Crisp stair aisles dividing sidelines into neat architectural section blocks (like modern arenas)
   const isSidelineAisle = (c: number, totalCols: number): boolean => {
@@ -686,13 +868,7 @@ export function buildStadiumSeatLayout(
     const cf = c / Math.max(1, totalCols - 1);
     return Math.min(4, Math.floor(cf * 5));
   };
-  const isEndAisle = (c: number, totalCols: number): boolean => {
-    if (totalCols < 20) return false;
-    if (totalCols >= 24) {
-      return c === Math.floor(totalCols * 0.33) || c === Math.floor(totalCols * 0.66);
-    }
-    return c === Math.floor(totalCols * 0.5);
-  };
+  const isEndAisle = isEndStandAisle;
   const endBlockIndex = (c: number, totalCols: number): number => {
     if (totalCols < 20) return 0;
     const cf = c / Math.max(1, totalCols - 1);
@@ -776,11 +952,17 @@ export function buildStadiumSeatLayout(
         let curvaRadial: number | undefined = undefined;
         let haloBoost = 0;
         let awayLocalLat = 0;
+        let inTerrace = false;
         const ovalFullWestArc = dims.isSmallOvalVenue ? 0.62 : 0.9;
         if (cosT < -0.62 && (!dims.isSmallOvalVenue || dims.hasHomeEndStand)) {
-          // West curve behind the home goal: organic dome-shaped Ultra Section
-          // tapers smoothly outward & upward instead of stopping at a hard rectangular cliff.
+          // West curve behind the home goal: bucket seat removal strictly follows the
+          // concrete standing terrace footprint (`homeStandingFootprint`), while organic
+          // dome crowd clustering (`evaluateOrganicCurvaEnvelope`) governs supporter density inside.
           const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
+          inTerrace =
+            homeStandingFootprint.enabled &&
+            angFromWest <= homeStandingFootprint.halfArcRad + 1e-4 &&
+            rf <= homeStandingFootprint.maxRowFrac + 1e-4;
           const lateralNorm = Math.min(1, angFromWest / Math.max(0.25, ovalFullWestArc));
           const edgeNoise = hashDeterministic(r * 23.7 + s * 11.3 + cx * 0.31 + cz * 0.47);
           const env = evaluateOrganicCurvaEnvelope(
@@ -790,7 +972,7 @@ export function buildStadiumSeatLayout(
             ultrasTierProfile.depthFrac,
             edgeNoise
           );
-          if (env.isCurvaSeat) {
+          if (inTerrace && env.isCurvaSeat) {
             sec = CrowdSection.HomeCurva;
             scarfProb = env.scarfProb;
             curvaRadial = env.isFullStand ? undefined : env.radialNorm;
@@ -825,22 +1007,32 @@ export function buildStadiumSeatLayout(
           blockIdx,
           curvaRadial,
           haloBoost,
-          awayLocalLat
+          awayLocalLat,
+          inTerrace
         );
       }
 
-      // Pack dense standing-terrace supporters inside the oval HomeCurva with organic dome feathering
-      if (!dims.isSmallOvalVenue || dims.hasHomeEndStand) {
+      // Pack dense standing-terrace supporters strictly INSIDE the oval standing terrace footprint
+      // while preserving the organic front-center dome distribution inside the terrace!
+      if (homeStandingFootprint.enabled && (!dims.isSmallOvalVenue || dims.hasHomeEndStand)) {
         const ovalFullWestArc = dims.isSmallOvalVenue ? 0.62 : 0.9;
+        const maxTerraceAng = homeStandingFootprint.isFullWidth
+          ? ovalFullWestArc
+          : Math.max(0.16, homeStandingFootprint.halfArcRad - 0.025);
         const maxSearchAng = Math.min(
-          ovalFullWestArc,
+          maxTerraceAng,
           ovalFullWestArc * Math.min(1, ultrasTierProfile.spanFrac * 1.95 + 0.06)
         );
-        const maxSearchDepth = Math.min(1.0, ultrasTierProfile.depthFrac * 1.32 + 0.05);
-        const ovalSegs = Math.max(4, Math.round(12 * ultrasTierProfile.spanFrac));
-        const arcHalf = (dims.isSmallOvalVenue ? 0.58 : 0.86) * ultrasTierProfile.spanFrac;
-        const effArcStart = Math.PI - arcHalf;
-        const effArcEnd = Math.PI + arcHalf;
+        const maxTerraceRf = homeStandingFootprint.isFullHeight
+          ? 1.0
+          : Math.max(0.18, homeStandingFootprint.maxRowFrac - 0.015);
+        const maxSearchDepth = Math.min(
+          maxTerraceRf,
+          Math.min(1.0, ultrasTierProfile.depthFrac * 1.32 + 0.05)
+        );
+        const ovalSegs = homeStandingFootprint.ovalSegs;
+        const effArcStart = Math.PI - homeStandingFootprint.halfArcRad;
+        const effArcEnd = Math.PI + homeStandingFootprint.halfArcRad;
         const isOvalStandingGangway = (theta: number): boolean => {
           if (ovalSegs < 8) return false;
           const g1 = effArcStart + ((Math.floor(ovalSegs * 0.27) + 0.5) / ovalSegs) * (effArcEnd - effArcStart);
@@ -857,7 +1049,7 @@ export function buildStadiumSeatLayout(
             if (cosT >= -0.62) continue;
             const sinT = Math.sin(theta);
             const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-            if (angFromWest > maxSearchAng + 0.02) continue;
+            if (angFromWest > maxSearchAng) continue;
             if (isOvalStandingGangway(theta)) continue;
             const lateralNorm = Math.min(1, angFromWest / Math.max(0.25, ovalFullWestArc));
             const edgeNoise = hashDeterministic(r * 37.9 + s * 17.3 + theta * 5.1);
@@ -871,7 +1063,7 @@ export function buildStadiumSeatLayout(
             if (!env.allowStandingBase) continue;
             const jRad = (hashDeterministic(r * 73.1 + s * 19.7) - 0.5) * 0.05;
             const jAng = (hashDeterministic(r * 41.3 + s * 29.1) - 0.5) * 0.004;
-            const tJ = theta + jAng;
+            const tJ = Math.max(Math.PI - maxTerraceAng, Math.min(Math.PI + maxTerraceAng, theta + jAng));
             const cx = Math.cos(tJ) * (rx + jRad);
             const cz = Math.sin(tJ) * (rz + jRad);
             const southBlend = Math.max(0, Math.sin(tJ));
@@ -906,8 +1098,8 @@ export function buildStadiumSeatLayout(
             const perimMid =
               Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
             const denseSteps = Math.max(192, Math.round(perimMid / 0.30));
-            const startTheta = Math.PI - maxSearchAng - 0.02;
-            const endTheta = Math.PI + maxSearchAng + 0.02;
+            const startTheta = Math.PI - maxSearchAng;
+            const endTheta = Math.PI + maxSearchAng;
             const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
             const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
             for (let s = sMin; s <= sMax; s++) {
@@ -917,7 +1109,7 @@ export function buildStadiumSeatLayout(
               if (cosT >= -0.62) continue;
               const sinT = Math.sin(theta);
               const angFromWest = Math.abs(Math.atan2(sinT, -cosT));
-              if (angFromWest > maxSearchAng + 0.02) continue;
+              if (angFromWest > maxSearchAng) continue;
               if (isOvalStandingGangway(theta)) continue;
               const lateralNorm = Math.min(1, angFromWest / Math.max(0.25, ovalFullWestArc));
               const edgeNoise = hashDeterministic(r * 47.1 + s * 13.7 + theta * 6.3);
@@ -931,7 +1123,7 @@ export function buildStadiumSeatLayout(
               if (!env.allowStandingMidRow) continue;
               const jRad = (hashDeterministic(r * 97.3 + s * 23.9) - 0.5) * 0.05;
               const jAng = (hashDeterministic(r * 59.7 + s * 37.3) - 0.5) * 0.004;
-              const tJ = theta + jAng;
+              const tJ = Math.max(Math.PI - maxTerraceAng, Math.min(Math.PI + maxTerraceAng, theta + jAng));
               const cx = Math.cos(tJ) * (rxMid + jRad);
               const cz = Math.sin(tJ) * (rzMid + jRad);
               const southBlend = Math.max(0, Math.sin(tJ));
@@ -1101,19 +1293,32 @@ export function buildStadiumSeatLayout(
 
   // 3. HOME CURVA END (-X, facing +X -> rotY = Math.PI / 2) — Ultra section starts compact behind
   // the goal in lower tiers and expands outward/upward into a full-stand wall as the club climbs!
+  // Standing concrete terrace boundary (`homeStandingFootprint`) cleanly separates raw-concrete
+  // standing blocks from flanking red bucket-seat wings with zero overlap or divider clipping.
   if (dims.hasHomeEndStand) {
     const halfSpan = dims.isSemiProGround ? dims.straightHalfZ * 0.82 : dims.straightHalfZ - 0.4;
-    const fullStandingSpan = Math.max(7.6, dims.straightHalfZ * 1.84);
-    const standingSpan = Math.max(2.6, fullStandingSpan * ultrasTierProfile.spanFrac);
-    const hasMultiBayStanding = ultrasTierProfile.spanFrac >= 0.58;
-    const gangwayZ = standingSpan * 0.17;
+    const hasMultiBayStanding = homeStandingFootprint.hasMultiBay;
+    const gangwayZ = homeStandingFootprint.gangwayZ;
     const isStandingGangway = (zVal: number): boolean =>
       hasMultiBayStanding &&
       (Math.abs(zVal - -gangwayZ) < 0.34 || Math.abs(zVal - gangwayZ) < 0.34);
-    // Search slightly beyond nominal spanFrac & depthFrac so the organic dome & feathered skirt
-    // taper smoothly outward along the lower fence and upward into pockets with zero hard cliff-edges
-    const searchHalfZ = halfSpan * Math.min(1, ultrasTierProfile.spanFrac * 1.95 + 0.06);
-    const searchDepthMax = Math.min(1.0, ultrasTierProfile.depthFrac * 1.32 + 0.05);
+    // Keep extra standing-terrace supporters strictly inside the concrete standing block
+    // (clear of the side divider walls), while letting `evaluateOrganicCurvaEnvelope` sculpt
+    // the natural front-center dome crowd density inside that block!
+    const maxExtraHalfZ = homeStandingFootprint.isFullWidth
+      ? halfSpan
+      : Math.max(0.4, homeStandingFootprint.halfSpanZ - 0.24);
+    const searchHalfZ = Math.min(
+      maxExtraHalfZ,
+      halfSpan * Math.min(1, ultrasTierProfile.spanFrac * 1.95 + 0.06)
+    );
+    const maxExtraDepth = homeStandingFootprint.isFullHeight
+      ? 1.0
+      : Math.max(0.18, homeStandingFootprint.maxRowFrac - 0.015);
+    const searchDepthMax = Math.min(
+      maxExtraDepth,
+      Math.min(1.0, ultrasTierProfile.depthFrac * 1.32 + 0.05)
+    );
     const standingPitchZ = 0.26;
 
     for (let r = 0; r < rowsEnd; r++) {
@@ -1128,6 +1333,10 @@ export function buildStadiumSeatLayout(
         const z = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = endBlockIndex(c, colsEnd);
+        const inTerrace =
+          homeStandingFootprint.enabled &&
+          Math.abs(z) <= homeStandingFootprint.halfSpanZ + 1e-4 &&
+          rf <= homeStandingFootprint.maxRowFrac + 1e-4;
         const edgeNoise = hashDeterministic(r * 23.7 + c * 11.3 + z * 0.51);
         const env = evaluateOrganicCurvaEnvelope(
           edgeDist,
@@ -1136,7 +1345,7 @@ export function buildStadiumSeatLayout(
           ultrasTierProfile.depthFrac,
           edgeNoise
         );
-        if (env.isCurvaSeat) {
+        if (inTerrace && env.isCurvaSeat) {
           pushSeat(
             x,
             y,
@@ -1149,7 +1358,9 @@ export function buildStadiumSeatLayout(
             env.scarfProb,
             blk,
             env.isFullStand ? undefined : env.radialNorm,
-            0
+            0,
+            0,
+            true
           );
           baseUltraZ.push(z);
         } else {
@@ -1165,12 +1376,17 @@ export function buildStadiumSeatLayout(
             env.scarfProb,
             blk,
             undefined,
-            env.haloBoost
+            env.haloBoost,
+            0,
+            inTerrace
           );
+          if (inTerrace) {
+            baseUltraZ.push(z);
+          }
         }
       }
 
-      // Pack dense standing-terrace supporters on this row between base seats
+      // Pack dense standing-terrace supporters on this row strictly inside the standing block
       // with organic dome tapering (wider along lower rows, smoothly feathering into pockets)
       if (rf <= searchDepthMax && searchHalfZ > 0.25) {
         const denseCount = Math.max(4, Math.floor((searchHalfZ * 2) / standingPitchZ));
@@ -1198,7 +1414,8 @@ export function buildStadiumSeatLayout(
           if (overlapsBase) continue;
           const jZ = (hashDeterministic(r * 79.3 + dIdx * 17.1) - 0.5) * 0.045;
           const jX = (hashDeterministic(r * 43.7 + dIdx * 31.9) - 0.5) * 0.055;
-          const finalZ = isStandingGangway(zCand + jZ) ? zCand : zCand + jZ;
+          const clampedZ = Math.max(-maxExtraHalfZ, Math.min(maxExtraHalfZ, zCand + jZ));
+          const finalZ = isStandingGangway(clampedZ) ? zCand : clampedZ;
           const blk = hasMultiBayStanding ? (finalZ < -gangwayZ ? 0 : finalZ > gangwayZ ? 2 : 1) : 0;
           pushStandingExtra(
             x + jX,
@@ -1241,7 +1458,8 @@ export function buildStadiumSeatLayout(
             if (!env.allowStandingMidRow) continue;
             const jZ = (hashDeterministic(r * 101.7 + dIdx * 23.3) - 0.5) * 0.052;
             const jX = (hashDeterministic(r * 61.3 + dIdx * 41.1) - 0.5) * 0.05;
-            const finalZ = isStandingGangway(zBase + jZ) ? zBase : zBase + jZ;
+            const clampedZ = Math.max(-maxExtraHalfZ, Math.min(maxExtraHalfZ, zBase + jZ));
+            const finalZ = isStandingGangway(clampedZ) ? zBase : clampedZ;
             const blk = hasMultiBayStanding ? (finalZ < -gangwayZ ? 0 : finalZ > gangwayZ ? 2 : 1) : 0;
             pushStandingExtra(
               xMid + jX,
@@ -1370,6 +1588,7 @@ export function buildStadiumSeatLayout(
   const freq = new Float32Array(count);
   const fillThreshold = new Float32Array(count);
   const section = new Uint8Array(count);
+  const inHomeStandingTerrace = new Uint8Array(count);
   const isWing = new Uint8Array(count);
   const seatBlock = new Uint8Array(count);
   const rowFrac = new Float32Array(count);
@@ -1391,6 +1610,7 @@ export function buildStadiumSeatLayout(
     freq[i] = 0.72 + hashDeterministic(i * 31.3 + 7.7) * 0.66;
     fillThreshold[i] = s.fillThreshold;
     section[i] = s.section;
+    inHomeStandingTerrace[i] = s.inHomeStandingTerrace;
     isWing[i] = s.isWing;
     seatBlock[i] = s.seatBlock;
     rowFrac[i] = s.rowFrac;
@@ -1500,6 +1720,7 @@ export function buildStadiumSeatLayout(
     freq,
     fillThreshold,
     section,
+    inHomeStandingTerrace,
     isWing,
     seatBlock,
     rowFrac,
@@ -1508,6 +1729,7 @@ export function buildStadiumSeatLayout(
     skinIndex,
     scarfSeatIndex: Int32Array.from(scarfList),
     seatToScarf,
+    homeStandingFootprint,
     standingExtra: {
       count: stCount,
       scarfCount: stScarfList.length,
