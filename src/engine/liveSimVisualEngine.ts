@@ -19,6 +19,7 @@ import {
   getLeagueScaledVal,
   getCountryMult,
   isReserveClub,
+  isCanadianMLSClub,
   calculateClubFinancials,
   MANAGER_SKILLS,
 } from '../data/gameConstants';
@@ -3474,6 +3475,15 @@ const findDomesticCupWinnerSupercupCandidate = (
       (m.country || 'GER') === country &&
       m.type === 'cup_champion' &&
       !NON_PRIMARY_DOMESTIC_CUP_REGEX.test(m.fromLeagueName || '') &&
+      !(
+        country === 'USA' &&
+        (/voyageurs|canadian/i.test(m.fromLeagueName || '') ||
+          isCanadianMLSClub(
+            m.clubName,
+            typeof m.clubId === 'number' ? m.clubId : Number(m.clubId) || undefined,
+            m.country
+          ))
+      ) &&
       !isSameClubRef(state.club, m.clubId, m.clubName) &&
       !isReserveClub(m.clubName)
   );
@@ -3505,15 +3515,20 @@ export const checkSupercupEligibility = (
   }
 
   const lastTier = typeof lastHist.tier === 'number' ? lastHist.tier : state.club.tier;
-  const userWonLeague = Boolean(
-    lastHist.trophiesThisYear?.bl || (lastTier === 1 && lastHist.pos === 1)
-  );
-  const userWonCup = Boolean(lastHist.trophiesThisYear?.dfb);
-  if (!userWonLeague && !userWonCup) return null;
-
   const country = state.club.country || 'GER';
   const isRes = Boolean(state.club.isReserve) || isReserveClub(state.club.name);
   if (isRes) return null;
+
+  // Canadian clubs in the US pyramid (Toronto, Montreal, Vancouver) compete in Canada's Voyageurs Cup,
+  // not the U.S. Open Cup — winning the Voyageurs Cup must never qualify them for the US Super Cup.
+  const isCanadianInUsaLeague =
+    country === 'USA' && isCanadianMLSClub(state.club.name, state.club.id, country);
+
+  const userWonLeague = Boolean(
+    lastHist.trophiesThisYear?.bl || (lastTier === 1 && lastHist.pos === 1)
+  );
+  const userWonCountryDomesticCup = Boolean(lastHist.trophiesThisYear?.dfb) && !isCanadianInUsaLeague;
+  if (!userWonLeague && !userWonCountryDomesticCup) return null;
 
   const lastYear = typeof lastHist.year === 'number' ? lastHist.year : state.year - 1;
   const divPeers = (clubsDb || [])
@@ -3531,12 +3546,12 @@ export const checkSupercupEligibility = (
   let userQualificationLabel: string;
   let opponentQualificationLabel: string;
 
-  if (userWonLeague && userWonCup) {
+  if (userWonLeague && userWonCountryDomesticCup) {
     // Domestic Double winner faces the Tier 1 League Runner-Up
     userQualificationLabel = 'Double Winner';
     opponentQualificationLabel = 'League Runner-Up';
     resolvedOpponent = findTier1TableSupercupCandidate(state, clubsDb, country, lastYear, 2);
-  } else if (userWonCup) {
+  } else if (userWonCountryDomesticCup) {
     // Domestic Cup winner faces the actual Tier 1 League Champion
     userQualificationLabel = 'Cup Winner';
     opponentQualificationLabel = 'League Champion';

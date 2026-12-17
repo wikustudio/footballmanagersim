@@ -27,20 +27,22 @@ import { getCountryMult, getLeagueInfo, getLeagueScaledVal, isReserveClub } from
 import { getRegion } from '../utils/regionHelpers';
 
 // ============================================================================
-// 1. CLOSED TOP-FLIGHT (MLS) & CALENDAR SEASONALITY
+// 1. OPEN PYRAMID MOBILITY & CALENDAR SEASONALITY
 // ============================================================================
 
-export const CLOSED_TOP_FLIGHT_COUNTRIES = new Set(['USA']);
+// All countries—including USA (MLS <-> USL Championship)—use open promotion/relegation
+// mobility so Road-to-Glory careers can climb and drop freely across every tier.
+export const CLOSED_TOP_FLIGHT_COUNTRIES = new Set<string>();
 
 /**
- * Returns true if the division is a closed top flight with no relegation to Tier 2 (MLS).
+ * Returns true if the division is a closed top flight with no relegation to Tier 2.
  */
 export const isClosedTopFlight = (country?: string, tier?: number): boolean => {
   return Boolean(country && CLOSED_TOP_FLIGHT_COUNTRIES.has(country) && tier === 1);
 };
 
 /**
- * Returns true if promotion from Tier 2 into Tier 1 is blocked because Tier 1 is a closed franchise league (USL -> MLS).
+ * Returns true if promotion from Tier 2 into Tier 1 is blocked by a closed top flight.
  */
 export const isPromotionBlockedIntoClosedTopFlight = (country?: string, tier?: number): boolean => {
   return Boolean(country && CLOSED_TOP_FLIGHT_COUNTRIES.has(country) && tier === 2);

@@ -34,35 +34,40 @@ import { evaluateDecisionDayTrigger } from '../engine/decisionDayEngine';
 import { calculateClubFinancials } from '../data/gameConstants';
 
 describe('Macro Football Realism Engine', () => {
-  describe('Closed Top Flight (MLS) & Standings / Decision Day', () => {
-    it('identifies USA Tier 1 as closed top flight and blocks USA Tier 2 promotion into Tier 1', () => {
-      expect(isClosedTopFlight('USA', 1)).toBe(true);
+  describe('Open Pyramid Mobility (USA MLS <-> USL Championship) & Decision Day', () => {
+    it('keeps USA and all leagues open for full promotion and relegation mobility', () => {
+      expect(isClosedTopFlight('USA', 1)).toBe(false);
       expect(isClosedTopFlight('USA', 2)).toBe(false);
       expect(isClosedTopFlight('ENG', 1)).toBe(false);
-      expect(isPromotionBlockedIntoClosedTopFlight('USA', 2)).toBe(true);
+      expect(isPromotionBlockedIntoClosedTopFlight('USA', 2)).toBe(false);
       expect(isPromotionBlockedIntoClosedTopFlight('USA', 3)).toBe(false);
       expect(isPromotionBlockedIntoClosedTopFlight('GER', 2)).toBe(false);
     });
 
-    it('removes relegation zones from USA Tier 1 standings and auto-promo from USA Tier 2', () => {
-      const dummyRows = Array.from({ length: 18 }, (_, i) => ({ name: `Club ${i + 1}` }));
+    it('shows relegation zones in USA Tier 1 (MLS) and auto-promo + playoff zones in USA Tier 2 (USL Championship)', () => {
+      const dummyRows = Array.from({ length: 18 }, (_, i) => ({ name: `Metro City United #${i + 101}` }));
       const mlsZones = computeStandingsZoneMap({ rows: dummyRows, country: 'USA', tier: 1, maxTier: 5 });
-      expect(mlsZones.get(15)).toBeUndefined();
-      expect(mlsZones.get(16)).toBeUndefined();
-      expect(mlsZones.get(17)).toBeUndefined();
+      expect(mlsZones.get(15)).toBe('relegation');
+      expect(mlsZones.get(16)).toBe('relegation');
+      expect(mlsZones.get(17)).toBe('relegation');
 
       const uslZones = computeStandingsZoneMap({ rows: dummyRows, country: 'USA', tier: 2, maxTier: 5 });
-      expect(uslZones.get(0)).toBe('champion');
-      expect(uslZones.get(1)).toBeUndefined();
-      expect(uslZones.get(2)).toBeUndefined();
+      expect(uslZones.get(0)).toBe('auto_promo');
+      expect(uslZones.get(1)).toBe('auto_promo');
+      expect(uslZones.get(2)).toBe('playoff');
+      expect(uslZones.get(5)).toBe('playoff');
+      expect(uslZones.get(15)).toBe('relegation');
 
       const mlsLegend = getStandingsZoneLegendItems({ country: 'USA', tier: 1, maxTier: 5 });
-      expect(mlsLegend.some((l) => l.label.toLowerCase().includes('relegation'))).toBe(false);
+      expect(mlsLegend.some((l) => l.label.toLowerCase().includes('relegation'))).toBe(true);
+      const uslLegend = getStandingsZoneLegendItems({ country: 'USA', tier: 2, maxTier: 5 });
+      expect(uslLegend.some((l) => l.key === 'auto_promo')).toBe(true);
+      expect(uslLegend.some((l) => l.key === 'playoff')).toBe(true);
     });
 
-    it('suppresses relegation Decision Day in MLS Tier 1 and promotion playoff in USA Tier 2', () => {
-      const mlsBottom = evaluateDecisionDayTrigger({
-        approxPos: 17,
+    it('triggers promotion playoff for 3rd place in USL Championship (USA Tier 2) and relegation playoff for 16th in MLS (USA Tier 1)', () => {
+      const mlsPlayoff = evaluateDecisionDayTrigger({
+        approxPos: 16,
         pointsDeducted: 0,
         md33TitleGap: 40,
         md33RelGap: 1,
@@ -76,10 +81,13 @@ describe('Macro Football Realism Engine', () => {
         isTier1Only: false,
         country: 'USA',
       });
-      expect(mlsBottom.shouldTrigger).toBe(false);
+      expect(mlsPlayoff.shouldTrigger).toBe(true);
+      expect(mlsPlayoff.ddType).toBe('relegation');
+      expect(mlsPlayoff.isCrossTierPlayoff).toBe(true);
+      expect(mlsPlayoff.opponentTier).toBe(2);
 
-      const uslPlayoff = evaluateDecisionDayTrigger({
-        approxPos: 4,
+      const uslThirdPlayoff = evaluateDecisionDayTrigger({
+        approxPos: 3,
         pointsDeducted: 0,
         md33TitleGap: 12,
         md33RelGap: 25,
@@ -93,7 +101,10 @@ describe('Macro Football Realism Engine', () => {
         isTier1Only: false,
         country: 'USA',
       });
-      expect(uslPlayoff.shouldTrigger).toBe(false);
+      expect(uslThirdPlayoff.shouldTrigger).toBe(true);
+      expect(uslThirdPlayoff.ddType).toBe('promotion_playoff');
+      expect(uslThirdPlayoff.isCrossTierPlayoff).toBe(true);
+      expect(uslThirdPlayoff.opponentTier).toBe(1);
     });
   });
 

@@ -244,6 +244,163 @@ describe('liveSimVisualEngine', () => {
     expect(typeof scRes.won).toBe('boolean');
   });
 
+  it('excludes Canadian MLS/USL clubs (Toronto, Montreal, Vancouver) from US Super Cup when winning the Voyageurs Cup', () => {
+    const usClubs: Club[] = [
+      { id: 1015, name: 'Toronto FC', tier: 1, baseOvr: 75, color: '#b81d24', stadium: 28351, country: 'USA' },
+      { id: 1008, name: 'CF Montréal', tier: 1, baseOvr: 75, color: '#00529b', stadium: 19619, country: 'USA' },
+      { id: 1030, name: 'Vancouver Whitecaps FC', tier: 1, baseOvr: 76, color: '#00205b', stadium: 22120, country: 'USA' },
+      { id: 1001, name: 'Inter Miami CF', tier: 1, baseOvr: 80, color: '#f7b5cd', stadium: 21550, country: 'USA' },
+      { id: 1002, name: 'LAFC', tier: 1, baseOvr: 79, color: '#c39e6d', stadium: 22000, country: 'USA' },
+      { id: 1003, name: 'Columbus Crew', tier: 1, baseOvr: 78, color: '#fedd00', stadium: 20371, country: 'USA' },
+    ];
+
+    // 1. Toronto, Montreal, and Vancouver winning Voyageurs Cup only -> NO US Super Cup
+    for (const canadianClub of usClubs.slice(0, 3)) {
+      const cupOnlyState = {
+        ...mockState,
+        year: 2027,
+        club: canadianClub,
+        history: [
+          {
+            year: 2026,
+            clubId: canadianClub.id,
+            tier: 1,
+            pos: 5,
+            trophiesThisYear: { bl: 0, dfb: 1 },
+          },
+        ],
+      } as any;
+      expect(checkSupercupEligibility(cupOnlyState, usClubs), `${canadianClub.name} should not play US Super Cup after Voyageurs Cup`).toBeNull();
+    }
+
+    // 2. Canadian MLS club winning BOTH MLS League Title + Voyageurs Cup enters strictly as League Champion vs U.S. Open Cup winner
+    const torontoLeagueAndVoyageursState = {
+      ...mockState,
+      year: 2027,
+      club: usClubs[0],
+      history: [
+        {
+          year: 2026,
+          clubId: 1015,
+          tier: 1,
+          pos: 1,
+          trophiesThisYear: { bl: 1, dfb: 1 },
+        },
+      ],
+      universeMovements: [
+        {
+          id: 'us-open-2026',
+          year: 2026,
+          clubId: 1003,
+          clubName: 'Columbus Crew',
+          country: 'USA',
+          fromTier: 1,
+          toTier: 1,
+          fromLeagueName: 'U.S. Open Cup',
+          toLeagueName: 'Champions',
+          type: 'cup_champion',
+          pos: 1,
+        },
+      ],
+    } as any;
+    const torontoSc = checkSupercupEligibility(torontoLeagueAndVoyageursState, usClubs);
+    expect(torontoSc?.eligible).toBe(true);
+    expect(torontoSc?.cupName).toBe('US Super Cup');
+    expect(torontoSc?.userQualificationLabel).toBe('League Champion');
+    expect(torontoSc?.opponent.name).toBe('Columbus Crew');
+
+    // 3. American MLS Champion must ignore a Canadian club's Voyageurs Cup movement when selecting US Super Cup opponent
+    const miamiChampState = {
+      ...mockState,
+      year: 2027,
+      club: usClubs[3],
+      history: [
+        {
+          year: 2026,
+          clubId: 1001,
+          tier: 1,
+          pos: 1,
+          trophiesThisYear: { bl: 1, dfb: 0 },
+        },
+      ],
+      universeMovements: [
+        {
+          id: 'voyageurs-2026',
+          year: 2026,
+          clubId: 1030,
+          clubName: 'Vancouver Whitecaps FC',
+          country: 'USA',
+          fromTier: 1,
+          toTier: 1,
+          fromLeagueName: 'Voyageurs Cup',
+          toLeagueName: 'Champions',
+          type: 'cup_champion',
+          pos: 1,
+        },
+        {
+          id: 'us-open-2026',
+          year: 2026,
+          clubId: 1002,
+          clubName: 'LAFC',
+          country: 'USA',
+          fromTier: 1,
+          toTier: 1,
+          fromLeagueName: 'U.S. Open Cup',
+          toLeagueName: 'Champions',
+          type: 'cup_champion',
+          pos: 1,
+        },
+      ],
+    } as any;
+    const miamiSc = checkSupercupEligibility(miamiChampState, usClubs);
+    expect(miamiSc?.eligible).toBe(true);
+    expect(miamiSc?.opponent.name).toBe('LAFC');
+
+    // 4. American club winning U.S. Open Cup still qualifies for US Super Cup
+    const lafcCupState = {
+      ...mockState,
+      year: 2027,
+      club: usClubs[4],
+      history: [
+        {
+          year: 2026,
+          clubId: 1002,
+          tier: 1,
+          pos: 4,
+          trophiesThisYear: { bl: 0, dfb: 1 },
+        },
+      ],
+    } as any;
+    const lafcSc = checkSupercupEligibility(lafcCupState, usClubs);
+    expect(lafcSc?.eligible).toBe(true);
+    expect(lafcSc?.cupName).toBe('US Super Cup');
+    expect(lafcSc?.userQualificationLabel).toBe('Cup Winner');
+
+    // 5. Canadian Premier League club (country: 'CAN') winning Voyageurs Cup still qualifies for Canadian Super Cup
+    const cplClubs: Club[] = [
+      { id: 8801, name: 'Forge FC', tier: 1, baseOvr: 65, color: '#f97316', stadium: 23218, country: 'CAN' },
+      { id: 8802, name: 'Cavalry FC', tier: 1, baseOvr: 64, color: '#dc2626', stadium: 6000, country: 'CAN' },
+    ];
+    const cplCupState = {
+      ...mockState,
+      year: 2027,
+      club: cplClubs[0],
+      history: [
+        {
+          year: 2026,
+          clubId: 8801,
+          tier: 1,
+          pos: 3,
+          trophiesThisYear: { bl: 0, dfb: 1 },
+        },
+      ],
+    } as any;
+    const cplSc = checkSupercupEligibility(cplCupState, cplClubs);
+    expect(cplSc?.eligible).toBe(true);
+    expect(cplSc?.cupName).toBe('Canadian Super Cup');
+    expect(cplSc?.userQualificationLabel).toBe('Cup Winner');
+  });
+
   it('builds distinct tactical outcome heatmaps that differ by tactic and fluctuate over ticks', () => {
     const gegen0 = buildTacticalOutcomeHeatmap('Gegenpressing', 78, [], -1, 0);
     const gegen2 = buildTacticalOutcomeHeatmap('Gegenpressing', 78, [], -1, 2);
