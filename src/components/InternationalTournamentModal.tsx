@@ -235,7 +235,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
     const saved = initialSavedState?.knockoutPhase;
     return saved === 'simulating' || saved === 'live' ? 'prep' : (saved || 'prep');
   });
-  const [currentStage, setCurrentStage] = useState<'Quarter-Final' | 'Semi-Final'>(() => initialSavedState?.currentStage || 'Quarter-Final');
+  const [currentStage, setCurrentStage] = useState<'Round of 16' | 'Quarter-Final' | 'Semi-Final'>(() => initialSavedState?.currentStage || 'Round of 16');
   const [pendingOpponent, setPendingOpponent] = useState<NationalTeam | null>(() => initialSavedState?.pendingOpponent || null);
   const [wonTrophy, setWonTrophy] = useState<boolean>(() => {
     if (typeof initialSavedState?.wonTrophy === 'boolean') return initialSavedState.wonTrophy;
@@ -578,11 +578,11 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
   const handleStartKnockouts = () => {
     if (!selectedTeam || !appointedCoach) return;
     setStep('knockout');
-    setCurrentStage('Quarter-Final');
-    prepareKnockoutStage('Quarter-Final', []);
+    setCurrentStage('Round of 16');
+    prepareKnockoutStage('Round of 16', []);
   };
 
-  const prepareKnockoutStage = (stage: 'Quarter-Final' | 'Semi-Final', excludedCodes: string[]) => {
+  const prepareKnockoutStage = (stage: 'Round of 16' | 'Quarter-Final' | 'Semi-Final', excludedCodes: string[]) => {
     if (!selectedTeam) return;
     const opp = selectWorldCupKnockoutOpponent(stage, selectedTeam, hostNation, excludedCodes);
     setPendingOpponent(opp);
@@ -626,7 +626,10 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
   const handleProceedAfterKnockout = () => {
     if (!currentMatch) return;
     const currentExcluded = matches.map(m => m.opponent.code);
-    if (currentMatch.stage === 'Quarter-Final') {
+    if (currentMatch.stage === 'Round of 16') {
+      setCurrentStage('Quarter-Final');
+      prepareKnockoutStage('Quarter-Final', currentExcluded);
+    } else if (currentMatch.stage === 'Quarter-Final') {
       setCurrentStage('Semi-Final');
       prepareKnockoutStage('Semi-Final', currentExcluded);
     } else if (currentMatch.stage === 'Semi-Final') {

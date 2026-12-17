@@ -55,6 +55,8 @@ export const COUNTRY_CURRENCY_MAP: Record<string, CurrencyConfig> = {
   GRE: { symbol: '€', code: 'EUR' },
   SVK: { symbol: '€', code: 'EUR' },
   CRO: { symbol: '€', code: 'EUR' },
+  NED: { symbol: '€', code: 'EUR' },
+  BEL: { symbol: '€', code: 'EUR' },
 
   // Europe - Non-Euro
   SUI: { symbol: 'CHF ', code: 'CHF' },

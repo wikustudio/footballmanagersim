@@ -250,6 +250,49 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
     clubBKeywords: ['ajax', 'amsterdam'],
     descEn: 'A high-tempo Eredivisie clash that regularly swings the Dutch title race.',
   },
+  {
+    derbyName: 'Rotterdamse Derby',
+    country: 'NED',
+    clubAKeywords: ['feyenoord'],
+    clubBKeywords: ['sparta rotterdam', 'excelsior'],
+    descEn: 'Cross-city bragging rights in Rotterdam as De Kuip meets Het Kasteel and Woudestein.',
+  },
+  // Belgium
+  {
+    derbyName: 'De Topper (Belgium)',
+    country: 'BEL',
+    clubAKeywords: ['club brugge'],
+    clubBKeywords: ['anderlecht'],
+    descEn: 'Belgium’s historic heavyweight showdown between Bruges and Brussels for national supremacy.',
+  },
+  {
+    derbyName: 'Brugse Derby',
+    country: 'BEL',
+    clubAKeywords: ['club brugge'],
+    clubBKeywords: ['cercle brugge'],
+    descEn: 'Two fierce neighbors sharing the Jan Breydelstadion in a heated West Flanders clash.',
+  },
+  {
+    derbyName: 'Brusselse Derby',
+    country: 'BEL',
+    clubAKeywords: ['anderlecht'],
+    clubBKeywords: ['union saint-gilloise', 'rwd molenbeek'],
+    descEn: 'The battle for Brussels as historic giants collide with Union’s modern renaissance.',
+  },
+  {
+    derbyName: 'Antwerp Derby',
+    country: 'BEL',
+    clubAKeywords: ['royal antwerp'],
+    clubBKeywords: ['beerschot'],
+    descEn: 'The oldest and fiercest city rivalry in Belgian football—Bosuil against Kiel.',
+  },
+  {
+    derbyName: 'Le Clasico Belge',
+    country: 'BEL',
+    clubAKeywords: ['standard liège', 'standard liege'],
+    clubBKeywords: ['anderlecht'],
+    descEn: 'Wallonia versus Brussels—Sclessin erupts whenever Anderlecht come to town.',
+  },
   // Portugal
   {
     derbyName: 'Derby de Lisboa',

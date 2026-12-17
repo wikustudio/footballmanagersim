@@ -25,9 +25,9 @@ const VALID_HEX = /^#[0-9A-F]{6}$/i;
 const VALID_PATTERNS = new Set(KIT_PATTERN_PRESETS.map((p) => p.id));
 const VALID_COLLARS = new Set(KIT_COLLAR_PRESETS.map((c) => c.id));
 
-test('100% of all 1,584 playable clubs resolve official mod kits, with 1,224 hand-authored bespoke clubs covering every Tier 1, Tier 2, Tier 3, top Tier 4 & ENG/GER Tier 5', () => {
+test('100% of all 1,692 playable clubs resolve official mod kits, with 1,332 hand-authored bespoke clubs covering every Tier 1, Tier 2, Tier 3, top Tier 4 & ENG/GER Tier 5', () => {
   const modClubs = getBaseModClubs();
-  assert.equal(modClubs.length, 1584, 'Expected 1,584 total mod clubs');
+  assert.equal(modClubs.length, 1692, 'Expected 1,692 total mod clubs');
 
   // Verify all Tier 1, Tier 2, Tier 3 worldwide + ENG/GER/ESP/ITA/FRA Tier 4 + ENG/GER Tier 5 are hand-authored
   const bespokeRequired = modClubs.filter(
@@ -38,7 +38,7 @@ test('100% of all 1,584 playable clubs resolve official mod kits, with 1,224 han
       (c.tier === 4 && ['ENG', 'GER', 'ESP', 'ITA', 'FRA'].includes(c.country)) ||
       (c.tier === 5 && ['ENG', 'GER'].includes(c.country))
   );
-  assert.equal(bespokeRequired.length, 1224, 'Expected 1,224 hand-authored bespoke clubs');
+  assert.equal(bespokeRequired.length, 1332, 'Expected 1,332 hand-authored bespoke clubs');
 
   const missingBespoke: string[] = [];
   for (const club of bespokeRequired) {
@@ -51,9 +51,9 @@ test('100% of all 1,584 playable clubs resolve official mod kits, with 1,224 han
     [],
     `Missing hand-authored bespoke kits for: ${missingBespoke.join(', ')}`
   );
-  assert.equal(Object.keys(OFFICIAL_MOD_CLUB_KITS).length, 1224);
+  assert.equal(Object.keys(OFFICIAL_MOD_CLUB_KITS).length, 1332);
 
-  // Verify 100% of all 1,584 clubs resolve via resolveOfficialModClubKitSpec / hasOfficialModClubKit
+  // Verify 100% of all 1,692 clubs resolve via resolveOfficialModClubKitSpec / hasOfficialModClubKit
   const missingAny: string[] = [];
   for (const club of modClubs) {
     if (!hasOfficialModClubKit(club, true) || !resolveOfficialModClubKitSpec(club)) {

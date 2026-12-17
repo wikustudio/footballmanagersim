@@ -80,6 +80,17 @@ import {
   getStandingsZoneLegendItems,
   resolveOverviewStandingsRowZoneStyle,
 } from '../engine/standingsEngine';
+import {
+  buildMultiYearSponsorOffer,
+  computeBoardroomFactions,
+  evaluateFixtureCongestion,
+  evaluateSquadAgeProfile,
+  getClubGovernanceModel,
+  getCSuiteOffers,
+  getNationCoefficientSummary,
+  getNonMatchdayArenaEvents,
+} from '../engine/macroRealismEngine';
+import { ExecutiveRoleId } from '../types';
 
 export interface InlineSimState {
   active: boolean;
@@ -108,6 +119,10 @@ interface WorkspaceTabsProps {
     avgAtt?: number;
     matchdayRevenue?: number;
     namingRightsIncome?: number;
+    scr?: { scrPct: number; limitPct: number; status: 'compliant' | 'watchlist' | 'breach'; excessK: number; fineK: number };
+    parachuteIncome?: number;
+    multiYearSponsorIncome?: number;
+    cSuiteSalary?: number;
   };
   actionCosts: {
     stadium: number;
@@ -178,6 +193,10 @@ interface WorkspaceTabsProps {
   onOpenFanBonding?: () => void;
   onOpenPrestige?: () => void;
   onOpenShields?: () => void;
+  onSignMultiYearSponsor?: () => void;
+  onHireCSuite?: (roleId: ExecutiveRoleId) => void;
+  onBookArenaEvent?: (eventId: string) => void;
+  onViewArenaEvent3D?: (eventId: string) => void;
   onResign: () => void;
   recentSponsorName?: string;
 }
@@ -250,6 +269,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onOpenFanBonding,
   onOpenPrestige,
   onOpenShields,
+  onSignMultiYearSponsor,
+  onHireCSuite,
+  onBookArenaEvent,
+  onViewArenaEvent3D,
   onResign,
   recentSponsorName,
 }) => {
@@ -482,6 +505,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     () => getMaxTier(standingsCardData.country, clubsDb),
     [standingsCardData.country, clubsDb]
   );
+  const standingsNationCoeff = useMemo(
+    () => getNationCoefficientSummary(standingsCardData.country, state.nationCoefficients),
+    [standingsCardData.country, state.nationCoefficients]
+  );
   const standingsZoneMap = useMemo(
     () =>
       computeStandingsZoneMap({
@@ -490,8 +517,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         country: standingsCardData.country,
         maxTier: standingsMaxTier,
         clubsDb,
+        hasExtraClSpot: standingsNationCoeff.hasExtraClSpot,
       }),
-    [standingsCardData.rows, standingsCardData.tier, standingsCardData.country, standingsMaxTier, clubsDb]
+    [standingsCardData.rows, standingsCardData.tier, standingsCardData.country, standingsMaxTier, clubsDb, standingsNationCoeff.hasExtraClSpot]
   );
   const standingsZoneLegend = useMemo(
     () =>
@@ -500,8 +528,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         country: standingsCardData.country,
         maxTier: standingsMaxTier,
         compact: true,
+        hasExtraClSpot: standingsNationCoeff.hasExtraClSpot,
       }),
-    [standingsCardData.tier, standingsCardData.country, standingsMaxTier]
+    [standingsCardData.tier, standingsCardData.country, standingsMaxTier, standingsNationCoeff.hasExtraClSpot]
   );
 
   const userRank = liveStandings.find((r) => r.isUser)?.pos ?? state.history?.[state.history.length - 1]?.pos ?? 1;
@@ -1782,11 +1811,71 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                         </div>
                       </button>
                     </div>
+                    {/* 3-Year Principal Sponsor Contract Strip */}
+                    {!isReserveGround && (() => {
+                      const activeMulti = state.multiYearSponsor;
+                      const multiOffer = buildMultiYearSponsorOffer({
+                        tier: state.club.tier || 1,
+                        country: state.club.country || 'GER',
+                        reputation: state.reputation ?? 50,
+                        year: state.year || 2026,
+                        ccoLevel: state.executiveStaff?.ccoLevel || 0,
+                      });
+                      return (
+                        <div className="mt-3 pt-3 border-t border-[#E6E3DC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5" data-testid="commercial-multiyear-sponsor">
+                          <div className="min-w-0">
+                            <div className="text-xs font-extrabold text-[#18191F] flex flex-wrap items-center gap-1.5">
+                              <span>3-Year Principal Partner</span>
+                              <span className="text-[#9A9890]">·</span>
+                              <span className="text-emerald-700 font-mono tabular-nums">
+                                {activeMulti
+                                  ? `${activeMulti.partnerName} (+${formatMoney(activeMulti.annualK)}/yr · ${activeMulti.yearsLeft}y left)`
+                                  : `${multiOffer.partnerName} (+${formatMoney(multiOffer.annualK)}/yr)`}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-[#6B7280] mt-0.5">
+                              {activeMulti
+                                ? 'Locked recurring commercial income protecting your Squad Cost Ratio across multiple seasons.'
+                                : `Lock in 3 seasons of guaranteed recurring revenue (+${formatMoney(multiOffer.signingBonusK)} signing bonus upfront).`}
+                            </p>
+                          </div>
+                          {onSignMultiYearSponsor && (
+                            <button
+                              type="button"
+                              disabled={Boolean(activeMulti)}
+                              onClick={onSignMultiYearSponsor}
+                              className={`shrink-0 px-3.5 py-2 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                                activeMulti
+                                  ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-not-allowed'
+                                  : 'bg-[#18191F] hover:bg-[#2A2C35] text-white'
+                              }`}
+                            >
+                              {activeMulti ? 'Contract Active' : 'Sign 3-Yr Deal'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  <div className="mt-4 pt-3 border-t border-[#E6E3DC] flex items-center justify-between text-[11px] font-semibold text-[#6B7280]">
-                    <span>
-                      Commercial HQ Architecture: Level {commercialLevel}/5 · Academy L{acadLvl} & Medical L{medLvl}
+                  <div className="mt-3 pt-3 border-t border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-[#6B7280]">
+                    <span className="tabular-nums">
+                      Commercial HQ L{commercialLevel}/5 ·{' '}
+                      {financials.scr ? (
+                        <span
+                          className={
+                            financials.scr.status === 'breach'
+                              ? 'text-rose-700 font-bold'
+                              : financials.scr.status === 'watchlist'
+                              ? 'text-amber-800 font-bold'
+                              : 'text-emerald-700 font-bold'
+                          }
+                        >
+                          {state.euroStatus ? 'UEFA' : 'Dom.'} SCR {financials.scr.scrPct}%/{financials.scr.limitPct}%
+                        </span>
+                      ) : (
+                        <>Academy L{acadLvl} &amp; Medical L{medLvl}</>
+                      )}
                     </span>
                     <button
                       type="button"
@@ -2069,6 +2158,46 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     {(state.youthPipeline || []).length} / {youthCap}
                   </div>
                 </div>
+                {(() => {
+                  const ageProf = evaluateSquadAgeProfile(state.squadAvgAge ?? 25.8);
+                  const activeFronts = 2 + (state.euroStatus ? 1 : 0);
+                  const cong = evaluateFixtureCongestion({
+                    activeFronts,
+                    tactic: state.tactic || 'Total Football',
+                    squadSize: state.club.squadSize ?? 24,
+                    medicalLevel: state.club.medicalLevel ?? 1,
+                    squadAvgAge: state.squadAvgAge ?? 25.8,
+                    cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+                  });
+                  return (
+                    <>
+                      <div className="editorial-well p-2.5" data-testid="squad-age-cycle-stat">
+                        <div className="text-[10px] text-[#6B7280]">Avg Age Cycle</div>
+                        <div className={`text-xs font-extrabold tabular-nums mt-0.5 truncate ${
+                          ageProf.band === 'aging'
+                            ? 'text-rose-700'
+                            : ageProf.band === 'prime'
+                            ? 'text-emerald-700'
+                            : 'text-[#18191F]'
+                        }`}>
+                          {ageProf.avgAge.toFixed(1)}y · {ageProf.label.split(' ')[0]}
+                        </div>
+                      </div>
+                      <div className="editorial-well p-2.5" data-testid="squad-congestion-stat">
+                        <div className="text-[10px] text-[#6B7280]">Fixture Load</div>
+                        <div className={`text-xs font-extrabold tabular-nums mt-0.5 truncate ${
+                          cong.level === 'critical'
+                            ? 'text-rose-700'
+                            : cong.level === 'heavy'
+                            ? 'text-amber-800'
+                            : 'text-emerald-700'
+                        }`}>
+                          {activeFronts} Fronts · {cong.label}
+                        </div>
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
             </div>
 
@@ -2862,6 +2991,94 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </button>
             </div>
         </div>
+
+        {/* ROW 3 · FULL WIDTH: 365-Day Non-Matchday Arena Events */}
+        {(() => {
+          const isRes = isReserveClub(state.club.name);
+          const alreadyBooked = state.arenaEventBookedYear === state.year;
+          const arenaEvents = getNonMatchdayArenaEvents({
+            stadiumCap: state.club.stadium || 10000,
+            country: state.club.country || 'GER',
+            tier: state.club.tier || 1,
+            isReserve: isRes,
+          });
+          return (
+            <div className="order-5 lg:order-none lg:col-span-12 editorial-card p-4 sm:p-5" data-testid="infra-arena-events-section">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 className="text-sm font-extrabold text-[#18191F]">365-Day Non-Matchday Arena Events</h3>
+                  <p className="text-[11px] text-[#6B7280]">
+                    {isRes
+                      ? 'Reserve teams do not control stadium commercial event bookings.'
+                      : alreadyBooked
+                      ? `Booked for ${state.year}: ${state.lastArenaEventName || 'Major Arena Event'} (1 booking per season).`
+                      : 'Monetize your stadium during off-season & international breaks with major non-football events (1/season).'}
+                  </p>
+                </div>
+                <span className="text-[11px] font-bold text-[#6B7280] tabular-nums">
+                  {formatNum(maxAtt)} Seats · {alreadyBooked ? 'Booked' : '1 Slot Open'}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {arenaEvents.map((ev) => {
+                  const isBookedEvent =
+                    alreadyBooked &&
+                    (state.lastArenaEventId === ev.id || state.lastArenaEventName === ev.title);
+                  const locked = isRes || alreadyBooked || !ev.unlocked;
+                  return (
+                    <div key={ev.id} className="editorial-well p-3.5 flex flex-col justify-between gap-2.5">
+                      <div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-extrabold text-[#18191F] flex items-center gap-1.5">
+                            <i className={`fa-solid ${ev.icon} text-[#4B5563] text-[11px]`}></i>
+                            {ev.title}
+                          </span>
+                          <span className="text-xs font-black text-emerald-700 font-mono tabular-nums shrink-0">
+                            +{formatMoney(ev.revenueK)}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-[#6B7280] mt-1 leading-snug">{ev.description}</p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E6E3DC]">
+                        <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
+                          {ev.unlocked ? `Req: ${formatNum(ev.minCapacity)}+` : `Needs ${formatNum(ev.minCapacity)} seats`}
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          {isBookedEvent && onViewArenaEvent3D && (
+                            <button
+                              type="button"
+                              onClick={() => onViewArenaEvent3D(ev.id)}
+                              data-testid={`view-3d-arena-event-${ev.id}`}
+                              className="px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold bg-[#18191F] hover:bg-[#2A2C35] text-white transition cursor-pointer flex items-center gap-1"
+                            >
+                              <i className="fa-solid fa-cube text-[10px]"></i>
+                              View 3D
+                            </button>
+                          )}
+                          {onBookArenaEvent && !isBookedEvent && (
+                            <button
+                              type="button"
+                              disabled={locked}
+                              onClick={() => onBookArenaEvent(ev.id)}
+                              data-testid={`book-arena-event-${ev.id}`}
+                              className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer ${
+                                locked
+                                  ? 'bg-[#EFECE4] text-[#9A9890] cursor-not-allowed'
+                                  : 'bg-[#18191F] hover:bg-[#2A2C35] text-white'
+                              }`}
+                            >
+                              {alreadyBooked ? 'Slot Used' : ev.unlocked ? 'Host Event' : 'Too Small'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          );
+        })()}
       </div>
     );
   }
@@ -3224,6 +3441,154 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
       </div>
       </div>
+
+      {/* Club Governance, 3-Faction Boardroom Pulse, 5-Year Coefficients & Executive C-Suite */}
+      {(() => {
+        const clubCountry = state.club.country || 'GER';
+        const governance = getClubGovernanceModel({
+          country: clubCountry,
+          clubName: state.club.name,
+          ownership: state.ownership,
+          isPublic: state.isPublic,
+        });
+        const factions = computeBoardroomFactions({
+          boardConfidence: state.boardConfidence ?? 75,
+          morale: state.club.morale ?? 80,
+          netMarginK: financials.net,
+          budgetK: state.budget,
+          reputation: state.reputation ?? 50,
+          stadiumPolicy: state.stadiumPolicy,
+          governance,
+        });
+        const coeff = getNationCoefficientSummary(clubCountry, state.nationCoefficients);
+        const cSuiteOffers = getCSuiteOffers(state.executiveStaff, state.club.tier || 1, clubCountry);
+
+        return (
+          <section
+            className="editorial-card p-4 sm:p-5"
+            data-testid="board-governance-csuite-section"
+          >
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              {/* Left 5 cols: Governance Model + 3-Faction Pulse + 5-Year Nation Coefficient */}
+              <div className="lg:col-span-5 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="text-sm font-extrabold text-[#18191F]">Governance &amp; Boardroom Pulse</h3>
+                    <span className="text-[11px] font-bold text-[#4B5563]">{governance.shortLabel}</span>
+                  </div>
+                  <p className="text-[11px] text-[#6B7280] mt-1 leading-snug">{governance.summary}</p>
+
+                  <div className="space-y-2 mt-3">
+                    {factions.map((f) => (
+                      <div key={f.id} className="space-y-0.5">
+                        <div className="flex items-center justify-between text-[11px]">
+                          <span className="font-bold text-[#18191F]">{f.label}</span>
+                          <span className="font-mono font-bold tabular-nums text-[#4B5563]">
+                            {f.score}% · {f.status}
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-[#EFECE4] overflow-hidden">
+                          <div
+                            className={`h-full rounded-full ${
+                              f.score >= 70 ? 'bg-emerald-600' : f.score >= 45 ? 'bg-amber-500' : 'bg-rose-600'
+                            }`}
+                            style={{ width: `${Math.max(4, Math.min(100, f.score))}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="editorial-well p-3 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                      {coeff.region} 5-Yr Nation Coefficient
+                    </div>
+                    <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                      #{coeff.regionalRank} ({coeff.points.toFixed(1)} pts)
+                      {coeff.hasExtraClSpot && (
+                        <span className="text-emerald-700 ml-1.5">· +1 Extra Champions Berth</span>
+                      )}
+                    </div>
+                  </div>
+                  <span className="text-[10px] font-mono text-[#6B7280] tabular-nums shrink-0">
+                    #1 {coeff.leaderCountry} {coeff.leaderPoints.toFixed(1)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Right 7 cols: C-Suite Executive Department Heads */}
+              <div className="lg:col-span-7 flex flex-col justify-between gap-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-sm font-extrabold text-[#18191F]">Executive C-Suite Department Heads</h3>
+                    <p className="text-[11px] text-[#6B7280]">
+                      Delegate commercial yield, transfer scouting discounts, and squad fatigue prevention.
+                    </p>
+                  </div>
+                  {(financials.cSuiteSalary || 0) > 0 && (
+                    <span className="text-[11px] font-mono font-bold text-[#4B5563] tabular-nums">
+                      Payroll -{formatMoney(financials.cSuiteSalary || 0)}/yr
+                    </span>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 flex-1">
+                  {cSuiteOffers.map((role) => {
+                    const isMax = role.currentLevel >= role.maxLevel;
+                    const canAfford = state.budget >= role.upgradeCostK;
+                    const currentBenefit =
+                      role.currentLevel > 0 ? role.levelBenefits[role.currentLevel - 1] : 'Vacant (Lv 0)';
+                    const nextBenefit = !isMax ? role.levelBenefits[role.currentLevel] : 'Max Level';
+                    return (
+                      <div key={role.id} className="editorial-well p-3 flex flex-col justify-between gap-2">
+                        <div>
+                          <div className="flex items-center justify-between gap-1.5">
+                            <span className="text-xs font-extrabold text-[#18191F] flex items-center gap-1.5 truncate">
+                              <i className={`fa-solid ${role.icon} text-[#4B5563] text-[11px]`}></i>
+                              {role.shortTitle}
+                            </span>
+                            <span className="text-[10px] font-mono font-bold text-[#6B7280] tabular-nums shrink-0">
+                              Lv {role.currentLevel}/3
+                            </span>
+                          </div>
+                          <div className="text-[10px] font-semibold text-emerald-700 mt-1 leading-snug">
+                            {currentBenefit}
+                          </div>
+                          {!isMax && (
+                            <div className="text-[10px] text-[#6B7280] mt-0.5 leading-snug">
+                              Next: {nextBenefit}
+                            </div>
+                          )}
+                        </div>
+                        {onHireCSuite && (
+                          <button
+                            type="button"
+                            disabled={isMax || !canAfford}
+                            onClick={() => onHireCSuite(role.id)}
+                            className={`w-full py-1.5 px-2.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer tabular-nums ${
+                              isMax
+                                ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-not-allowed'
+                                : !canAfford
+                                ? 'bg-[#EFECE4] text-[#9A9890] cursor-not-allowed'
+                                : 'bg-[#18191F] hover:bg-[#2A2C35] text-white'
+                            }`}
+                          >
+                            {isMax
+                              ? 'Elite Lv 3'
+                              : `${role.currentLevel === 0 ? 'Hire' : 'Upgrade'} · ${formatMoney(role.upgradeCostK)}`}
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Dedicated Optional Club Studio & Identity Section (Cleanly Aligned Full-Width Row Under Board) */}
       <section

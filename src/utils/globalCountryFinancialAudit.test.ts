@@ -102,16 +102,22 @@ describe('Global Country & Mod-Country Financial Systems Audit', () => {
 
   it('scales custom community mod country fallback wages and TV prizes proportionally to getCountryMult', () => {
     const gerT1 = getLeagueInfo(1, 'GER');
-    const nedT1 = getLeagueInfo(1, 'NED');
+    const islT1 = getLeagueInfo(1, 'ISL');
     const xyzT1 = getLeagueInfo(1, 'XYZ');
-    const customMult = getCountryMult('NED');
+    const customMult = getCountryMult('ISL');
 
     expect(customMult).toBe(0.5);
-    expect(nedT1.wages).toBeLessThan(gerT1.wages);
-    expect(nedT1.wages).toBe(Math.round(gerT1.wages * customMult));
-    expect(nedT1.tvPrize).toBe(Math.round(gerT1.tvPrize * customMult));
-    expect(xyzT1.wages).toBe(nedT1.wages);
-    expect(getLeagueStadiumRequirement(1, 'NED')).toBeLessThan(getLeagueStadiumRequirement(1, 'GER'));
+    expect(islT1.wages).toBeLessThan(gerT1.wages);
+    expect(islT1.wages).toBe(Math.round(gerT1.wages * customMult));
+    expect(islT1.tvPrize).toBe(Math.round(gerT1.tvPrize * customMult));
+    expect(xyzT1.wages).toBe(islT1.wages);
+    expect(getLeagueStadiumRequirement(1, 'ISL')).toBeLessThan(getLeagueStadiumRequirement(1, 'GER'));
+
+    // Official NED & BEL mod countries have dedicated financial multipliers and Tier 1 league configs
+    expect(getCountryMult('NED')).toBe(0.30);
+    expect(getCountryMult('BEL')).toBe(0.24);
+    expect(getLeagueInfo(1, 'NED').name).toBe('Eredivisie');
+    expect(getLeagueInfo(1, 'BEL').name).toBe('Jupiler Pro League');
   });
 
   it('ensures Tier 1 stadium requirements are realistic for all 21 base and 13 mod countries', () => {

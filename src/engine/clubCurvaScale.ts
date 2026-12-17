@@ -15,6 +15,8 @@
 
 export type ClubCurvaCategory = 'reserve' | 'micro' | 'small_town' | 'standard';
 
+import { getAwayCityTurnoutScale } from './catchmentEngine';
+
 export interface ClubCurvaScaleContext {
   id?: number;
   name?: string;
@@ -539,44 +541,66 @@ export function computeAwayCurvaProfile(
   };
   const base = TIER_AWAY_BASE[resolvedTier];
 
-  // Culture modifiers
+  // Culture modifiers (Tier 1 top flights reliably fill their away allocations outside no_away_curva domestic bans)
   const cultureSpanMult =
     culture === 'strong_curva'
       ? 1.0
       : culture === 'organized_no_pyro'
-      ? 0.95
+      ? 0.96
       : culture === 'british_away'
-      ? 0.92
+      ? resolvedTier === 1
+        ? 0.96
+        : 0.92
+      : resolvedTier === 1
+      ? 0.86
       : 0.72; // moderate_curva (ESP/POR/SCO/LatAm)
   const cultureDepthMult =
     culture === 'strong_curva'
       ? 1.0
       : culture === 'organized_no_pyro'
-      ? 0.94
+      ? 0.95
       : culture === 'british_away'
-      ? 0.92
+      ? resolvedTier === 1
+        ? 0.96
+        : 0.92
+      : resolvedTier === 1
+      ? 0.88
       : 0.76;
   const cultureTurnoutMult =
     culture === 'strong_curva'
       ? 1.0
       : culture === 'organized_no_pyro'
-      ? 0.92
+      ? resolvedTier === 1
+        ? 0.97
+        : 0.92
       : culture === 'british_away'
-      ? 0.95
+      ? resolvedTier === 1
+        ? 0.99
+        : 0.95
+      : resolvedTier === 1
+      ? 0.92
       : 0.74;
 
-  // Visiting club stature modifier (small-town / village clubs travel with compact pockets even in Tier 1-2)
+  // Visiting club stature modifier (small-town / village clubs travel with compact pockets)
   const clubSpanMult =
     awayClubScale.category === 'micro'
-      ? 0.48
+      ? resolvedTier === 1
+        ? 0.66
+        : 0.48
       : awayClubScale.category === 'small_town'
-      ? 0.72
+      ? resolvedTier === 1
+        ? 0.84
+        : 0.72
       : 1.0;
   const clubDepthMult =
     awayClubScale.category === 'micro'
-      ? 0.56
+      ? resolvedTier === 1
+        ? 0.72
+        : 0.56
       : awayClubScale.category === 'small_town'
-      ? 0.78
+      ? resolvedTier === 1
+        ? 0.88
+        : 0.78
       : 1.0;
   const clubPropMult =
     awayClubScale.category === 'micro'
@@ -584,6 +608,17 @@ export function computeAwayCurvaProfile(
       : awayClubScale.category === 'small_town'
       ? 0.68
       : 1.0;
+
+  // Visiting city population scale (catchmentEngine): bigger away cities bring visibly larger away blocks
+  const cityScale = input.awayClub
+    ? getAwayCityTurnoutScale({
+        ...input.awayClub,
+        country: awayCode || hostCode || input.awayClub.country,
+        tier: input.awayClub.tier ?? resolvedTier,
+      })
+    : 1.0;
+  const citySpanMult = Math.max(0.84, Math.min(1.10, 0.84 + (cityScale - 0.76) * 0.68));
+  const cityDepthMult = Math.max(0.86, Math.min(1.08, 0.86 + (cityScale - 0.76) * 0.58));
 
   // Visiting club policy boost (noticeable when user plays AWAY with Ultras First!)
   const policyBoost =
@@ -604,13 +639,13 @@ export function computeAwayCurvaProfile(
   const spanFrac = Number(
     Math.max(
       0.22,
-      Math.min(1.0, base.span * cultureSpanMult * clubSpanMult * policyBoost * derbySpanBoost * scotlandBoost)
+      Math.min(1.0, base.span * cultureSpanMult * clubSpanMult * citySpanMult * policyBoost * derbySpanBoost * scotlandBoost)
     ).toFixed(2)
   );
   const depthFrac = Number(
     Math.max(
       0.28,
-      Math.min(1.0, base.depth * cultureDepthMult * clubDepthMult * policyBoost * derbyDepthBoost * scotlandBoost)
+      Math.min(1.0, base.depth * cultureDepthMult * clubDepthMult * cityDepthMult * policyBoost * derbyDepthBoost * scotlandBoost)
     ).toFixed(2)
   );
 
@@ -687,11 +722,20 @@ export function computeAwayCurvaProfile(
 
   const turnoutScale = Number(
     Math.max(
-      0.32,
+      resolvedTier === 1 ? 0.76 : 0.32,
       Math.min(
         1.0,
         cultureTurnoutMult *
-          (awayClubScale.category === 'micro' ? 0.68 : awayClubScale.category === 'small_town' ? 0.86 : 1.0) *
+          (awayClubScale.category === 'micro'
+            ? resolvedTier === 1
+              ? 0.84
+              : 0.68
+            : awayClubScale.category === 'small_town'
+            ? resolvedTier === 1
+              ? 0.93
+              : 0.86
+            : 1.0) *
+          Math.max(0.82, Math.min(1.12, cityScale)) *
           (isDerby ? 1.18 : 1.0)
       )
     ).toFixed(2)

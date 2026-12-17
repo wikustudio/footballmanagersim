@@ -17,7 +17,7 @@ import { mergeClubsDbSafeguards, reconcileModClubsWithBase } from './modSafeguar
 import type { Club, GameState, MatchdayOutcome } from '../types';
 
 const MOD_ONLY_COUNTRIES = [
-  'BOL', 'CHI', 'CRO', 'DEN', 'GRE', 'IDN', 'IND', 'KOR', 'NOR', 'PAR', 'PER', 'SVK', 'SWE',
+  'BEL', 'BOL', 'CHI', 'CRO', 'DEN', 'GRE', 'IDN', 'IND', 'KOR', 'NED', 'NOR', 'PAR', 'PER', 'SVK', 'SWE',
 ] as const;
 
 describe('Mod-added countries & lower tiers opponent integrity', () => {
@@ -64,9 +64,9 @@ describe('Mod-added countries & lower tiers opponent integrity', () => {
     expect(reconciled[0].name).toBe('Atlantis FC 1');
   });
 
-  it('resolveDivisionClubs never falls back to "<Country> Club N" or country names for Poland T1-T5 and all 34 mod countries, even with a stale ALL_CLUBS db', () => {
+  it('resolveDivisionClubs never falls back to "<Country> Club N" or country names for Poland T1-T5 and all 36 mod countries, even with a stale ALL_CLUBS db', () => {
     const allModCountries = [...new Set(baseModClubs.map((c) => c.country || 'GER'))].sort();
-    expect(allModCountries.length).toBe(34);
+    expect(allModCountries.length).toBe(36);
 
     for (const country of allModCountries) {
       const tiers = [

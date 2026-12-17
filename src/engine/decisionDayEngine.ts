@@ -1,3 +1,5 @@
+import { isClosedTopFlight, isPromotionBlockedIntoClosedTopFlight } from './macroRealismEngine';
+
 export type DecisionDayType = 'title' | 'relegation' | 'promotion_playoff';
 
 export interface DecisionDayTriggerInput {
@@ -13,6 +15,7 @@ export interface DecisionDayTriggerInput {
   seasonLeague: number;
   isBottomTier: boolean;
   isTier1Only: boolean;
+  country?: string;
 }
 
 export interface DecisionDayTriggerResult {
@@ -35,13 +38,6 @@ export const isPostSeasonPlayoffMode = (
 /**
  * Deterministically evaluates whether Decision Day triggers and whether it is a Matchday 34
  * league decider or a post-season 2-legged cross-tier playoff.
- *
- * Key integrity rule:
- * - 15th place is SAFE above the drop zone; it must NEVER be forced into a cross-tier relegation playoff
- *   or demoted to 16th. It only triggers a MD 34 same-tier survival duel if the MD 33 gap to 16th is <= 3 pts.
- * - 16th place in a multi-tier non-bottom division plays a post-season 2-legged cross-tier relegation playoff
- *   against the Tier+1 3rd-place challenger.
- * - 16th place in a bottom-tier or single-tier division triggers a MD 34 survival duel only if within 3 pts of 15th.
  */
 export const evaluateDecisionDayTrigger = (
   input: DecisionDayTriggerInput
@@ -59,7 +55,11 @@ export const evaluateDecisionDayTrigger = (
     seasonLeague,
     isBottomTier,
     isTier1Only,
+    country,
   } = input;
+
+  const closedTopFlight = Boolean(country && isClosedTopFlight(country, seasonLeague));
+  const promoBlocked = Boolean(country && isPromotionBlockedIntoClosedTopFlight(country, seasonLeague));
 
   const triggerTitleBattle =
     approxPos <= 2 &&
@@ -79,6 +79,7 @@ export const evaluateDecisionDayTrigger = (
 
   const triggerPlayoffBattle =
     hasPromotionPlayoffs &&
+    !promoBlocked &&
     !isReserveBlockedFromPlayoff &&
     approxPos >= 3 &&
     approxPos <= maxPlayoffPos &&
@@ -92,6 +93,16 @@ export const evaluateDecisionDayTrigger = (
       isCrossTierPlayoff: isCrossTier,
       isPostSeasonPlayoff: true,
       opponentTier: isCrossTier ? seasonLeague - 1 : seasonLeague,
+    };
+  }
+
+  if (closedTopFlight) {
+    return {
+      shouldTrigger: false,
+      ddType: 'title',
+      isCrossTierPlayoff: false,
+      isPostSeasonPlayoff: false,
+      opponentTier: seasonLeague,
     };
   }
 

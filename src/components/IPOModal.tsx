@@ -79,8 +79,10 @@ export const IPOModal: React.FC<IPOModalProps> = ({
     CHI: 'Comisión para el Mercado Financiero (CMF)',
     PER: 'Superintendencia del Mercado de Valores (SMV)',
     ECU: 'Superintendencia de Compañías, Valores y Seguros (SCVS)',
+    NED: 'Authority for the Financial Markets (AFM)',
+    BEL: 'Financial Services and Markets Authority (FSMA)',
   };
-  const eurozoneAndEu = ['GER', 'ESP', 'ITA', 'FRA', 'POR', 'AUT', 'POL', 'GRE', 'CRO', 'SVK', 'DEN', 'NOR', 'SWE'];
+  const eurozoneAndEu = ['GER', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'BEL', 'AUT', 'POL', 'GRE', 'CRO', 'SVK', 'DEN', 'NOR', 'SWE'];
   const regulatorName =
     regulatorMap[countryCode] ||
     (eurozoneAndEu.includes(countryCode)

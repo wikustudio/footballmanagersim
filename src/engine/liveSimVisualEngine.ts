@@ -20,6 +20,7 @@ import {
   getCountryMult,
   isReserveClub,
   calculateClubFinancials,
+  MANAGER_SKILLS,
 } from '../data/gameConstants';
 import {
   buildDeterministicDivisionTable,
@@ -37,6 +38,8 @@ import {
   computeMatchdayReadinessModifier,
   getTacticalStyleOffset,
 } from './matchOddsEngine';
+import { getAwayCityTurnoutScale } from './catchmentEngine';
+import { getNonMatchdayArenaEvents } from './macroRealismEngine';
 
 export type { LiveStandingsRow };
 
@@ -273,9 +276,32 @@ const KNOWN_CLUB_STADIUMS: KnownClubStadiumRule[] = [
   { match: 'napoli', stadium: 'Stadio Diego Armando Maradona', country: 'ITA', wordBoundary: true, maxTier: 2 },
   { match: 'paris saint-germain', stadium: 'Parc des Princes', country: 'FRA', maxTier: 2 },
   { match: 'marseille', stadium: 'Stade Vélodrome', country: 'FRA', wordBoundary: true, maxTier: 2, exclude: ['nord', 'marignane', 'consulat', 'athlético'] },
-  { match: 'ajax', stadium: 'Johan Cruijff ArenA', country: 'NED', wordBoundary: true, maxTier: 2 },
+  { match: 'ajax', stadium: 'Johan Cruijff ArenA', country: 'NED', wordBoundary: true, maxTier: 2, exclude: ['jong'] },
   { match: 'feyenoord', stadium: 'De Kuip', country: 'NED', wordBoundary: true, maxTier: 2 },
-  { match: 'psv', stadium: 'Philips Stadion', country: 'NED', wordBoundary: true, maxTier: 2 },
+  { match: 'psv', stadium: 'Philips Stadion', country: 'NED', wordBoundary: true, maxTier: 2, exclude: ['jong'] },
+  { match: 'az alkmaar', stadium: 'AFAS Stadion', country: 'NED', maxTier: 2, exclude: ['jong'] },
+  { match: 'fc twente', stadium: 'De Grolsch Veste', country: 'NED', maxTier: 2 },
+  { match: 'fc utrecht', stadium: 'Stadion Galgenwaard', country: 'NED', maxTier: 2, exclude: ['jong'] },
+  { match: 'nec nijmegen', stadium: 'Stadion de Goffert', country: 'NED', maxTier: 2 },
+  { match: 'go ahead eagles', stadium: 'De Adelaarshorst', country: 'NED', maxTier: 2 },
+  { match: 'sc heerenveen', stadium: 'Abe Lenstra Stadion', country: 'NED', maxTier: 2 },
+  { match: 'sparta rotterdam', stadium: 'Het Kasteel', country: 'NED', maxTier: 2, exclude: ['jong'] },
+  { match: 'fc groningen', stadium: 'Euroborg', country: 'NED', maxTier: 2 },
+  { match: 'nac breda', stadium: 'Rat Verlegh Stadion', country: 'NED', maxTier: 2 },
+  { match: 'willem ii', stadium: 'Koning Willem II Stadion', country: 'NED', maxTier: 2 },
+  { match: 'vitesse', stadium: 'GelreDome', country: 'NED', wordBoundary: true, maxTier: 3 },
+  { match: 'de graafschap', stadium: 'De Vijverberg', country: 'NED', maxTier: 3 },
+  { match: 'club brugge', stadium: 'Jan Breydelstadion', country: 'BEL', maxTier: 2, exclude: ['nxt'] },
+  { match: 'cercle brugge', stadium: 'Jan Breydelstadion', country: 'BEL', maxTier: 2 },
+  { match: 'anderlecht', stadium: 'Lotto Park', country: 'BEL', wordBoundary: true, maxTier: 2, exclude: ['futures'] },
+  { match: 'union saint-gilloise', stadium: 'Stade Joseph Marien', country: 'BEL', maxTier: 2 },
+  { match: 'krc genk', stadium: 'Cegeka Arena', country: 'BEL', maxTier: 2, exclude: ['jong'] },
+  { match: 'royal antwerp', stadium: 'Bosuilstadion', country: 'BEL', maxTier: 2, exclude: ['young'] },
+  { match: 'kaa gent', stadium: 'Planet Group Arena', country: 'BEL', maxTier: 2, exclude: ['jong'] },
+  { match: 'standard liège', stadium: 'Stade Maurice Dufrasne', country: 'BEL', maxTier: 2 },
+  { match: 'standard liege', stadium: 'Stade Maurice Dufrasne', country: 'BEL', maxTier: 2 },
+  { match: 'kv mechelen', stadium: 'Achter de Kazerne', country: 'BEL', maxTier: 2 },
+  { match: 'beerschot', stadium: 'Olympisch Stadion Het Kiel', country: 'BEL', wordBoundary: true, maxTier: 2 },
   { match: 'celtic', stadium: 'Celtic Park', country: 'SCO', wordBoundary: true, maxTier: 2 },
   { match: 'rangers', stadium: 'Ibrox Stadium', country: 'SCO', wordBoundary: true, maxTier: 2, exclude: ['cove', 'queens park', 'berwick'] },
   { match: 'boca juniors', stadium: 'La Bombonera', country: 'ARG', maxTier: 2 },
@@ -947,19 +973,37 @@ export interface SeatOccupancyProfileOptions {
   matchdaySeed?: number;
   awayTurnoutFactor?: number;
   isWorldCup?: boolean;
+  /** Host match league tier (1 = top flight where away sections stay nearly full) */
+  tier?: number;
 }
+
+export interface MatchdayAwayTurnoutOptions {
+  /** Match league tier (1 = top flight, 2 = second tier, 3+ = lower divisions) */
+  tier?: number;
+  /** Visiting club object used to resolve metropolitan city population scale */
+  awayClub?: Partial<Club> | null;
+  /** Host league country code (for domestic no-away-curva leagues like ARG/USA/CAN/AUS) */
+  hostCountry?: string;
+  /** Explicit reserve/B-team flag */
+  isReserve?: boolean;
+}
+
+const DOMESTIC_NO_AWAY_CURVA_COUNTRIES = new Set(['ARG', 'USA', 'CAN', 'AUS']);
 
 /**
  * Deterministic realistic away-fan turnout multiplier per fixture.
- * Produces authentic real-life matchday fluctuation:
- * - ~22% packed away allocations (derbies / marquee rivals / big traveling clubs: 0.86–1.04)
- * - ~48% solid traveling support (standard weekend league fixtures: 0.48–0.80)
- * - ~30% sparse away trips (distant travel / midweek / small away following: 0.16–0.42)
+ * - When `options` is supplied with tier & visiting club context:
+ *   - Scales monotonically with the visiting club's city population (`getAwayCityTurnoutScale`).
+ *   - In Tier 1 (outside domestic away-ban / continental-distance leagues & reserve teams),
+ *     the away allocation is almost always full (~0.78 for small towns up to ~1.00–1.12 for major/mega cities).
+ *   - In Tier 2+, bigger visiting cities bring significantly more traveling fans than small towns.
+ * - Preserves legacy 3-argument behavior when `options` is omitted.
  */
 export const computeMatchdayAwayTurnoutFactor = (
   matchday: number,
   opponentName: string = '',
-  isWorldCup: boolean = false
+  isWorldCup: boolean = false,
+  options?: MatchdayAwayTurnoutOptions
 ): number => {
   if (isWorldCup) return 0.98;
   let strHash = 2166136261;
@@ -990,10 +1034,72 @@ export const computeMatchdayAwayTurnoutFactor = (
     lower.includes('milan') ||
     lower.includes('inter') ||
     lower.includes('juventus') ||
+    lower.includes('ajax') ||
+    lower.includes('feyenoord') ||
+    lower.includes('psv') ||
+    lower.includes('anderlecht') ||
+    lower.includes('brugge') ||
     lower.includes('boca') ||
     lower.includes('river') ||
     lower.includes('celtic') ||
     lower.includes('rangers');
+
+  if (options) {
+    const resolvedTier = Math.max(
+      1,
+      Math.round(
+        typeof options.tier === 'number' && Number.isFinite(options.tier)
+          ? options.tier
+          : typeof options.awayClub?.tier === 'number' && Number.isFinite(options.awayClub.tier)
+          ? options.awayClub.tier
+          : 2
+      )
+    );
+    const awayName = options.awayClub?.name || opponentName;
+    const isRes = Boolean(options.isReserve || options.awayClub?.isReserve || isReserveClub(awayName));
+    if (isRes) {
+      return Number((0.18 + u2 * 0.16).toFixed(3));
+    }
+
+    const hostCode = String(options.hostCountry || '').trim().toUpperCase();
+    const awayCode = String(options.awayClub?.country || hostCode).trim().toUpperCase();
+    const isDomesticNoAwayCurva =
+      Boolean(hostCode) && hostCode === awayCode && DOMESTIC_NO_AWAY_CURVA_COUNTRIES.has(hostCode);
+
+    const cityScale = getAwayCityTurnoutScale(
+      options.awayClub
+        ? { ...options.awayClub, country: awayCode || options.awayClub.country, tier: options.awayClub.tier ?? resolvedTier }
+        : awayName
+        ? { name: awayName, country: awayCode || undefined, tier: resolvedTier }
+        : null
+    );
+
+    if (isDomesticNoAwayCurva) {
+      const domBase = hostCode === 'ARG' ? 0.14 : 0.28 + u2 * 0.14;
+      return Number(Math.max(0.12, Math.min(0.58, domBase * cityScale)).toFixed(3));
+    }
+
+    if (resolvedTier === 1) {
+      // Tier 1 top flight: away section is almost always packed, scaled monotonically by away city size
+      // Small town (~35k-55k -> cityScale ~0.79-0.82): ~0.81–0.89
+      // Mid-size city (~250k-500k -> cityScale ~0.92-0.98): ~0.90–0.99
+      // Major/Mega city (~800k-9M+ -> cityScale ~1.01-1.15): ~0.97–1.12 (virtually always sold-out!)
+      const cityCurve = 0.85 + (cityScale - 0.76) * 0.68;
+      const baseT1 = 0.90 + u2 * 0.09 + (isBigTravelingClub ? 0.05 : 0);
+      return Number(Math.max(0.78, Math.min(1.12, baseT1 * cityCurve)).toFixed(3));
+    }
+
+    if (resolvedTier === 2) {
+      // Tier 2: solid-to-packed away ends strongly lifted by city population
+      const baseT2 = 0.56 + u1 * 0.28 + u2 * 0.10 + (isBigTravelingClub ? 0.12 : 0);
+      return Number(Math.max(0.36, Math.min(1.08, baseT2 * cityScale)).toFixed(3));
+    }
+
+    // Tier 3+: authentic lower-league away spread where big-city clubs travel far heavier than tiny towns
+    const tierDecay = Math.max(0.68, 1.0 - (resolvedTier - 3) * 0.06);
+    const baseLower = (0.28 + u1 * 0.44 + u2 * 0.14 + (isBigTravelingClub ? 0.16 : 0)) * tierDecay;
+    return Number(Math.max(0.16, Math.min(1.04, baseLower * cityScale)).toFixed(3));
+  }
 
   const roll = Math.min(0.999, u1 + (isBigTravelingClub ? 0.18 : 0));
   if (roll >= 0.78) {
@@ -1026,7 +1132,7 @@ export const computeSeatOccupancyProfile = (
   // 1. Behind-the-goal Home Fan Section (homeEndFill) ALWAYS fills first.
   // 2. Halfway / Center-line midfield sections (mainMidfieldFill, oppositeMidfieldFill) fill next.
   // 3. Touchline outer wings & corners get realistic organic fan pockets even at moderate attendance.
-  // 4. Away End fluctuates independently per fixture via awayTurnoutFactor (packed derby vs quiet away trip).
+  // 4. Away End fluctuates independently per fixture via awayTurnoutFactor (packed Tier 1 & big-city away trips vs quiet lower-tier trips).
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const isWorldCup = Boolean(options?.isWorldCup);
   const homeEndFill = isMatchday && totalRatio > 0
@@ -1051,8 +1157,13 @@ export const computeSeatOccupancyProfile = (
       awayEndFill = clamp01(0.90 + totalRatio * 0.10);
     } else if (typeof options?.awayTurnoutFactor === 'number' && Number.isFinite(options.awayTurnoutFactor)) {
       const f = Math.max(0.12, Math.min(1.15, options.awayTurnoutFactor));
-      // Allows sparse ~14–32% away sections AND packed ~90–100% away allocations regardless of small home fluctuations
-      awayEndFill = clamp01(f * (0.58 + totalRatio * 0.46) + (totalRatio > 0.95 ? (totalRatio - 0.95) * 1.4 : 0));
+      if (options.tier === 1) {
+        // Tier 1 visiting allocations stay packed (~82–100%) even if home ends have moderate vacancies
+        awayEndFill = clamp01(f * (0.90 + totalRatio * 0.12));
+      } else {
+        // Allows sparse ~14–32% away sections AND packed ~90–100% away allocations regardless of small home fluctuations
+        awayEndFill = clamp01(f * (0.58 + totalRatio * 0.46) + (totalRatio > 0.95 ? (totalRatio - 0.95) * 1.4 : 0));
+      }
     } else {
       awayEndFill = clamp01(0.05 + Math.pow(totalRatio, 1.08) * 0.91 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0));
     }
@@ -3585,20 +3696,116 @@ export const resolveSupercupMatch = (
   };
 };
 
+export type DashboardNotificationActionId =
+  | 'media_heat'
+  | 'ledger'
+  | 'naming_rights'
+  | 'youth_academy'
+  | 'coach_market'
+  | 'coach_renew'
+  | 'season_wrapup'
+  | 'intl_tournament'
+  | 'transfer_saga'
+  | 'squad_roster'
+  | 'bank_loan'
+  | 'board_impact'
+  | 'supercup'
+  | 'commercial_desk'
+  | 'manager_skills'
+  | 'arena_events'
+  | 'pending_event';
+
 export interface DashboardNotification {
   id: string;
   title: string;
   detail: string;
   tone: 'amber' | 'rose' | 'emerald' | 'sky';
   actionTab?: 'overview' | 'commercial' | 'squad' | 'infrastructure' | 'board';
-  actionId?: 'media_heat' | 'ledger' | 'naming_rights' | 'youth_academy' | 'coach_market';
+  actionId?: DashboardNotificationActionId;
 }
+
+export interface NotificationRuntimeContext {
+  supercupEligible?: boolean;
+  supercupTitle?: string;
+  hasPendingEvent?: boolean;
+}
+
+const getNextManagerSkillCost = (unlockedCount: number): number => {
+  if (unlockedCount === 0) return 10;
+  if (unlockedCount === 1) return 15;
+  if (unlockedCount === 2) return 25;
+  if (unlockedCount === 3) return 50;
+  return 100;
+};
+
+const TONE_PRIORITY: Record<DashboardNotification['tone'], number> = {
+  rose: 0,
+  amber: 1,
+  emerald: 2,
+  sky: 3,
+};
 
 export const buildActiveNotifications = (
   state: GameState,
-  financials: { net: number; wages: number; estRevenue: number }
+  financials: { net: number; wages: number; estRevenue: number },
+  context?: NotificationRuntimeContext
 ): DashboardNotification[] => {
   const list: DashboardNotification[] = [];
+  const isReserve = Boolean(state.club?.isReserve || isReserveClub(state.club?.name || ''));
+
+  // 1. Pending End-of-Season Wrap-Up (blocking decision)
+  if (state.pendingSeasonFinishData && !state.isCareerOver) {
+    list.push({
+      id: 'season_wrapup_pending',
+      title: 'Season Wrap-Up Awaiting Review',
+      detail: 'Confirm final standings, trophy honors, and boardroom review to start next season.',
+      tone: 'rose',
+      actionTab: 'overview',
+      actionId: 'season_wrapup',
+    });
+  }
+
+  // 2. Active Boardroom / Narrative Event on Overview
+  if (context?.hasPendingEvent) {
+    list.push({
+      id: 'pending_event',
+      title: 'Boardroom Decision Pending',
+      detail: 'An active club dilemma is waiting for your executive call on Overview.',
+      tone: 'amber',
+      actionTab: 'overview',
+      actionId: 'pending_event',
+    });
+  }
+
+  // 3. International Tournament Invitation
+  if (
+    state.pendingInternationalTournament &&
+    Array.isArray(state.pendingInternationalTournament.offeredTeams) &&
+    state.pendingInternationalTournament.offeredTeams.length > 0
+  ) {
+    list.push({
+      id: 'intl_tournament_invite',
+      title: 'International Tournament Call-Up',
+      detail: 'National federations invited you to take charge for the upcoming tournament.',
+      tone: 'amber',
+      actionTab: 'overview',
+      actionId: 'intl_tournament',
+    });
+  }
+
+  // 4. Active Transfer Saga Decision
+  if (state.activeTransferSaga) {
+    list.push({
+      id: 'active_transfer_saga',
+      title: 'Transfer Saga Awaiting Call',
+      detail: `Final boardroom response required for ${state.activeTransferSaga.playerName || 'transfer target'}.`,
+      tone: 'amber',
+      actionTab: 'squad',
+      actionId: 'transfer_saga',
+    });
+  }
+
+  // 5. Head Coach Vacancy or Expiring Contract
   if (!state.currentCoach) {
     list.push({
       id: 'coach_vacant',
@@ -3608,7 +3815,61 @@ export const buildActiveNotifications = (
       actionTab: 'squad',
       actionId: 'coach_market',
     });
+  } else if (typeof state.currentCoach.contractYearsLeft === 'number' && state.currentCoach.contractYearsLeft <= 1) {
+    list.push({
+      id: 'coach_contract_expiring',
+      title: 'Head Coach Contract Expiring',
+      detail: `${state.currentCoach.name} is in the final year of their contract. Renew or scout replacements.`,
+      tone: 'amber',
+      actionTab: 'squad',
+      actionId: 'coach_renew',
+    });
   }
+
+  // 6. Squad Roster Compliance (min 18 / max 50)
+  const squadSize = typeof state.club?.squadSize === 'number' ? state.club.squadSize : 24;
+  if (squadSize < 18) {
+    list.push({
+      id: 'squad_roster_crisis',
+      title: `Squad Below Minimum (${squadSize}/18)`,
+      detail: 'Thin squad depth risks fatigue and registration penalties. Reinforce via Transfers or Academy.',
+      tone: 'rose',
+      actionTab: 'squad',
+      actionId: 'squad_roster',
+    });
+  } else if (squadSize > 50) {
+    list.push({
+      id: 'squad_roster_crisis',
+      title: `Squad Over Limit (${squadSize}/50)`,
+      detail: 'Oversized roster exceeds registration limits. Trim surplus players in Transfers.',
+      tone: 'rose',
+      actionTab: 'squad',
+      actionId: 'squad_roster',
+    });
+  }
+
+  // 7. Board Ultimatum / Confidence Warning
+  if (state.boardUltimatum) {
+    list.push({
+      id: 'board_confidence_critical',
+      title: 'Board Ultimatum Active',
+      detail: 'Your job is on the line. Review the board mandate and deliver results immediately.',
+      tone: 'rose',
+      actionTab: 'board',
+      actionId: 'board_impact',
+    });
+  } else if (state.boardWarning) {
+    list.push({
+      id: 'board_confidence_critical',
+      title: 'Board Confidence Warning',
+      detail: 'Boardroom patience is wearing thin. Review club mandate and stabilize form.',
+      tone: 'amber',
+      actionTab: 'board',
+      actionId: 'board_impact',
+    });
+  }
+
+  // 8. Media Heat Crisis OR Unresolved Press Briefing
   const pScore = state.mediaPressure ?? 15;
   if (pScore >= 60) {
     list.push({
@@ -3619,7 +3880,18 @@ export const buildActiveNotifications = (
       actionTab: 'board',
       actionId: 'media_heat',
     });
+  } else if (pScore >= 45 && state.pressureMomentResolvedYear !== state.year) {
+    list.push({
+      id: 'pressure_moment_ready',
+      title: `Press Room Briefing Ready (${pScore}/100)`,
+      detail: 'Step up to the microphones to defuse growing media scrutiny.',
+      tone: 'amber',
+      actionTab: 'board',
+      actionId: 'media_heat',
+    });
   }
+
+  // 9. Treasury Deficit, Bank Loan Liquidity Risk, or Projected Season Loss
   if (state.budget < 0) {
     list.push({
       id: 'budget_deficit',
@@ -3628,6 +3900,20 @@ export const buildActiveNotifications = (
       tone: 'rose',
       actionTab: 'commercial',
       actionId: 'ledger',
+    });
+  } else if (
+    state.bankLoan &&
+    state.bankLoan.yearsLeft > 0 &&
+    state.bankLoan.principal > 0 &&
+    state.budget < state.bankLoan.annualPayment
+  ) {
+    list.push({
+      id: 'loan_repayment_risk',
+      title: 'Bank Loan Installment Alert',
+      detail: 'Available cash is below your next annual loan payment. Review club credit facility.',
+      tone: 'amber',
+      actionTab: 'commercial',
+      actionId: 'bank_loan',
     });
   }
   if (financials.net < 0 && state.budget >= 0) {
@@ -3640,25 +3926,32 @@ export const buildActiveNotifications = (
       actionId: 'ledger',
     });
   }
-  if ((state.sponsorsPitchedThisSeason || 0) < 3) {
+
+  // 10. Pre-Season Supercup Fixture Available
+  if (context?.supercupEligible) {
     list.push({
-      id: 'sponsor_slots',
-      title: `${3 - (state.sponsorsPitchedThisSeason || 0)} Sponsor Pitches Remaining`,
-      detail: 'Visit the Commercial desk to pitch upfront and bonus deals.',
-      tone: 'sky',
-      actionTab: 'commercial',
+      id: 'supercup_available',
+      title: context.supercupTitle ? `${context.supercupTitle} Ready` : 'Supercup Fixture Ready',
+      detail: 'Play your pre-season silverware clash before kicking off the league campaign.',
+      tone: 'emerald',
+      actionTab: 'overview',
+      actionId: 'supercup',
     });
   }
-  if (!state.stadiumNamingRights && !state.club.isReserve && !isReserveClub(state.club.name) && state.namingRightsSignedYear !== state.year) {
+
+  // 11. Unclaimed TV Cup Jackpot
+  if (state.tvCupJackpotAvailable && !state.tvCupJackpotClaimed && !isReserve) {
     list.push({
-      id: 'naming_rights',
-      title: 'Stadium Naming Rights Available',
-      detail: 'Monetize your ground with a multi-year corporate naming partner.',
+      id: 'tv_cup_jackpot',
+      title: 'TV Cup Jackpot Unclaimed',
+      detail: 'A televised cup broadcast bonus is waiting to be collected in Commercial.',
       tone: 'emerald',
       actionTab: 'commercial',
-      actionId: 'naming_rights',
+      actionId: 'commercial_desk',
     });
   }
+
+  // 12. Ready Academy Graduates
   const readyYouth = (state.youthPipeline || []).filter(
     (y) => (y.status === 'ready' || (typeof y.timer === 'number' && y.timer <= 0)) && y.status !== 'loaned'
   ).length;
@@ -3672,7 +3965,68 @@ export const buildActiveNotifications = (
       actionId: 'youth_academy',
     });
   }
-  return list;
+
+  // 13. Unspent Director Skill Points Ready to Unlock a Perk
+  const unlockedSkillsCount = (state.managerSkills || []).length;
+  const totalSkillsCount = Object.keys(MANAGER_SKILLS).length;
+  const nextSkillCost = getNextManagerSkillCost(unlockedSkillsCount);
+  const availableDP = state.skillPoints || 0;
+  if (unlockedSkillsCount < totalSkillsCount && availableDP >= nextSkillCost) {
+    list.push({
+      id: 'skill_points_unspent',
+      title: `Director Perk Ready (${availableDP} DP)`,
+      detail: `You have enough Director Points (${nextSkillCost} DP needed) to unlock a permanent perk.`,
+      tone: 'emerald',
+      actionTab: 'board',
+      actionId: 'manager_skills',
+    });
+  }
+
+  // 14. Stadium Naming Rights Opportunity
+  if (!state.stadiumNamingRights && !isReserve && state.namingRightsSignedYear !== state.year) {
+    list.push({
+      id: 'naming_rights',
+      title: 'Stadium Naming Rights Available',
+      detail: 'Monetize your ground with a multi-year corporate naming partner.',
+      tone: 'emerald',
+      actionTab: 'commercial',
+      actionId: 'naming_rights',
+    });
+  }
+
+  // 15. 365-Day Non-Matchday Arena Event Slot (Concert / NFL Showcase / Esports Finals)
+  const stadiumCap = state.club?.stadium || 0;
+  if (!isReserve && state.arenaEventBookedYear !== state.year && stadiumCap >= 15000) {
+    const unlockedArenaEvents = getNonMatchdayArenaEvents({
+      stadiumCap,
+      country: state.club?.country || 'GER',
+      tier: state.club?.tier || 1,
+      isReserve,
+    }).filter((e) => e.unlocked);
+    if (unlockedArenaEvents.length > 0) {
+      list.push({
+        id: 'arena_event_slot',
+        title: 'Non-Matchday Arena Event Open',
+        detail: `${unlockedArenaEvents.length} stadium showcase option${unlockedArenaEvents.length > 1 ? 's' : ''} ready to book in Venue.`,
+        tone: 'sky',
+        actionTab: 'infrastructure',
+        actionId: 'arena_events',
+      });
+    }
+  }
+
+  // 16. Seasonal Sponsor Pitch Slots
+  if ((state.sponsorsPitchedThisSeason || 0) < 3) {
+    list.push({
+      id: 'sponsor_slots',
+      title: `${3 - (state.sponsorsPitchedThisSeason || 0)} Sponsor Pitches Remaining`,
+      detail: 'Visit the Commercial desk to pitch upfront and bonus deals.',
+      tone: 'sky',
+      actionTab: 'commercial',
+    });
+  }
+
+  return list.sort((a, b) => TONE_PRIORITY[a.tone] - TONE_PRIORITY[b.tone]);
 };
 
 export type StadiumVenueMode = 'auto' | 'home' | 'away';

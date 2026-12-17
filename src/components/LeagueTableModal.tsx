@@ -20,6 +20,7 @@ import {
   resolveDivisionClubs,
   resolveStandingsRowPresentation,
 } from '../engine/standingsEngine';
+import { getNationCoefficientSummary } from '../engine/macroRealismEngine';
 import {
   formatSeasonYearSpan,
   resolveTierForSeasonSelection,
@@ -885,6 +886,10 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
   const isRivalInThisTier = tableData.some(r => r.isRival);
 
   // Pre-calculate authentic zone eligibility (strictly skipping barred reserve squads & omitting relegation where not applicable)
+  const nationCoeff = useMemo(
+    () => getNationCoefficientSummary(currentCountry, state.nationCoefficients),
+    [currentCountry, state.nationCoefficients]
+  );
   const promoStatusMap = useMemo(
     () =>
       computeStandingsZoneMap({
@@ -894,8 +899,9 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
         maxTier: maxTierForCountry,
         clubsDb: sanitizedClubsDb,
         canPromoteReserve,
+        hasExtraClSpot: nationCoeff.hasExtraClSpot,
       }),
-    [tableData, effectiveSelectedTier, currentCountry, maxTierForCountry, sanitizedClubsDb]
+    [tableData, effectiveSelectedTier, currentCountry, maxTierForCountry, sanitizedClubsDb, nationCoeff.hasExtraClSpot]
   );
   const tableLegendItems = useMemo(
     () =>
@@ -904,8 +910,9 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
         country: currentCountry,
         maxTier: maxTierForCountry,
         compact: false,
+        hasExtraClSpot: nationCoeff.hasExtraClSpot,
       }),
-    [effectiveSelectedTier, currentCountry, maxTierForCountry]
+    [effectiveSelectedTier, currentCountry, maxTierForCountry, nationCoeff.hasExtraClSpot]
   );
 
   return (

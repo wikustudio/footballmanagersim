@@ -1,6 +1,7 @@
 import { GameState } from '../types';
 import { getLeagueScaledVal } from '../data/gameConstants';
 import { getNamingRightsOffers } from './liveSimVisualEngine';
+import { computeCSuiteBonuses } from './macroRealismEngine';
 
 export interface SponsorDealOffers {
   baseBoost: number;
@@ -32,6 +33,11 @@ export const calculateSponsorDealOffers = (state: GameState): SponsorDealOffers 
 
   const hasSponsorMagnet = state.currentCoach?.strength === 'Sponsor Magnet';
   if (hasSponsorMagnet) baseBoost = Math.round(baseBoost * 1.25);
+
+  if (state.executiveStaff && (state.executiveStaff.ccoLevel || 0) > 0) {
+    const cSuite = computeCSuiteBonuses(state.executiveStaff, tier, country);
+    baseBoost = Math.round(baseBoost * cSuite.sponsorYieldMult);
+  }
 
   const galacticoCommercialMult = state.clubIdentity === 'galactico' ? 1.5 : 1.0;
 

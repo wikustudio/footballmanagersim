@@ -426,6 +426,86 @@ export const EXTENDED_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureSty
   'TUR:2452': 'open_terrace',     // Kastamonuspor 1966
   'TUR:2453': 'open_terrace',     // Zonguldak Kömürspor
   'TUR:2454': 'continental_bowl', // Afyonspor — Zafer Stadyumu
+
+  // === NED Tier 2 (Keuken Kampioen Divisie — 18 clubs) ===
+  'NED:3819': 'english_box',      // SBV Excelsior — Woudestein
+  'NED:3820': 'english_box',      // FC Volendam — Kras Stadion
+  'NED:3821': 'continental_bowl', // Vitesse — GelreDome
+  'NED:3822': 'continental_bowl', // ADO Den Haag — Bingoal Stadion
+  'NED:3823': 'english_box',      // SC Cambuur — Kooi Stadion
+  'NED:3824': 'english_box',      // De Graafschap — De Vijverberg
+  'NED:3825': 'continental_bowl', // Roda JC Kerkrade — Parkstad Limburg Stadion
+  'NED:3826': 'english_box',      // FC Emmen — De Oude Meerdijk
+  'NED:3827': 'open_terrace',     // FC Dordrecht — Krommedijk
+  'NED:3828': 'english_box',      // VVV-Venlo — De Koel
+  'NED:3829': 'english_box',      // MVV Maastricht — De Geusselt
+  'NED:3830': 'open_terrace',     // Helmond Sport — GS Staalwerken Stadion
+  'NED:3831': 'open_terrace',     // FC Eindhoven — Jan Louwers Stadion
+  'NED:3832': 'english_box',      // FC Den Bosch — De Vliert
+  'NED:3833': 'open_terrace',     // SC Telstar — 711 Stadion
+  'NED:3834': 'open_terrace',     // TOP Oss — Frans Heesen Stadion
+  'NED:3835': 'open_terrace',     // Jong Ajax — Sportpark De Toekomst
+  'NED:3836': 'open_terrace',     // Jong PSV — De Herdgang
+
+  // === NED Tier 3 (Tweede Divisie — 18 clubs) ===
+  'NED:3837': 'open_terrace',     // SV Spakenburg — Sportpark De Westmaat
+  'NED:3838': 'open_terrace',     // Quick Boys — Sportpark Nieuw Zuid
+  'NED:3839': 'open_terrace',     // VV Katwijk — Sportpark De Krom
+  'NED:3840': 'open_terrace',     // AFC Amsterdam — Sportpark Goed Genoeg
+  'NED:3841': 'open_terrace',     // De Treffers — Sportpark Zuid
+  'NED:3842': 'open_terrace',     // HHC Hardenberg — Sportpark De Boshoek
+  'NED:3843': 'open_terrace',     // Rijnsburgse Boys — Sportpark Middelmors
+  'NED:3844': 'open_terrace',     // Koninklijke HFC — Spanjaardslaan
+  'NED:3845': 'open_terrace',     // VV Noordwijk — Sportpark Duinwetering
+  'NED:3846': 'open_terrace',     // GVVV Veenendaal — Sportpark Panhuis
+  'NED:3847': 'open_terrace',     // Barendrecht — Sportpark De Bongerd
+  'NED:3848': 'open_terrace',     // RKAV Volendam — Hein Koning Stadion
+  'NED:3849': 'open_terrace',     // Excelsior Maassluis — Sportpark Dijkpolder
+  'NED:3850': 'open_terrace',     // ACV Assen — ICT Specialist Arena
+  'NED:3851': 'open_terrace',     // ADO '20 Heemskerk — Sportpark De Vlotter
+  'NED:3852': 'open_terrace',     // Scheveningen — Sportpark Houtrust
+  'NED:3853': 'open_terrace',     // Jong AZ — AFAS Trainingscomplex
+  'NED:3854': 'open_terrace',     // Jong Sparta Rotterdam — Het Kasteel / Nieuw Terbregge
+
+  // === BEL Tier 2 (Challenger Pro League — 18 clubs) ===
+  'BEL:3919': 'english_box',      // KAS Eupen — Kehrwegstadion
+  'BEL:3920': 'english_box',      // Lommel SK — Soevereinstadion
+  'BEL:3921': 'english_box',      // SK Beveren — Freethielstadion
+  'BEL:3922': 'english_box',      // RAAL La Louvière — Easi Arena
+  'BEL:3923': 'open_terrace',     // Patro Eisden Maasmechelen — Patrostadion
+  'BEL:3924': 'open_terrace',     // RFC Liège — Stade de Rocourt
+  'BEL:3925': 'english_box',      // Lierse Kempenzonen — Het Lisp
+  'BEL:3926': 'english_box',      // KSC Lokeren-Temse — Daknamstadion
+  'BEL:3927': 'english_box',      // RFC Seraing — Stade du Pairay
+  'BEL:3928': 'open_terrace',     // Francs Borains — Stade Robert Urbain
+  'BEL:3929': 'english_box',      // KMSK Deinze — Dakota Arena
+  'BEL:3930': 'english_box',      // KV Oostende — Diaz Arena
+  'BEL:3931': 'open_terrace',     // Royal Excelsior Virton — Stade Yvan Georges
+  'BEL:3932': 'open_terrace',     // KFC Dessel Sport — Armand Melisstadion
+  'BEL:3933': 'open_terrace',     // Club NXT — The NEST
+  'BEL:3934': 'open_terrace',     // RSCA Futures — RSCA Academy Ground
+  'BEL:3935': 'open_terrace',     // Jong KRC Genk — Leunenstadion
+  'BEL:3936': 'open_terrace',     // SL16 FC — Académie Robert Louis-Dreyfus
+
+  // === BEL Tier 3 (Eerste Nationale — 18 clubs) ===
+  'BEL:3937': 'english_box',      // Olympic Charleroi — Stade de la Neuville
+  'BEL:3938': 'english_box',      // RAEC Mons — Stade Charles Tondreau
+  'BEL:3939': 'open_terrace',     // Knokke FC — Stadion Olivier
+  'BEL:3940': 'open_terrace',     // KVK Tienen — Bergéstadion
+  'BEL:3941': 'open_terrace',     // KVV Thes Sport — Gemeentelijk Sportpark
+  'BEL:3942': 'open_terrace',     // KSK Heist — Gemeentelijk Sportcentrum
+  'BEL:3943': 'open_terrace',     // Hoogstraten VV — Seminarie
+  'BEL:3944': 'olympic_track',    // Sporting Hasselt — Stedelijk Sportstadion
+  'BEL:3945': 'open_terrace',     // KFC Merelbeke — Molenkouter
+  'BEL:3946': 'open_terrace',     // KVK Ninove — De Kloppers
+  'BEL:3947': 'open_terrace',     // R. Cappellen FC — Jos Van Wellenstadion
+  'BEL:3948': 'open_terrace',     // K. Lyra-Lierse — Luc De Rijckstadion
+  'BEL:3949': 'open_terrace',     // Union Namur — Stade Communal
+  'BEL:3950': 'open_terrace',     // RUS Binche — Stade Aimé Vachaudez
+  'BEL:3951': 'english_box',      // RCS Tubize-Braine — Stade Leburton
+  'BEL:3952': 'open_terrace',     // URSL Visé — Stade de la Cité de l'Oie
+  'BEL:3953': 'open_terrace',     // Jong KAA Gent — Chillax Arena
+  'BEL:3954': 'open_terrace',     // Young Reds Antwerp — Bosuil Training Complex
 };
 
 /**
@@ -469,6 +549,13 @@ export const resolveAuthenticFallbackStadiumStyle = (
     if (cap < 4500) return 'open_terrace';
     if (cap < 8500 && tier >= 5 && bucket < 55) return 'open_terrace';
     if (cap >= 55000 && bucket >= 60) return 'continental_bowl';
+    return 'english_box';
+  }
+
+  // Benelux (NED, BEL): football-specific compact boxes, closed modern bowls, and sportpark open terraces
+  if (country === 'NED' || country === 'BEL') {
+    if (cap < 5500 || tier >= 3) return 'open_terrace';
+    if (cap >= 20000) return bucket < 65 ? 'continental_bowl' : 'english_box';
     return 'english_box';
   }
 

@@ -165,8 +165,8 @@ describe('Competition Broadcast Branding System (All 34 Countries, Tiers 1–7, 
     expect(cwc.ledBoardSubtitle).toBe('WORLD CHAMPIONS');
   });
 
-  it('gives authentic branding and non-leaking emblems for Supercups across all 34 countries', () => {
-    expect(ALL_34_COUNTRIES.length).toBe(34);
+  it('gives authentic branding and non-leaking emblems for Supercups across all 36 countries', () => {
+    expect(ALL_34_COUNTRIES.length).toBe(36);
 
     for (const country of ALL_34_COUNTRIES) {
       const brand = resolveCompetitionBroadcastBrand({

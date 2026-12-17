@@ -1,9 +1,38 @@
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
-import { validateSponsorContent } from '../../src/utils/sponsorModeration';
-import { encodeSafeLogoForMetadata } from '../../src/utils/sponsorPresets';
+import { validateSponsorContent, sanitizeExternalHttpUrl } from '../../src/utils/sponsorModeration';
+import { encodeSafeLogoForMetadata, isSafeHttpLogoUrl } from '../../src/utils/sponsorPresets';
 
 const DEFAULT_SUPABASE_URL = 'https://grrhlhhinmjglnvmmbzb.supabase.co';
+const ALLOWED_PAID_PACKAGES = new Set(['30_days', '90_days', '1_year', '1_day', '1_week', '1_month']);
+const stripHeaderBreaks = (val: unknown, maxLen: number): string =>
+  String(val ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
+
+function resolveSafeNetlifyOrigin(requestedOrigin?: unknown, headerOrigin?: unknown): string {
+  const candidates = [
+    typeof requestedOrigin === 'string' ? requestedOrigin : '',
+    typeof headerOrigin === 'string' ? headerOrigin : ''
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') continue;
+      const hostname = parsed.hostname.toLowerCase();
+      const isAllowed =
+        hostname === 'localhost' ||
+        hostname === '127.0.0.1' ||
+        hostname === 'footballmanagersim.com' ||
+        hostname.endsWith('.footballmanagersim.com') ||
+        hostname.endsWith('.netlify.app') ||
+        hostname.endsWith('.run.app');
+      if (isAllowed) return parsed.origin;
+    } catch {
+      // Ignore invalid origin strings
+    }
+  }
+  return 'https://footballmanagersim.com';
+}
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
@@ -27,7 +56,7 @@ export const handler = async (event: any) => {
       linkUrl,
       tagline,
       slotNumber,
-      origin = 'https://footballmanagersim.com'
+      origin
     } = JSON.parse(event.body || '{}');
 
     if (!brandName || !linkUrl) {
@@ -38,7 +67,26 @@ export const handler = async (event: any) => {
       };
     }
 
-    const moderation = validateSponsorContent({ brandName, tagline, linkUrl });
+    if (packageType !== 'free_48h' && !ALLOWED_PAID_PACKAGES.has(String(packageType))) {
+      return {
+        statusCode: 400,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error: 'Invalid sponsorship package selected' })
+      };
+    }
+
+    const safeBrandName = stripHeaderBreaks(brandName, 80);
+    const safeTagline = stripHeaderBreaks(tagline || safeBrandName, 140);
+    const safeLinkUrl = sanitizeExternalHttpUrl(linkUrl);
+    if (!safeBrandName || !safeLinkUrl) {
+      return {
+        statusCode: 400,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ error: 'Please enter a valid brand name and external http(s) URL' })
+      };
+    }
+
+    const moderation = validateSponsorContent({ brandName: safeBrandName, tagline: safeTagline, linkUrl: safeLinkUrl });
     if (!moderation.isValid) {
       return {
         statusCode: 400,
@@ -66,9 +114,16 @@ export const handler = async (event: any) => {
           if (r.package_type === 'free_48h') uniqueFree.add(k);
           else uniquePaid.add(k);
         }
-        const normBrand = String(brandName || '').toLowerCase().trim();
+        const normBrand = safeBrandName.toLowerCase().trim();
         if (packageType === 'free_48h') {
-          if (!uniqueFree.has(normBrand) && uniqueFree.size >= 2) {
+          if (uniquePaid.has(normBrand) || uniqueFree.has(normBrand)) {
+            return {
+              statusCode: 409,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ error: 'An active sponsor slot already exists for this brand.' })
+            };
+          }
+          if (uniqueFree.size >= 2) {
             return {
               statusCode: 409,
               headers: { 'Content-Type': 'application/json' },
@@ -110,19 +165,21 @@ export const handler = async (event: any) => {
 
     const selectedPkg = packages[packageType] || packages['30_days'];
     const safeMetadataLogo = encodeSafeLogoForMetadata(logoUrl);
+    const safeStripeImageUrl = typeof logoUrl === 'string' ? isSafeHttpLogoUrl(logoUrl.trim()) : null;
+    const safeOrigin = resolveSafeNetlifyOrigin(origin, event.headers?.origin || event.headers?.Origin);
 
     const metadata: Record<string, string> = {
-      brandName: String(brandName).substring(0, 100),
+      brandName: safeBrandName,
       logoUrl: safeMetadataLogo,
-      linkUrl: String(linkUrl).substring(0, 400),
+      linkUrl: safeLinkUrl.substring(0, 400),
       packageType: String(packageType),
-      tagline: String(tagline || brandName).substring(0, 150)
+      tagline: safeTagline
     };
     if (slotNumber) {
-      metadata.slotNumber = String(slotNumber);
+      metadata.slotNumber = String(slotNumber).slice(0, 10);
     }
 
-    const slotParam = slotNumber ? `&slot=${encodeURIComponent(String(slotNumber))}` : '';
+    const slotParam = slotNumber ? `&slot=${encodeURIComponent(String(slotNumber).slice(0, 10))}` : '';
     const session = await stripe.checkout.sessions.create({
       payment_method_types: ['card'],
       mode: 'payment',
@@ -132,8 +189,8 @@ export const handler = async (event: any) => {
             currency: 'eur',
             product_data: {
               name: selectedPkg.name,
-              description: `Football Manager Sim - Press Placement (${selectedPkg.days} day${selectedPkg.days > 1 ? 's' : ''}) for ${brandName}`,
-              images: logoUrl && logoUrl.startsWith('http') && !logoUrl.startsWith('data:') ? [logoUrl] : undefined
+              description: `Football Manager Sim - Press Placement (${selectedPkg.days} day${selectedPkg.days > 1 ? 's' : ''}) for ${safeBrandName}`,
+              images: safeStripeImageUrl ? [safeStripeImageUrl] : undefined
             },
             unit_amount: selectedPkg.amount
           },
@@ -141,10 +198,10 @@ export const handler = async (event: any) => {
         }
       ],
       metadata,
-      success_url: `${origin}/?view=leaderboard&sponsor_status=success&session_id={CHECKOUT_SESSION_ID}&brand=${encodeURIComponent(
-        brandName
-      )}&pkg=${packageType}${slotParam}&link=${encodeURIComponent(linkUrl)}&logo=${encodeURIComponent(safeMetadataLogo)}`,
-      cancel_url: `${origin}/?view=leaderboard&sponsor_status=cancelled`
+      success_url: `${safeOrigin}/?view=leaderboard&sponsor_status=success&session_id={CHECKOUT_SESSION_ID}&brand=${encodeURIComponent(
+        safeBrandName
+      )}&pkg=${encodeURIComponent(String(packageType))}${slotParam}&link=${encodeURIComponent(safeLinkUrl)}&logo=${encodeURIComponent(safeMetadataLogo)}`,
+      cancel_url: `${safeOrigin}/?view=leaderboard&sponsor_status=cancelled`
     });
 
     return {
@@ -159,7 +216,7 @@ export const handler = async (event: any) => {
     return {
       statusCode: 500,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ error: error.message || 'Failed to create checkout session' })
+      body: JSON.stringify({ error: 'Failed to create checkout session' })
     };
   }
 };

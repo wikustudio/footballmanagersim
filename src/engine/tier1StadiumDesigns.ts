@@ -418,6 +418,46 @@ export const TIER1_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureStyle>
   'WAL:1302': 'open_terrace', // Connah's Quay Nomads FC (1,500)
   'WAL:1303': 'open_terrace', // Bala Town FC — Maes Tegid (3,000)
   'WAL:1304': 'open_terrace', // Penybont FC — Bryntirion Park (3,000)
+
+  // === NED (Eredivisie — 18 clubs) ===
+  'NED:3801': 'english_box',      // PSV Eindhoven — Philips Stadion (tight heated modern box)
+  'NED:3802': 'continental_bowl', // AFC Ajax — Johan Cruijff ArenA (55k retractable roof bowl)
+  'NED:3803': 'continental_bowl', // Feyenoord — De Kuip (iconic steep 2-tier cauldron bowl)
+  'NED:3804': 'continental_bowl', // AZ Alkmaar — AFAS Stadion (modern sweeping roof bowl)
+  'NED:3805': 'continental_bowl', // FC Twente — De Grolsch Veste (red steep 30k bowl)
+  'NED:3806': 'english_box',      // FC Utrecht — Stadion Galgenwaard (four steep stands)
+  'NED:3807': 'continental_bowl', // NEC Nijmegen — Stadion de Goffert
+  'NED:3808': 'english_box',      // Go Ahead Eagles — De Adelaarshorst (classic tight English-style box!)
+  'NED:3809': 'continental_bowl', // SC Heerenveen — Abe Lenstra Stadion (27k enclosed modern arena)
+  'NED:3810': 'english_box',      // Sparta Rotterdam — Het Kasteel (heritage red-brick stands)
+  'NED:3811': 'continental_bowl', // FC Groningen — Euroborg (enclosed green modern bowl)
+  'NED:3812': 'english_box',      // Fortuna Sittard — Fortuna Sittard Stadion
+  'NED:3813': 'english_box',      // PEC Zwolle — MAC³PARK Stadion
+  'NED:3814': 'english_box',      // Heracles Almelo — Erve Asito
+  'NED:3815': 'english_box',      // NAC Breda — Rat Verlegh Stadion (steep close-to-pitch cauldron)
+  'NED:3816': 'english_box',      // Willem II Tilburg — Koning Willem II Stadion
+  'NED:3817': 'open_terrace',     // RKC Waalwijk — Mandemakers Stadion (7,508)
+  'NED:3818': 'open_terrace',     // Almere City FC — Yanmar Stadion (4,501)
+
+  // === BEL (Jupiler Pro League — 18 clubs) ===
+  'BEL:3901': 'english_box',      // Club Brugge KV — Jan Breydelstadion (steep 4-sided 29k box)
+  'BEL:3902': 'english_box',      // RSC Anderlecht — Lotto Park (tight purple European cauldron)
+  'BEL:3903': 'open_terrace',     // Union Saint-Gilloise — Stade Joseph Marien (historic Art Deco 9.4k)
+  'BEL:3904': 'continental_bowl', // KRC Genk — Cegeka Arena (modern 25k bowl)
+  'BEL:3905': 'english_box',      // Royal Antwerp FC — Bosuilstadion (steep rebuilt stands)
+  'BEL:3906': 'continental_bowl', // KAA Gent — Planet Group Arena (modern luminous 20k bowl)
+  'BEL:3907': 'english_box',      // Standard Liège — Stade Maurice Dufrasne (steep 3-tier Hell of Sclessin)
+  'BEL:3908': 'english_box',      // Cercle Brugge KSV — Jan Breydelstadion
+  'BEL:3909': 'english_box',      // KV Mechelen — AFAS Stadion Achter de Kazerne
+  'BEL:3910': 'english_box',      // Sporting Charleroi — Stade du Pays de Charleroi
+  'BEL:3911': 'open_terrace',     // KVC Westerlo — Het Kuipje (8,035)
+  'BEL:3912': 'english_box',      // Sint-Truidense VV — Stayen
+  'BEL:3913': 'english_box',      // Oud-Heverlee Leuven — King Power at Den Dreef
+  'BEL:3914': 'english_box',      // KV Kortrijk — Guldensporenstadion
+  'BEL:3915': 'open_terrace',     // FCV Dender EH — Van Roystadion (6,429)
+  'BEL:3916': 'english_box',      // Beerschot VA — Olympisch Stadion Het Kiel
+  'BEL:3917': 'english_box',      // SV Zulte Waregem — Elindus Arena
+  'BEL:3918': 'english_box',      // RWD Molenbeek — Edmond Machtens Stadium
   'WAL:1305': 'english_box',  // Newtown AFC — Latham Park (5,000)
   'WAL:1306': 'open_terrace', // Caernarfon Town FC — The Oval (3,000)
   'WAL:1307': 'open_terrace', // Haverfordwest County AFC — Bridge Meadow (2,000)

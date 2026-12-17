@@ -1,8 +1,13 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { GameState } from '../types';
+import { GameState, RecruitmentChannelId } from '../types';
 import { formatMoney, sanitizePlayerName, getAcademyCallUpCap } from '../data/gameConstants';
 import { getVeteranRingerEconomics, pickVeteranRinger } from '../engine/seasonSimEngine';
+import {
+  evaluateSquadAgeProfile,
+  getMidSeasonCalendarLabels,
+  RECRUITMENT_CHANNELS,
+} from '../engine/macroRealismEngine';
 
 interface CompactTreasuryProps {
   budget: number;
@@ -52,7 +57,8 @@ interface TransferModalProps {
   onBidKey: () => void;
   onGalacticoTransfer: () => void;
   onLoanPlayer: () => void;
-  onSellPlayer: () => void;
+  onSellPlayer: (withSellOnClause?: boolean) => void;
+  onSelectRecruitmentChannel?: (channel: RecruitmentChannelId) => void;
   onPullYouthToSquad?: (id: string) => void;
   onSignVeteranRinger?: () => void;
   onClose: () => void;
@@ -69,6 +75,7 @@ export const TransferModal: React.FC<TransferModalProps> = ({
   onGalacticoTransfer,
   onLoanPlayer,
   onSellPlayer,
+  onSelectRecruitmentChannel,
   onPullYouthToSquad,
   onSignVeteranRinger,
   onClose,
@@ -77,11 +84,17 @@ export const TransferModal: React.FC<TransferModalProps> = ({
   const isDe = lang === 'de';
   const t = (en: string, de: string, es: string = en) => (lang === 'de' ? de : lang === 'es' ? es : en);
   const isWinter = state.seasonPhase === 'mid';
+  const calLabels = getMidSeasonCalendarLabels(state.club.country);
   const isUnderdog = (state.managerSkills || []).includes('rosinenpicker');
   const hasTalentMagnet = state.currentCoach?.strength === 'Talent Magnet';
   const maxKeyTransfers = (state.managerSkills || []).includes('star_magnet') ? 3 : 2;
+  const activeChannel: RecruitmentChannelId = state.recruitmentChannel || 'balanced';
+  const activeChannelSpec = RECRUITMENT_CHANNELS[activeChannel] || RECRUITMENT_CHANNELS.balanced;
+  const squadAgeProfile = evaluateSquadAgeProfile(state.squadAvgAge ?? 25.8);
+  const pendingSellOns = state.pendingSellOnClauses || [];
 
   const [activeTab, setActiveTab] = useState<'all' | 'signings' | 'outgoings' | 'galactico' | 'academy'>('all');
+  const [attachSellOnClause, setAttachSellOnClause] = useState(false);
   const [isLocalProcessing, setIsLocalProcessing] = useState(false);
   const localProcessingRef = React.useRef(false);
   const actionTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -194,18 +207,18 @@ export const TransferModal: React.FC<TransferModalProps> = ({
         {/* Header */}
         <div className="p-5 sm:p-6 border-b border-[#E6E3DC] bg-[#FAF9F6] flex items-center justify-between shrink-0 relative z-10">
           <div className="flex items-center gap-3.5">
-            <div className={`w-11 h-11 rounded-2xl bg-white border border-[#E6E3DC] flex items-center justify-center ${isWinter ? 'text-sky-700' : 'text-[#18191F]'} text-base shadow-xs shrink-0`}>
-              <i className={isWinter ? "fa-solid fa-snowflake" : "fa-solid fa-right-left"}></i>
+            <div className={`w-11 h-11 rounded-2xl bg-white border border-[#E6E3DC] flex items-center justify-center ${isWinter ? (calLabels.isSpringAutumn ? 'text-amber-600' : 'text-sky-700') : 'text-[#18191F]'} text-base shadow-xs shrink-0`}>
+              <i className={isWinter ? `fa-solid ${calLabels.iconClass}` : "fa-solid fa-right-left"}></i>
             </div>
             <div>
               <div className="text-[10px] font-bold uppercase tracking-wider text-sky-700 mb-0.5">
                 {isWinter
-                  ? t('Mid-Season Window', 'Winterpause Transferfenster')
+                  ? `${calLabels.breakTitle} Window`
                   : t('Season Transfer Window', 'Saison Transfermarkt')}
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-[#18191F] tracking-tight leading-tight">
                 {isWinter
-                  ? t('Winter Transfer Market', 'Winter-Transfermarkt')
+                  ? calLabels.windowTitle
                   : t('Squad Transfer Market', 'Kader-Transfermarkt')}
               </h2>
             </div>
@@ -300,9 +313,63 @@ export const TransferModal: React.FC<TransferModalProps> = ({
           {/* Signings Section */}
           {(activeTab === 'all' || activeTab === 'signings') && (
             <div className="space-y-3">
-              <div className="text-[10px] font-semibold tracking-wider text-[#6B7280] uppercase px-1">
-                {t('First-Team Additions', 'Kaderverstärkung')}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="text-[10px] font-semibold tracking-wider text-[#6B7280] uppercase">
+                  {t('First-Team Additions', 'Kaderverstärkung')}
+                </div>
+                <div className="text-[11px] font-semibold text-[#4B5563] tabular-nums">
+                  Avg Age <span className="text-[#18191F] font-bold">{squadAgeProfile.avgAge.toFixed(1)}y</span>
+                  <span className="text-[#9A9890] mx-1">·</span>
+                  <span className={squadAgeProfile.band === 'aging' ? 'text-rose-700' : squadAgeProfile.band === 'prime' ? 'text-emerald-700' : 'text-sky-700'}>
+                    {squadAgeProfile.label}
+                  </span>
+                </div>
               </div>
+
+              {onSelectRecruitmentChannel && (
+                <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3 space-y-2" data-testid="transfer-recruitment-channel">
+                  <div className="flex items-center justify-between gap-2 text-[10px]">
+                    <span className="font-bold uppercase tracking-wider text-[#4B5563]">
+                      Recruitment Channel
+                    </span>
+                    <span className="text-[#6B7280] font-medium truncate">
+                      {activeChannelSpec.tagline}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                    {(['balanced', 'bosman_free', 'emerging_gems', 'relegated_raids'] as RecruitmentChannelId[]).map((chId) => {
+                      const spec = RECRUITMENT_CHANNELS[chId];
+                      const isSelected = activeChannel === chId;
+                      const isBosmanSpent = chId === 'bosman_free' && Boolean(state.bosmanUsedThisSeason);
+                      return (
+                        <button
+                          key={chId}
+                          type="button"
+                          disabled={isBosmanSpent}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectRecruitmentChannel(chId);
+                          }}
+                          className={`px-2.5 py-1.5 rounded-xl text-[11px] font-semibold border transition text-left cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+                            isSelected
+                              ? 'bg-[#18191F] text-white border-[#18191F]'
+                              : 'bg-white text-[#18191F] border-[#E6E3DC] hover:bg-[#EFECE4]'
+                          }`}
+                        >
+                          <div className="truncate">{spec.shortLabel}</div>
+                          <div className={`text-[9px] font-mono tabular-nums ${isSelected ? 'text-white/75' : 'text-[#6B7280]'}`}>
+                            {isBosmanSpent
+                              ? 'Used (1/yr)'
+                              : spec.feeMult < 1
+                              ? `-${Math.round((1 - spec.feeMult) * 100)}% Fee`
+                              : 'Standard'}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Buy Regular Squad Player */}
               <button
@@ -478,28 +545,60 @@ export const TransferModal: React.FC<TransferModalProps> = ({
                 </button>
 
                 {/* Sell Players */}
-                <button
-                  onClick={(e) => { e.stopPropagation(); handleAction(onSellPlayer); }}
-                  disabled={isSellDisabled || isLocalProcessing}
-                  className="bg-[#FAF9F6] hover:bg-[#F2EFE7] p-4 rounded-2xl border border-[#E6E3DC] text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-2.5 disabled:opacity-45 disabled:cursor-not-allowed"
-                >
-                  <div className="flex items-center justify-between w-full">
-                    <div className="text-xs sm:text-sm font-semibold text-[#18191F] flex items-center gap-2">
-                      <i className="fa-solid fa-arrow-trend-up text-emerald-700 text-xs"></i>
-                      <span>{t('Sell Player', 'Spieler Verkaufen')}</span>
+                <div className="bg-[#FAF9F6] p-4 rounded-2xl border border-[#E6E3DC] text-left flex flex-col justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={(e) => { e.stopPropagation(); handleAction(() => onSellPlayer(attachSellOnClause)); }}
+                    disabled={isSellDisabled || isLocalProcessing}
+                    className="w-full text-left cursor-pointer flex flex-col gap-2 disabled:opacity-45 disabled:cursor-not-allowed group"
+                  >
+                    <div className="flex items-center justify-between w-full">
+                      <div className="text-xs sm:text-sm font-semibold text-[#18191F] flex items-center gap-2 group-hover:text-emerald-800 transition-colors">
+                        <i className="fa-solid fa-arrow-trend-up text-emerald-700 text-xs"></i>
+                        <span>{t('Sell Player', 'Spieler Verkaufen')}</span>
+                      </div>
+                      <span className="text-emerald-700 font-mono text-xs font-semibold">
+                        {attachSellOnClause ? '85% + 20% Clause' : '+Cash'}
+                      </span>
                     </div>
-                    <span className="text-emerald-700 font-mono text-xs font-semibold">+Cash</span>
-                  </div>
 
-                  <div className="text-[11px] text-[#6B7280] font-normal leading-snug">
-                    {t('Liquidate surplus talent to reduce squad wage bill and inject capital.', 'Kader verkleinern, Gehaltskosten senken und Budget freisetzen.')}
-                  </div>
+                    <div className="text-[11px] text-[#6B7280] font-normal leading-snug">
+                      {attachSellOnClause
+                        ? 'Take 85% cash today and bank a 20% future sell-on windfall in 2–3 seasons.'
+                        : t('Liquidate surplus talent to reduce squad wage bill and inject capital.', 'Kader verkleinern, Gehaltskosten senken und Budget freisetzen.')}
+                    </div>
+                  </button>
 
-                  <div className="font-mono text-[10px] text-[#6B7280] pt-2 border-t border-[#E6E3DC] tabular-nums">
-                    {sellReason}
+                  <div className="pt-2 border-t border-[#E6E3DC] flex items-center justify-between gap-2">
+                    <label
+                      onClick={(e) => e.stopPropagation()}
+                      className="flex items-center gap-1.5 text-[10px] font-semibold text-[#4B5563] cursor-pointer select-none"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={attachSellOnClause}
+                        onChange={(e) => setAttachSellOnClause(e.target.checked)}
+                        className="rounded border-[#D6D3CB] text-[#18191F] focus:ring-0 cursor-pointer"
+                      />
+                      <span>20% Sell-On Clause</span>
+                    </label>
+                    <span className="font-mono text-[10px] text-[#6B7280] tabular-nums shrink-0">
+                      {sellReason}
+                    </span>
                   </div>
-                </button>
+                </div>
               </div>
+
+              {pendingSellOns.length > 0 && (
+                <div className="px-3 py-2 rounded-xl bg-emerald-50/70 border border-emerald-200/80 text-[11px] text-emerald-900 flex items-center justify-between gap-2">
+                  <span className="font-semibold">
+                    Active Sell-On Clauses ({pendingSellOns.length})
+                  </span>
+                  <span className="font-mono text-[10px] text-emerald-700 tabular-nums">
+                    Next matures {Math.min(...pendingSellOns.map((c) => c.matureYear))}
+                  </span>
+                </div>
+              )}
 
               {/* Veteran Ringer Promotion Gamble (Tiers 3-11) */}
               {(() => {

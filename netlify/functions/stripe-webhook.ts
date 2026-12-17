@@ -1,9 +1,12 @@
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
-import { validateSponsorContent } from '../../src/utils/sponsorModeration';
+import { validateSponsorContent, sanitizeExternalHttpUrl } from '../../src/utils/sponsorModeration';
 import { resolveLogoUrl } from '../../src/utils/sponsorPresets';
 
 const DEFAULT_SUPABASE_URL = 'https://grrhlhhinmjglnvmmbzb.supabase.co';
+const ALLOWED_PAID_PACKAGES = new Set(['30_days', '90_days', '1_year', '1_day', '1_week', '1_month']);
+const stripHeaderBreaks = (val: unknown, maxLen: number): string =>
+  String(val ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
 
 const stripeKey = process.env.STRIPE_SECRET_KEY;
 const stripe = stripeKey ? new Stripe(stripeKey) : null;
@@ -55,7 +58,7 @@ export const handler = async (event: any) => {
       }
     } catch (fallbackErr: any) {
       console.error('Webhook payload parsing error:', fallbackErr);
-      return { statusCode: 400, body: `Webhook Error: ${fallbackErr.message}` };
+      return { statusCode: 400, body: 'Webhook Error' };
     }
   }
 
@@ -67,14 +70,14 @@ export const handler = async (event: any) => {
     const session = stripeEvent.data.object as Stripe.Checkout.Session;
     const metadata = session.metadata || {};
 
-    const brandName = metadata.brandName || 'Official Partner';
-    const logoUrl = resolveLogoUrl(metadata.logoUrl || 'tactical_lab');
-    const rawLinkUrl = (metadata.linkUrl || '').trim();
-    const linkUrl = rawLinkUrl
-      ? (rawLinkUrl.startsWith('http://') || rawLinkUrl.startsWith('https://') ? rawLinkUrl : `https://${rawLinkUrl}`)
-      : 'https://footballmanagersim.com';
-    const packageType = (metadata.packageType as '30_days' | '90_days' | '1_year' | '1_day' | '1_week' | '1_month') || '30_days';
-    const tagline = metadata.tagline || brandName;
+    const brandName = stripHeaderBreaks(metadata.brandName || 'Official Partner', 80) || 'Official Partner';
+    const logoUrl = resolveLogoUrl(metadata.logoUrl || 'preset:tactics-lab');
+    const linkUrl =
+      sanitizeExternalHttpUrl(metadata.linkUrl, 'https://footballmanagersim.com') || 'https://footballmanagersim.com';
+    const packageType = ALLOWED_PAID_PACKAGES.has(String(metadata.packageType || ''))
+      ? String(metadata.packageType)
+      : '30_days';
+    const tagline = stripHeaderBreaks(metadata.tagline || brandName, 140);
 
     const durationDays = packageType === '1_year' || packageType === '1_month' ? 365 : (packageType === '90_days' || packageType === '1_week') ? 90 : 30;
     const now = new Date();
@@ -96,7 +99,7 @@ export const handler = async (event: any) => {
         const { data: existing } = await supabase
           .from('press_sponsors')
           .select('id')
-          .eq('brand_name', brandName)
+          .ilike('brand_name', brandName)
           .eq('is_active', true)
           .gt('expires_at', now.toISOString())
           .limit(1);

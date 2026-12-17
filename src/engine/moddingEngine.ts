@@ -879,21 +879,43 @@ export const simplifyClubName = (name: string): string => {
     .trim();
 };
 
-// Normalize logo URLs (converts Wikipedia File / Datei pages to raw direct image links)
+const SAFE_MOD_RASTER_DATA_URI_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+
+// Normalize and validate logo URLs (converts Wikipedia File / Datei pages to direct image links and strips unsafe schemes)
 export const sanitizeLogoUrl = (url: any): string | undefined => {
   if (!url || typeof url !== 'string') return undefined;
   const trimmed = url.trim();
-  if (!trimmed) return undefined;
+  if (!trimmed || trimmed.length > 200_000) return undefined;
 
   // Handle Wikipedia File / Datei pages
   if (trimmed.includes('wikipedia.org/wiki/File:') || trimmed.includes('wikipedia.org/wiki/Datei:')) {
     const fileName = trimmed.split(/wiki\/(?:File|Datei):/)[1]?.split(/[?#]/)[0];
-    if (fileName) {
+    if (fileName && !/[\r\n<>]/.test(fileName)) {
       return `https://commons.wikimedia.org/wiki/Special:FilePath/${fileName}`;
     }
   }
 
-  return trimmed;
+  // Allow local static asset paths (no traversal or protocol-relative URLs)
+  if ((trimmed.startsWith('/assets/') || trimmed.startsWith('/logos/') || trimmed.startsWith('/images/')) && !trimmed.includes('..') && !/[\r\n\s<>]/.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Allow bounded raster base64 images (blocks data:text/html and untrusted data:image/svg+xml)
+  if (SAFE_MOD_RASTER_DATA_URI_RE.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Allow strictly validated HTTP(S) URLs (blocks javascript:, vbscript:, file:, etc.)
+  try {
+    const parsed = new URL(trimmed);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') && parsed.hostname) {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+
+  return undefined;
 };
 
 /**

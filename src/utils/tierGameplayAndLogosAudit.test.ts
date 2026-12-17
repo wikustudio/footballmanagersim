@@ -41,10 +41,10 @@ describe('Club Logo Integrity (All 34 Countries, All Tiers 1-11, Strict Mod Gate
   });
 
   it('gives every single club in TEAMS and getBaseModClubs() a valid, non-legacy, non-TIFF crest when mod is ON', () => {
-    assert.equal(TEAMS.length, 1584);
-    assert.equal(modClubs.length, 1584);
+    assert.equal(TEAMS.length, 1692);
+    assert.equal(modClubs.length, 1692);
 
-    const modOnlyCountries = ['BOL', 'CHI', 'CRO', 'DEN', 'GRE', 'IDN', 'IND', 'KOR', 'NOR', 'PAR', 'PER', 'SVK', 'SWE'];
+    const modOnlyCountries = ['BEL', 'BOL', 'CHI', 'CRO', 'DEN', 'GRE', 'IDN', 'IND', 'KOR', 'NED', 'NOR', 'PAR', 'PER', 'SVK', 'SWE'];
     for (const country of modOnlyCountries) {
       const count = modClubs.filter((c) => c.country === country).length;
       assert.ok(count > 0, `Expected mod-only country ${country} to have clubs`);
@@ -428,12 +428,12 @@ describe('Tier 4, Tier 5, and Smaller Tier 1 Nation Regression Fixes', () => {
     assert.ok(sev && sev.amount <= 20, `Expected low-tier annual severance <= 20K, got ${sev?.amount}K`);
   });
 
-  it('provides authentic Supercup names for all 34 countries and scaled fallback opponent OVR', () => {
-    const all34 = [
-      'ARG','AUS','AUT','BOL','BRA','CAN','CHI','COL','CRO','DEN','ECU','ENG','ESP','FRA','GER','GRE',
-      'IDN','IND','ITA','JPN','KOR','MEX','NOR','PAR','PER','POL','POR','SCO','SUI','SVK','SWE','TUR','USA','WAL'
+  it('provides authentic Supercup names for all 36 countries and scaled fallback opponent OVR', () => {
+    const all36 = [
+      'ARG','AUS','AUT','BEL','BOL','BRA','CAN','CHI','COL','CRO','DEN','ECU','ENG','ESP','FRA','GER','GRE',
+      'IDN','IND','ITA','JPN','KOR','MEX','NED','NOR','PAR','PER','POL','POR','SCO','SUI','SVK','SWE','TUR','USA','WAL'
     ];
-    for (const cc of all34) {
+    for (const cc of all36) {
       const mockState = {
         year: 2027,
         seasonPhase: 'start',

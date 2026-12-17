@@ -605,6 +605,60 @@ export interface GameState {
   namingRightsSignedYear?: number;
   supercupPlayedYear?: number;
   supercupHistory?: SupercupResult[];
+  // Macro Sporting Director Systems (backward-compatible optional fields)
+  squadAvgAge?: number;
+  recruitmentChannel?: RecruitmentChannelId;
+  bosmanUsedThisSeason?: boolean;
+  pendingSellOnClauses?: PendingSellOnClause[];
+  transferAmortization?: TransferAmortizationEntry[];
+  parachutePayments?: ParachutePaymentState | null;
+  multiYearSponsor?: MultiYearSponsorDeal | null;
+  executiveStaff?: ExecutiveStaffState;
+  nationCoefficients?: Record<string, number>;
+  arenaEventBookedYear?: number;
+  lastArenaEventName?: string;
+  lastArenaEventId?: 'concert_tour' | 'international_showcase' | 'esports_festival';
+  socioElectionLastYear?: number;
+}
+
+export type RecruitmentChannelId = 'balanced' | 'bosman_free' | 'emerging_gems' | 'relegated_raids';
+
+export interface PendingSellOnClause {
+  id: string;
+  playerName: string;
+  soldYear: number;
+  maturesYear: number;
+  baseSaleValueK: number;
+  sellOnPct: number;
+}
+
+export interface TransferAmortizationEntry {
+  id: string;
+  label: string;
+  annualK: number;
+  yearsLeft: number;
+}
+
+export interface ParachutePaymentState {
+  annualK: number;
+  yearsLeft: number;
+  sourceTier: number;
+}
+
+export interface MultiYearSponsorDeal {
+  partnerName: string;
+  annualK: number;
+  totalYears: number;
+  yearsLeft: number;
+  signedYear: number;
+}
+
+export type ExecutiveRoleId = 'cco' | 'recruitment' | 'cmo';
+
+export interface ExecutiveStaffState {
+  ccoLevel?: number;          // 0..3 Chief Commercial Officer
+  recruitmentLevel?: number;  // 0..3 Head of Recruitment
+  cmoLevel?: number;          // 0..3 Chief Medical Officer
 }
 
 export interface MatchdayOutcome {
@@ -808,7 +862,7 @@ export interface WorldCupShootoutKick {
 }
 
 export interface InternationalMatchResult {
-  stage: 'Quarter-Final' | 'Semi-Final' | 'Grand Final';
+  stage: 'Round of 16' | 'Quarter-Final' | 'Semi-Final' | 'Grand Final';
   opponent: NationalTeam;
   teamGoals: number;
   oppGoals: number;

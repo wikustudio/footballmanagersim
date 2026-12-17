@@ -256,8 +256,8 @@ export const PressConferenceWall: React.FC<PressConferenceWallProps> = ({
             if (idx === 2) {
               return (
                 <a
-                  key="house-wiku-studio"
-                  href="https://wiku.studio"
+                  key="house-fms-headline"
+                  href="https://footballmanagersim.com"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="group relative p-3.5 rounded-2xl bg-white border border-emerald-200/90 hover:border-[#18191F] shadow-xs hover:shadow-sm hover:-translate-y-0.5 transition-all cursor-pointer flex items-center gap-3 overflow-hidden"
@@ -265,19 +265,19 @@ export const PressConferenceWall: React.FC<PressConferenceWallProps> = ({
                   <div className="w-12 h-12 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] shrink-0 p-1.5 flex items-center justify-center">
                     <img
                       src={PRESET_LOGOS[0].url}
-                      alt="Wiku Studio"
+                      alt="Football Manager Sim"
                       className="w-full h-full object-contain rounded group-hover:scale-105 transition-transform"
                     />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">
-                      Creator Studio
+                      Official Headline
                     </div>
                     <div className="font-black text-[#18191F] text-sm truncate group-hover:text-emerald-800 transition-colors">
-                      Wiku Studio
+                      Football Manager Sim
                     </div>
                     <p className="text-[11px] text-[#6B7280] truncate mt-0.5">
-                      Official Game Studio &amp; Football Lab
+                      35-Season Global Football Dynasty Sim
                     </p>
                   </div>
                   <i className="fa-solid fa-arrow-up-right-from-square text-[10px] text-[#9A9890] group-hover:text-[#18191F] shrink-0"></i>

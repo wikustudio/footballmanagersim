@@ -958,7 +958,127 @@ export const METRO_POPULATIONS: Record<string, { city: string; population: numbe
   'herning': { city: 'Herning / Midtjylland', population: 90000, regionName: 'Central Jutland' },
   'aalborg': { city: 'Aalborg', population: 220000, regionName: 'North Jutland' },
   'silkeborg': { city: 'Silkeborg', population: 50000, regionName: 'Central Denmark' },
-  'haderslev': { city: 'Haderslev / Sønderjyske', population: 56000, regionName: 'South Jutland' }
+  'haderslev': { city: 'Haderslev / Sønderjyske', population: 56000, regionName: 'South Jutland' },
+
+  // ==========================================
+  // Netherlands (NED - Mod Database)
+  // ==========================================
+  'amsterdam': { city: 'Amsterdam', population: 2480000, regionName: 'Greater Amsterdam (Randstad)' },
+  'ajax': { city: 'Amsterdam', population: 2480000, regionName: 'Greater Amsterdam (Randstad)' },
+  'rotterdam': { city: 'Rotterdam', population: 1450000, regionName: 'Greater Rotterdam (Randstad)' },
+  'feyenoord': { city: 'Rotterdam', population: 1450000, regionName: 'Greater Rotterdam (Randstad)' },
+  'sparta rotterdam': { city: 'Rotterdam', population: 1450000, regionName: 'Greater Rotterdam (Randstad)' },
+  'sbv excelsior': { city: 'Rotterdam', population: 1450000, regionName: 'Greater Rotterdam (Randstad)' },
+  'den haag': { city: 'The Hague', population: 1050000, regionName: 'Haaglanden (Randstad)' },
+  'scheveningen': { city: 'The Hague (Scheveningen)', population: 1050000, regionName: 'Haaglanden (Randstad)' },
+  'eindhoven': { city: 'Eindhoven', population: 780000, regionName: 'Brainport Eindhoven' },
+  'psv': { city: 'Eindhoven', population: 780000, regionName: 'Brainport Eindhoven' },
+  'utrecht': { city: 'Utrecht', population: 700000, regionName: 'Utrecht Metropolitan Area' },
+  'groningen': { city: 'Groningen', population: 480000, regionName: 'Groningen-Assen' },
+  'arnhem': { city: 'Arnhem', population: 360000, regionName: 'Arnhem-Nijmegen' },
+  'vitesse': { city: 'Arnhem', population: 360000, regionName: 'Arnhem-Nijmegen' },
+  'breda': { city: 'Breda', population: 330000, regionName: 'West Brabant' },
+  'nijmegen': { city: 'Nijmegen', population: 320000, regionName: 'Arnhem-Nijmegen' },
+  'enschede': { city: 'Enschede', population: 315000, regionName: 'Twente' },
+  'twente': { city: 'Enschede', population: 315000, regionName: 'Twente' },
+  'tilburg': { city: 'Tilburg', population: 310000, regionName: 'Mid-Brabant' },
+  'kerkrade': { city: 'Kerkrade / Parkstad', population: 250000, regionName: 'Parkstad Limburg' },
+  'roda': { city: 'Kerkrade / Parkstad', population: 250000, regionName: 'Parkstad Limburg' },
+  'alkmaar': { city: 'Alkmaar', population: 240000, regionName: 'North Holland North' },
+  'jong az': { city: 'Alkmaar', population: 240000, regionName: 'North Holland North' },
+  'koninklijke hfc': { city: 'Haarlem', population: 235000, regionName: 'Kennemerland' },
+  'almere': { city: 'Almere', population: 225000, regionName: 'Flevoland' },
+  'den bosch': { city: "'s-Hertogenbosch", population: 160000, regionName: 'Northeast Brabant' },
+  'zwolle': { city: 'Zwolle', population: 133000, regionName: 'IJsseldelta' },
+  'leeuwarden': { city: 'Leeuwarden', population: 128000, regionName: 'Friesland' },
+  'cambuur': { city: 'Leeuwarden', population: 128000, regionName: 'Friesland' },
+  'maastricht': { city: 'Maastricht', population: 125000, regionName: 'South Limburg' },
+  'dordrecht': { city: 'Dordrecht', population: 121000, regionName: 'Drechtsteden' },
+  'emmen': { city: 'Emmen', population: 109000, regionName: 'Southeast Drenthe' },
+  'venlo': { city: 'Venlo', population: 103000, regionName: 'North Limburg' },
+  'deventer': { city: 'Deventer', population: 102000, regionName: 'Stedendriehoek' },
+  'go ahead eagles': { city: 'Deventer', population: 102000, regionName: 'Stedendriehoek' },
+  'helmond': { city: 'Helmond', population: 95000, regionName: 'Peelland' },
+  'oss': { city: 'Oss', population: 94000, regionName: 'Northeast Brabant' },
+  'sittard': { city: 'Sittard-Geleen', population: 92000, regionName: 'Western Mining District' },
+  'almelo': { city: 'Almelo', population: 74000, regionName: 'Twente' },
+  'heracles': { city: 'Almelo', population: 74000, regionName: 'Twente' },
+  'veenendaal': { city: 'Veenendaal', population: 69000, regionName: 'Gelderse Vallei' },
+  'telstar': { city: 'Velsen / IJmuiden', population: 69000, regionName: 'IJmond' },
+  'assen': { city: 'Assen', population: 69000, regionName: 'North Drenthe' },
+  'katwijk': { city: 'Katwijk', population: 66000, regionName: 'Bollenstreek' },
+  'quick boys': { city: 'Katwijk aan Zee', population: 66000, regionName: 'Bollenstreek' },
+  'rijnsburg': { city: 'Katwijk (Rijnsburg)', population: 66000, regionName: 'Bollenstreek' },
+  'hardenberg': { city: 'Hardenberg', population: 62000, regionName: 'Vechtdal' },
+  'doetinchem': { city: 'Doetinchem', population: 59000, regionName: 'Achterhoek' },
+  'graafschap': { city: 'Doetinchem', population: 59000, regionName: 'Achterhoek' },
+  'heerenveen': { city: 'Heerenveen', population: 52000, regionName: 'Friesland' },
+  'waalwijk': { city: 'Waalwijk', population: 49000, regionName: 'Langstraat' },
+  'barendrecht': { city: 'Barendrecht', population: 49000, regionName: 'IJsselmonde' },
+  'noordwijk': { city: 'Noordwijk', population: 46000, regionName: 'Bollenstreek' },
+  'heemskerk': { city: 'Heemskerk', population: 39000, regionName: 'IJmond' },
+  'maassluis': { city: 'Maassluis', population: 35000, regionName: 'Rijnmond West' },
+  'treffers': { city: 'Groesbeek', population: 24000, regionName: 'Berg en Dal' },
+  'volendam': { city: 'Volendam', population: 23000, regionName: 'Edam-Volendam' },
+  'spakenburg': { city: 'Bunschoten-Spakenburg', population: 22000, regionName: 'Eemland' },
+
+  // ==========================================
+  // Belgium (BEL - Mod Database)
+  // ==========================================
+  'brussels': { city: 'Brussels', population: 2100000, regionName: 'Brussels-Capital Region' },
+  'anderlecht': { city: 'Brussels (Anderlecht)', population: 2100000, regionName: 'Brussels-Capital Region' },
+  'rsca': { city: 'Brussels (Anderlecht)', population: 2100000, regionName: 'Brussels-Capital Region' },
+  'saint-gilloise': { city: 'Brussels (Forest)', population: 2100000, regionName: 'Brussels-Capital Region' },
+  'molenbeek': { city: 'Brussels (Molenbeek)', population: 2100000, regionName: 'Brussels-Capital Region' },
+  'antwerp': { city: 'Antwerp', population: 1050000, regionName: 'Greater Antwerp' },
+  'beerschot': { city: 'Antwerp (Kiel)', population: 1050000, regionName: 'Greater Antwerp' },
+  'liège': { city: 'Liège', population: 600000, regionName: 'Liège Metropolitan Area' },
+  'liege': { city: 'Liège', population: 600000, regionName: 'Liège Metropolitan Area' },
+  'sl16': { city: 'Liège', population: 600000, regionName: 'Liège Metropolitan Area' },
+  'seraing': { city: 'Liège (Seraing)', population: 600000, regionName: 'Liège Metropolitan Area' },
+  'gent': { city: 'Ghent', population: 470000, regionName: 'East Flanders' },
+  'ghent': { city: 'Ghent', population: 470000, regionName: 'East Flanders' },
+  'charleroi': { city: 'Charleroi', population: 430000, regionName: 'Hainaut' },
+  'brugge': { city: 'Bruges', population: 260000, regionName: 'West Flanders' },
+  'bruges': { city: 'Bruges', population: 260000, regionName: 'West Flanders' },
+  'club nxt': { city: 'Bruges', population: 260000, regionName: 'West Flanders' },
+  'leuven': { city: 'Leuven', population: 210000, regionName: 'Flemish Brabant' },
+  'genk': { city: 'Genk', population: 195000, regionName: 'Belgian Limburg' },
+  'mechelen': { city: 'Mechelen', population: 180000, regionName: 'Antwerp Province' },
+  'kortrijk': { city: 'Kortrijk', population: 175000, regionName: 'South West Flanders' },
+  'hasselt': { city: 'Hasselt', population: 140000, regionName: 'Belgian Limburg' },
+  'oostende': { city: 'Ostend', population: 120000, regionName: 'Belgian Coast' },
+  'namur': { city: 'Namur', population: 115000, regionName: 'Namur Province' },
+  'mons': { city: 'Mons', population: 96000, regionName: 'Borinage / Hainaut' },
+  'borains': { city: 'Boussu / Mons', population: 96000, regionName: 'Borinage / Hainaut' },
+  'louvière': { city: 'La Louvière', population: 82000, regionName: 'Centre (Hainaut)' },
+  'louviere': { city: 'La Louvière', population: 82000, regionName: 'Centre (Hainaut)' },
+  'beveren': { city: 'Beveren', population: 50000, regionName: 'Waasland' },
+  'deinze': { city: 'Deinze', population: 45000, regionName: 'East Flanders' },
+  'lokeren': { city: 'Lokeren', population: 43000, regionName: 'Waasland' },
+  'sint-truidense': { city: 'Sint-Truiden', population: 42000, regionName: 'Haspengouw' },
+  'sint-truiden': { city: 'Sint-Truiden', population: 42000, regionName: 'Haspengouw' },
+  'maasmechelen': { city: 'Maasmechelen', population: 40000, regionName: 'Maasland' },
+  'waregem': { city: 'Waregem', population: 40000, regionName: 'West Flanders' },
+  'ninove': { city: 'Ninove', population: 40000, regionName: 'Denderstreek' },
+  'lierse': { city: 'Lier', population: 38000, regionName: 'Kempen' },
+  'tienen': { city: 'Tienen', population: 36000, regionName: 'Hageland' },
+  'lommel': { city: 'Lommel', population: 35000, regionName: 'North Limburg' },
+  'binche': { city: 'Binche', population: 34000, regionName: 'Hainaut' },
+  'knokke': { city: 'Knokke-Heist', population: 33000, regionName: 'Belgian Coast' },
+  'tubize': { city: 'Tubize', population: 28000, regionName: 'Walloon Brabant' },
+  'cappellen': { city: 'Kapellen', population: 28000, regionName: 'North Antwerp' },
+  'merelbeke': { city: 'Merelbeke', population: 25000, regionName: 'Ghent Suburbs' },
+  'westerlo': { city: 'Westerlo', population: 25000, regionName: 'Kempen' },
+  'heist': { city: 'Heist-op-den-Berg', population: 44000, regionName: 'Kempen' },
+  'hoogstraten': { city: 'Hoogstraten', population: 22000, regionName: 'Noorderkempen' },
+  'dender': { city: 'Denderleeuw', population: 21000, regionName: 'Denderstreek' },
+  'eupen': { city: 'Eupen', population: 20000, regionName: 'East Belgium' },
+  'thes': { city: 'Tessenderlo', population: 19000, regionName: 'West Limburg' },
+  'visé': { city: 'Visé', population: 18000, regionName: 'Lower Meuse' },
+  'vise': { city: 'Visé', population: 18000, regionName: 'Lower Meuse' },
+  'virton': { city: 'Virton', population: 12000, regionName: 'Gaume / Luxembourg' },
+  'dessel': { city: 'Dessel', population: 10000, regionName: 'Kempen' }
 };
 
 export interface CatchmentAnalysis {
@@ -1180,4 +1300,20 @@ export function getCatchmentAttendanceModifier(club: CatchmentClubInput): number
   // Modest clubs in small villages suffer realistic 8-22% attendance friction on excess capacity
   const penalty = Math.min(0.25, excessRatio * 0.20 * (1.1 - repFactor));
   return Math.max(0.75, 1.0 - penalty);
+}
+
+/**
+ * Deterministic city-size away-fan turnout multiplier derived from metropolitan
+ * catchment population (`getClubCatchment`).
+ * Scales monotonically from small villages (~0.77) to major cities (~1.00) and
+ * mega-metropolises (~1.14) so bigger away cities consistently bring more traveling fans.
+ */
+export function getAwayCityTurnoutScale(awayClub?: Partial<Club> | null): number {
+  if (!awayClub) return 1.0;
+  const { population } = getClubCatchment(awayClub);
+  const safePop = Math.max(15000, population || 150000);
+  const logPop = Math.log10(safePop);
+  const normalized = (logPop - 4.35) / (6.70 - 4.35);
+  const clamped = Math.max(0, Math.min(1.1, normalized));
+  return Number((0.76 + clamped * 0.36).toFixed(3));
 }

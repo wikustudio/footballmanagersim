@@ -336,8 +336,8 @@ test('End-to-end Decision Day outcomes align identically with buildDeterministic
 
 test('All 378 Tier 1 clubs across all 21 leagues have curated real-world stadium architecture designs', () => {
   const tier1Clubs = ALL_CLUBS.filter((c) => c.tier === 1);
-  assert.equal(tier1Clubs.length, 378, `Expected 378 Tier 1 clubs, found ${tier1Clubs.length}`);
-  assert.equal(Object.keys(TIER1_CLUB_STADIUM_STYLES).length, 378);
+  assert.equal(tier1Clubs.length, 378, `Expected 378 base Tier 1 clubs, found ${tier1Clubs.length}`);
+  assert.equal(Object.keys(TIER1_CLUB_STADIUM_STYLES).length, 414);
 
   const modTeamById = new Map<number, (typeof TEAMS)[number]>();
   for (const t of TEAMS) {

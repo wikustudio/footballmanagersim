@@ -18,6 +18,8 @@ export interface FootballClub {
   parentClub?: string;
 }
 
+import { NED_BEL_MOD_TEAMS } from './teamsNedBel';
+
 export const TEAMS: FootballClub[] = [
   {
     "id": 1,
@@ -22577,5 +22579,6 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 3000000,
     "historicContext": "Pride of Yangpyeong County along the Han River, renowned for remarkable cup giant-killings against top-flight professional opposition.",
     "logo": "https://upload.wikimedia.org/wikipedia/en/9/94/Yangpyeong_FC.svg"
-  }
+  },
+  ...NED_BEL_MOD_TEAMS
 ];

@@ -21,27 +21,36 @@ export const handler = async (event: any) => {
     return { statusCode: 405, body: 'Method Not Allowed' };
   }
 
+const STRICT_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const stripHeaderBreaks = (val: unknown, maxLen: number): string =>
+  String(val ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
+
   try {
     const body = JSON.parse(event.body || '{}');
-    const { type, subject, title, description, contactEmail, diagnostics, crashReport, crashLogs, timestamp } = body;
+    const { type, subject, title, description, contactEmail, diagnostics, crashReport, crashLogs } = body || {};
 
     const reportTypeLabel = type === 'feature' ? 'Feature Request' : 'Bug / Crash Report';
-    const emailSubject = subject || `[FMS v3.4 ${reportTypeLabel}] ${title || 'Untitled Report'}`;
-    const submittedAt = timestamp || new Date().toISOString();
+    const safeTitle = stripHeaderBreaks(title || 'Untitled Report', 160) || 'Untitled Report';
+    const emailSubject = stripHeaderBreaks(subject || `[FMS v3.5 ${reportTypeLabel}] ${safeTitle}`, 200);
+    const safeDescription = String(description || '(No additional details provided)').slice(0, 4000);
+    const safeDiagnostics = String(diagnostics || '(No diagnostics attached)').slice(0, 8000);
+    const rawContact = stripHeaderBreaks(contactEmail || '', 120);
+    const safeContactEmail = STRICT_EMAIL_RE.test(rawContact) ? rawContact : undefined;
+    const submittedAt = new Date().toISOString();
 
-    const crashSummary = crashReport
-      ? `${crashReport.context || 'Crash'}: ${crashReport.message || 'Unknown error'}${
-          crashReport.clubName ? ` (${crashReport.clubName}, Tier ${crashReport.tier}, Year ${crashReport.year}, Phase: ${crashReport.seasonPhase})` : ''
-        }${crashReport.stack ? `\n\nStack:\n${crashReport.stack}` : ''}`
+    const crashSummary = crashReport && typeof crashReport === 'object'
+      ? `${stripHeaderBreaks(crashReport.context || 'Crash', 80)}: ${stripHeaderBreaks(crashReport.message || 'Unknown error', 300)}${
+          crashReport.clubName ? ` (${stripHeaderBreaks(crashReport.clubName, 60)}, Tier ${Number(crashReport.tier) || 0}, Year ${Number(crashReport.year) || 0}, Phase: ${stripHeaderBreaks(crashReport.seasonPhase || '', 30)})` : ''
+        }${crashReport.stack ? `\n\nStack:\n${String(crashReport.stack).slice(0, 4000)}` : ''}`.slice(0, 6000)
       : 'None';
 
     console.log(`[Feedback Report Routed to ${FEEDBACK_RECIPIENT_EMAIL}]:`, {
       to: FEEDBACK_RECIPIENT_EMAIL,
       type: reportTypeLabel,
       subject: emailSubject,
-      title: title || 'Untitled Report',
-      contactEmail: contactEmail || 'anonymous',
-      crashCount: Array.isArray(crashLogs) ? crashLogs.length : (crashReport ? 1 : 0),
+      title: safeTitle,
+      contactEmail: safeContactEmail || 'anonymous',
+      crashCount: Array.isArray(crashLogs) ? Math.min(crashLogs.length, 100) : (crashReport ? 1 : 0),
       timestamp: submittedAt
     });
 
@@ -55,10 +64,10 @@ export const handler = async (event: any) => {
       const { error } = await supabase.from('feedback_reports').insert({
         report_type: type === 'feature' ? 'feature' : 'bug',
         subject: emailSubject,
-        title: title || 'Untitled Report',
-        description: description || '(No additional details provided)',
-        contact_email: contactEmail || 'anonymous',
-        diagnostics: diagnostics || '(No diagnostics attached)',
+        title: safeTitle,
+        description: safeDescription,
+        contact_email: safeContactEmail || 'anonymous',
+        diagnostics: safeDiagnostics,
         crash_summary: crashSummary,
         crash_report: crashReport || null,
         recipient_email: FEEDBACK_RECIPIENT_EMAIL,
@@ -86,19 +95,19 @@ export const handler = async (event: any) => {
           body: JSON.stringify({
             from: 'Football Manager Sim <onboarding@resend.dev>',
             to: [FEEDBACK_RECIPIENT_EMAIL],
-            reply_to: contactEmail && String(contactEmail).includes('@') ? String(contactEmail).trim() : undefined,
+            reply_to: safeContactEmail,
             subject: emailSubject,
             text: [
               `Report Type: ${reportTypeLabel}`,
-              `Title: ${title || 'Untitled Report'}`,
-              `User Email: ${contactEmail || 'anonymous'}`,
+              `Title: ${safeTitle}`,
+              `User Email: ${safeContactEmail || 'anonymous'}`,
               `Timestamp: ${submittedAt}`,
               '',
               '--- DESCRIPTION ---',
-              description || '(No additional details provided)',
+              safeDescription,
               '',
               '--- DIAGNOSTICS ---',
-              diagnostics || '(No diagnostics attached)',
+              safeDiagnostics,
               '',
               '--- CRASH DETAILS ---',
               crashSummary
@@ -113,24 +122,23 @@ export const handler = async (event: any) => {
 
     if (!emailDelivered) {
       try {
-        const headers = event.headers || {};
-        const originHeader = headers.origin || headers.Origin || 'https://footballmanagersim.com';
-        const refererHeader = headers.referer || headers.Referer || `${originHeader}/`;
+        const originHeader = 'https://footballmanagersim.com';
+        const refererHeader = `${originHeader}/`;
 
         const formSubmitPayload: Record<string, string> = {
           _subject: emailSubject,
           _template: 'table',
           _captcha: 'false',
           Report_Type: reportTypeLabel,
-          Summary: title || 'Untitled Report',
-          User_Email: contactEmail || 'anonymous',
-          Description: description || '(No additional details provided)',
-          Diagnostics: diagnostics || '(No diagnostics attached)',
+          Summary: safeTitle,
+          User_Email: safeContactEmail || 'anonymous',
+          Description: safeDescription,
+          Diagnostics: safeDiagnostics,
           Crash_Details: crashSummary,
           Timestamp: submittedAt
         };
-        if (contactEmail && String(contactEmail).includes('@')) {
-          formSubmitPayload._replyto = String(contactEmail).trim();
+        if (safeContactEmail) {
+          formSubmitPayload._replyto = safeContactEmail;
         }
 
         const relayRes = await fetch(`https://formsubmit.co/ajax/${FEEDBACK_RECIPIENT_EMAIL}`, {
@@ -140,7 +148,7 @@ export const handler = async (event: any) => {
             'Accept': 'application/json',
             'Origin': originHeader,
             'Referer': refererHeader,
-            'User-Agent': headers['user-agent'] || 'Mozilla/5.0 (compatible; FootballManagerSim/3.4)'
+            'User-Agent': 'Mozilla/5.0 (compatible; FootballManagerSim/3.5)'
           },
           body: JSON.stringify(formSubmitPayload)
         });

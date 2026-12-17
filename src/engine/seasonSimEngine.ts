@@ -28,6 +28,11 @@ import {
   getRareStadiumEventOvrModifier,
   shouldSuppressUltrasHomeEdge,
 } from './rareStadiumEventEngine';
+import {
+  computeSmartCoachTenureMod,
+  evaluateFixtureCongestion,
+  evaluateSquadAgeProfile,
+} from './macroRealismEngine';
 
 export interface VeteranRingerProfile {
   name: string;
@@ -1092,9 +1097,19 @@ export function calculateProbabilisticSeason(
     if (state.hasNewManagerBounce) {
       philosophyOvrBonus += 2;
     }
-    if ((state.coachTenure || 0) >= 3 && state.currentCoach?.strength !== 'Continental Legend') {
-      philosophyOvrBonus -= 1;
-    }
+    const isCurrentTacticStale = Boolean(state.staleTactic && currentTactic === state.staleTactic);
+    philosophyOvrBonus += computeSmartCoachTenureMod({
+      coachTenure: state.coachTenure,
+      coachStrength: state.currentCoach?.strength,
+      morale: currentMorale,
+      trophyDrought: (state as any).trophyDrought,
+      isStaleTactic: isCurrentTacticStale,
+      squadAvgAge: state.squadAvgAge,
+      freshSigningsCount:
+        (state.regTransfersThisSeason || 0) +
+        (state.keyTransfersThisSeason || 0) +
+        (state.academyCallUpsThisSeason || 0),
+    });
   } else {
     philosophyOvrBonus -= 4;
   }
@@ -1151,6 +1166,20 @@ export function calculateProbabilisticSeason(
 
   // Rare 1-season stadium events: Ultra Strike neutralizes Ultras First +1 OVR; Legend Testimonial lifts +1 OVR
   philosophyOvrBonus += getRareStadiumEventOvrModifier(state);
+
+  // Squad Age Cycle & Multi-Front Fixture Congestion (1:1 parity with computeMatchdayOvrBreakdown)
+  if (typeof state.squadAvgAge === 'number') {
+    philosophyOvrBonus += evaluateSquadAgeProfile(state.squadAvgAge).matchdayOvrMod;
+    const activeFronts = 2 + (state.euroStatus ? 1 : 0);
+    philosophyOvrBonus += evaluateFixtureCongestion({
+      activeFronts,
+      tactic: currentTactic,
+      squadSize: state.club?.squadSize ?? 24,
+      medicalLevel: state.club?.medicalLevel ?? 1,
+      squadAvgAge: state.squadAvgAge,
+      cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+    }).ovrPenalty;
+  }
 
   const effectiveOvrForSim = Math.min(100, currentOvr + philosophyOvrBonus);
   const ovrDiff = effectiveOvrForSim - league.avgOvr;

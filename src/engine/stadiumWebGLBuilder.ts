@@ -151,6 +151,10 @@ export interface StadiumWebGLLiveCrowdState {
   rareStadiumEvent?: ActiveRareStadiumEvent | null;
   /** Visiting club context driving authentic country/tier/club-scaled Away Curva presence. */
   awayClub?: (ClubCurvaScaleContext & { stadiumPolicy?: string }) | null;
+  /** World-space X threshold behind which seats/standing spots stay empty (e.g., behind a concert stage). */
+  excludeSeatsBehindX?: number;
+  /** Non-matchday arena showcase mode: hides football ultra props/stewards/scarves and styles event crowd. */
+  nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null;
 }
 
 export interface WavingFlagHandle {
@@ -289,6 +293,8 @@ export interface StadiumWebGLSceneRig {
   shotArcLine: THREE.Line;
   homeGoalNet: THREE.Mesh;
   awayGoalNet: THREE.Mesh;
+  pitchMesh: THREE.Mesh;
+  footballPitchProps: THREE.Object3D[];
   playerTunnelGroup: THREE.Group;
   mowerGroup: THREE.Group;
   // Zero-teardown updaters
@@ -319,6 +325,7 @@ export interface StadiumWebGLSceneRig {
       ballZ?: number;
       rareStadiumEvent?: ActiveRareStadiumEvent | null;
       weather?: MatchdayWeatherType;
+      nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null;
     }
   ) => void;
   updateTacticalOverlay: (
@@ -3010,6 +3017,7 @@ export function buildStadiumWebGLScene(
   const homeGoalAsm = buildGoalAssembly(postMat, stanchionMat, netMat, -1, paintedGoalLineX, trackGeo);
   const awayGoalAsm = buildGoalAssembly(postMat, stanchionMat, netMat, 1, paintedGoalLineX, trackGeo);
   scene.add(homeGoalAsm.group, awayGoalAsm.group);
+  const footballPitchProps: THREE.Object3D[] = [homeGoalAsm.group, awayGoalAsm.group];
 
   // Corner Flags squarely on the 4 painted corner arcs
   const poleMat = makeToon('#F8FAFC');
@@ -3028,6 +3036,7 @@ export function buildStadiumWebGLScene(
     const cloth = new THREE.Mesh(cfClothGeo, cornerFlagMat);
     cloth.position.set(cx + 0.16, 0.78, cz);
     scene.add(pole, cloth);
+    footballPitchProps.push(pole, cloth);
   }
 
   // =========================================================================
@@ -3195,6 +3204,7 @@ export function buildStadiumWebGLScene(
   );
   ballPlinth.position.set(canopyW * 0.58, 0.28, tunnelPitchEdgeZ - 0.25);
   playerTunnelGroup.add(ballPlinth);
+  footballPitchProps.push(ballPlinth);
 
   scene.add(playerTunnelGroup);
 
@@ -3224,6 +3234,7 @@ export function buildStadiumWebGLScene(
     const sideGlassR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.22, 0.98)), dugoutGlassMat);
     sideGlassR.position.set(dx + 1.66, 0.63, dugoutZ);
     scene.add(backWall, bench, canopy, sideGlassL, sideGlassR);
+    footballPitchProps.push(backWall, bench, canopy, sideGlassL, sideGlassR);
 
     // Painted White Technical Area box directly in front of each dugout (FIFA Law 1)
     const techAreaMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F8FAFC' }));
@@ -3246,6 +3257,7 @@ export function buildStadiumWebGLScene(
     taRight.rotation.x = -Math.PI / 2;
     taRight.position.set(dx + taWidth * 0.5, 0.028, taZMid);
     scene.add(taFront, taBack, taLeft, taRight);
+    footballPitchProps.push(taFront, taBack, taLeft, taRight);
   }
 
   // Scrolling Pitchside LED Advertising Boards (split cleanly on North touchline to frame the Player Entrance Tunnel!)
@@ -3557,22 +3569,31 @@ export function buildStadiumWebGLScene(
   if (dims.isOvalTrackBowl && dims.isSmallOvalVenue) {
     // =========================================================================
     // AUTHENTIC SMALL-SCALE OVAL VENUE (1k-9.9k MUNICIPAL TRACK / COMPACT OVAL)
-    // Low 360° grassy oval banking + curved North Main Stand arc (+ West Curve at 5k+)
+    // Open-arc grassy oval banking (strictly outside stand arc — zero stand overlap!)
+    // + curved North Main Stand arc (+ West Curve at 5k+)
     // =========================================================================
     const ovalSegs = 64;
+    const smallArcStart = dims.hasHomeEndStand ? 0.78 * Math.PI : 1.22 * Math.PI;
+    const smallArcEnd = 1.78 * Math.PI;
     const bermHeight = dims.isAmateurGround ? 0.92 : 1.18;
     const bermDepth = Math.min(2.75, dims.standDepth * 0.62);
     const bermGrassMat = makeToon(dims.isAmateurGround ? biomePal.amateurGroundHex : '#4F825A');
     const bermRailMat = makeToon('#E2E8F0');
 
-    // 1. Continuous 360° Low Curved Oval Grassy Embankment (Wallanlage / Wał Ziemny)
+    // 1. Open-Arc Curved Oval Grassy Embankment (Wallanlage / Wał Ziemny)
+    // Spans strictly the non-stand arc [smallArcEnd .. smallArcStart + 2π] so grass never clips through concrete stands or seats.
+    const bermArcStart = smallArcEnd + 0.004;
+    const bermArcEnd = smallArcStart + Math.PI * 2 - 0.004;
+    const bermArcSegs = 40;
     const bermMesh = buildLoftedRingMesh(
-      ovalSegs,
+      bermArcSegs,
       5,
       (u, v) => {
-        const theta = (u / ovalSegs) * Math.PI * 2;
+        const theta = bermArcStart + (u / bermArcSegs) * (bermArcEnd - bermArcStart);
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
+        // Close the very end cross-sections cleanly down to ground behind the stand gable end-caps
+        const endCapScale = u === 0 || u === bermArcSegs ? 0 : 1;
         let d = 0;
         let y = 0;
         if (v === 0) {
@@ -3580,13 +3601,13 @@ export function buildStadiumWebGLScene(
           y = 0;
         } else if (v === 1) {
           d = 0.08;
-          y = 0.36;
+          y = 0.36 * endCapScale;
         } else if (v === 2) {
           d = bermDepth * 0.65;
-          y = bermHeight;
+          y = bermHeight * endCapScale;
         } else if (v === 3) {
           d = bermDepth;
-          y = bermHeight * 0.82;
+          y = bermHeight * 0.82 * endCapScale;
         } else {
           d = bermDepth + 0.72;
           y = 0;
@@ -3595,7 +3616,7 @@ export function buildStadiumWebGLScene(
       },
       false,
       bermGrassMat,
-      true
+      false
     );
     scene.add(bermMesh);
 
@@ -3632,8 +3653,6 @@ export function buildStadiumWebGLScene(
     scene.add(innerParapet, innerTopRail);
 
     // 3. Sweeping Curved Small-Scale Oval Stand Arc (North Main at <5k; West Bend + North Main at 5k-9.9k)
-    const smallArcStart = dims.hasHomeEndStand ? 0.78 * Math.PI : 1.22 * Math.PI;
-    const smallArcEnd = 1.78 * Math.PI;
     const standArcSegs = dims.hasHomeEndStand ? 44 : 28;
     const standRfStops = [0, 0.25, 0.5, 0.75, 1.0];
     const outerD = dims.standDepth + 0.72;
@@ -3795,6 +3814,7 @@ export function buildStadiumWebGLScene(
         curvaBannerMat
       );
       scene.add(curvaBanner);
+      footballPitchProps.push(curvaBanner);
 
       const drumMat = makeToon(bannerTheme.secondary);
       const drum = new THREE.Mesh(
@@ -3994,6 +4014,7 @@ export function buildStadiumWebGLScene(
       curvaBannerMat
     );
     scene.add(curvaBanner);
+    footballPitchProps.push(curvaBanner);
 
     const drumMat = makeToon(bannerTheme.secondary);
     const ovalDrumOffsets = ultrasTierProfile.hasDualDrums
@@ -4221,6 +4242,7 @@ export function buildStadiumWebGLScene(
     curvaBanner.rotation.y = Math.PI / 2;
     curvaBanner.position.set(-(dims.standInnerX - 0.16), rectBannerH * 0.5 + 0.22, 0);
     scene.add(curvaBanner);
+    footballPitchProps.push(curvaBanner);
 
     // Capo stand + bass drum(s) right in front of the Home Curva (single drum in lower amateur tiers)
     const drumMat = makeToon(bannerTheme.secondary);
@@ -8165,16 +8187,18 @@ export function buildStadiumWebGLScene(
 
   const applyStadiumPolicyVisuals = (
     policy: string,
-    rareEvent?: ActiveRareStadiumEvent | null
+    rareEvent?: ActiveRareStadiumEvent | null,
+    nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null
   ) => {
     const normalized =
       policy === 'ultras' || policy === 'family' || policy === 'commercial' ? policy : 'balanced';
     const isBan = rareEvent?.type === 'stadium_ban';
     const isStrike = rareEvent?.type === 'ultra_strike';
-    policyGroups.ultras.visible = !isBan && !isStrike && normalized === 'ultras';
-    policyGroups.balanced.visible = !isBan && normalized === 'balanced';
-    policyGroups.family.visible = !isBan && normalized === 'family';
-    policyGroups.commercial.visible = !isBan && normalized === 'commercial';
+    const isNonMatchday = Boolean(nonMatchdayEvent);
+    policyGroups.ultras.visible = !isNonMatchday && !isBan && !isStrike && normalized === 'ultras';
+    policyGroups.balanced.visible = !isNonMatchday && !isBan && normalized === 'balanced';
+    policyGroups.family.visible = !isNonMatchday && !isBan && normalized === 'family';
+    policyGroups.commercial.visible = !isNonMatchday && !isBan && normalized === 'commercial';
 
     const targetBannerTex = getRareCurvaBannerTex(rareEvent);
     for (let b = 0; b < curvaBannerMaterials.length; b++) {
@@ -8183,7 +8207,7 @@ export function buildStadiumWebGLScene(
         curvaBannerMaterials[b].needsUpdate = true;
       }
     }
-    const showCapoDrums = !isBan && !isStrike;
+    const showCapoDrums = !isNonMatchday && !isBan && !isStrike;
     for (let d = 0; d < capoDrumMeshes.length; d++) {
       capoDrumMeshes[d].visible = showCapoDrums;
     }
@@ -8404,7 +8428,12 @@ export function buildStadiumWebGLScene(
     const rareEvt = state.rareStadiumEvent ?? null;
     const rareType = rareEvt?.type ?? null;
     const isLegendMode = rareType === 'club_legend_testimonial';
-    applyStadiumPolicyVisuals(state.stadiumPolicy, rareEvt);
+    const nonMatchdayEvent = state.nonMatchdayEvent ?? null;
+    const excludeBehindX =
+      typeof state.excludeSeatsBehindX === 'number' && Number.isFinite(state.excludeSeatsBehindX)
+        ? state.excludeSeatsBehindX
+        : null;
+    applyStadiumPolicyVisuals(state.stadiumPolicy, rareEvt, nonMatchdayEvent);
 
     const isWC = Boolean(state.worldCupMode?.active || config.worldCupMode?.active);
     currentWorldCupActive = isWC;
@@ -8422,44 +8451,49 @@ export function buildStadiumWebGLScene(
       awayEndFill: state.seatProfile.awayEndFill,
     });
 
-    // Scale security steward cordons up/down in front of Home Ultras & Away Ultras
-    const homeCurvaScale = resolveClubCurvaScaleProfile(clubCurvaContext);
-    currentSecurityDeployment = computeUltraSecurityDeployment({
-      tier: config.club.tier,
-      capacity: config.capacity,
-      stadiumPolicy: state.stadiumPolicy,
-      isDerby: state.isDerby,
-      worldCupActive: isWC,
-      emptyBowl: state.emptyBowl,
-      isMatchdayActive: state.isMatchdayActive,
-      rareEventType: rareType,
-      homeEndFill: state.seatProfile.homeEndFill,
-      awayEndFill: state.seatProfile.awayEndFill,
-      homeCurvaScaleMult: homeCurvaScale.spanMult,
-      awayCurvaScaleMult: currentAwayCurvaProfile.spanFrac,
-      awayCurvaCulture: currentAwayCurvaProfile.culture,
-    });
-    const activeUltrasProfile = computeUltrasSectionTierScale(
-      config.club.tier,
-      isWC,
-      state.stadiumPolicy,
-      clubCurvaContext
-    );
-    const { homeSlots, awaySlots } = computeUltraSecuritySlots(
-      dims,
-      activeUltrasProfile,
-      currentSecurityDeployment.homeCount,
-      currentSecurityDeployment.awayCount,
-      isWC
-    );
-    applyStewardPool(homeStewardPool, homeSlots, currentSecurityDeployment.homeVests);
-    applyStewardPool(awayStewardPool, awaySlots, currentSecurityDeployment.awayVests);
+    // Scale security steward cordons up/down in front of Home Ultras & Away Ultras (hidden on non-matchday arena shows)
+    if (nonMatchdayEvent) {
+      applyStewardPool(homeStewardPool, [], []);
+      applyStewardPool(awayStewardPool, [], []);
+    } else {
+      const homeCurvaScale = resolveClubCurvaScaleProfile(clubCurvaContext);
+      currentSecurityDeployment = computeUltraSecurityDeployment({
+        tier: config.club.tier,
+        capacity: config.capacity,
+        stadiumPolicy: state.stadiumPolicy,
+        isDerby: state.isDerby,
+        worldCupActive: isWC,
+        emptyBowl: state.emptyBowl,
+        isMatchdayActive: state.isMatchdayActive,
+        rareEventType: rareType,
+        homeEndFill: state.seatProfile.homeEndFill,
+        awayEndFill: state.seatProfile.awayEndFill,
+        homeCurvaScaleMult: homeCurvaScale.spanMult,
+        awayCurvaScaleMult: currentAwayCurvaProfile.spanFrac,
+        awayCurvaCulture: currentAwayCurvaProfile.culture,
+      });
+      const activeUltrasProfile = computeUltrasSectionTierScale(
+        config.club.tier,
+        isWC,
+        state.stadiumPolicy,
+        clubCurvaContext
+      );
+      const { homeSlots, awaySlots } = computeUltraSecuritySlots(
+        dims,
+        activeUltrasProfile,
+        currentSecurityDeployment.homeCount,
+        currentSecurityDeployment.awayCount,
+        isWC
+      );
+      applyStewardPool(homeStewardPool, homeSlots, currentSecurityDeployment.homeVests);
+      applyStewardPool(awayStewardPool, awaySlots, currentSecurityDeployment.awayVests);
+    }
 
     const resolvedAwayHex = safeHex(state.opponentColor, '#DC2626');
     const awayPriCol = new THREE.Color(resolvedAwayHex);
     const awayTintCol = awayPriCol.clone().lerp(whiteCol, 0.22);
     const awayDeepCol = awayPriCol.clone().lerp(darkCol, 0.24);
-    const showAwaySectionIdentity = !state.emptyBowl && rareType !== 'stadium_ban' && !isWC;
+    const showAwaySectionIdentity = !nonMatchdayEvent && !state.emptyBowl && rareType !== 'stadium_ban' && !isWC;
     const showAwayBanners =
       showAwaySectionIdentity &&
       currentAwayCurvaProfile.showFrontBanners &&
@@ -8475,23 +8509,59 @@ export function buildStadiumWebGLScene(
     }
     const spreadSeed = state.matchdaySpreadSeed ?? 0;
 
+    // Non-matchday event crowd palettes (no home/away football club ultra split)
+    const eventPalette: THREE.Color[] | null =
+      nonMatchdayEvent === 'concert_tour'
+        ? [
+            new THREE.Color('#1E293B'),
+            new THREE.Color('#334155'),
+            new THREE.Color('#F8FAFC'),
+            new THREE.Color('#EC4899'),
+            new THREE.Color('#38BDF8'),
+            new THREE.Color('#A855F7'),
+            new THREE.Color('#FACC15'),
+            new THREE.Color('#475569'),
+          ]
+        : nonMatchdayEvent === 'esports_festival'
+        ? [
+            new THREE.Color('#0F172A'),
+            new THREE.Color('#1E293B'),
+            new THREE.Color('#0891B2'),
+            new THREE.Color('#C026D3'),
+            new THREE.Color('#38BDF8'),
+            new THREE.Color('#E2E8F0'),
+          ]
+        : nonMatchdayEvent === 'international_showcase'
+        ? [
+            new THREE.Color('#1D4ED8'),
+            new THREE.Color('#DC2626'),
+            new THREE.Color('#F8FAFC'),
+            new THREE.Color('#FACC15'),
+            new THREE.Color('#0F172A'),
+            new THREE.Color('#475569'),
+          ]
+        : null;
+
     occupiedCount = 0;
     awayStandingOccupiedCount = 0;
     occupiedScarfCount = 0;
     const standingCurvaMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
 
     for (let i = 0; i < layout.count; i++) {
-      const occ = isSeatOccupied(
-        layout,
-        i,
-        state.seatProfile,
-        state.stadiumPolicy,
-        state.emptyBowl,
-        spreadSeed,
-        isWC,
-        rareType,
-        currentAwayCurvaProfile
-      );
+      const blockedByStage = excludeBehindX !== null && layout.x[i] < excludeBehindX;
+      const occ =
+        !blockedByStage &&
+        isSeatOccupied(
+          layout,
+          i,
+          state.seatProfile,
+          state.stadiumPolicy,
+          state.emptyBowl,
+          spreadSeed,
+          isWC,
+          rareType,
+          currentAwayCurvaProfile
+        );
       occupiedFlags[i] = occ ? 1 : 0;
 
       if (!occ) {
@@ -8512,8 +8582,10 @@ export function buildStadiumWebGLScene(
       const sec = layout.section[i] as CrowdSection;
       const bucket = layout.colorBucket[i];
 
-      // Assign vibrant supporter jersey colors per section (or 50/50 Dual-Nation World Cup carnival / Legend Gold!)
-      if (isWC) {
+      // Assign vibrant supporter jersey colors per section (or casual/event attire on non-matchday arena shows)
+      if (eventPalette) {
+        tempColor.copy(eventPalette[(i * 7 + bucket * 3) % eventPalette.length]);
+      } else if (isWC) {
         const isAwayNationSide = isWorldCupAwayHalfSeat(layout.x[i], sec);
         if (isAwayNationSide) {
           if (bucket === 0) tempColor.copy(awayPriCol);
@@ -8547,8 +8619,9 @@ export function buildStadiumWebGLScene(
       fanTorsoMesh.setColorAt(i, tempColor);
 
       const standMetrics =
-        (sec === CrowdSection.AwayEnd && !isWC && currentAwayCurvaProfile.allowAwayStanding) ||
-        isBaseSeatOnStandingTerrace(i, currentUltrasStanding)
+        !nonMatchdayEvent &&
+        ((sec === CrowdSection.AwayEnd && !isWC && currentAwayCurvaProfile.allowAwayStanding) ||
+          isBaseSeatOnStandingTerrace(i, currentUltrasStanding))
           ? standingCurvaMetrics
           : computeStandingFanMetrics(sec, false);
       dummy.position.set(layout.x[i], layout.y[i] + standMetrics.torsoOffsetY, layout.z[i]);
@@ -8564,61 +8637,70 @@ export function buildStadiumWebGLScene(
 
       const sIdx = layout.seatToScarf[i];
       if (sIdx >= 0) {
-        occupiedScarfIndices[occupiedScarfCount++] = sIdx;
-        if (isWC) {
-          const isAwayNationSide = isWorldCupAwayHalfSeat(layout.x[i], sec);
-          scarfMesh.setColorAt(
-            sIdx,
-            sIdx % 5 === 0
-              ? wcGoldCol
-              : isAwayNationSide
-              ? bucket % 2 === 0
-                ? awayPriCol
-                : awayTintCol
-              : bucket % 2 === 0
-              ? homePriCol
-              : homeSecCol
-          );
-        } else if (isLegendMode && sec !== CrowdSection.AwayEnd) {
-          // Golden commemorative testimonial scarves woven across the home crowd
-          scarfMesh.setColorAt(
-            sIdx,
-            sIdx % 2 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
-          );
+        if (nonMatchdayEvent) {
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          scarfMesh.setMatrixAt(sIdx, dummy.matrix);
         } else {
-          scarfMesh.setColorAt(
-            sIdx,
-            sec === CrowdSection.AwayEnd
-              ? bucket % 2 === 0
-                ? awayPriCol
-                : awayTintCol
-              : bucket % 2 === 0
-              ? homePriCol
-              : homeSecCol
-          );
+          occupiedScarfIndices[occupiedScarfCount++] = sIdx;
+          if (isWC) {
+            const isAwayNationSide = isWorldCupAwayHalfSeat(layout.x[i], sec);
+            scarfMesh.setColorAt(
+              sIdx,
+              sIdx % 5 === 0
+                ? wcGoldCol
+                : isAwayNationSide
+                ? bucket % 2 === 0
+                  ? awayPriCol
+                  : awayTintCol
+                : bucket % 2 === 0
+                ? homePriCol
+                : homeSecCol
+            );
+          } else if (isLegendMode && sec !== CrowdSection.AwayEnd) {
+            // Golden commemorative testimonial scarves woven across the home crowd
+            scarfMesh.setColorAt(
+              sIdx,
+              sIdx % 2 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
+            );
+          } else {
+            scarfMesh.setColorAt(
+              sIdx,
+              sec === CrowdSection.AwayEnd
+                ? bucket % 2 === 0
+                  ? awayPriCol
+                  : awayTintCol
+                : bucket % 2 === 0
+                ? homePriCol
+                : homeSecCol
+            );
+          }
+          dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.scarfOffsetY, layout.z[i]);
+          dummy.rotation.set(0, layout.rotY[i], 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          scarfMesh.setMatrixAt(sIdx, dummy.matrix);
         }
-        dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.scarfOffsetY, layout.z[i]);
-        dummy.rotation.set(0, layout.rotY[i], 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        scarfMesh.setMatrixAt(sIdx, dummy.matrix);
       }
     }
 
     // Extra dense standing-terrace Home Curva supporters (active strictly when ultrasStandingSection is ON)
     for (let e = 0; e < standingExtra.count; e++) {
       const mIdx = homeExtraOffset + e;
-      const occ = isStandingExtraOccupied(
-        layout,
-        e,
-        state.seatProfile,
-        state.stadiumPolicy,
-        state.emptyBowl,
-        currentUltrasStanding,
-        spreadSeed,
-        isWC,
-        rareType
-      );
+      const blockedByStage = excludeBehindX !== null && standingExtra.x[e] < excludeBehindX;
+      const occ =
+        !blockedByStage &&
+        isStandingExtraOccupied(
+          layout,
+          e,
+          state.seatProfile,
+          state.stadiumPolicy,
+          state.emptyBowl,
+          currentUltrasStanding,
+          spreadSeed,
+          isWC,
+          rareType
+        );
       occupiedFlags[mIdx] = occ ? 1 : 0;
 
       if (!occ) {
@@ -8637,7 +8719,9 @@ export function buildStadiumWebGLScene(
 
       occupiedIndices[occupiedCount++] = mIdx;
       const bucket = standingExtra.colorBucket[e];
-      if (isWC) {
+      if (eventPalette) {
+        tempColor.copy(eventPalette[(e * 5 + bucket * 3) % eventPalette.length]);
+      } else if (isWC) {
         if (bucket === 0) tempColor.copy(homePriCol);
         else if (bucket === 1) tempColor.copy(homeSecCol);
         else if (bucket === 2) tempColor.copy(e % 7 === 0 ? wcGoldCol : whiteCol);
@@ -8675,45 +8759,55 @@ export function buildStadiumWebGLScene(
       const sLocal = standingExtra.seatToScarf[e];
       if (sLocal >= 0) {
         const sGlobal = layout.scarfCount + sLocal;
-        occupiedScarfIndices[occupiedScarfCount++] = sGlobal;
-        if (isWC) {
-          scarfMesh.setColorAt(
-            sGlobal,
-            sGlobal % 5 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
-          );
-        } else if (isLegendMode) {
-          scarfMesh.setColorAt(
-            sGlobal,
-            sGlobal % 2 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
-          );
+        if (nonMatchdayEvent) {
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          scarfMesh.setMatrixAt(sGlobal, dummy.matrix);
         } else {
-          scarfMesh.setColorAt(sGlobal, bucket % 2 === 0 ? homePriCol : homeSecCol);
+          occupiedScarfIndices[occupiedScarfCount++] = sGlobal;
+          if (isWC) {
+            scarfMesh.setColorAt(
+              sGlobal,
+              sGlobal % 5 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
+            );
+          } else if (isLegendMode) {
+            scarfMesh.setColorAt(
+              sGlobal,
+              sGlobal % 2 === 0 ? wcGoldCol : bucket % 2 === 0 ? homePriCol : homeSecCol
+            );
+          } else {
+            scarfMesh.setColorAt(sGlobal, bucket % 2 === 0 ? homePriCol : homeSecCol);
+          }
+          dummy.position.set(
+            standingExtra.x[e],
+            standingExtra.y[e] + standingCurvaMetrics.scarfOffsetY + hJitter,
+            standingExtra.z[e]
+          );
+          dummy.rotation.set(0, standingExtra.rotY[e], 0);
+          dummy.scale.set(1, 1, 1);
+          dummy.updateMatrix();
+          scarfMesh.setMatrixAt(sGlobal, dummy.matrix);
         }
-        dummy.position.set(
-          standingExtra.x[e],
-          standingExtra.y[e] + standingCurvaMetrics.scarfOffsetY + hJitter,
-          standingExtra.z[e]
-        );
-        dummy.rotation.set(0, standingExtra.rotY[e], 0);
-        dummy.scale.set(1, 1, 1);
-        dummy.updateMatrix();
-        scarfMesh.setMatrixAt(sGlobal, dummy.matrix);
       }
     }
 
     // Extra dense standing-terrace Away Curva supporters (active dynamically per country, tier & visiting club)
     for (let ae = 0; ae < awayStandingExtra.count; ae++) {
       const mIdx = awayExtraOffset + ae;
-      const occ = isAwayStandingExtraOccupied(
-        layout,
-        ae,
-        state.seatProfile,
-        state.emptyBowl,
-        currentAwayCurvaProfile,
-        spreadSeed,
-        isWC,
-        rareType
-      );
+      const blockedByStage =
+        Boolean(nonMatchdayEvent) || (excludeBehindX !== null && awayStandingExtra.x[ae] < excludeBehindX);
+      const occ =
+        !blockedByStage &&
+        isAwayStandingExtraOccupied(
+          layout,
+          ae,
+          state.seatProfile,
+          state.emptyBowl,
+          currentAwayCurvaProfile,
+          spreadSeed,
+          isWC,
+          rareType
+        );
       occupiedFlags[mIdx] = occ ? 1 : 0;
 
       if (!occ) {
@@ -9776,6 +9870,7 @@ export function buildStadiumWebGLScene(
       ballZ?: number;
       rareStadiumEvent?: ActiveRareStadiumEvent | null;
       weather?: MatchdayWeatherType;
+      nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null;
     }
   ) => {
     const isCommercialLightShow = isCommercializedGoalLightShowAllowed(
@@ -9788,6 +9883,7 @@ export function buildStadiumWebGLScene(
     }
 
     const rareType = opts.rareStadiumEvent?.type ?? null;
+    const isNonMatchday = Boolean(opts.nonMatchdayEvent);
     const isStadiumBan = rareType === 'stadium_ban';
     const isUltraStrike = rareType === 'ultra_strike';
     const isLegendMode = rareType === 'club_legend_testimonial';
@@ -9811,8 +9907,9 @@ export function buildStadiumWebGLScene(
       : null;
     const isHomeGoal = effectiveGoalSide === 'home';
     const isAwayGoal = effectiveGoalSide === 'away';
-    const isUltrasPolicy = opts.stadiumPolicy === 'ultras' && !isUltraStrike && !isStadiumBan;
+    const isUltrasPolicy = !isNonMatchday && opts.stadiumPolicy === 'ultras' && !isUltraStrike && !isStadiumBan;
     const showCrowdFx =
+      !isNonMatchday &&
       !opts.emptyBowl &&
       !isStadiumBan &&
       opts.isMatchdayActive &&
@@ -9830,7 +9927,7 @@ export function buildStadiumWebGLScene(
     const blueprintBackFlags = (policyGroups.ultras.userData as Record<string, unknown>)
       .blueprintBackFlags as THREE.Group | undefined;
     if (blueprintBackFlags) {
-      blueprintBackFlags.visible = !showCrowdFx && !isUltraStrike && !isStadiumBan;
+      blueprintBackFlags.visible = !isNonMatchday && !showCrowdFx && !isUltraStrike && !isStadiumBan;
     }
     const animateTwoStickBanners = (policyGroups.ultras.userData as Record<string, unknown>)
       .animateTwoStickBanners as
@@ -11296,6 +11393,8 @@ export function buildStadiumWebGLScene(
     shotArcLine,
     homeGoalNet: homeGoalAsm.netBox,
     awayGoalNet: awayGoalAsm.netBox,
+    pitchMesh,
+    footballPitchProps,
     playerTunnelGroup,
     mowerGroup,
     updateCrowdInPlace,

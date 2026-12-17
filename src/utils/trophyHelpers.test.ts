@@ -26,8 +26,8 @@ describe('Trophy & Competition Logo Helpers', () => {
     expect(getTrophyImage('reg')).toBe('');
   });
 
-  it('resolves real competition URLs when Mod ON and clean non-copyrighted SVG fallbacks when Mod OFF across all 34 countries', () => {
-    expect(ALL_34_COUNTRIES.length).toBe(34);
+  it('resolves real competition URLs when Mod ON and clean non-copyrighted SVG fallbacks when Mod OFF across all 36 countries', () => {
+    expect(ALL_34_COUNTRIES.length).toBe(36);
 
     for (const country of ALL_34_COUNTRIES) {
       // Tier 1 League

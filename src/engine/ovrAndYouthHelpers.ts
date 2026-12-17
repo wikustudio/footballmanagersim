@@ -1,6 +1,11 @@
 import { GameState } from '../types';
 import { getLeagueInfo, isTacticalSynergy, TACTICS } from '../data/gameConstants';
 import { getRareStadiumEventOvrModifier } from './rareStadiumEventEngine';
+import {
+  computeSmartCoachTenureMod,
+  evaluateFixtureCongestion,
+  evaluateSquadAgeProfile,
+} from './macroRealismEngine';
 
 export type OvrHistoryEntry = {
   year: number;
@@ -152,6 +157,8 @@ export interface MatchdayOvrBreakdown {
   isSurveillance: boolean;
   stalePenalty: number;
   rareStadiumEventMod: number;
+  squadAgeMod: number;
+  congestionMod: number;
   tacticalNetMod: number;
   effectiveMatchdayOvr: number;
 }
@@ -181,6 +188,13 @@ export function computeMatchdayOvrBreakdown(
     leagueMetaTactic?: string;
     stadiumPolicy?: GameState['stadiumPolicy'];
     activeRareStadiumEvent?: GameState['activeRareStadiumEvent'];
+    squadAvgAge?: number;
+    euroStatus?: GameState['euroStatus'];
+    executiveStaff?: GameState['executiveStaff'];
+    trophyDrought?: number;
+    regTransfersThisSeason?: number;
+    keyTransfersThisSeason?: number;
+    academyCallUpsThisSeason?: number;
   }
 ): MatchdayOvrBreakdown {
   const baseOvr =
@@ -227,12 +241,20 @@ export function computeMatchdayOvrBreakdown(
 
   const caretakerPenalty = !state.currentCoach ? -4 : 0;
   const bounceMod = state.currentCoach && state.hasNewManagerBounce ? 2 : 0;
-  const tenureMod =
-    state.currentCoach &&
-    (state.coachTenure || 0) >= 3 &&
-    state.currentCoach?.strength !== 'Continental Legend'
-      ? -1
-      : 0;
+  const tenureMod = state.currentCoach
+    ? computeSmartCoachTenureMod({
+        coachTenure: state.coachTenure,
+        coachStrength: state.currentCoach.strength,
+        morale: state.club?.morale,
+        trophyDrought: state.trophyDrought,
+        isStaleTactic: isStale,
+        squadAvgAge: state.squadAvgAge,
+        freshSigningsCount:
+          (state.regTransfersThisSeason || 0) +
+          (state.keyTransfersThisSeason || 0) +
+          (state.academyCallUpsThisSeason || 0),
+      })
+    : 0;
 
   const currentMorale = state.club?.morale ?? 100;
   const moraleMod = currentMorale >= 85 ? 1.0 : currentMorale < 45 ? -1.5 : 0;
@@ -281,6 +303,26 @@ export function computeMatchdayOvrBreakdown(
     stadiumPolicy: state.stadiumPolicy,
   });
 
+  // Only activate squad age & fixture congestion modifiers when squadAvgAge is explicitly tracked on state
+  // (keeps minimal unit-test fixtures that omit squadAvgAge 100% deterministic)
+  const squadAgeMod =
+    typeof state.squadAvgAge === 'number'
+      ? evaluateSquadAgeProfile(state.squadAvgAge).matchdayOvrMod
+      : 0;
+
+  const activeFronts = 2 + (state.euroStatus ? 1 : 0);
+  const congestionMod =
+    typeof state.squadAvgAge === 'number'
+      ? evaluateFixtureCongestion({
+          activeFronts,
+          tactic: currentTactic,
+          squadSize: state.club?.squadSize ?? 24,
+          medicalLevel: state.club?.medicalLevel ?? 1,
+          squadAvgAge: state.squadAvgAge,
+          cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+        }).ovrPenalty
+      : 0;
+
   const rawTacticalNetMod =
     synergyGain +
     (hasMastermind ? 2 : 0) +
@@ -293,7 +335,9 @@ export function computeMatchdayOvrBreakdown(
     mediaPressurePenalty +
     leagueMetaMod +
     tacticBonus +
-    rareStadiumEventMod -
+    rareStadiumEventMod +
+    squadAgeMod +
+    congestionMod -
     stalePenalty;
 
   const tacticalNetMod = Math.round(rawTacticalNetMod * 10) / 10;
@@ -321,6 +365,8 @@ export function computeMatchdayOvrBreakdown(
     isSurveillance,
     stalePenalty,
     rareStadiumEventMod,
+    squadAgeMod,
+    congestionMod,
     tacticalNetMod,
     effectiveMatchdayOvr,
   };

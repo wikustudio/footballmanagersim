@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { GameState, Language } from '../types';
 import { t } from '../data/translations';
 import { getLeagueScaledVal, formatMoney } from '../data/gameConstants';
+import { getMidSeasonCalendarLabels } from '../engine/macroRealismEngine';
 
 interface WinterCampModalProps {
   state: GameState;
@@ -25,6 +26,7 @@ export const WinterCampModal: React.FC<WinterCampModalProps> = ({
 }) => {
   const tier = state.club.tier;
   const country = state.club.country || 'GER';
+  const calLabels = getMidSeasonCalendarLabels(country);
   
   const costSpain = getLeagueScaledVal(tier, 9000, country);
   const costDubai = getLeagueScaledVal(tier, 25000, country);
@@ -51,9 +53,9 @@ export const WinterCampModal: React.FC<WinterCampModalProps> = ({
         <div className="p-5 sm:p-6 border-b border-[#E6E3DC] bg-[#FAF9F6] flex justify-between items-center shrink-0">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 mb-0.5">
-              {t(lang, 'Mid-Season Preparation', 'Rückrunden-Vorbereitung')}
+              {t(lang, calLabels.campSubtitle, 'Rückrunden-Vorbereitung')}
             </div>
-            <h2 className="text-xl font-bold text-[#18191F] tracking-tight">{t(lang, 'Winter Training Camp', 'Winter-Trainingslager')}</h2>
+            <h2 className="text-xl font-bold text-[#18191F] tracking-tight">{t(lang, calLabels.campTitle, 'Trainingslager')}</h2>
           </div>
           <button onClick={onClose} aria-label="Close" className="w-8 h-8 rounded-full bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] flex items-center justify-center text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer">
             <i className="fas fa-times text-xs"></i>
@@ -73,7 +75,7 @@ export const WinterCampModal: React.FC<WinterCampModalProps> = ({
           {isAlreadyDone && (
             <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-xs text-emerald-800 font-semibold flex items-center gap-2">
               <i className="fa-solid fa-circle-check text-emerald-700"></i>
-              <span>Winter training camp has already been completed this season.</span>
+              <span>{calLabels.campTitle} has already been completed this season.</span>
             </div>
           )}
 

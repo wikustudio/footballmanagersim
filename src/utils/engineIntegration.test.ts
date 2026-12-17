@@ -1602,7 +1602,7 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const { COUNTRIES, BASE_GAME_COUNTRIES, MOD_ONLY_COUNTRIES } = await import('../data/gameConstants');
     
     // Check that MOD_ONLY_COUNTRIES matches all newly added countries
-    const expectedModOnly = ['DEN', 'NOR', 'SWE', 'IDN', 'IND', 'SVK', 'PER', 'KOR', 'BOL', 'PAR', 'CHI', 'CRO', 'GRE'];
+    const expectedModOnly = ['DEN', 'NOR', 'SWE', 'IDN', 'IND', 'SVK', 'PER', 'KOR', 'BOL', 'PAR', 'CHI', 'CRO', 'GRE', 'NED', 'BEL'];
     expect(MOD_ONLY_COUNTRIES).toEqual(expectedModOnly);
 
     // Check that BASE_GAME_COUNTRIES has exactly 21 countries
@@ -1634,7 +1634,7 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const { NATIONAL_TEAMS, getNationalCoachCandidates } = await import('../engine/internationalEngine');
 
     // 1. Continental Competition Verification
-    const uefaExp = ['DEN', 'NOR', 'SWE', 'SVK', 'CRO', 'GRE'];
+    const uefaExp = ['DEN', 'NOR', 'SWE', 'SVK', 'CRO', 'GRE', 'NED', 'BEL'];
     for (const c of uefaExp) {
       expect(getRegion(c)).toBe('UEFA');
       expect(UEFA_COUNTRIES).toContain(c);

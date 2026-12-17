@@ -2,6 +2,7 @@ import { Club, UniverseMovement } from '../types';
 import { getMaxTier, isReserveClub, getLeagueInfo, getMinAllowedTierForReserve, normalizeCountryCode, isCanadianMLSClub, getDomesticCupInfo } from '../data/gameConstants';
 import { CONMEBOL_COUNTRIES, CONCACAF_COUNTRIES, AFC_COUNTRIES, UEFA_COUNTRIES, getContinentalCupNames } from '../utils/regionHelpers';
 import { buildSeasonArchetypeCurve, deriveWdLFromPts, deterministicHash, SeasonArchetype } from './standingsEngine';
+import { isClosedTopFlight } from './macroRealismEngine';
 
 export { getMinAllowedTierForReserve };
 
@@ -368,6 +369,7 @@ function* simulateAiLeaguesGen(
       (c) =>
         c.id !== userClubId &&
         (c.country || 'GER') !== 'ECU' &&
+        !isClosedTopFlight(c.country || 'GER', 1) &&
         getMaxTier(c.country || 'GER', updated) > 1 &&
         c.tier === 1 &&
         (c.baseOvr >= 78 || topHeavyweightNames.has(c.name)) &&
@@ -861,6 +863,8 @@ function* simulateAiLeaguesGen(
 
     // Step 2: Strictly enforce closed-loop, capacity-preserving promotion & relegation
     for (let tier = 1; tier < maxTier; tier++) {
+      // Closed franchise top flights (e.g., MLS USA Tier 1) do not relegate into or promote from Tier 2
+      if (isClosedTopFlight(country, tier)) continue;
       const upperTable = tierTables.get(tier);
       const lowerTable = tierTables.get(tier + 1);
 

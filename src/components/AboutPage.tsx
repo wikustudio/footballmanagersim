@@ -60,7 +60,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
           <i className="fa-solid fa-compass text-sky-700"></i>
           <span>{isDe ? 'Kompendium & Spielmechaniken' : 'Rulebook & Game Mechanics'}</span>
           <span className="text-[#9A9890]">·</span>
-          <span className="text-[#6B7280] tabular-nums">v3.4</span>
+          <span className="text-[#6B7280] tabular-nums">v3.5</span>
         </div>
 
         <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-[#18191F] tracking-tight leading-[1.1] mb-5">
@@ -118,21 +118,119 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
       {/* Main Bento Grid */}
       <div className="space-y-6">
-        {/* v3.4 Spotlight Bento Box */}
+        {/* v3.5 Spotlight Bento Box */}
         {(activeSection === 'all' || activeSection === 'updates') && (
-          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden" data-testid="about-v34-spotlight">
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden" data-testid="about-v35-spotlight">
             <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
               <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
                 <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-xl">
-                  v3.4 Spotlight
+                  v3.5 Spotlight
                 </span>
                 <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight leading-snug">
-                  Competition Broadcast Branding, Capo-Led 3D Crowds &amp; Dynamic AI Leagues
+                  Benelux Mod Leagues, 3D Arena Showcases &amp; Matchday Realism
                 </h2>
               </div>
               <span className="shrink-0 whitespace-nowrap text-xs text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-1 rounded-full font-bold flex items-center gap-1.5">
                 <i className="fa-solid fa-sparkles text-amber-600"></i>
                 <span>Latest Release</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {/* 1. Netherlands & Belgium Tiers 1–3 (CR27 Mod) */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-sm mb-3 border border-sky-200">
+                    <i className="fa-solid fa-earth-europe"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Netherlands &amp; Belgium Tiers 1–3
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    CR27 Community Mod now adds 108 Dutch and Belgian clubs across Eredivisie, Jupiler Pro League, and Tiers 2–3—with real crests, kits, curated 3D grounds, KNVB Beker &amp; Croky Cup, and full UEFA CL/EL/ECL integration.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-sky-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>108 Clubs, Real Cups &amp; UEFA</span>
+                </div>
+              </div>
+
+              {/* 2. Interactive 3D Non-Matchday Arena Showcases */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-700 flex items-center justify-center text-sm mb-3 border border-purple-200">
+                    <i className="fa-solid fa-music"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    3D Non-Matchday Arena Events
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Host Global Stadium Concerts (with unobstructed sightlines and zero behind-stage seats), 100-yard NFL Showcases, or Esports Finals with center jumbotrons—each previewed live in your club&apos;s own 3D venue.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-purple-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Concert, NFL &amp; Esports 3D Views</span>
+                </div>
+              </div>
+
+              {/* 3. City-Scaled Away Support & Match Realism */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm mb-3 border border-emerald-200">
+                    <i className="fa-solid fa-people-group"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    City-Scaled Away Ends &amp; Realism
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    Metropolitan catchment population now drives away fan turnout across every nation, packing Tier 1 away sections for major clubs alongside realistic football rules, transfer economics, and European qualification math.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-emerald-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Packed Tier 1 Away Support</span>
+                </div>
+              </div>
+
+              {/* 4. Decision Bell & 3D Stadium Detail Craft */}
+              <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-sm mb-3 border border-amber-200">
+                    <i className="fa-solid fa-bell"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    Action Bell &amp; 3D Venue Craft
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed mb-3">
+                    The boardroom update bell now tracks every open managerial decision—from contracts and youth intake to arena bookings and sponsors—paired with clean oval stadium embankments and stripped-back event venues.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-amber-800 pt-2.5 border-t border-[#E6E3DC] flex items-center gap-1.5">
+                  <i className="fa-solid fa-check text-emerald-600"></i>
+                  <span>Zero Missed Decisions &amp; Clean 3D</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* v3.4 Historical Archive Bento Box */}
+        {activeSection === 'updates' && (
+          <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm transition-all relative overflow-hidden" data-testid="about-v34-archive">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+              <div className="flex flex-col items-start sm:flex-row sm:items-center gap-2 sm:gap-3">
+                <span className="shrink-0 whitespace-nowrap text-[10px] font-bold uppercase tracking-widest text-[#4B5563] bg-[#F5F4F0] border border-[#E6E3DC] px-2.5 py-1 rounded-xl">
+                  v3.4 Archive
+                </span>
+                <h2 className="text-lg sm:text-xl font-extrabold text-[#18191F] tracking-tight leading-snug">
+                  Competition Broadcast Branding, Capo-Led 3D Crowds &amp; Dynamic AI Leagues
+                </h2>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-xs text-[#6B7280] font-semibold flex items-center gap-1.5">
+                <i className="fa-solid fa-clock-rotate-left text-[#9A9890]"></i>
+                <span>Archived Milestone</span>
               </span>
             </div>
 

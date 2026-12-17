@@ -1318,6 +1318,76 @@ export const BROADCAST_NETWORKS: Record<string, BroadcastNetwork> = {
     renderType: 'cosmote',
   },
 
+  // --- Netherlands ---
+  espn_nl: {
+    id: 'espn_nl',
+    name: 'ESPN Netherlands',
+    shortName: 'ESPN NL',
+    tagline: 'EREDIVISIE',
+    accentColor: '#cc0000',
+    textColor: '#ffffff',
+    badgeBg: 'bg-gradient-to-r from-red-950/90 via-orange-950/70 to-red-950/90',
+    borderColor: 'border-orange-400/40',
+    renderType: 'espn',
+  },
+  espn_nl_t2: {
+    id: 'espn_nl_t2',
+    name: 'ESPN Netherlands',
+    shortName: 'ESPN NL',
+    tagline: 'KEUKEN KAMPIOEN DIVISIE',
+    accentColor: '#cc0000',
+    textColor: '#ffffff',
+    badgeBg: 'bg-gradient-to-r from-red-950/90 via-blue-950/70 to-red-950/90',
+    borderColor: 'border-sky-400/40',
+    renderType: 'espn',
+  },
+  espn_nl_cup: {
+    id: 'espn_nl_cup',
+    name: 'ESPN Netherlands',
+    shortName: 'ESPN NL',
+    tagline: 'KNVB BEKER',
+    accentColor: '#ea580c',
+    textColor: '#ffffff',
+    badgeBg: 'bg-gradient-to-r from-orange-950/90 via-zinc-900/90 to-red-950/90',
+    borderColor: 'border-orange-400/50',
+    renderType: 'espn',
+  },
+
+  // --- Belgium ---
+  dazn_bel: {
+    id: 'dazn_bel',
+    name: 'DAZN Belgium',
+    shortName: 'DAZN PRO',
+    tagline: 'JUPILER PRO LEAGUE',
+    accentColor: '#f7ff14',
+    textColor: '#000000',
+    badgeBg: 'bg-gradient-to-r from-zinc-950/95 via-red-950/60 to-zinc-950/95',
+    borderColor: 'border-yellow-400/40',
+    renderType: 'dazn',
+  },
+  dazn_bel_t2: {
+    id: 'dazn_bel_t2',
+    name: 'DAZN Belgium',
+    shortName: 'DAZN PRO',
+    tagline: 'CHALLENGER PRO LEAGUE',
+    accentColor: '#f7ff14',
+    textColor: '#000000',
+    badgeBg: 'bg-gradient-to-r from-zinc-950/95 via-amber-950/60 to-zinc-950/95',
+    borderColor: 'border-amber-400/40',
+    renderType: 'dazn',
+  },
+  dazn_bel_cup: {
+    id: 'dazn_bel_cup',
+    name: 'DAZN Belgium',
+    shortName: 'DAZN PRO',
+    tagline: 'CROKY CUP',
+    accentColor: '#facc15',
+    textColor: '#000000',
+    badgeBg: 'bg-gradient-to-r from-red-950/90 via-zinc-950/90 to-amber-950/70',
+    borderColor: 'border-amber-400/50',
+    renderType: 'dazn',
+  },
+
   // --- Generic / Grassroots ---
   goal_tv: {
     id: 'goal_tv',
@@ -1334,7 +1404,7 @@ export const BROADCAST_NETWORKS: Record<string, BroadcastNetwork> = {
 
 export const KNOWN_BASE_COUNTRIES = [
   'GER', 'ENG', 'SCO', 'WAL', 'ESP', 'ITA', 'FRA', 'POR', 'AUT', 'SUI',
-  'POL', 'TUR', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK',
+  'POL', 'TUR', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK', 'NED', 'BEL',
   'USA', 'CAN', 'MEX', 'BRA', 'ARG', 'COL', 'ECU', 'PER', 'BOL', 'PAR', 'CHI',
   'JPN', 'KOR', 'AUS', 'IND', 'IDN'
 ];
@@ -1530,6 +1600,8 @@ export const getBroadcastNetwork = (
     if (code === 'SVK') return BROADCAST_NETWORKS.voyo_svk;
     if (code === 'SUI') return BROADCAST_NETWORKS.blue_sport;
     if (code === 'AUT') return BROADCAST_NETWORKS.sky_austria;
+    if (code === 'NED') return BROADCAST_NETWORKS.espn_nl;
+    if (code === 'BEL') return BROADCAST_NETWORKS.dazn_bel;
     return BROADCAST_NETWORKS.dazn;
   }
 
@@ -1590,6 +1662,8 @@ export const getBroadcastNetwork = (
     if (code === 'KOR') return BROADCAST_NETWORKS.coupang_play_k1;
     if (code === 'IND') return BROADCAST_NETWORKS.sony_sports;
     if (code === 'IDN') return BROADCAST_NETWORKS.indosiar_liga1;
+    if (code === 'NED') return BROADCAST_NETWORKS.espn_nl;
+    if (code === 'BEL') return BROADCAST_NETWORKS.dazn_bel;
     return BROADCAST_NETWORKS.dazn;
   }
 
@@ -1623,6 +1697,8 @@ export const getBroadcastNetwork = (
       normComp.includes('hrvatski') ||
       normComp.includes('kypello') ||
       normComp.includes('piala') ||
+      normComp.includes('beker') ||
+      normComp.includes('croky') ||
       normComp.includes('super cup') ||
       normComp.includes('cup'));
 
@@ -1732,6 +1808,8 @@ export const getBroadcastNetwork = (
     if (code === 'GRE') return BROADCAST_NETWORKS.cosmote_sport_cup;
     if (code === 'IDN') return BROADCAST_NETWORKS.indosiar_cup;
     if (code === 'IND') return BROADCAST_NETWORKS.sony_super_cup;
+    if (code === 'NED') return BROADCAST_NETWORKS.espn_nl_cup;
+    if (code === 'BEL') return BROADCAST_NETWORKS.dazn_bel_cup;
 
     if (!KNOWN_BASE_COUNTRIES.includes(code)) {
       return generateProceduralModNetwork(code, tier, true);
@@ -1869,6 +1947,14 @@ export const getBroadcastNetwork = (
 
     case 'IND':
       return effectiveTier === 2 ? BROADCAST_NETWORKS.sony_sports : BROADCAST_NETWORKS.jio_cinema_isl;
+
+    case 'NED':
+      if (effectiveTier >= 3) return BROADCAST_NETWORKS.goal_tv;
+      return effectiveTier === 2 ? BROADCAST_NETWORKS.espn_nl_t2 : BROADCAST_NETWORKS.espn_nl;
+
+    case 'BEL':
+      if (effectiveTier >= 3) return BROADCAST_NETWORKS.goal_tv;
+      return effectiveTier === 2 ? BROADCAST_NETWORKS.dazn_bel_t2 : BROADCAST_NETWORKS.dazn_bel;
 
     default:
       if (!KNOWN_BASE_COUNTRIES.includes(code)) {

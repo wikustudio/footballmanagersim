@@ -30,11 +30,11 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
     // Domestic & continental trophyHistory unshift
     expect(appSrc).toContain('state.trophyHistory.unshift({ year: completedSeasonYear, clubName: state.club.name, name: cup.nameEn, logo: state.club.logo, color: state.club.color });');
 
-    // Global Club Cup (CWC) cupRunResults push
-    expect(appSrc).toContain("state.cupRunResults.push({ year: completedSeasonYear, id: 'cwc', nameEn: 'Global Club Cup', nameDe: 'Global Club Cup', ...cwcResult });");
+    // Global Club Cup (CWC / Intercontinental Cup) cupRunResults push
+    expect(appSrc).toContain("state.cupRunResults.push({ year: completedSeasonYear, id: 'cwc', nameEn: cwcDisplayName, nameDe: cwcDisplayName, ...cwcResult });");
 
     // Global Club Cup trophyHistory unshift
-    expect(appSrc).toContain("state.trophyHistory.unshift({ year: completedSeasonYear, clubName: state.club.name, name: 'Global Club Cup', logo: state.club.logo, color: state.club.color });");
+    expect(appSrc).toContain('state.trophyHistory.unshift({ year: completedSeasonYear, clubName: state.club.name, name: trophyName, logo: state.club.logo, color: state.club.color });');
   });
 
   it('ensures Cross-Tier Playoff data generation assigns relegation-tier stats and DecisionDayModal renders direct Matchup Card', () => {

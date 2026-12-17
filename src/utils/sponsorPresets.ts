@@ -52,17 +52,58 @@ export const PRESET_LOGO_MAP: Record<string, string> = PRESET_LOGOS.reduce((acc,
   return acc;
 }, {} as Record<string, string>);
 
+const SAFE_RASTER_DATA_URI_RE = /^data:image\/(?:png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=]+$/i;
+const MAX_RASTER_DATA_URI_LEN = 180_000;
+
+export function isSafeHttpLogoUrl(input: string): string | null {
+  try {
+    const parsed = new URL(input);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (!parsed.hostname) return null;
+    return parsed.toString();
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Resolves a logo string. If it's a preset key (e.g. "preset:tactics-lab"), returns the SVG data URL.
+ * Resolves a logo string safely.
+ * Permits only known preset IDs, validated HTTP(S) URLs, local /assets/ paths,
+ * or bounded raster base64 data URIs (blocks javascript:, data:text/html, and untrusted SVG scripts).
  */
 export function resolveLogoUrl(input: string | undefined | null): string {
-  if (!input) return PRESET_LOGOS[0].url;
+  if (!input || typeof input !== 'string') return PRESET_LOGOS[0].url;
   const trimmed = input.trim();
+  if (!trimmed) return PRESET_LOGOS[0].url;
+
   if (trimmed.startsWith('preset:')) {
-    const id = trimmed.replace('preset:', '');
+    const id = trimmed.slice('preset:'.length);
     return PRESET_LOGO_MAP[id] || PRESET_LOGOS[0].url;
   }
-  return trimmed || PRESET_LOGOS[0].url;
+
+  // Allow exact matches against our built-in safe preset SVG data URIs or preset IDs
+  const matchedPreset = PRESET_LOGOS.find((p) => p.url === trimmed || p.id === trimmed);
+  if (matchedPreset) {
+    return matchedPreset.url;
+  }
+
+  // Allow local static asset paths (no protocol-relative // or traversal ..)
+  if (trimmed.startsWith('/assets/') && !trimmed.includes('..') && !/[\r\n\s<>]/.test(trimmed)) {
+    return trimmed;
+  }
+
+  // Allow validated HTTP(S) URLs
+  if (/^https?:\/\//i.test(trimmed)) {
+    const safeHttp = isSafeHttpLogoUrl(trimmed);
+    if (safeHttp) return safeHttp;
+  }
+
+  // Allow bounded raster image data URIs only (never SVG or HTML)
+  if (trimmed.length <= MAX_RASTER_DATA_URI_LEN && SAFE_RASTER_DATA_URI_RE.test(trimmed)) {
+    return trimmed;
+  }
+
+  return PRESET_LOGOS[0].url;
 }
 
 /**
@@ -70,14 +111,23 @@ export function resolveLogoUrl(input: string | undefined | null): string {
  * If it matches a preset SVG, it returns 'preset:<id>' (e.g. 'preset:tactics-lab').
  */
 export function encodeSafeLogoForMetadata(logoUrl: string | undefined | null): string {
-  if (!logoUrl) return '';
+  if (!logoUrl || typeof logoUrl !== 'string') return '';
   const trimmed = logoUrl.trim();
-  const foundPreset = PRESET_LOGOS.find(p => p.url === trimmed || p.id === trimmed);
+  if (!trimmed) return '';
+  if (trimmed.startsWith('preset:')) {
+    const id = trimmed.slice('preset:'.length);
+    return PRESET_LOGO_MAP[id] ? `preset:${id}` : '';
+  }
+  const foundPreset = PRESET_LOGOS.find((p) => p.url === trimmed || p.id === trimmed);
   if (foundPreset) {
     return `preset:${foundPreset.id}`;
   }
   if (trimmed.length > 450) {
     return '';
   }
-  return trimmed;
+  if (trimmed.startsWith('/assets/') && !trimmed.includes('..') && !/[\r\n\s<>]/.test(trimmed)) {
+    return trimmed;
+  }
+  const safeHttp = isSafeHttpLogoUrl(trimmed);
+  return safeHttp && safeHttp.length <= 450 ? safeHttp : '';
 }

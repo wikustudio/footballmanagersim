@@ -13,7 +13,12 @@ dotenv.config();
 import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { validateSponsorContent, sanitizeExternalHttpUrl } from './src/utils/sponsorModeration.ts';
-import { encodeSafeLogoForMetadata, resolveLogoUrl } from './src/utils/sponsorPresets.ts';
+import { encodeSafeLogoForMetadata, isSafeHttpLogoUrl, resolveLogoUrl } from './src/utils/sponsorPresets.ts';
+
+const ALLOWED_PAID_PACKAGES = new Set(['30_days', '90_days', '1_year', '1_day', '1_week', '1_month']);
+const STRICT_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+const stripHeaderBreaks = (val: unknown, maxLen: number): string =>
+  String(val ?? '').replace(/[\r\n]+/g, ' ').trim().slice(0, maxLen);
 
 function resolveSafeClientOrigin(req: express.Request, requestedOrigin?: unknown): string {
   const reqHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().toLowerCase();
@@ -105,6 +110,13 @@ async function startServer() {
     legacyHeaders: false,
     message: { error: 'Too many feedback submissions. Please try again shortly.' },
   });
+  const summaryApiLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many career summary requests. Please wait a moment.' },
+  });
 
   // Stripe webhook requires raw body for signature verification
   app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -153,14 +165,18 @@ async function startServer() {
       const metadata = session.metadata || {};
       const { brandName, logoUrl, linkUrl, packageType, tagline } = metadata;
 
-      if (brandName && packageType && supabaseServer) {
-        const moderation = validateSponsorContent({ brandName, tagline, linkUrl });
+      const safePackageType = ALLOWED_PAID_PACKAGES.has(String(packageType || '')) ? String(packageType) : '30_days';
+      const safeBrandName = stripHeaderBreaks(brandName, 80);
+      const safeTagline = stripHeaderBreaks(tagline || safeBrandName, 140);
+
+      if (safeBrandName && supabaseServer) {
+        const moderation = validateSponsorContent({ brandName: safeBrandName, tagline: safeTagline, linkUrl });
         if (!moderation.isValid) {
           console.warn(`[Stripe Webhook] Blocked prohibited content: ${moderation.reason}`);
           return res.json({ received: true, blocked: true, reason: moderation.reason });
         }
 
-        const durationDays = packageType === '1_year' || packageType === '1_month' ? 365 : (packageType === '90_days' || packageType === '1_week') ? 90 : 30;
+        const durationDays = safePackageType === '1_year' || safePackageType === '1_month' ? 365 : (safePackageType === '90_days' || safePackageType === '1_week') ? 90 : 30;
         const now = new Date();
         const expiresAt = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
         const resolvedLogo = resolveLogoUrl(logoUrl);
@@ -171,7 +187,7 @@ async function startServer() {
           const { data: existing } = await supabaseServer
             .from('press_sponsors')
             .select('id')
-            .eq('brand_name', brandName)
+            .ilike('brand_name', safeBrandName)
             .eq('is_active', true)
             .gt('expires_at', now.toISOString())
             .limit(1);
@@ -182,25 +198,25 @@ async function startServer() {
               .update({
                 logo_url: resolvedLogo,
                 link_url: normalizedWebhookLink,
-                package_type: packageType,
-                tagline: tagline || brandName,
+                package_type: safePackageType,
+                tagline: safeTagline,
                 expires_at: expiresAt.toISOString(),
                 is_active: true
               })
               .eq('id', existing[0].id);
-            console.log(`[Stripe Webhook] Refreshed active sponsor: ${brandName} (${packageType})`);
+            console.log(`[Stripe Webhook] Refreshed active sponsor: ${safeBrandName} (${safePackageType})`);
           } else {
             await supabaseServer.from('press_sponsors').insert({
-              brand_name: brandName,
+              brand_name: safeBrandName,
               logo_url: resolvedLogo,
               link_url: normalizedWebhookLink,
-              package_type: packageType,
-              tagline: tagline || brandName,
+              package_type: safePackageType,
+              tagline: safeTagline,
               starts_at: now.toISOString(),
               expires_at: expiresAt.toISOString(),
               is_active: true,
             });
-            console.log(`[Stripe Webhook] Successfully recorded sponsor: ${brandName} (${packageType})`);
+            console.log(`[Stripe Webhook] Successfully recorded sponsor: ${safeBrandName} (${safePackageType})`);
           }
         } catch (dbErr) {
           console.error('[Stripe Webhook] Error writing sponsor to Supabase:', dbErr);
@@ -249,8 +265,18 @@ async function startServer() {
       if (!brandName || !linkUrl) {
         return res.status(400).json({ error: 'brandName and linkUrl are required' });
       }
+      if (packageType !== 'free_48h' && !ALLOWED_PAID_PACKAGES.has(String(packageType))) {
+        return res.status(400).json({ error: 'Invalid sponsorship package selected' });
+      }
 
-      const moderation = validateSponsorContent({ brandName, tagline, linkUrl });
+      const safeBrandName = stripHeaderBreaks(brandName, 80);
+      const safeTagline = stripHeaderBreaks(tagline || safeBrandName, 140);
+      const safeLinkUrl = sanitizeExternalHttpUrl(linkUrl);
+      if (!safeBrandName || !safeLinkUrl) {
+        return res.status(400).json({ error: 'Please enter a valid brand name and external http(s) URL' });
+      }
+
+      const moderation = validateSponsorContent({ brandName: safeBrandName, tagline: safeTagline, linkUrl: safeLinkUrl });
       if (!moderation.isValid) {
         return res.status(400).json({ error: moderation.reason });
       }
@@ -258,10 +284,15 @@ async function startServer() {
       if (supabaseServer) {
         const nowIso = new Date().toISOString();
         const cap = await getUniqueActiveSponsorCapacity(nowIso);
-        const normBrand = String(brandName || '').toLowerCase().trim();
+        const normBrand = safeBrandName.toLowerCase().trim();
         if (cap) {
           if (packageType === 'free_48h') {
-            if (!cap.uniqueFree.has(normBrand) && cap.uniqueFree.size >= 2) {
+            if (cap.uniquePaid.has(normBrand) || cap.uniqueFree.has(normBrand)) {
+              return res.status(409).json({
+                error: 'An active sponsor slot already exists for this brand.'
+              });
+            }
+            if (cap.uniqueFree.size >= 2) {
               return res.status(409).json({
                 error: 'Community Spotlight (48h free trial) slots are currently at full capacity (2/2 active slots). Please wait for a trial slot to expire or choose an Official Partner package.'
               });
@@ -289,20 +320,21 @@ async function startServer() {
 
       const selectedPkg = packages[packageType] || packages['30_days'];
       const safeMetadataLogo = encodeSafeLogoForMetadata(logoUrl);
+      const safeStripeImageUrl = typeof logoUrl === 'string' ? isSafeHttpLogoUrl(logoUrl.trim()) : null;
 
       if (stripe) {
         const metadata: Record<string, string> = {
-          brandName: String(brandName).substring(0, 100),
+          brandName: safeBrandName,
           logoUrl: safeMetadataLogo,
-          linkUrl: String(linkUrl || '').substring(0, 400),
+          linkUrl: safeLinkUrl.substring(0, 400),
           packageType: String(packageType),
-          tagline: String(tagline || brandName).substring(0, 150)
+          tagline: safeTagline
         };
         if (slotNumber) {
-          metadata.slotNumber = String(slotNumber);
+          metadata.slotNumber = String(slotNumber).slice(0, 10);
         }
 
-        const slotParam = slotNumber ? `&slot=${encodeURIComponent(String(slotNumber))}` : '';
+        const slotParam = slotNumber ? `&slot=${encodeURIComponent(String(slotNumber).slice(0, 10))}` : '';
         const session = await stripe.checkout.sessions.create({
           payment_method_types: ['card'],
           mode: 'payment',
@@ -312,8 +344,8 @@ async function startServer() {
                 currency: 'eur',
                 product_data: {
                   name: selectedPkg.name,
-                  description: `Football Manager Sim - Press Conference Wall Placement (${selectedPkg.days} day${selectedPkg.days > 1 ? 's' : ''}) for ${brandName}`,
-                  images: logoUrl && logoUrl.startsWith('http') && !logoUrl.startsWith('data:') ? [logoUrl] : undefined
+                  description: `Football Manager Sim - Press Conference Wall Placement (${selectedPkg.days} day${selectedPkg.days > 1 ? 's' : ''}) for ${safeBrandName}`,
+                  images: safeStripeImageUrl ? [safeStripeImageUrl] : undefined
                 },
                 unit_amount: selectedPkg.amount
               },
@@ -321,7 +353,7 @@ async function startServer() {
             }
           ],
           metadata,
-          success_url: `${clientOrigin}/?view=leaderboard&sponsor_status=success&session_id={CHECKOUT_SESSION_ID}&brand=${encodeURIComponent(brandName)}&pkg=${packageType}${slotParam}&link=${encodeURIComponent(linkUrl)}&logo=${encodeURIComponent(safeMetadataLogo)}`,
+          success_url: `${clientOrigin}/?view=leaderboard&sponsor_status=success&session_id={CHECKOUT_SESSION_ID}&brand=${encodeURIComponent(safeBrandName)}&pkg=${encodeURIComponent(String(packageType))}${slotParam}&link=${encodeURIComponent(safeLinkUrl)}&logo=${encodeURIComponent(safeMetadataLogo)}`,
           cancel_url: `${clientOrigin}/?view=leaderboard&sponsor_status=cancelled`
         });
 
@@ -329,8 +361,8 @@ async function startServer() {
       } else {
         // Fallback demo mode when STRIPE_SECRET_KEY is not yet populated
         const mockSessionId = `test_session_${Date.now()}`;
-        const slotParam = slotNumber ? `&slot=${encodeURIComponent(String(slotNumber))}` : '';
-        const demoCheckoutUrl = `${clientOrigin}/?view=leaderboard&sponsor_status=success&session_id=${mockSessionId}&brand=${encodeURIComponent(brandName)}&logo=${encodeURIComponent(safeMetadataLogo)}&link=${encodeURIComponent(linkUrl)}&pkg=${packageType}${slotParam}&demo=true`;
+        const slotParam = slotNumber ? `&slot=${encodeURIComponent(String(slotNumber).slice(0, 10))}` : '';
+        const demoCheckoutUrl = `${clientOrigin}/?view=leaderboard&sponsor_status=success&session_id=${mockSessionId}&brand=${encodeURIComponent(safeBrandName)}&logo=${encodeURIComponent(safeMetadataLogo)}&link=${encodeURIComponent(safeLinkUrl)}&pkg=${encodeURIComponent(String(packageType))}${slotParam}&demo=true`;
         return res.json({
           checkoutUrl: demoCheckoutUrl,
           sessionId: mockSessionId,
@@ -340,47 +372,50 @@ async function startServer() {
       }
     } catch (error: any) {
       console.error('Error creating checkout session:', error);
-      res.status(500).json({ error: error.message || 'Failed to initialize payment session' });
+      res.status(500).json({ error: 'Failed to initialize payment session' });
     }
   });
 
   // Verify and activate sponsor after Stripe return
   app.post('/api/confirm-sponsor-session', sponsorApiLimiter, async (req, res) => {
     try {
-      const { sessionId, brandName, logoUrl, linkUrl, packageType, tagline } = req.body;
+      const { sessionId, brandName, logoUrl, linkUrl, packageType, tagline } = req.body || {};
 
-      let verifiedBrand = brandName;
+      let verifiedBrand = stripHeaderBreaks(brandName, 80);
       let verifiedLogo = logoUrl;
       let verifiedLink = linkUrl;
-      let verifiedPackage = packageType || '30_days';
-      let verifiedTagline = tagline || brandName;
+      let verifiedPackage = String(packageType || '30_days');
+      let verifiedTagline = stripHeaderBreaks(tagline || verifiedBrand, 140);
 
       // Free 48h community spotlight bypasses Stripe
-      const isFreeCommunity = packageType === 'free_48h';
+      const isFreeCommunity = verifiedPackage === 'free_48h';
+      if (!isFreeCommunity && !ALLOWED_PAID_PACKAGES.has(verifiedPackage)) {
+        return res.status(400).json({ error: 'Invalid sponsorship package type' });
+      }
 
       if (!isFreeCommunity) {
-        if (stripe) {
-          if (!sessionId || sessionId.startsWith('test_session_')) {
-            return res.status(403).json({ error: 'Missing or invalid Stripe payment session' });
+        if (!stripe || typeof sessionId !== 'string' || !sessionId || sessionId.startsWith('test_session_')) {
+          return res.status(403).json({ error: 'Missing or invalid Stripe payment session' });
+        }
+
+        try {
+          const session = await stripe.checkout.sessions.retrieve(sessionId);
+          if (session.payment_status !== 'paid' && session.status !== 'complete') {
+            return res.status(403).json({ error: 'Stripe payment has not been completed' });
           }
 
-          try {
-            const session = await stripe.checkout.sessions.retrieve(sessionId);
-            if (session.payment_status !== 'paid' && session.status !== 'complete') {
-              return res.status(403).json({ error: 'Stripe payment has not been completed' });
+          if (session.metadata) {
+            verifiedBrand = stripHeaderBreaks(session.metadata.brandName || verifiedBrand, 80);
+            verifiedLogo = session.metadata.logoUrl || verifiedLogo;
+            verifiedLink = session.metadata.linkUrl || verifiedLink;
+            if (session.metadata.packageType && ALLOWED_PAID_PACKAGES.has(session.metadata.packageType)) {
+              verifiedPackage = session.metadata.packageType;
             }
-
-            if (session.metadata) {
-              verifiedBrand = session.metadata.brandName || verifiedBrand;
-              verifiedLogo = session.metadata.logoUrl || verifiedLogo;
-              verifiedLink = session.metadata.linkUrl || verifiedLink;
-              verifiedPackage = session.metadata.packageType || verifiedPackage;
-              verifiedTagline = session.metadata.tagline || verifiedBrand;
-            }
-          } catch (sErr: any) {
-            console.warn('Could not verify Stripe session:', sErr.message);
-            return res.status(403).json({ error: 'Stripe session validation failed' });
+            verifiedTagline = stripHeaderBreaks(session.metadata.tagline || verifiedBrand, 140);
           }
+        } catch (sErr: any) {
+          console.warn('Could not verify Stripe session:', sErr.message);
+          return res.status(403).json({ error: 'Stripe session validation failed' });
         }
       }
 
@@ -419,15 +454,37 @@ async function startServer() {
 
       if (supabaseServer) {
         try {
+          const cap = await getUniqueActiveSponsorCapacity(now.toISOString());
+          const normVerifiedBrand = verifiedBrand.toLowerCase().trim();
+
+          // Prevent free_48h from ever overwriting an existing active paid OR free sponsor slot
+          if (isFreeCommunity) {
+            if (cap && (cap.uniquePaid.has(normVerifiedBrand) || cap.uniqueFree.has(normVerifiedBrand))) {
+              return res.status(409).json({
+                error: 'An active sponsor slot already exists for this brand.'
+              });
+            }
+            if (cap && cap.uniqueFree.size >= 2) {
+              return res.status(409).json({
+                error: 'Community Spotlight (48h free trial) slots are currently at full capacity (2/2 active slots). Please wait for a trial slot to expire or choose an Official Partner package.'
+              });
+            }
+          }
+
           const { data: existing } = await supabaseServer
             .from('press_sponsors')
-            .select('id')
-            .eq('brand_name', verifiedBrand)
+            .select('id, package_type')
+            .ilike('brand_name', verifiedBrand)
             .eq('is_active', true)
             .gt('expires_at', now.toISOString())
             .limit(1);
 
           if (existing && existing.length > 0) {
+            if (isFreeCommunity) {
+              return res.status(409).json({
+                error: 'An active sponsor slot already exists for this brand.'
+              });
+            }
             const { data, error } = await supabaseServer
               .from('press_sponsors')
               .update(sponsorData)
@@ -439,23 +496,10 @@ async function startServer() {
               return res.json({ success: true, sponsor: data });
             }
           } else {
-            // Enforce two-pool unique-brand slot limits: max 2 active free_48h slots, max 18 active paid slots
-            const cap = await getUniqueActiveSponsorCapacity(now.toISOString());
-            const normVerifiedBrand = String(verifiedBrand || '').toLowerCase().trim();
-            if (cap) {
-              if (isFreeCommunity) {
-                if (!cap.uniqueFree.has(normVerifiedBrand) && cap.uniqueFree.size >= 2) {
-                  return res.status(409).json({
-                    error: 'Community Spotlight (48h free trial) slots are currently at full capacity (2/2 active slots). Please wait for a trial slot to expire or choose an Official Partner package.'
-                  });
-                }
-              } else {
-                if (!cap.uniquePaid.has(normVerifiedBrand) && cap.uniquePaid.size >= 18) {
-                  return res.status(409).json({
-                    error: 'The Press Conference Wall is currently at full capacity (18/18 active paid slots).'
-                  });
-                }
-              }
+            if (!isFreeCommunity && cap && !cap.uniquePaid.has(normVerifiedBrand) && cap.uniquePaid.size >= 18) {
+              return res.status(409).json({
+                error: 'The Press Conference Wall is currently at full capacity (18/18 active paid slots).'
+              });
             }
 
             const { data, error } = await supabaseServer
@@ -484,7 +528,7 @@ async function startServer() {
       });
     } catch (error: any) {
       console.error('Error confirming sponsor session:', error);
-      res.status(500).json({ error: error.message || 'Confirmation failed' });
+      res.status(500).json({ error: 'Confirmation failed' });
     }
   });
 
@@ -558,10 +602,11 @@ async function startServer() {
 
       const safeScore = Math.max(0, Math.min(2000000, Math.round(numScore)));
       const safeTrophies = Math.max(0, Math.min(210, Math.round(numTrophies)));
-      const safeManager = String(managerName).trim().slice(0, 50);
-      const safeClub = String(clubName).trim().slice(0, 50);
-      const safeDate = date || new Date().toISOString();
-      const safeTier = typeof start_tier === 'number' ? Math.max(1, Math.min(11, start_tier)) : 1;
+      const safeManager = stripHeaderBreaks(managerName, 50);
+      const safeClub = stripHeaderBreaks(clubName, 50);
+      const safeDate = new Date().toISOString();
+      const rawTierNum = Number(start_tier);
+      const safeTier = Number.isFinite(rawTierNum) ? Math.max(1, Math.min(11, Math.round(rawTierNum))) : 1;
 
       const record = {
         managerName: safeManager,
@@ -586,11 +631,11 @@ async function startServer() {
       return res.json({ success: true, highscore: record });
     } catch (err: any) {
       console.error('Highscore submission exception:', err);
-      res.status(500).json({ error: err.message || 'Internal error' });
+      res.status(500).json({ error: 'Internal error' });
     }
   });
 
-  app.post('/api/generate-career-summary', async (req, res) => {
+  app.post('/api/generate-career-summary', summaryApiLimiter, async (req, res) => {
     try {
       const {
         managerName,
@@ -607,35 +652,47 @@ async function startServer() {
         morale = 75
       } = req.body || {};
 
-      const resolvedManager =
+      const resolvedManager = stripHeaderBreaks(
         (typeof managerName === 'string' && managerName.trim()) ||
         (typeof directorName === 'string' && directorName.trim()) ||
-        'The Manager';
-      const safeClub = (typeof clubName === 'string' && clubName.trim()) || 'the club';
-      const validClubs = Array.isArray(managedClubs) ? managedClubs.filter(Boolean) : [];
+        'The Manager',
+        60
+      );
+      const safeClub = stripHeaderBreaks(clubName, 60) || 'the club';
+      const validClubs = Array.isArray(managedClubs)
+        ? managedClubs.map((c: unknown) => stripHeaderBreaks(c, 50)).filter(Boolean)
+        : [];
       const clubsList = validClubs.length > 0 ? validClubs.slice(0, 3).join(', ') : safeClub;
+      const safeSeasons = Math.max(0, Math.min(100, Math.round(Number(seasons) || 0)));
+      const safeMatches = Math.max(0, Math.min(5000, Math.round(Number(matches) || 0)));
+      const safeWins = Math.max(0, Math.min(5000, Math.round(Number(wins) || 0)));
+      const safeWinPct = Math.max(0, Math.min(100, Math.round(Number(winPct) || 0)));
+      const safeTrophies = Math.max(0, Math.min(300, Math.round(Number(trophies) || 0)));
+      const safeClTrophies = Math.max(0, Math.min(100, Math.round(Number(clTrophies) || 0)));
+      const safeRep = Math.max(0, Math.min(100, Math.round(Number(managerRep) || 50)));
+      const safeMorale = Math.max(0, Math.min(100, Math.round(Number(morale) || 75)));
 
       let summary = "";
-      if (seasons < 5) {
-          summary = `After a mere ${seasons} seasons across clubs like ${clubsList}, ${resolvedManager} packed their bags. A short-lived managerial stint that left fans scratching their heads. Their final days at ${safeClub} were marred by a dressing room morale of ${morale}/100, proving they couldn't handle the heat of top-flight football.
+      if (safeSeasons < 5) {
+          summary = `After a mere ${safeSeasons} seasons across clubs like ${clubsList}, ${resolvedManager} packed their bags. A short-lived managerial stint that left fans scratching their heads. Their final days at ${safeClub} were marred by a dressing room morale of ${safeMorale}/100, proving they couldn't handle the heat of top-flight football.
 
-Whether they pursue a career in television punditry or simply fade into obscurity, the streets won't remember this ${winPct}% win rate legacy.`;
-      } else if (clTrophies >= 3 && winPct > 60) {
-          summary = `${resolvedManager} retires as an undisputed legend of the game. Delivering ${trophies} total trophies—including an incredible ${clTrophies} Champions League titles—they built an absolute dynasty. Finishing at ${safeClub} with a ${winPct}% win rate and a peak manager reputation of ${managerRep}/100, their name will be sung in the terraces for decades.
+Whether they pursue a career in television punditry or simply fade into obscurity, the streets won't remember this ${safeWinPct}% win rate legacy.`;
+      } else if (safeClTrophies >= 3 && safeWinPct > 60) {
+          summary = `${resolvedManager} retires as an undisputed legend of the game. Delivering ${safeTrophies} total trophies—including an incredible ${safeClTrophies} Champions League titles—they built an absolute dynasty. Finishing at ${safeClub} with a ${safeWinPct}% win rate and a peak manager reputation of ${safeRep}/100, their name will be sung in the terraces for decades.
 
-Leaving behind a pristine dressing room atmosphere (Morale: ${morale}/100), the tactical genius steps away at the absolute pinnacle of world football. Pundits and fans alike agree: we may never see a maestro like ${resolvedManager} again.`;
-      } else if (trophies >= 10) {
-          summary = `A glittering, silverware-laden career comes to an end! ${resolvedManager} steps down after ${seasons} grueling seasons, having collected an impressive ${trophies} pieces of silverware. They depart ${safeClub} leaving behind a rock-solid legacy and a dressing room morale of ${morale}/100.
+Leaving behind a pristine dressing room atmosphere (Morale: ${safeMorale}/100), the tactical genius steps away at the absolute pinnacle of world football. Pundits and fans alike agree: we may never see a maestro like ${resolvedManager} again.`;
+      } else if (safeTrophies >= 10) {
+          summary = `A glittering, silverware-laden career comes to an end! ${resolvedManager} steps down after ${safeSeasons} grueling seasons, having collected an impressive ${safeTrophies} pieces of silverware. They depart ${safeClub} leaving behind a rock-solid legacy and a dressing room morale of ${safeMorale}/100.
 
-While they had their critics over the years, a ${winPct}% career win rate speaks for itself. ${resolvedManager} leaves the dugout with their head held high and a well-deserved reputation of ${managerRep}/100.`;
-      } else if (winPct >= 50) {
-          summary = `A highly respectable managerial run concludes. Over ${seasons} seasons and ${matches} matches, ${resolvedManager} secured ${wins} victories (${winPct}% win rate). While they may not have shattered every historical record, their steady hand at ${safeClub} leaves the club in a respectable position.
+While they had their critics over the years, a ${safeWinPct}% career win rate speaks for itself. ${resolvedManager} leaves the dugout with their head held high and a well-deserved reputation of ${safeRep}/100.`;
+      } else if (safeWinPct >= 50) {
+          summary = `A highly respectable managerial run concludes. Over ${safeSeasons} seasons and ${safeMatches} matches, ${resolvedManager} secured ${safeWins} victories (${safeWinPct}% win rate). While they may not have shattered every historical record, their steady hand at ${safeClub} leaves the club in a respectable position.
 
-They walk away with ${trophies} trophies in the cabinet and a dressing room morale sitting at ${morale}/100. ${resolvedManager} will be remembered as a pragmatic, dependable manager who always put the club first.`;
+They walk away with ${safeTrophies} trophies in the cabinet and a dressing room morale sitting at ${safeMorale}/100. ${resolvedManager} will be remembered as a pragmatic, dependable manager who always put the club first.`;
       } else {
-          summary = `It was a bumpy, turbulent ride. ${resolvedManager} closes out a ${seasons}-season career with a somewhat challenging ${winPct}% win rate. Despite the struggles and only ${trophies} trophies to show for it, the rollercoaster journey across clubs like ${clubsList} won't be easily forgotten.
+          summary = `It was a bumpy, turbulent ride. ${resolvedManager} closes out a ${safeSeasons}-season career with a somewhat challenging ${safeWinPct}% win rate. Despite the struggles and only ${safeTrophies} trophies to show for it, the rollercoaster journey across clubs like ${clubsList} won't be easily forgotten.
 
-Walking out of the ${safeClub} facilities for the final time, the dressing room morale lingers at ${morale}/100. It wasn't always pretty, but ${resolvedManager} undeniably brought drama to the touchline.`;
+Walking out of the ${safeClub} facilities for the final time, the dressing room morale lingers at ${safeMorale}/100. It wasn't always pretty, but ${resolvedManager} undeniably brought drama to the touchline.`;
       }
 
       res.json({ text: summary });
@@ -649,27 +706,32 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
   const FEEDBACK_RECIPIENT_EMAIL = 'kuehnewilly@gmail.com';
   app.post('/api/feedback', feedbackApiLimiter, async (req, res) => {
     try {
-      const { type, subject, title, description, contactEmail, diagnostics, crashReport, crashLogs, timestamp } = req.body || {};
+      const { type, subject, title, description, contactEmail, diagnostics, crashReport, crashLogs } = req.body || {};
       const reportTypeLabel = type === 'feature' ? 'Feature Request' : 'Bug / Crash Report';
-      const emailSubject = subject || `[FMS v3.4 ${reportTypeLabel}] ${title || 'Untitled Report'}`;
-      const submittedAt = timestamp || new Date().toISOString();
+      const safeTitle = stripHeaderBreaks(title || 'Untitled Report', 160) || 'Untitled Report';
+      const emailSubject = stripHeaderBreaks(subject || `[FMS v3.5 ${reportTypeLabel}] ${safeTitle}`, 200);
+      const safeDescription = String(description || '(No additional details provided)').slice(0, 4000);
+      const safeDiagnostics = String(diagnostics || '(No diagnostics attached)').slice(0, 8000);
+      const rawContact = stripHeaderBreaks(contactEmail || '', 120);
+      const safeContactEmail = STRICT_EMAIL_RE.test(rawContact) ? rawContact : undefined;
+      const submittedAt = new Date().toISOString();
 
-      const crashSummary = crashReport
-        ? `${crashReport.context || 'Crash'}: ${crashReport.message || 'Unknown error'}${
-            crashReport.clubName ? ` (${crashReport.clubName}, Tier ${crashReport.tier}, Year ${crashReport.year}, Phase: ${crashReport.seasonPhase})` : ''
-          }${crashReport.stack ? `\n\nStack:\n${crashReport.stack}` : ''}`
+      const crashSummary = crashReport && typeof crashReport === 'object'
+        ? `${stripHeaderBreaks(crashReport.context || 'Crash', 80)}: ${stripHeaderBreaks(crashReport.message || 'Unknown error', 300)}${
+            crashReport.clubName ? ` (${stripHeaderBreaks(crashReport.clubName, 60)}, Tier ${Number(crashReport.tier) || 0}, Year ${Number(crashReport.year) || 0}, Phase: ${stripHeaderBreaks(crashReport.seasonPhase || '', 30)})` : ''
+          }${crashReport.stack ? `\n\nStack:\n${String(crashReport.stack).slice(0, 4000)}` : ''}`.slice(0, 6000)
         : 'None';
 
       const payloadSummary = {
         to: FEEDBACK_RECIPIENT_EMAIL,
         type: reportTypeLabel,
         subject: emailSubject,
-        title: title || 'Untitled Report',
-        contactEmail: contactEmail || 'anonymous',
-        description: description || '(No additional details provided)',
-        diagnostics: diagnostics || '(No diagnostics attached)',
+        title: safeTitle,
+        contactEmail: safeContactEmail || 'anonymous',
+        description: safeDescription,
+        diagnostics: safeDiagnostics,
         crashSummary,
-        crashCount: Array.isArray(crashLogs) ? crashLogs.length : (crashReport ? 1 : 0),
+        crashCount: Array.isArray(crashLogs) ? Math.min(crashLogs.length, 100) : (crashReport ? 1 : 0),
         timestamp: submittedAt
       };
 
@@ -683,10 +745,10 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
         const { error } = await sbClient.from('feedback_reports').insert({
           report_type: type === 'feature' ? 'feature' : 'bug',
           subject: emailSubject,
-          title: title || 'Untitled Report',
-          description: description || '(No additional details provided)',
-          contact_email: contactEmail || 'anonymous',
-          diagnostics: diagnostics || '(No diagnostics attached)',
+          title: safeTitle,
+          description: safeDescription,
+          contact_email: safeContactEmail || 'anonymous',
+          diagnostics: safeDiagnostics,
           crash_summary: crashSummary,
           crash_report: crashReport || null,
           recipient_email: FEEDBACK_RECIPIENT_EMAIL,
@@ -711,19 +773,19 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
             body: JSON.stringify({
               from: 'Football Manager Sim <onboarding@resend.dev>',
               to: [FEEDBACK_RECIPIENT_EMAIL],
-              reply_to: contactEmail && String(contactEmail).includes('@') ? String(contactEmail).trim() : undefined,
+              reply_to: safeContactEmail,
               subject: emailSubject,
               text: [
                 `Report Type: ${reportTypeLabel}`,
-                `Title: ${title || 'Untitled Report'}`,
-                `User Email: ${contactEmail || 'anonymous'}`,
+                `Title: ${safeTitle}`,
+                `User Email: ${safeContactEmail || 'anonymous'}`,
                 `Timestamp: ${submittedAt}`,
                 '',
                 '--- DESCRIPTION ---',
-                description || '(No additional details provided)',
+                safeDescription,
                 '',
                 '--- DIAGNOSTICS ---',
-                diagnostics || '(No diagnostics attached)',
+                safeDiagnostics,
                 '',
                 '--- CRASH DETAILS ---',
                 crashSummary
@@ -738,23 +800,23 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
 
       if (!emailDelivered) {
         try {
-          const originHeader = req.headers.origin || 'https://footballmanagersim.com';
-          const refererHeader = req.headers.referer || `${originHeader}/`;
+          const originHeader = resolveSafeClientOrigin(req);
+          const refererHeader = `${originHeader}/`;
 
           const formSubmitPayload: Record<string, string> = {
             _subject: emailSubject,
             _template: 'table',
             _captcha: 'false',
             Report_Type: reportTypeLabel,
-            Summary: title || 'Untitled Report',
-            User_Email: contactEmail || 'anonymous',
-            Description: description || '(No additional details provided)',
-            Diagnostics: diagnostics || '(No diagnostics attached)',
+            Summary: safeTitle,
+            User_Email: safeContactEmail || 'anonymous',
+            Description: safeDescription,
+            Diagnostics: safeDiagnostics,
             Crash_Details: crashSummary,
             Timestamp: submittedAt
           };
-          if (contactEmail && String(contactEmail).includes('@')) {
-            formSubmitPayload._replyto = String(contactEmail).trim();
+          if (safeContactEmail) {
+            formSubmitPayload._replyto = safeContactEmail;
           }
 
           const relayRes = await fetch(`https://formsubmit.co/ajax/${FEEDBACK_RECIPIENT_EMAIL}`, {
@@ -764,7 +826,7 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
               'Accept': 'application/json',
               'Origin': originHeader,
               'Referer': refererHeader,
-              'User-Agent': req.headers['user-agent'] || 'Mozilla/5.0 (compatible; FootballManagerSim/3.4)'
+              'User-Agent': 'Mozilla/5.0 (compatible; FootballManagerSim/3.5)'
             },
             body: JSON.stringify(formSubmitPayload)
           });

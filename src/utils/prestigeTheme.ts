@@ -439,8 +439,8 @@ export const getCompetitionTheme = (
       : normCountry === 'CHI' ? 'Copa Chile'
       : normCountry === 'CRO' ? 'Croatian Cup'
       : normCountry === 'GRE' ? 'Greek Football Cup'
-      : normCountry === 'NED' ? 'KNVB Cup'
-      : normCountry === 'BEL' ? 'Belgian Cup'
+      : normCountry === 'NED' ? 'KNVB Beker'
+      : normCountry === 'BEL' ? 'Croky Cup'
       : normCountry === 'URU' ? 'Copa AUF Uruguay'
       : 'National Cup';
 

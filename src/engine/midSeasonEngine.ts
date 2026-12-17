@@ -1,10 +1,12 @@
 import { GameState, GameEvent } from '../types';
 import { getLeagueScaledVal, getLeagueScaledFans, getLeagueInfo, getDomesticCupInfo, formatMoney } from '../data/gameConstants';
 import { getContinentalCupNames } from '../utils/regionHelpers';
+import { getMidSeasonCalendarLabels } from './macroRealismEngine';
 
 export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
   const tier = state.club.tier;
   const clubCountry = state.club.country || 'GER';
+  const cal = getMidSeasonCalendarLabels(clubCountry);
   const avgOvr = getLeagueInfo(tier, clubCountry).avgOvr;
   const isRelegationBattle = state.club.baseOvr < avgOvr - 2;
 
@@ -84,10 +86,10 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
     return {
       id: 'event_' + Date.now(),
       type: 'midseason_injury',
-      title: { en: 'Winter Camp Injury', de: 'Trainingslager-Verletzung' },
+      title: { en: cal.injuryTitle, de: 'Trainingslager-Verletzung' },
       desc: { 
-        en: 'A key starting player suffered a severe ligament injury during the winter training camp!', 
-        de: 'Ein Leistungsträger hat sich im Winter-Trainingslager eine schwere Bänderverletzung zugezogen!' 
+        en: cal.injuryDesc, 
+        de: 'Ein Leistungsträger hat sich im Trainingslager eine schwere Bänderverletzung zugezogen!' 
       },
       opt1: {
         title: { en: 'Fund Specialist Surgery', de: 'Spezialisten-OP finanzieren' },
@@ -120,8 +122,8 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
       type: 'midseason_tactical_breakthrough',
       title: { en: 'Tactical Innovation', de: 'Taktik-Innovation' },
       desc: { 
-        en: 'The winter break allowed your coaching staff to drill an advanced tactical system.', 
-        de: 'Die Winterpause gab dem Trainerstab Zeit, ein anspruchsvolles taktisches System einzustudieren.' 
+        en: `The ${cal.breakPhrase} allowed your coaching staff to drill an advanced tactical system.`, 
+        de: 'Die Saisonpause gab dem Trainerstab Zeit, ein anspruchsvolles taktisches System einzustudieren.' 
       },
       opt1: {
         title: { en: 'Deploy New System (Calculated Risk)', de: 'Neues System umsetzen (Risiko)' },
@@ -147,10 +149,10 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
     return {
       id: 'event_' + Date.now(),
       type: 'midseason_sponsor_bonus',
-      title: { en: 'Exhibition Tour Invitation', de: 'Einladung zum Winter-Turnier' },
+      title: { en: 'Exhibition Tour Invitation', de: 'Einladung zum Testspiel-Turnier' },
       desc: { 
-        en: 'An exotic sponsor invited you to a high-paying mid-season exhibition tournament in Dubai.', 
-        de: 'Ein wohlhabender Sponsor lädt zu einem lukrativen Testspiel-Turnier nach Dubai ein.' 
+        en: 'An overseas sponsor invited you to a high-paying mid-season exhibition tournament.', 
+        de: 'Ein wohlhabender Sponsor lädt zu einem lukrativen Testspiel-Turnier ein.' 
       },
       opt1: {
         title: { en: 'Accept Tour (Cash vs Fatigue)', de: 'Einladung annehmen (Geld vs Ermüdung)' },
@@ -178,7 +180,7 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
     return {
       id: 'event_' + Date.now(),
       type: 'midseason_calm',
-      title: { en: 'WINTER BREAK', de: 'WINTERPAUSE' },
+      title: { en: cal.isSpringAutumn ? 'MID-SEASON BREAK' : 'WINTER BREAK', de: 'SAISONPAUSE' },
       desc: { 
         en: 'The first half of the season is over. The transfer window is open for crucial mid-season adjustments.', 
         de: 'Die Hinrunde ist beendet. Das Transferfenster ist für wichtige Anpassungen zur Saisonmitte geöffnet.' 
@@ -186,7 +188,7 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
       opt1: {
         title: { en: 'Continue', de: 'Weiter' },
         goodPct: 100,
-        goodTxt: { en: 'Prepare for Second Half', de: 'Auf Second Half vorbereiten' },
+        goodTxt: { en: 'Prepare for Second Half', de: 'Auf Rückrunde vorbereiten' },
       },
       isForced: false
     };

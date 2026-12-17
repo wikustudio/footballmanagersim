@@ -15,6 +15,7 @@ import {
 } from '../types';
 
 export const NATIONAL_TEAMS: NationalTeam[] = [
+  // Pot 1 & Superpowers (12)
   { name: 'Brazil', code: 'BRA', flag: '🇧🇷', color: '#16a34a', ovr: 88, continent: 'CONMEBOL' },
   { name: 'France', code: 'FRA', flag: '🇫🇷', color: '#2563eb', ovr: 89, continent: 'UEFA' },
   { name: 'Argentina', code: 'ARG', flag: '🇦🇷', color: '#38bdf8', ovr: 88, continent: 'CONMEBOL' },
@@ -24,25 +25,48 @@ export const NATIONAL_TEAMS: NationalTeam[] = [
   { name: 'Portugal', code: 'POR', flag: '🇵🇹', color: '#b91c1c', ovr: 86, continent: 'UEFA' },
   { name: 'Italy', code: 'ITA', flag: '🇮🇹', color: '#1d4ed8', ovr: 85, continent: 'UEFA' },
   { name: 'Netherlands', code: 'NED', flag: '🇳🇱', color: '#ea580c', ovr: 85, continent: 'UEFA' },
+  { name: 'Uruguay', code: 'URU', flag: '🇺🇾', color: '#0284c7', ovr: 85, continent: 'CONMEBOL' },
+  { name: 'Belgium', code: 'BEL', flag: '🇧🇪', color: '#dc2626', ovr: 85, continent: 'UEFA' },
+  { name: 'Croatia', code: 'CRO', flag: '🇭🇷', color: '#dc2626', ovr: 84, continent: 'UEFA' },
+  // Pot 2 Contenders (12)
+  { name: 'Colombia', code: 'COL', flag: '🇨🇴', color: '#eab308', ovr: 84, continent: 'CONMEBOL' },
+  { name: 'Switzerland', code: 'SUI', flag: '🇨🇭', color: '#dc2626', ovr: 83, continent: 'UEFA' },
+  { name: 'Denmark', code: 'DEN', flag: '🇩🇰', color: '#ef4444', ovr: 83, continent: 'UEFA' },
   { name: 'Mexico', code: 'MEX', flag: '🇲🇽', color: '#15803d', ovr: 83, continent: 'CONCACAF' },
   { name: 'USA', code: 'USA', flag: '🇺🇸', color: '#1e3a8a', ovr: 82, continent: 'CONCACAF' },
-  { name: 'Colombia', code: 'COL', flag: '🇨🇴', color: '#eab308', ovr: 83, continent: 'CONMEBOL' },
-  { name: 'Japan', code: 'JPN', flag: '🇯🇵', color: '#0284c7', ovr: 82, continent: 'AFC' },
+  { name: 'Morocco', code: 'MAR', flag: '🇲🇦', color: '#991b1b', ovr: 83, continent: 'CAF' },
+  { name: 'Senegal', code: 'SEN', flag: '🇸🇳', color: '#16a34a', ovr: 83, continent: 'CAF' },
+  { name: 'Japan', code: 'JPN', flag: '🇯🇵', color: '#0284c7', ovr: 83, continent: 'AFC' },
+  { name: 'Austria', code: 'AUT', flag: '🇦🇹', color: '#dc2626', ovr: 82, continent: 'UEFA' },
   { name: 'Turkey', code: 'TUR', flag: '🇹🇷', color: '#ef4444', ovr: 82, continent: 'UEFA' },
-  { name: 'South Korea', code: 'KOR', flag: '🇰🇷', color: '#dc2626', ovr: 81, continent: 'AFC' },
-  { name: 'Morocco', code: 'MAR', flag: '🇲🇦', color: '#991b1b', ovr: 82, continent: 'CAF' },
-  { name: 'Croatia', code: 'CRO', flag: '🇭🇷', color: '#dc2626', ovr: 84, continent: 'UEFA' },
-  { name: 'Denmark', code: 'DEN', flag: '🇩🇰', color: '#ef4444', ovr: 83, continent: 'UEFA' },
   { name: 'Norway', code: 'NOR', flag: '🇳🇴', color: '#b91c1c', ovr: 82, continent: 'UEFA' },
   { name: 'Sweden', code: 'SWE', flag: '🇸🇪', color: '#eab308', ovr: 82, continent: 'UEFA' },
-  { name: 'Chile', code: 'CHI', flag: '🇨🇱', color: '#dc2626', ovr: 81, continent: 'CONMEBOL' },
+  // Pot 3 Challengers (12)
+  { name: 'Ecuador', code: 'ECU', flag: '🇪🇨', color: '#eab308', ovr: 82, continent: 'CONMEBOL' },
+  { name: 'South Korea', code: 'KOR', flag: '🇰🇷', color: '#dc2626', ovr: 81, continent: 'AFC' },
+  { name: 'Nigeria', code: 'NGA', flag: '🇳🇬', color: '#15803d', ovr: 81, continent: 'CAF' },
+  { name: 'Ivory Coast', code: 'CIV', flag: '🇨🇮', color: '#ea580c', ovr: 81, continent: 'CAF' },
+  { name: 'Egypt', code: 'EGY', flag: '🇪🇬', color: '#b91c1c', ovr: 81, continent: 'CAF' },
+  { name: 'Serbia', code: 'SRB', flag: '🇷🇸', color: '#dc2626', ovr: 81, continent: 'UEFA' },
+  { name: 'Poland', code: 'POL', flag: '🇵🇱', color: '#dc2626', ovr: 81, continent: 'UEFA' },
+  { name: 'Ukraine', code: 'UKR', flag: '🇺🇦', color: '#2563eb', ovr: 81, continent: 'UEFA' },
+  { name: 'Canada', code: 'CAN', flag: '🇨🇦', color: '#dc2626', ovr: 81, continent: 'CONCACAF' },
+  { name: 'Australia', code: 'AUS', flag: '🇦🇺', color: '#eab308', ovr: 80, continent: 'AFC' },
+  { name: 'Scotland', code: 'SCO', flag: '🏴󠁧󠁢󠁳󠁣󠁴󠁿', color: '#1d4ed8', ovr: 80, continent: 'UEFA' },
+  { name: 'Chile', code: 'CHI', flag: '🇨🇱', color: '#dc2626', ovr: 80, continent: 'CONMEBOL' },
+  // Pot 4 Global Field (12)
+  { name: 'Cameroon', code: 'CMR', flag: '🇨🇲', color: '#15803d', ovr: 80, continent: 'CAF' },
+  { name: 'Algeria', code: 'ALG', flag: '🇩🇿', color: '#16a34a', ovr: 80, continent: 'CAF' },
+  { name: 'Ghana', code: 'GHA', flag: '🇬🇭', color: '#eab308', ovr: 79, continent: 'CAF' },
+  { name: 'Tunisia', code: 'TUN', flag: '🇹🇳', color: '#dc2626', ovr: 79, continent: 'CAF' },
+  { name: 'Iran', code: 'IRN', flag: '🇮🇷', color: '#16a34a', ovr: 80, continent: 'AFC' },
   { name: 'Peru', code: 'PER', flag: '🇵🇪', color: '#dc2626', ovr: 80, continent: 'CONMEBOL' },
   { name: 'Paraguay', code: 'PAR', flag: '🇵🇾', color: '#dc2626', ovr: 80, continent: 'CONMEBOL' },
   { name: 'Greece', code: 'GRE', flag: '🇬🇷', color: '#0284c7', ovr: 80, continent: 'UEFA' },
-  { name: 'Slovakia', code: 'SVK', flag: '🇸🇰', color: '#2563eb', ovr: 80, continent: 'UEFA' },
+  { name: 'Slovakia', code: 'SVK', flag: '🇸🇰', color: '#2563eb', ovr: 79, continent: 'UEFA' },
   { name: 'Bolivia', code: 'BOL', flag: '🇧🇴', color: '#16a34a', ovr: 77, continent: 'CONMEBOL' },
   { name: 'Indonesia', code: 'IDN', flag: '🇮🇩', color: '#dc2626', ovr: 76, continent: 'AFC' },
-  { name: 'India', code: 'IND', flag: '🇮🇳', color: '#0284c7', ovr: 75, continent: 'AFC' }
+  { name: 'India', code: 'IND', flag: '🇮🇳', color: '#0284c7', ovr: 75, continent: 'AFC' },
 ];
 
 // Standard 4-year FIFA World Cup cycle: 1950, 1954, 1958, ..., 2026, 2030, 2034, etc.
@@ -77,8 +101,8 @@ export const getHostNation = (year: number): HostNation => {
     2014: { name: 'Brazil', code: 'BRA', flag: '🇧🇷', stadium: 'Maracanã', city: 'Rio de Janeiro', ovr: 88 },
     2018: { name: 'Russia', code: 'RUS', flag: '🇷🇺', stadium: 'Luzhniki Stadium', city: 'Moscow', ovr: 82 },
     2022: { name: 'Qatar', code: 'QAT', flag: '🇶🇦', stadium: 'Lusail Stadium', city: 'Doha', ovr: 80 },
-    2026: { name: 'USA', code: 'USA', flag: '🇺🇸', stadium: 'MetLife Stadium', city: 'New York / New Jersey', ovr: 82 },
-    2030: { name: 'Spain', code: 'ESP', flag: '🇪🇸', stadium: 'Santiago Bernabéu', city: 'Madrid', ovr: 87 },
+    2026: { name: 'USA', code: 'USA', flag: '🇺🇸', stadium: 'MetLife Stadium', city: 'New York / NJ (USA · CAN · MEX Co-Hosts)', ovr: 82 },
+    2030: { name: 'Spain', code: 'ESP', flag: '🇪🇸', stadium: 'Santiago Bernabéu', city: 'Madrid (ESP · POR · MAR Co-Hosts)', ovr: 87 },
     2034: { name: 'Saudi Arabia', code: 'KSA', flag: '🇸🇦', stadium: 'King Fahd Stadium', city: 'Riyadh', ovr: 82 },
     2038: { name: 'Germany', code: 'GER', flag: '🇩🇪', stadium: 'Olympiastadion', city: 'Berlin', ovr: 86 },
     2042: { name: 'Brazil', code: 'BRA', flag: '🇧🇷', stadium: 'Maracanã', city: 'Rio de Janeiro', ovr: 88 },
@@ -132,7 +156,7 @@ export const getEligibleNationalOffers = (managerCountry: string, reputation: nu
 
 // Selects realistic dynamic World Cup knockout opponents from all eligible nations (including Host Nation)
 export const selectWorldCupKnockoutOpponent = (
-  stage: 'Quarter-Final' | 'Semi-Final' | 'Grand Final',
+  stage: 'Round of 16' | 'Quarter-Final' | 'Semi-Final' | 'Grand Final',
   userTeam: NationalTeam,
   hostNation?: HostNation,
   excludedCodes: string[] = []
@@ -158,7 +182,14 @@ export const selectWorldCupKnockoutOpponent = (
   }
 
   const allEligible = Array.from(poolMap.values());
-  const minOvr = stage === 'Grand Final' ? 85 : stage === 'Semi-Final' ? 83 : 81;
+  const minOvr =
+    stage === 'Grand Final'
+      ? 85
+      : stage === 'Semi-Final'
+      ? 83
+      : stage === 'Quarter-Final'
+      ? 81
+      : 79;
   let tierPool = allEligible.filter((t) => t.ovr >= minOvr);
   if (tierPool.length === 0) {
     tierPool = allEligible.length > 0 ? allEligible : NATIONAL_TEAMS.filter((t) => t.code !== userTeam.code);
@@ -216,7 +247,26 @@ export const getNationalCoachCandidates = (team: NationalTeam): NationalCoachPro
     SVK: ['Francesco Calzona', 'Vladimír Weiss', 'Štefan Tarkovič'],
     BOL: ['Óscar Villegas', 'Antonio Carlos Zago', 'Gustavo Costas'],
     IDN: ['Shin Tae-yong', 'Indra Sjafri', 'Bojan Hodak'],
-    IND: ['Manolo Márquez', 'Igor Štimac', 'Stephen Constantine']
+    IND: ['Manolo Márquez', 'Igor Štimac', 'Stephen Constantine'],
+    URU: ['Marcelo Bielsa', 'Diego Alonso', 'Gustavo Poyet'],
+    BEL: ['Domenico Tedesco', 'Hein Vanhaezebrouck', 'Philippe Clement'],
+    AUT: ['Ralf Rangnick', 'Oliver Glasner', 'Adi Hütter'],
+    SEN: ['Aliou Cissé', 'Pape Thiaw', 'Habib Beye'],
+    NGA: ['Éric Chelle', 'Finidi George', 'Sunday Oliseh'],
+    CIV: ['Emerse Faé', 'Sabri Lamouchi', 'Jean-Louis Gasset'],
+    EGY: ['Hossam Hassan', 'Rui Vitória', 'Carlos Queiroz'],
+    CMR: ['Marc Brys', 'Rigobert Song', 'Clarence Seedorf'],
+    ALG: ['Vladimir Petković', 'Djamel Belmadi', 'Madjid Bougherra'],
+    GHA: ['Otto Addo', 'Chris Hughton', 'Kwesi Appiah'],
+    TUN: ['Faouzi Benzarti', 'Jalel Kadri', 'Mondher Kebaier'],
+    CAN: ['Jesse Marsch', 'Mauro Biello', 'John Herdman'],
+    AUS: ['Tony Popovic', 'Graham Arnold', 'Ange Postecoglou'],
+    ECU: ['Sebastián Beccacece', 'Félix Sánchez', 'Gustavo Alfaro'],
+    POL: ['Michał Probierz', 'Marek Papszun', 'Czesław Michniewicz'],
+    SCO: ['Steve Clarke', 'David Moyes', 'Derek McInnes'],
+    SRB: ['Dragan Stojković', 'Slaviša Jokanović', 'Veljko Paunović'],
+    UKR: ['Serhiy Rebrov', 'Andriy Shevchenko', 'Ruslan Rotan'],
+    IRN: ['Amir Ghalenoei', 'Carlos Queiroz', 'Dragan Skočić']
   };
 
   const pool = namesByCode[code] || ['Alex Vance', 'Marcus Stone', 'Mateo Silva'];

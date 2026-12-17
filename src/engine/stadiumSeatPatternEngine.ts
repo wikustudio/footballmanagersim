@@ -109,6 +109,8 @@ export const ULTRAS_STANDING_DEFAULT_COUNTRIES: ReadonlySet<string> = new Set([
   'FRA',
   'AUT',
   'SUI',
+  'NED',
+  'BEL',
   'SWE',
   // Eastern & Southeastern Europe
   'POL',

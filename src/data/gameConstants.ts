@@ -173,6 +173,16 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   GRE: {
     1: { name: "Super League Greece", tag: "SLG", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 74, ticket: 20, tvPrize: 4200, wages: 8500, attBase: 12000, stadBase: 32000 },
     2: { name: "Super League 2", tag: "SL2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 9, tvPrize: 600, wages: 1100, attBase: 2500, stadBase: 10000 }
+  },
+  NED: {
+    1: { name: "Eredivisie", tag: "ERE", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 78, ticket: 28, tvPrize: 7500, wages: 16000, attBase: 19500, stadBase: 48000 },
+    2: { name: "Keuken Kampioen Divisie", tag: "KKD", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 67, ticket: 15, tvPrize: 1400, wages: 2800, attBase: 5500, stadBase: 14000 },
+    3: { name: "Tweede Divisie", tag: "2E DIV", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 59, ticket: 10, tvPrize: 280, wages: 650, attBase: 1800, stadBase: 5000 }
+  },
+  BEL: {
+    1: { name: "Jupiler Pro League", tag: "JPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 77, ticket: 26, tvPrize: 6500, wages: 13500, attBase: 14000, stadBase: 30000 },
+    2: { name: "Challenger Pro League", tag: "CPL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 66, ticket: 14, tvPrize: 1100, wages: 2200, attBase: 4200, stadBase: 12000 },
+    3: { name: "1ste Nationale", tag: "1E NAT", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 58, ticket: 9, tvPrize: 220, wages: 520, attBase: 1400, stadBase: 4500 }
   }
 };
 
@@ -249,6 +259,14 @@ export const normalizeCountryCode = (country?: string): string => {
     'SWEDEN': 'SWE',
     'SVERIGE': 'SWE',
     'INDONESIA': 'IDN',
+    'NETHERLANDS': 'NED',
+    'THE NETHERLANDS': 'NED',
+    'HOLLAND': 'NED',
+    'NEDERLAND': 'NED',
+    'BELGIUM': 'BEL',
+    'BELGIE': 'BEL',
+    'BELGIË': 'BEL',
+    'BELGIQUE': 'BEL',
   };
   return map[c] || c;
 };
@@ -287,7 +305,9 @@ const BASE_MAX_TIERS: Record<string, number> = {
   PAR: 1,
   CHI: 1,
   CRO: 1,
-  GRE: 1
+  GRE: 1,
+  NED: 3,
+  BEL: 3
 };
 
 export const getMaxTier = (country: string = 'GER', customOrClubs?: number | Club[] | { tier?: number; country?: string }[]): number => {
@@ -362,7 +382,8 @@ export const getLeagueInfo = (tier: number, country: string = 'GER', customName?
     JPN: 'Japanese', COL: 'Colombian', MEX: 'Mexican', CAN: 'Canadian',
     IND: 'Indian', SVK: 'Slovak', PER: 'Peruvian', KOR: 'Korean',
     BOL: 'Bolivian', PAR: 'Paraguayan', CHI: 'Chilean', CRO: 'Croatian', GRE: 'Greek',
-    DEN: 'Danish', NOR: 'Norwegian', SWE: 'Swedish', IDN: 'Indonesian'
+    DEN: 'Danish', NOR: 'Norwegian', SWE: 'Swedish', IDN: 'Indonesian',
+    NED: 'Dutch', BEL: 'Belgian'
   };
   const adjective = countryNames[code] || COUNTRIES[code]?.name || code;
   const baseLeagueInfo = COUNTRY_LEAGUES['GER']?.[tier] || COUNTRY_LEAGUES['GER']?.[4] || COUNTRY_LEAGUES['GER'][1];
@@ -504,6 +525,8 @@ export const getDomesticCupInfo = (country: string = 'GER', tier: number = 1, cl
     else if (effectiveCountry === 'CHI') { name = 'Copa Chile'; logo = '🇨🇱'; }
     else if (effectiveCountry === 'CRO') { name = 'Hrvatski kup'; logo = '🇭🇷'; }
     else if (effectiveCountry === 'GRE') { name = 'Kypello Elladas'; logo = '🇬🇷'; }
+    else if (effectiveCountry === 'NED') { name = 'KNVB Beker'; logo = '🇳🇱'; }
+    else if (effectiveCountry === 'BEL') { name = 'Croky Cup'; logo = '🇧🇪'; }
   }
 
   return {
@@ -811,6 +834,24 @@ export const getFAInfo = (country: string = 'GER') => {
       stadiumFinal: 'Tehelné pole, Bratislava',
     };
   }
+  if (code === 'NED') {
+    return {
+      name: 'KNVB',
+      full: 'Koninklijke Nederlandse Voetbalbond',
+      cup: 'KNVB Beker',
+      cupLogo: '🇳🇱',
+      stadiumFinal: 'De Kuip, Rotterdam',
+    };
+  }
+  if (code === 'BEL') {
+    return {
+      name: 'RBFA',
+      full: 'Royal Belgian Football Association',
+      cup: 'Croky Cup',
+      cupLogo: '🇧🇪',
+      stadiumFinal: 'King Baudouin Stadium, Brussels',
+    };
+  }
   return {
     name: 'DFB',
     full: 'Deutscher Fußball-Bund',
@@ -881,6 +922,8 @@ export const COUNTRIES: Record<string, { name: string; flag: string; active: boo
   'CHI': { name: 'Chile', flag: '🇨🇱', active: true },
   'CRO': { name: 'Croatia', flag: '🇭🇷', active: true },
   'GRE': { name: 'Greece', flag: '🇬🇷', active: true },
+  'NED': { name: 'Netherlands', flag: '🇳🇱', active: true },
+  'BEL': { name: 'Belgium', flag: '🇧🇪', active: true },
 };
 
 export const BASE_GAME_COUNTRIES: string[] = [
@@ -889,7 +932,7 @@ export const BASE_GAME_COUNTRIES: string[] = [
 ];
 
 export const MOD_ONLY_COUNTRIES: string[] = [
-  'DEN', 'NOR', 'SWE', 'IDN', 'IND', 'SVK', 'PER', 'KOR', 'BOL', 'PAR', 'CHI', 'CRO', 'GRE'
+  'DEN', 'NOR', 'SWE', 'IDN', 'IND', 'SVK', 'PER', 'KOR', 'BOL', 'PAR', 'CHI', 'CRO', 'GRE', 'NED', 'BEL'
 ];
 
 export interface SponsorBrand {
@@ -1001,7 +1044,18 @@ export const SPONSOR_BRANDS: SponsorBrand[] = [
   { name: 'Turkish Airlines', fullName: 'Türk Hava Yolları', tag: 'AIRLINE TURKEY', logo: '✈️', countries: ['TUR'] },
   { name: 'Beko', fullName: 'Beko Global Electronics', tag: 'ELECTRONICS TURKEY', logo: '📺', countries: ['TUR'] },
   { name: 'İddaa', fullName: 'İddaa Spor Toto', tag: 'SPORTS BETTING', logo: '🎯', countries: ['TUR'] },
-  { name: 'Garanti BBVA', fullName: 'Garanti BBVA Bankası', tag: 'BANKING TURKEY', logo: '🏦', countries: ['TUR'] }
+  { name: 'Garanti BBVA', fullName: 'Garanti BBVA Bankası', tag: 'BANKING TURKEY', logo: '🏦', countries: ['TUR'] },
+  // Netherlands (NED)
+  { name: 'Philips', fullName: 'Koninklijke Philips N.V.', tag: 'TECH NETHERLANDS', logo: '💡', countries: ['NED'] },
+  { name: 'Heineken', fullName: 'Heineken International', tag: 'BEVERAGE NETHERLANDS', logo: '🍺', countries: ['NED'] },
+  { name: 'ING', fullName: 'ING Group Netherlands', tag: 'BANKING NETHERLANDS', logo: '🦁', countries: ['NED'] },
+  { name: 'KLM', fullName: 'KLM Royal Dutch Airlines', tag: 'AIRLINE NETHERLANDS', logo: '✈️', countries: ['NED'] },
+  { name: 'ABN AMRO', fullName: 'ABN AMRO Bank N.V.', tag: 'FINANCE NETHERLANDS', logo: '🏦', countries: ['NED'] },
+  // Belgium (BEL)
+  { name: 'Jupiler', fullName: 'AB InBev Jupiler', tag: 'BEVERAGE BELGIUM', logo: '🍺', countries: ['BEL'] },
+  { name: 'KBC Bank', fullName: 'KBC Group Belgium', tag: 'BANKING BELGIUM', logo: '🏦', countries: ['BEL'] },
+  { name: 'Proximus', fullName: 'Proximus Telecom Belgium', tag: 'TELECOM BELGIUM', logo: '📡', countries: ['BEL'] },
+  { name: 'Belfius', fullName: 'Belfius Bank & Insurance', tag: 'FINANCE BELGIUM', logo: '💳', countries: ['BEL'] }
 ];
 
 export interface ManagerSkillInfo {
@@ -1737,6 +1791,7 @@ const GIANT_BY_COUNTRY: Record<string, string[]> = {
   POR: ['sl benfica', 'lisboa red', 'lisboa vermelho', 'fc porto', 'porto azul', 'sporting cp', 'sporting lisbon', 'lisboa green', 'lisboa verde'],
   SCO: ['celtic', 'glasgow green', 'rangers', 'glasgow blue'],
   NED: ['ajax', 'feyenoord', 'psv', 'fc twente', 'twente'],
+  BEL: ['club brugge', 'anderlecht', 'standard liege', 'standard liège', 'krc genk', 'royal antwerp', 'kaa gent', 'union saint-gilloise'],
   TUR: ['galatasaray', 'galata', 'fenerbahce', 'kadikoy', 'besiktas', 'kartal bogazici', 'trabzonspor', 'karadeniz trabzon'],
   GRE: ['olympiacos', 'piraeus', 'panathinaikos', 'aek athens', 'paok'],
   CRO: ['hajduk split', 'hajduk', 'dinamo zagreb'],
@@ -1777,6 +1832,10 @@ const CHALLENGER_BY_COUNTRY: Record<string, string[]> = {
     'az alkmaar', 'utrecht', 'heerenveen', 'groningen', 'vitesse', 'nac breda',
     'ado den haag', 'de graafschap', 'willem ii', 'roda jc', 'cambuur',
     'sparta rotterdam', 'nec nijmegen', 'pec zwolle', 'heracles'
+  ],
+  BEL: [
+    'cercle brugge', 'kv mechelen', 'charleroi', 'beerschot', 'zulte waregem',
+    'sint-truiden', 'stvv', 'beveren', 'lokeren', 'lierse', 'kortrijk', 'westerlo', 'oh leuven'
   ],
   TUR: [
     'bursaspor', 'yesil bursa', 'eskisehirspor', 'anadolu eskisehir', 'kocaelispor', 'korfez kocaeli',
@@ -2624,6 +2683,16 @@ export const getLeagueStadiumRequirement = (tier: number, country: string = 'GER
     if (tier === 2) return 5000;
     return 1500;
   }
+  if (country === 'NED') {
+    if (tier === 1) return 15000;
+    if (tier === 2) return 6000;
+    return 2500;
+  }
+  if (country === 'BEL') {
+    if (tier === 1) return 12000;
+    if (tier === 2) return 5000;
+    return 2000;
+  }
   // Default Association fallback scaled to custom/community mod country economy
   const fallbackScale = Math.max(0.35, Math.min(1.0, getCountryMult(country) * 1.4));
   if (tier === 1) return Math.round((15000 * fallbackScale) / 500) * 500;
@@ -2661,7 +2730,9 @@ export const getCountryMult = (country: string): number => {
     case 'USA': return 0.50; // MLS has good money but not Top 5 Europe
     case 'BRA': return 0.40;
     case 'MEX': return 0.30;
+    case 'NED': return 0.30;
     case 'POR': return 0.25;
+    case 'BEL': return 0.24;
     case 'ARG': return 0.25;
     case 'TUR': return 0.15;
     case 'JPN': return 0.15;
@@ -2789,6 +2860,11 @@ export const calculateClubFinancials = (state: {
   ipoPrice?: number;
   clubIdentity?: string;
   currentCoach?: { appliedOvrBoost?: number; ovrBoost?: number } | null;
+  projectedPos?: number;
+  parachutePayments?: { annualK: number; yearsLeft: number; sourceTier?: number } | null;
+  multiYearSponsor?: { partnerName: string; annualK: number; yearsLeft: number; totalYears: number } | null;
+  transferAmortization?: { label: string; annualK: number; yearsLeft: number }[];
+  executiveStaff?: { ccoLevel?: number; recruitmentLevel?: number; cmoLevel?: number };
 }) => {
   const tier = state.club.tier || 5;
   const country = state.club.country || 'GER';
@@ -3011,7 +3087,11 @@ export const calculateClubFinancials = (state: {
     : tier === 6 ? 4
     : tier === 7 ? 2
     : 1;
-  const posPrizeK = Math.floor(basePosPrizeK * cMult);
+  const meritMultiplier =
+    typeof state.projectedPos === 'number' && Number.isFinite(state.projectedPos)
+      ? Number((0.45 + Math.pow((18 - Math.max(1, Math.min(18, Math.round(state.projectedPos)))) / 17, 1.15) * 1.30).toFixed(2))
+      : 1.0;
+  const posPrizeK = Math.floor(basePosPrizeK * cMult * meritMultiplier);
 
   const euroRev = isReserve
     ? 0
@@ -3095,13 +3175,33 @@ export const calculateClubFinancials = (state: {
     ? Math.max(0, Math.round(Number((state as any).stadiumNamingRights.annualPayoutK) || 0))
     : 0;
 
+  const parachuteIncome = !isReserve && state.parachutePayments && (state.parachutePayments.yearsLeft || 0) > 0
+    ? Math.max(0, Math.round(Number(state.parachutePayments.annualK) || 0))
+    : 0;
+
+  const multiYearSponsorIncome = !isReserve && state.multiYearSponsor && (state.multiYearSponsor.yearsLeft || 0) > 0
+    ? Math.max(0, Math.round(Number(state.multiYearSponsor.annualK) || 0))
+    : 0;
+
   // Prudent Treasury Reserve Yield (4% p.a. on positive reserves up to tier & country FFP cap)
   const creditLimitForFin = getCreditLimit(tier, country);
   const treasuryYield = calculateTreasuryYieldK(state.budget, creditLimitForFin, getLuxuryTaxThresholds(country).t1);
 
   // FIX: Do NOT include extraSponsorInc in estRevenue to prevent double-counting upfront cash
   let boardSubsidy = 0;
-  let estRevenue = Math.floor(matchdayIncomeK + league.tvPrize + posPrizeK + euroRev + autoSponsorFinal + regionalGrant + academyDividend + namingRightsIncome + treasuryYield);
+  let estRevenue = Math.floor(
+    matchdayIncomeK +
+      league.tvPrize +
+      posPrizeK +
+      euroRev +
+      autoSponsorFinal +
+      regionalGrant +
+      academyDividend +
+      namingRightsIncome +
+      parachuteIncome +
+      multiYearSponsorIncome +
+      treasuryYield
+  );
   
   // Ensure starting ops margin is net zero or slightly positive strictly at the inaugural season
   const startYr = state.startYear || 2026;
@@ -3220,11 +3320,22 @@ export const calculateClubFinancials = (state: {
   const stadiumOp = stadiumMaintenance + venueRentFee;
   const medicalOp = medicalUpkeep;
   const academyOp = baseAcademyOp + scoutingDialExtraK;
+
+  // C-Suite Executive Department Head annual salaries (0 if none hired)
+  const ccoLvl = Math.max(0, Math.min(3, state.executiveStaff?.ccoLevel || 0));
+  const recLvl = Math.max(0, Math.min(3, state.executiveStaff?.recruitmentLevel || 0));
+  const cmoLvl = Math.max(0, Math.min(3, state.executiveStaff?.cmoLevel || 0));
+  const cSuiteSalary =
+    (ccoLvl > 0 ? Math.max(5, Math.round(getLeagueScaledVal(tier, 650, country) * ccoLvl)) : 0) +
+    (recLvl > 0 ? Math.max(5, Math.round(getLeagueScaledVal(tier, 600, country) * recLvl)) : 0) +
+    (cmoLvl > 0 ? Math.max(5, Math.round(getLeagueScaledVal(tier, 500, country) * cmoLvl)) : 0);
+
   const operatingExpensesBeforeDividend =
     pureWages +
     stadiumOp +
     medicalOp +
     academyOp +
+    cSuiteSalary +
     luxuryTax +
     severanceTotal +
     debtInterest +
@@ -3243,6 +3354,26 @@ export const calculateClubFinancials = (state: {
   }
   totalExpenses = operatingExpensesBeforeDividend + shareholderDividend;
 
+  // Accounting Transfer Amortization (included in UEFA 70% / Domestic 85% Squad Cost Ratio, not double-charged in cash)
+  let transferAmortizationK = 0;
+  if (Array.isArray(state.transferAmortization)) {
+    for (let i = 0; i < state.transferAmortization.length; i++) {
+      const entry = state.transferAmortization[i];
+      if (entry && entry.yearsLeft > 0 && Number.isFinite(entry.annualK)) {
+        transferAmortizationK += Math.max(0, Math.round(entry.annualK));
+      }
+    }
+  }
+  const scrLimitPct = state.euroStatus ? 70 : 85;
+  const scrSafeRev = Math.max(1, estRevenue);
+  const scrTotalCostK = pureWages + transferAmortizationK;
+  const scrPct = Math.round((scrTotalCostK / scrSafeRev) * 100);
+  const scrAllowedK = Math.floor(scrSafeRev * (scrLimitPct / 100));
+  const scrExcessK = Math.max(0, scrTotalCostK - scrAllowedK);
+  const scrStatus: 'compliant' | 'watchlist' | 'breach' =
+    scrPct > scrLimitPct ? 'breach' : scrPct >= scrLimitPct - 7 ? 'watchlist' : 'compliant';
+  const scrFineK = scrStatus === 'breach' ? Math.round(scrExcessK * 0.18) : 0;
+
   const net = estRevenue - totalExpenses;
 
   return {
@@ -3254,6 +3385,7 @@ export const calculateClubFinancials = (state: {
     baseAcademyOp,
     scoutingDialExtraK,
     scoutingDialPct,
+    cSuiteSalary,
     severanceOp: severanceTotal,
     luxuryTax,
     estRevenue,
@@ -3265,6 +3397,7 @@ export const calculateClubFinancials = (state: {
     avgAtt: expectedAtt,
     tvPrize: league.tvPrize,
     posPrizeK,
+    meritMultiplier,
     euroRev,
     youthMaintenance,
     venueRentFee,
@@ -3278,6 +3411,16 @@ export const calculateClubFinancials = (state: {
     boardSubsidy,
     academyDividend,
     namingRightsIncome,
+    parachuteIncome,
+    multiYearSponsorIncome,
+    transferAmortizationK,
+    scr: {
+      scrPct,
+      limitPct: scrLimitPct,
+      status: scrStatus,
+      excessK: scrExcessK,
+      fineK: scrFineK,
+    },
     veteranRingerWageSurcharge,
   };
 };
@@ -3307,7 +3450,7 @@ export const formatNum = (num?: number | null): string =>
 
 export const getMinAllowedTierForReserve = (country?: string): number => {
   const code = normalizeCountryCode(country);
-  return ['POR', 'ESP', 'ECU', 'USA'].includes(code) ? 2 : 3;
+  return ['POR', 'ESP', 'ECU', 'USA', 'NED', 'BEL'].includes(code) ? 2 : 3;
 };
 
 const IS_RESERVE_CACHE = new Map<string, boolean>();
@@ -3321,8 +3464,15 @@ export const isReserveClub = (clubName: string): boolean => {
   const lower = trimmed.toLowerCase();
   let result = false;
 
-  // EXCEPTION: SSV Jeddeloh II operates as an independent first team in this DB
-  if (trimmed === 'SSV Jeddeloh II' || lower === 'ssv jeddeloh ii' || lower.includes('jeddeloh ii')) {
+  // EXCEPTIONS: Independent first teams with Roman numeral "II" in their club name
+  if (
+    trimmed === 'SSV Jeddeloh II' ||
+    lower === 'ssv jeddeloh ii' ||
+    lower.includes('jeddeloh ii') ||
+    lower === 'willem ii' ||
+    lower === 'willem ii tilburg' ||
+    lower.startsWith('willem ii ')
+  ) {
     result = false;
   } else if (
     lower.endsWith(' ii') ||
@@ -3341,6 +3491,10 @@ export const isReserveClub = (clubName: string): boolean => {
     lower.includes('filial') ||
     lower.startsWith('jong ') ||
     lower.includes(' jong ') ||
+    lower === 'club nxt' ||
+    lower === 'rsca futures' ||
+    lower === 'sl16 fc' ||
+    lower === 'young reds antwerp' ||
     lower === 'independiente juniors' ||
     lower === 'deportivo aragón' ||
     lower === 'deportivo aragon' ||

@@ -88,17 +88,40 @@ import {
   resolveClubStadiumRegion,
 } from './engine/regionalStadiums';
 import { matchesClubSafely, computeStadiumPolicyOvrTransition } from './engine/facilityHelpers';
+import {
+  advanceParachutePayment,
+  buildMultiYearSponsorOffer,
+  computeCSuiteBonuses,
+  computeParachutePaymentOnRelegation,
+  computeSmartCoachTenureMod,
+  createSellOnClause,
+  getClubGovernanceModel,
+  getCSuiteOffers,
+  getNationCoefficientSummary,
+  getNonMatchdayArenaEvents,
+  type ArenaNonMatchdayEventOffer,
+  isClosedTopFlight,
+  isPromotionBlockedIntoClosedTopFlight,
+  isQuadrennialClubWorldCupYear,
+  isSocioElectionYear,
+  RECRUITMENT_CHANNELS,
+  resolveMaturedSellOnClauses,
+  shiftSquadAge,
+  updateNationCoefficientsForSeason,
+} from './engine/macroRealismEngine';
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import { 
   ActiveRareStadiumEvent,
   Club,
   EventOption,
+  ExecutiveRoleId,
   FanCultureIncident,
   GameEvent,
   GameMode,
   GameState,
   Language,
+  RecruitmentChannelId,
   SeasonHistory,
   StadiumPolicy,
   TrophiesObj,
@@ -247,6 +270,7 @@ import { GlobalTourModal } from './components/GlobalTourModal';
 import { PrestigeModal } from './components/PrestigeModal';
 import { MarketingModal } from './components/MarketingModal';
 import { StadiumNamingModal } from './components/StadiumNamingModal';
+import { ArenaEvent3DModal } from './components/ArenaEvent3DModal';
 import { AttendanceAnalyticsModal } from './components/AttendanceAnalyticsModal';
 import { SupercupModal } from './components/SupercupModal';
 import { BankLoanModal } from './components/BankLoanModal';
@@ -1893,6 +1917,7 @@ export default function App() {
   const [showStadiumModal, setShowStadiumModal] = useState<boolean>(false);
   const [showNewBuildModal, setShowNewBuildModal] = useState<boolean>(false);
   const [showSquadRegistrationModal, setShowSquadRegistrationModal] = useState<boolean>(false);
+  const [arenaEvent3DPreview, setArenaEvent3DPreview] = useState<ArenaNonMatchdayEventOffer | null>(null);
   const [playerRevealData, setPlayerRevealData] = useState<{
     ovr: number;
     cost: number;
@@ -4048,7 +4073,13 @@ export default function App() {
     }
     
     
-    if (!hasQueuedSeasonEvent && !liveStateSnap.billionaireTakeoverYear && roll > 0.90 && roll < 0.905) {
+    const clubGovernanceForTakeover = getClubGovernanceModel({
+      country: liveStateSnap.club.country || 'GER',
+      clubName: liveStateSnap.club.name,
+      ownership: liveStateSnap.ownership,
+      isPublic: liveStateSnap.isPublic,
+    });
+    if (!hasQueuedSeasonEvent && !liveStateSnap.billionaireTakeoverYear && !clubGovernanceForTakeover.blocksHostileTakeover && roll > 0.90 && roll < 0.905) {
        setOffSeasonEvent({
          id: 'billionaire',
          titleEn: 'Billionaire Takeover!',
@@ -4262,10 +4293,16 @@ export default function App() {
     // Align transfer costs with the state economy margins (margins are typically 3-5 Stars/year)
     const heritageMult = gameState.clubIdentity === 'heritage' ? 2.0 : 1.0;
     const talentMagnetMult = gameState.currentCoach?.strength === 'Talent Magnet' ? 0.8 : 1.0;
+    const activeChannelId: RecruitmentChannelId =
+      gameState.recruitmentChannel === 'bosman_free' && gameState.bosmanUsedThisSeason
+        ? 'balanced'
+        : (gameState.recruitmentChannel || 'balanced');
+    const channelFeeMult = (RECRUITMENT_CHANNELS[activeChannelId] || RECRUITMENT_CHANNELS.balanced).feeMult;
+    const cSuiteFeeMult = computeCSuiteBonuses(gameState.executiveStaff, tier, country).transferFeeMult;
     return {
       stadium: Math.floor(getLeagueScaledVal(tier, 2500, country) * (1.0)),
-      bidReg: Math.floor(getLeagueScaledVal(tier, 15000, country) * clMult * discountMult * counterMult * eliteMult * heritageMult * talentMagnetMult),
-      bidKey: Math.floor(getLeagueScaledVal(tier, 45000, country) * clMult * discountMult * counterMult * eliteMult * talentMagnetMult),
+      bidReg: Math.floor(getLeagueScaledVal(tier, 15000, country) * clMult * discountMult * counterMult * eliteMult * heritageMult * talentMagnetMult * channelFeeMult * cSuiteFeeMult),
+      bidKey: Math.floor(getLeagueScaledVal(tier, 45000, country) * clMult * discountMult * counterMult * eliteMult * talentMagnetMult * channelFeeMult * cSuiteFeeMult),
       youth: Math.floor(getLeagueScaledVal(tier, 800, country) * (1.0)),
       sponsor: Math.floor(getLeagueScaledVal(tier, 1500, country)),
       academy: Math.floor(getLeagueScaledVal(tier, 1500, country) * Math.pow(1.5, gameState.club.academyLevel || 1) * (gameState.archetype === 'scout' ? 0.65 : 1.0)),
@@ -4304,12 +4341,20 @@ export default function App() {
     const relegationPenalty = isRelegationBattle ? 0.30 : 0;
     const hasHeartbreak = latest.currentCoach?.weakness === 'Late Match Heartbreak';
     const coachRiskMod = hasTalentMagnet ? -0.12 : (isCursed || hasHeartbreak ? +0.18 : 0);
+    const activeChannelId: RecruitmentChannelId =
+      latest.recruitmentChannel === 'bosman_free' && latest.bosmanUsedThisSeason
+        ? 'balanced'
+        : (latest.recruitmentChannel || 'balanced');
+    const channelSpec = RECRUITMENT_CHANNELS[activeChannelId] || RECRUITMENT_CHANNELS.balanced;
     let flopOdds = Math.max(0.05, Math.min(0.85, 0.20 + extraRiskBase + relegationPenalty + coachRiskMod));
     if (latest.clubIdentity === 'moneyball') {
       flopOdds = 0.05;
     }
+    if (channelSpec.preventsFlop) {
+      flopOdds = 0;
+    }
     const isFlop = Math.random() < flopOdds;
-    let ovrGain = isFlop ? -1 : (Math.random() < 0.25 ? 2 : 1);
+    let ovrGain = isFlop ? -1 : (Math.random() < 0.25 + channelSpec.upsideBonusChance ? 2 : 1);
     let moraleChange = 0;
     if (isFlop) {
       if (isCursed) moraleChange = -5;
@@ -4338,6 +4383,11 @@ export default function App() {
       updated.regTransfersThisSeason = (updated.regTransfersThisSeason || 0) + 1;
     }
     updated.transferSpend = (updated.transferSpend || 0) + cost;
+    updated.squadAvgAge = shiftSquadAge(updated.squadAvgAge, channelSpec.ageEvent);
+    if (activeChannelId === 'bosman_free') {
+      updated.bosmanUsedThisSeason = true;
+      updated.recruitmentChannel = 'balanced';
+    }
 
     const preRegOvr = updated.club.baseOvr;
     updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
@@ -4419,11 +4469,16 @@ export default function App() {
     const extraRisk = ((latest.regTransfersThisSeason || 0) + (latest.keyTransfersThisSeason || 0)) * 0.05;
     const hasHeartbreak = latest.currentCoach?.weakness === 'Late Match Heartbreak';
     const coachRiskMod = hasTalentMagnet ? -0.15 : (isCursed || hasHeartbreak ? +0.18 : 0);
-    let isFlop = Math.random() < Math.max(0.08, Math.min(0.85, 0.30 + extraRisk + coachRiskMod));
+    const activeChannelId: RecruitmentChannelId =
+      latest.recruitmentChannel === 'bosman_free' && latest.bosmanUsedThisSeason
+        ? 'balanced'
+        : (latest.recruitmentChannel || 'balanced');
+    const channelSpec = RECRUITMENT_CHANNELS[activeChannelId] || RECRUITMENT_CHANNELS.balanced;
+    let isFlop = channelSpec.preventsFlop ? false : Math.random() < Math.max(0.08, Math.min(0.85, 0.30 + extraRisk + coachRiskMod));
 
-    if (latest.currentCoach?.strength === 'Star Power') {
+    if (!channelSpec.preventsFlop && latest.currentCoach?.strength === 'Star Power') {
       isFlop = Math.random() < Math.max(0.05, (isFlop ? 0.4 : 0.1) - 0.15);
-    } else if (latest.currentCoach?.weakness === 'Financial Hazard') {
+    } else if (!channelSpec.preventsFlop && latest.currentCoach?.weakness === 'Financial Hazard') {
       isFlop = Math.random() < 0.45;
     }
 
@@ -4438,6 +4493,7 @@ export default function App() {
       if (hasRosinenpicker) baseGain += 1;
       if (hasTalentMagnet) baseGain += 1;
       if (latest.clubIdentity === 'galactico') baseGain += 1;
+      if (channelSpec.upsideBonusChance > 0 && Math.random() < channelSpec.upsideBonusChance) baseGain += 1;
       if (isChaos) {
         if (Math.random() < 0.35) {
           baseGain += 2;
@@ -4462,6 +4518,22 @@ export default function App() {
     }
 
     updated.transferSpend = (updated.transferSpend || 0) + cost;
+    updated.squadAvgAge = shiftSquadAge(updated.squadAvgAge, activeChannelId === 'balanced' ? 'key_sign' : channelSpec.ageEvent);
+    if (activeChannelId === 'bosman_free') {
+      updated.bosmanUsedThisSeason = true;
+      updated.recruitmentChannel = 'balanced';
+    }
+    if (cost >= 30) {
+      updated.transferAmortization = [
+        ...(updated.transferAmortization || []),
+        {
+          id: `amort_key_${updated.year}_${Date.now()}`,
+          label: `Key Signing (${updated.year})`,
+          annualK: Math.max(1, Math.round(cost / 3)),
+          yearsLeft: 3,
+        },
+      ];
+    }
     const preKeyOvr = updated.club.baseOvr;
     updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
     updated.club.ovr = updated.club.baseOvr;
@@ -4541,6 +4613,18 @@ export default function App() {
     updated.galacticosThisSeason = (updated.galacticosThisSeason || 0) + 1;
     updated.marqueeSignedThisSeason = true;
     updated.transferSpend = (updated.transferSpend || 0) + cost;
+    updated.squadAvgAge = shiftSquadAge(updated.squadAvgAge, 'galactico_sign');
+    if (cost >= 30) {
+      updated.transferAmortization = [
+        ...(updated.transferAmortization || []),
+        {
+          id: `amort_gal_${updated.year}_${Date.now()}`,
+          label: `Galactico (${updated.year})`,
+          annualK: Math.max(1, Math.round(cost / 3)),
+          yearsLeft: 3,
+        },
+      ];
+    }
     const preGalOvr = updated.club.baseOvr;
     updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrGain);
     updated.club.ovr = updated.club.baseOvr;
@@ -4609,11 +4693,12 @@ export default function App() {
     }
   };
 
-  const handleSellPlayer = () => {
+  const handleSellPlayer = (withSellOnClause?: boolean) => {
     if (isProcessingAction.current) return;
     isProcessingAction.current = true;
     setTimeout(() => isProcessingAction.current = false, 300);
     if (!gameState) return;
+    const attachSellOn = withSellOnClause === true;
     if ((gameState.club.squadSize || 24) <= 18) {
       showToast(lang === 'de' ? 'Kadergre am Minimum!' : 'Squad size at minimum!', 'warning');
       return;
@@ -4658,21 +4743,28 @@ export default function App() {
       regFee = Math.round(regFee * 1.35);
       starFee = Math.round(starFee * 1.35);
     }
+    const originalRegFee = regFee;
+    const originalStarFee = starFee;
+    if (attachSellOn) {
+      regFee = Math.max(1, Math.round(regFee * 0.85));
+      starFee = Math.max(1, Math.round(starFee * 0.85));
+    }
+    const sellOnSuffix = attachSellOn ? ' + 20% Sell-On' : '';
 
     const event: GameEvent = {
       type: 'squad_sale',
       saleVal: regFee,
-      extraData: { starFee },
+      extraData: { starFee, withSellOnClause: attachSellOn, originalRegFee, originalStarFee },
       title: {
         de: 'KADERVERKLEINERUNG & SPIELERVERKAUF',
         en: 'SQUAD DOWNSIZING & PLAYER SALES',
       },
       desc: {
         de: `Verkaufe Spieler zur Kaderverjüngung oder Schuldensenkung. Aktueller Marktwert-Modifikator: ${Math.round(marketSaturation * 100)}%`,
-        en: `Sell squad members for generational transition or debt reduction. Market value modifier: ${Math.round(marketSaturation * 100)}%`,
+        en: `Sell squad members for generational transition or debt reduction. Market value modifier: ${Math.round(marketSaturation * 100)}%${attachSellOn ? ' · 20% Sell-On Clause attached (85% upfront cash, matures in 2-3 seasons).' : ''}`,
       },
       opt1: {
-        title: { de: `Stammspieler verkaufen (+${formatMoney(regFee)}, GES -2)`, en: `Sell Regular Player (+${formatMoney(regFee)}, OVR -2)` },
+        title: { de: `Stammspieler verkaufen (+${formatMoney(regFee)}${sellOnSuffix}, GES -2)`, en: `Sell Regular Player (+${formatMoney(regFee)}${sellOnSuffix}, OVR -2)` },
         icon: 'fa-user-minus',
         goodPct: 100,
         goodTxt: { de: `+${formatMoney(regFee)}!`, en: `+${formatMoney(regFee)}!` }
@@ -4683,7 +4775,7 @@ export default function App() {
       },
       ...(canSellStar ? {
         opt3: {
-          title: { de: `Star-Veteran verkaufen (+${formatMoney(starFee)}, GES -4)`, en: `Cash In on Peak Star / Veteran (+${formatMoney(starFee)}, OVR -4)` },
+          title: { de: `Star-Veteran verkaufen (+${formatMoney(starFee)}${sellOnSuffix}, GES -4)`, en: `Cash In on Peak Star / Veteran (+${formatMoney(starFee)}${sellOnSuffix}, OVR -4)` },
           icon: 'fa-star-half-stroke',
           goodPct: 100,
           goodTxt: { de: `+${formatMoney(starFee)}!`, en: `+${formatMoney(starFee)}!` }
@@ -4691,6 +4783,193 @@ export default function App() {
       } : {})
     };
     enqueueEvent(event);
+  };
+
+  const handleSelectRecruitmentChannel = (channel: RecruitmentChannelId) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      if (channel === 'bosman_free' && prev.bosmanUsedThisSeason) return prev;
+      const next: GameState = { ...prev, recruitmentChannel: channel };
+      latestGameStateRef.current = next;
+      return next;
+    });
+  };
+
+  const handleSignMultiYearSponsor = () => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || latest.isCareerOver) return;
+    if (isReserveClub(latest.club.name)) {
+      showToast('Reserve clubs cannot sign independent principal sponsor contracts.', 'warning');
+      return;
+    }
+    if (latest.multiYearSponsor) {
+      showToast(`Principal partner ${latest.multiYearSponsor.partnerName} is already locked in.`, 'info');
+      return;
+    }
+    let signedOffer: ReturnType<typeof buildMultiYearSponsorOffer> | null = null;
+    setGameState((prev) => {
+      if (!prev || prev.isCareerOver || prev.multiYearSponsor || isReserveClub(prev.club.name)) return prev;
+      const offer = buildMultiYearSponsorOffer({
+        tier: prev.club.tier || 1,
+        country: prev.club.country || 'GER',
+        reputation: prev.reputation ?? 50,
+        year: prev.year || 2026,
+        ccoLevel: prev.executiveStaff?.ccoLevel || 0,
+      });
+      signedOffer = offer;
+      const next: GameState = {
+        ...prev,
+        budget: adjustBudget(prev.budget, offer.signingBonusK),
+        multiYearSponsor: {
+          partnerName: offer.partnerName,
+          annualK: offer.annualK,
+          totalYears: offer.totalYears,
+          yearsLeft: offer.yearsLeft,
+          signedYear: offer.signedYear,
+        },
+      };
+      latestGameStateRef.current = next;
+      return next;
+    });
+    if (signedOffer) {
+      const confirmed = signedOffer as ReturnType<typeof buildMultiYearSponsorOffer>;
+      showToast(
+        `3-Year Principal Partner Signed: ${confirmed.partnerName} (+${formatMoney(confirmed.signingBonusK)} upfront · +${formatMoney(confirmed.annualK)}/yr for 3 seasons).`,
+        'success'
+      );
+    }
+  };
+
+  const handleHireCSuite = (roleId: ExecutiveRoleId) => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || latest.isCareerOver) return;
+    const preOffers = getCSuiteOffers(latest.executiveStaff, latest.club.tier || 1, latest.club.country || 'GER');
+    const preRole = preOffers.find((o) => o.id === roleId);
+    if (!preRole) return;
+    if (preRole.currentLevel >= preRole.maxLevel) {
+      showToast(`${preRole.title} is already at Elite Level 3.`, 'info');
+      return;
+    }
+    if (latest.budget < preRole.upgradeCostK) {
+      showToast(`Insufficient budget to appoint ${preRole.title} (${formatMoney(preRole.upgradeCostK)} required).`, 'error');
+      return;
+    }
+    let appliedUpgrade: { title: string; nextLevel: number; benefit: string } | null = null;
+    setGameState((prev) => {
+      if (!prev || prev.isCareerOver) return prev;
+      // Atomically recompute role level and fee against prev to block rapid double-click discount exploits
+      const liveOffers = getCSuiteOffers(prev.executiveStaff, prev.club.tier || 1, prev.club.country || 'GER');
+      const liveRole = liveOffers.find((o) => o.id === roleId);
+      if (!liveRole || liveRole.currentLevel >= liveRole.maxLevel || prev.budget < liveRole.upgradeCostK) {
+        return prev;
+      }
+      const nextLevel = liveRole.currentLevel + 1;
+      const prevStaff = prev.executiveStaff || { ccoLevel: 0, recruitmentLevel: 0, cmoLevel: 0 };
+      const nextStaff = {
+        ...prevStaff,
+        ccoLevel: roleId === 'cco' ? Math.min(3, (prevStaff.ccoLevel || 0) + 1) : (prevStaff.ccoLevel || 0),
+        recruitmentLevel: roleId === 'recruitment' ? Math.min(3, (prevStaff.recruitmentLevel || 0) + 1) : (prevStaff.recruitmentLevel || 0),
+        cmoLevel: roleId === 'cmo' ? Math.min(3, (prevStaff.cmoLevel || 0) + 1) : (prevStaff.cmoLevel || 0),
+      };
+      appliedUpgrade = {
+        title: liveRole.title,
+        nextLevel,
+        benefit: liveRole.levelBenefits[nextLevel - 1] || '',
+      };
+      const next: GameState = {
+        ...prev,
+        budget: adjustBudget(prev.budget, -liveRole.upgradeCostK),
+        executiveStaff: nextStaff,
+      };
+      latestGameStateRef.current = next;
+      return next;
+    });
+    if (appliedUpgrade) {
+      const done = appliedUpgrade as { title: string; nextLevel: number; benefit: string };
+      showToast(
+        `${done.title} upgraded to Level ${done.nextLevel}/3 (${done.benefit}).`,
+        'success'
+      );
+    }
+  };
+
+  const handleBookArenaEvent = (eventId: string) => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || latest.isCareerOver) return;
+    if (isReserveClub(latest.club.name)) {
+      showToast('Parent club controls non-matchday arena bookings.', 'warning');
+      return;
+    }
+    if (latest.arenaEventBookedYear === latest.year) {
+      showToast('You have already hosted a non-matchday arena event this season.', 'warning');
+      return;
+    }
+    const preEvents = getNonMatchdayArenaEvents({
+      stadiumCap: latest.club.stadium || 10000,
+      country: latest.club.country || 'GER',
+      tier: latest.club.tier || 1,
+      isReserve: false,
+    });
+    const preOffer = preEvents.find((e) => e.id === eventId);
+    if (!preOffer || !preOffer.unlocked) {
+      showToast('Stadium capacity is too small to host this arena event.', 'warning');
+      return;
+    }
+    let bookedOffer: ArenaNonMatchdayEventOffer | null = null;
+    setGameState((prev) => {
+      if (!prev || prev.isCareerOver || isReserveClub(prev.club.name) || prev.arenaEventBookedYear === prev.year) {
+        return prev;
+      }
+      // Atomically re-validate stadium unlock against prev state
+      const liveEvents = getNonMatchdayArenaEvents({
+        stadiumCap: prev.club.stadium || 10000,
+        country: prev.club.country || 'GER',
+        tier: prev.club.tier || 1,
+        isReserve: false,
+      });
+      const liveOffer = liveEvents.find((e) => e.id === eventId);
+      if (!liveOffer || !liveOffer.unlocked) return prev;
+      bookedOffer = liveOffer;
+      const next: GameState = {
+        ...prev,
+        budget: adjustBudget(prev.budget, liveOffer.revenueK),
+        arenaEventBookedYear: prev.year,
+        lastArenaEventName: liveOffer.title,
+        lastArenaEventId: liveOffer.id,
+        club: {
+          ...prev.club,
+          fanBase: adjustFans(prev.club.fanBase, liveOffer.fanBonus),
+          morale: Math.max(0, Math.min(100, (prev.club.morale ?? 80) + liveOffer.moraleDelta)),
+        },
+      };
+      latestGameStateRef.current = next;
+      return next;
+    });
+    if (bookedOffer) {
+      const confirmed = bookedOffer as ArenaNonMatchdayEventOffer;
+      setArenaEvent3DPreview(confirmed);
+      showToast(
+        `${confirmed.title} booked! +${formatMoney(confirmed.revenueK)} non-matchday revenue & +${confirmed.fanBonus.toLocaleString()} fans.`,
+        'success'
+      );
+    }
+  };
+
+  const handleViewArenaEvent3D = (eventId: string) => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || latest.isCareerOver) return;
+    if (latest.arenaEventBookedYear !== latest.year) return;
+    if (latest.lastArenaEventId && latest.lastArenaEventId !== eventId) return;
+    const events = getNonMatchdayArenaEvents({
+      stadiumCap: latest.club.stadium || 10000,
+      country: latest.club.country || 'GER',
+      tier: latest.club.tier || 1,
+      isReserve: isReserveClub(latest.club.name),
+    });
+    const offer = events.find((e) => e.id === eventId);
+    if (offer && offer.unlocked) {
+      setArenaEvent3DPreview(offer);
+    }
   };
 
   const handleTakeBankLoan = (principal: number, years: 10 | 15 | 25) => {
@@ -5153,6 +5432,8 @@ export default function App() {
           hasTalentscout: (gameState.managerSkills || []).includes('talentscout'),
           clubTier: gameState.club.tier || 1,
           clubCountry: gameState.club.country || 'GER',
+          squadAvgAge: gameState.squadAvgAge,
+          recruitmentHeadLevel: gameState.executiveStaff?.recruitmentLevel || 0,
         }
       );
 
@@ -5170,6 +5451,10 @@ export default function App() {
           ...prev,
           budget: integrationResult.sellOnFeeK > 0 ? adjustBudget(prev.budget, integrationResult.sellOnFeeK) : prev.budget,
           transferIncome: (prev.transferIncome || 0) + integrationResult.sellOnFeeK,
+          squadAvgAge:
+            integrationResult.outcome === 'mismatch'
+              ? prev.squadAvgAge
+              : shiftSquadAge(prev.squadAvgAge, 'youth_promote'),
           maxOvrCap: Math.max(prev.maxOvrCap, nextOvr),
           ovrHistory: recordOvrHistoryEntry(
             prev.ovrHistory,
@@ -5339,6 +5624,7 @@ export default function App() {
         veteranRingerOvrGain: actualRingerGain,
         veteranRingerName: legend.name,
         veteranRingerWageK: econ.annualWageBurdenK,
+        squadAvgAge: shiftSquadAge(prev.squadAvgAge, 'veteran_ringer'),
         maxOvrCap: Math.max(prev.maxOvrCap || 0, newOvr),
         ovrHistory: recordOvrHistoryEntry(
           prev.ovrHistory,
@@ -5512,44 +5798,54 @@ export default function App() {
 
   const handleYouthTournamentVictory = (prizeMoney: number, cohortBoost: number = 2) => {
     const latest = latestGameStateRef.current || gameState;
-    if (!latest || !evaluateYouthVictoryClaimGuard(latest).allowed) return;
+    if (!latest || latest.isCareerOver || !evaluateYouthVictoryClaimGuard(latest).allowed) return;
+    const safePrize = Number.isFinite(prizeMoney) ? Math.max(0, Math.min(25000, Math.round(prizeMoney))) : 0;
+    const safeBoost = Number.isFinite(cohortBoost) ? Math.max(1, Math.min(3, Math.round(cohortBoost))) : 2;
 
-    const updatedPipeline = (latest.youthPipeline || []).map((p) => ({
-      ...p,
-      boost: Math.min(6, p.boost + cohortBoost),
-      currentOvr: Math.min(88, (p.currentOvr || 50) + cohortBoost),
-    }));
-    const next: GameState = {
-      ...latest,
-      budget: adjustBudget(latest.budget, prizeMoney),
-      youthTrophies: (latest.youthTrophies || 0) + 1,
-      youthChampionshipPlayedYear: latest.year,
-      youthPipeline: updatedPipeline,
-      lastYouthChampionshipResult: { year: latest.year, won: true, stage: 'final' }
-    };
-    latestGameStateRef.current = next;
-    setGameState(next);
-    showToast(
-      lang === 'de'
-        ? `U19-Meister! +${formatMoney(prizeMoney)} Prämie & +${cohortBoost} GES für alle Akademie-Talente!`
-        : `National U19 Champions! +${formatMoney(prizeMoney)} prize & +${cohortBoost} OVR for all talents!`,
-      'success'
-    );
+    let awarded = false;
+    setGameState((prev) => {
+      if (!prev || prev.isCareerOver || !evaluateYouthVictoryClaimGuard(prev).allowed) return prev;
+      awarded = true;
+      const updatedPipeline = (prev.youthPipeline || []).map((p) => ({
+        ...p,
+        boost: Math.min(6, p.boost + safeBoost),
+        currentOvr: Math.min(88, (p.currentOvr || 50) + safeBoost),
+      }));
+      const next: GameState = {
+        ...prev,
+        budget: adjustBudget(prev.budget, safePrize),
+        youthTrophies: (prev.youthTrophies || 0) + 1,
+        youthChampionshipPlayedYear: prev.year,
+        youthPipeline: updatedPipeline,
+        lastYouthChampionshipResult: { year: prev.year, won: true, stage: 'final' }
+      };
+      latestGameStateRef.current = next;
+      return next;
+    });
+    if (awarded) {
+      showToast(
+        lang === 'de'
+          ? `U19-Meister! +${formatMoney(safePrize)} Prämie & +${safeBoost} GES für alle Akademie-Talente!`
+          : `National U19 Champions! +${formatMoney(safePrize)} prize & +${safeBoost} OVR for all talents!`,
+        'success'
+      );
+    }
   };
 
   const handleUpdateScoutingDial = (dialPct: number) => {
     const latest = latestGameStateRef.current || gameState;
-    if (!latest) return;
+    if (!latest || latest.isCareerOver) return;
+    const safeDial = Number.isFinite(dialPct) ? Math.max(0, Math.min(25, Math.round(dialPct))) : 0;
     const next: GameState = {
       ...latest,
-      academyScoutingDial: dialPct,
+      academyScoutingDial: safeDial,
     };
     latestGameStateRef.current = next;
     setGameState(next);
     showToast(
       lang === 'de'
-        ? `Scouting- & Ernährungs-Dial auf +${dialPct}% gesetzt.`
-        : `Academy scouting & nutrition dial set to +${dialPct}%.`,
+        ? `Scouting- & Ernährungs-Dial auf +${safeDial}% gesetzt.`
+        : `Academy scouting & nutrition dial set to +${safeDial}%.`,
       'info'
     );
   };
@@ -5834,6 +6130,8 @@ export default function App() {
         hasTalentscout: (gameState.managerSkills || []).includes('talentscout'),
         clubTier: gameState.club.tier || 1,
         clubCountry: gameState.club.country || 'GER',
+        squadAvgAge: gameState.squadAvgAge,
+        recruitmentHeadLevel: gameState.executiveStaff?.recruitmentLevel || 0,
       }
     );
     const displayNetGain = integrationResult.actualGain;
@@ -5847,6 +6145,10 @@ export default function App() {
         ...prev,
         budget: integrationResult.sellOnFeeK > 0 ? adjustBudget(prev.budget, integrationResult.sellOnFeeK) : prev.budget,
         transferIncome: (prev.transferIncome || 0) + integrationResult.sellOnFeeK,
+        squadAvgAge:
+          integrationResult.outcome === 'mismatch'
+            ? prev.squadAvgAge
+            : shiftSquadAge(prev.squadAvgAge, 'youth_promote'),
         maxOvrCap: Math.max(prev.maxOvrCap || 0, newOvr),
         ovrHistory: recordOvrHistoryEntry(
           prev.ovrHistory,
@@ -6082,6 +6384,14 @@ export default function App() {
       case 'IND':
         firstNames = ['Sunil', 'Lallianzuala', 'Sahal', 'Manvir', 'Liston', 'Anirudh', 'Gurpreet', 'Sandesh', 'Anwar', 'Suresh', 'Mahesh', 'Rahul', 'Brandon'];
         lastNames = ['Chhetri', 'Chhangte', 'Samad', 'Singh', 'Colaco', 'Thapa', 'Sandhu', 'Jhingan', 'Ali', 'Wangjam', 'Naorem', 'Bheke', 'Fernandes', 'Pujari'];
+        break;
+      case 'NED':
+        firstNames = ['Daan', 'Sem', 'Bram', 'Luuk', 'Tijjani', 'Xavi', 'Brian', 'Micky', 'Quinten', 'Mats', 'Jorrel', 'Kenneth', 'Wout', 'Noa', 'Kees'];
+        lastNames = ['de Jong', 'van Dijk', 'Bakker', 'de Vries', 'van den Berg', 'Koopmeiners', 'Reijnders', 'Timber', 'Brobbey', 'Gakpo', 'Verbruggen', 'Hato', 'Wieffer', 'Smit', 'Jansen'];
+        break;
+      case 'BEL':
+        firstNames = ['Arthur', 'Noah', 'Lucas', 'Lois', 'Charles', 'Johan', 'Romeo', 'Amadou', 'Zeno', 'Maxim', 'Arne', 'Kobe', 'Thibaut', 'Youri', 'Malick'];
+        lastNames = ['De Bruyne', 'Peeters', 'Janssens', 'Maes', 'De Ketelaere', 'Bakayoko', 'Debast', 'Vermeeren', 'Onana', 'Openda', 'Tielemans', 'De Cuyper', 'Fofana', 'Vanaken', 'Mertens'];
         break;
       case 'GER':
       default:
@@ -7509,6 +7819,12 @@ export default function App() {
       updated.ownershipCashGiven = false;
       updated.stadiumNamingRights = null;
       updated.namingRightsSignedYear = undefined;
+      // Reset club-specific commercial & C-suite contracts so Tier 1 deals cannot be carried to a new club
+      updated.multiYearSponsor = undefined;
+      updated.executiveStaff = { ccoLevel: 0, recruitmentLevel: 0, cmoLevel: 0 };
+      updated.lastArenaEventId = undefined;
+      updated.lastArenaEventName = undefined;
+      // Intentionally preserve arenaEventBookedYear to prevent same-year job-hopping arena event double-dipping
       updated.stadiumStyle = resolvedNewClub.stadiumStyle || undefined;
       updated.stadiumBlueprintId = resolvedNewClub.stadiumBlueprintId || undefined;
       updated.unlockedStadiumStyles = [];
@@ -7948,6 +8264,7 @@ export default function App() {
           seasonLeague: preTier,
           isBottomTier: preTier === preMaxTier,
           isTier1Only: preMaxTier === 1,
+          country: preCountry,
         });
         pauseBeforeMd34 = shouldPauseInlineSimBeforeMd34(preTrigger);
       }
@@ -8247,7 +8564,7 @@ export default function App() {
                     state.cupRunResults.push({ year: state.year, id: cupId, nameEn: cupNameEn, nameDe: cupNameDe, ...result });
                     if (state.cupRunResults.length > 30) state.cupRunResults = state.cupRunResults.slice(-30);
 
-                    const qfRegionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
+                    const qfRegionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'BEL', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
                         ? 1.0
                         : ['BRA', 'ARG', 'COL', 'ECU', 'CHI', 'PER', 'PAR', 'BOL'].includes(state.club.country || 'GER')
                         ? 0.45
@@ -8638,9 +8955,22 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         tacticalSynergyText += ' (New Manager Bounce: +2 OVR)';
       }
 
-      if ((state.coachTenure || 0) >= 3 && state.currentCoach?.strength !== 'Continental Legend') {
-        philosophyOvrBonus -= 1;
-        tacticalSynergyText += ' (Stale Dressing Room Voice: -1 OVR)';
+      const smartTenureMod = computeSmartCoachTenureMod({
+        hasCoach: true,
+        coachTenure: state.coachTenure,
+        coachStrength: state.currentCoach?.strength,
+        morale: state.club?.morale,
+        trophyDrought: state.trophyDrought,
+        isStaleTactic: Boolean(state.staleTactic && state.tactic === state.staleTactic),
+        squadAvgAge: state.squadAvgAge,
+        freshSigningsCount:
+          (state.regTransfersThisSeason || 0) +
+          (state.keyTransfersThisSeason || 0) +
+          (state.academyCallUpsThisSeason || 0),
+      });
+      if (smartTenureMod < 0) {
+        philosophyOvrBonus += smartTenureMod;
+        tacticalSynergyText += ' (Stagnant Dressing Room: -1 OVR)';
       }
     } else {
       // Interim Caretakers handicap: -4 OVR penalty when playing without a head coach
@@ -8899,6 +9229,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       seasonLeague,
       isBottomTier,
       isTier1Only,
+      country: clubCountry,
     });
     let ddType: 'title' | 'relegation' | 'promotion_playoff' = ddTrigger.ddType;
     let rivalSeasonW = 0, rivalSeasonD = 0, rivalSeasonL = 0;
@@ -9448,7 +9779,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         state.consecutiveTitlesWithSameTactic = 0;
         state.staleTactic = undefined;
         if (approxPos >= 16 && !survivedRelegationPlayoff) {
-          if (getMaxTier(clubCountry, clubsDb) === 1) {
+          if (isClosedTopFlight(clubCountry, 1)) {
+            nextTier = 1; // Club stays in Tier 1 (closed single-entity top flight)
+            modalToTrigger = {
+              title: 'CLOSED LEAGUE FINISH (NO RELEGATION)',
+              message: `${state.club.name} finished ${approxPos}th in ${league.name}. MLS is a closed single-entity top flight with no relegation — the franchise remains in Tier 1, though board scrutiny has intensified.`,
+              type: 'warning' as ModalType,
+            };
+          } else if (getMaxTier(clubCountry, clubsDb) === 1) {
             // Sacked in single-tier country!
             isSackedRelegation = true;
             if (hasUntouchable) isSackedRelegation = false;
@@ -9529,6 +9867,22 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               ? `${state.club.name} beendet die Saison auf Platz ${approxPos}! Als B-Team (Zweitvertretung) ist der Aufstieg in die ${targetName} reglementarisch gesperrt. Ihr verbleibt in der ${ceilingName}.\n\n KADER-ABFLUSS (-30% GES / -${ovrLoss} OVR): Da der Aufstieg verwehrt wurde, wechseln eure besten Talente zu den Profis oder in hhere Ligen!`
               : `${state.club.name} finished ${approxPos === 1 ? '1st' : '2nd'}! As a B-team (Reserve), League ${seasonLeague} is your hard ceiling. Promotion to ${targetName} denied. You remain in ${ceilingName}.\n\n SQUAD DRAIN (-30% OVR / -${ovrLoss} OVR): Due to promotion denial, your top talents transferred to first-team football or upper-tier clubs!`,
             type: approxPos === 1 ? reserveChampType : 'warning',
+          };
+        } else if (isPromotionBlockedIntoClosedTopFlight(clubCountry, seasonLeague)) {
+          // Closed top flight (e.g. USA Tier 2 USL Championship -> MLS is closed)
+          nextTier = seasonLeague;
+          const closedChampPrize = approxPos === 1 ? Math.max(1, Math.round(4000 * getCountryMult(clubCountry))) : 0;
+          if (approxPos === 1) {
+            trophiesThisYear.lower = 1;
+            state.totals.trophies += 1;
+            state.totals.domTrophies += 1;
+            state.budget = adjustBudget(state.budget, closedChampPrize);
+          }
+          modalToTrigger = {
+            title: approxPos === 1 ? `${league.name.toUpperCase()} CHAMPIONS!` : `${league.name.toUpperCase()} RUNNER-UP`,
+            message: `${state.club.name} finished ${approxPos === 1 ? '1st as Champions' : '2nd'} in ${league.name}! Because MLS operates as a closed top flight without promotion, your club remains in ${league.name}${closedChampPrize > 0 ? ` (+${formatMoney(closedChampPrize)} Championship Prize)` : ''}.`,
+            type: approxPos === 1 ? 'b2_champions' : 'warning',
+            prizeMoney: closedChampPrize,
           };
         } else {
           nextTier = Math.max(1, seasonLeague - 1);
@@ -9878,7 +10232,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             state.cupRunResults.push({ year: completedSeasonYear, id: cup.id, nameEn: cup.nameEn, nameDe: cup.nameDe, ...cupResult });
             if (state.cupRunResults.length > 30) state.cupRunResults = state.cupRunResults.slice(-30);
 
-            const regionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
+            const regionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'BEL', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
                 ? 1.0
                 : ['BRA', 'ARG', 'COL', 'ECU', 'CHI', 'PER', 'PAR', 'BOL'].includes(state.club.country || 'GER')
                 ? 0.45
@@ -10038,12 +10392,16 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             state.reputation = Math.min(100, Math.max(1, state.reputation + repBonus));
         }
     }
-    // Global Club Cup (Triggers only if CL was won)
+    // Global Club Cup: Quadrennial 32-Team FIFA Club World Cup (2025, 2029, 2033...) vs Annual FIFA Intercontinental Cup
     if (trophiesThisYear['cl'] === 1) {
         await new Promise(r => setTimeout(r, 120)); // Brief handoff
-        
+        const isExpandedCwc = isQuadrennialClubWorldCupYear(completedSeasonYear);
+        const cwcDisplayName = isExpandedCwc ? 'FIFA Club World Cup (32-Team)' : 'FIFA Intercontinental Cup';
+        const cwcStartRound = isExpandedCwc ? 'qf' : 'final';
+        const cwcPrizeMult = isExpandedCwc ? 1.5 : 1.0;
+
         const cwcResult = await new Promise<{won: boolean, exitRound: string, choice?: string, mpSpent?: number, winnerId?: number, winnerName?: string}>((resolve) => {
-            setCupRun({ id: 'cwc', nameEn: 'Global Club Cup', nameDe: 'Global Club Cup', startRound: 'final', resolve });
+            setCupRun({ id: 'cwc', nameEn: cwcDisplayName, nameDe: cwcDisplayName, startRound: cwcStartRound, resolve });
         });
         setCupRun(null);
         const cwcMpSpent = typeof cwcResult.mpSpent === 'number' ? cwcResult.mpSpent : (cwcResult.choice === 'mp_boost' ? 5 : 0);
@@ -10061,7 +10419,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         }
         
         if (!state.cupRunResults) state.cupRunResults = [];
-        state.cupRunResults.push({ year: completedSeasonYear, id: 'cwc', nameEn: 'Global Club Cup', nameDe: 'Global Club Cup', ...cwcResult });
+        state.cupRunResults.push({ year: completedSeasonYear, id: 'cwc', nameEn: cwcDisplayName, nameDe: cwcDisplayName, ...cwcResult });
         if (state.cupRunResults.length > 30) state.cupRunResults = state.cupRunResults.slice(-30);
         
         let cwcPrize = 0;
@@ -10074,15 +10432,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             state.totals.trophies = (state.totals.trophies || 0) + 1;
             state.totals.intTrophies = (state.totals.intTrophies || 0) + 1;
             
-            const trophyName = lang === 'de' ? 'Global Club Cup' : 'Global Club Cup';
+            const trophyName = isExpandedCwc ? 'FIFA Club World Cup' : 'FIFA Intercontinental Cup';
             if (!state.trophies) state.trophies = [];
             if (!state.trophies.includes(trophyName)) state.trophies.push(trophyName);
             if (!state.trophyHistory) state.trophyHistory = [];
             const alreadyInHistoryCwc = state.trophyHistory.some(
-                (t: any) => t.year === completedSeasonYear && t.name === 'Global Club Cup' && t.clubName === state.club.name
+                (t: any) => t.year === completedSeasonYear && t.name === trophyName && t.clubName === state.club.name
             );
             if (!alreadyInHistoryCwc) {
-                state.trophyHistory.unshift({ year: completedSeasonYear, clubName: state.club.name, name: 'Global Club Cup', logo: state.club.logo, color: state.club.color });
+                state.trophyHistory.unshift({ year: completedSeasonYear, clubName: state.club.name, name: trophyName, logo: state.club.logo, color: state.club.color });
             }
             
             const cwcMove: UniverseMovement = {
@@ -10095,38 +10453,38 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                 country: state.club.country || 'GER',
                 fromTier: 1,
                 toTier: 1,
-                fromLeagueName: 'Global Club Cup',
+                fromLeagueName: cwcDisplayName,
                 toLeagueName: 'World Champions',
                 type: 'cup_champion',
                 pos: 1,
-                reason: 'Global Club Cup Champions · World Club Triumph',
+                reason: `${cwcDisplayName} Champions · World Club Triumph`,
                 isUserClub: true,
             };
             state.universeMovements = [cwcMove, ...(state.universeMovements || [])];
             
-            const cwcRegionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
+            const cwcRegionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'BEL', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
                 ? 1.0
                 : ['BRA', 'ARG', 'COL', 'ECU', 'CHI', 'PER', 'PAR', 'BOL'].includes(state.club.country || 'GER')
                 ? 0.45
                 : 0.35;
 
-            cwcPrize = Math.round(getLeagueScaledVal(1, 20000, state.club.country) * cwcRegionalPrizeMult);
-            cwcRep = 8;
+            cwcPrize = Math.round(getLeagueScaledVal(1, 20000, state.club.country) * cwcRegionalPrizeMult * cwcPrizeMult);
+            cwcRep = isExpandedCwc ? 10 : 8;
             showToast(
-                lang === 'de' ? `Global Club Cup SIEGER! +${formatMoney(cwcPrize)} Preisgeld.` : `Global Club Cup WINNERS! +${formatMoney(cwcPrize)} Prize.`,
+                `${cwcDisplayName} WINNERS! +${formatMoney(cwcPrize)} Prize.`,
                 'success'
             );
         } else {
-            const cwcRegionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
+            const cwcRegionalPrizeMult = ['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'NED', 'BEL', 'SCO', 'TUR', 'AUT', 'SUI', 'POL', 'DEN', 'NOR', 'SWE', 'CRO', 'GRE', 'SVK'].includes(state.club.country || 'GER')
                 ? 1.0
                 : ['BRA', 'ARG', 'COL', 'ECU', 'CHI', 'PER', 'PAR', 'BOL'].includes(state.club.country || 'GER')
                 ? 0.45
                 : 0.35;
 
-            cwcPrize = Math.round(getLeagueScaledVal(1, 5000, state.club.country) * cwcRegionalPrizeMult);
+            cwcPrize = Math.round(getLeagueScaledVal(1, 5000, state.club.country) * cwcRegionalPrizeMult * cwcPrizeMult);
             cwcRep = 2;
             showToast(
-                lang === 'de' ? `Finale der Global Club Cup verloren. +${formatMoney(cwcPrize)} Trostpflaster.` : `Lost Global Club Cup Final. +${formatMoney(cwcPrize)} consolation.`,
+                `Exited ${cwcDisplayName}. +${formatMoney(cwcPrize)} appearance & prize money.`,
                 'warning'
             );
         }
@@ -10267,21 +10625,35 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         const isAfc = ['JPN', 'KOR', 'AUS', 'KSA', 'IDN', 'IND', 'CHN', 'QAT', 'UAE'].includes(clubCountry);
         const isCaf = ['RSA', 'NGA'].includes(clubCountry);
 
+        // Dynamic 5-Year Nation Coefficients (Top-2 regional nations unlock +1 extra Champions berth!)
+        const coeffGain =
+          (trophiesThisYear['cl'] ? 4.5 : 0) +
+          (trophiesThisYear['el'] ? 3.2 : 0) +
+          (trophiesThisYear['ecl'] ? 2.4 : 0) +
+          (state.euroStatus === 'CL' ? 1.4 : state.euroStatus === 'EL' ? 0.9 : state.euroStatus === 'ECL' ? 0.6 : 0);
+        state.nationCoefficients = updateNationCoefficientsForSeason(
+          state.nationCoefficients,
+          clubCountry,
+          coeffGain
+        );
+        const nationCoeff = getNationCoefficientSummary(clubCountry, state.nationCoefficients);
+        const extraClSpot = nationCoeff.hasExtraClSpot ? 1 : 0;
+
         let leagueEuro: 'CL' | 'EL' | 'ECL' | null = null;
         if (seasonTier === 1) {
             if (isConmebol) {
-                if (approxPos <= 4) leagueEuro = 'CL';
+                if (approxPos <= 4 + extraClSpot) leagueEuro = 'CL';
                 else if (approxPos <= 8) leagueEuro = 'EL';
             } else if (isConcacaf || isTopLeague) {
-                if (approxPos <= 4) leagueEuro = 'CL';
+                if (approxPos <= 4 + extraClSpot) leagueEuro = 'CL';
                 else if (approxPos <= 6) leagueEuro = 'EL';
                 else if (approxPos === 7) leagueEuro = 'ECL';
             } else if (isAfc || isCaf) {
-                if (approxPos <= 2) leagueEuro = 'CL';
+                if (approxPos <= 2 + extraClSpot) leagueEuro = 'CL';
                 else if (approxPos <= 4) leagueEuro = 'EL';
                 else if (approxPos <= 6) leagueEuro = 'ECL';
             } else {
-                if (approxPos === 1) leagueEuro = 'CL';
+                if (approxPos <= 1 + extraClSpot) leagueEuro = 'CL';
                 else if (approxPos <= 3) leagueEuro = 'EL';
                 else if (approxPos <= 6) leagueEuro = 'ECL';
             }
@@ -11241,6 +11613,77 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
     }
 
+    // Macro Realism Rollover: Sell-On Clauses, SCR Settlement Fine, Amortization, Multi-Year Sponsor, Parachute Payments, Squad Aging & Socio Elections
+    const sellOnRes = resolveMaturedSellOnClauses(state.pendingSellOnClauses, completedSeasonYear);
+    state.pendingSellOnClauses = sellOnRes.remaining;
+    if (sellOnRes.totalPayoutK > 0) {
+      state.budget = adjustBudget(state.budget, sellOnRes.totalPayoutK);
+      state.transferIncome = (state.transferIncome || 0) + sellOnRes.totalPayoutK;
+      showToast(
+        `Sell-On Clause Windfall! Former player resale triggered +${formatMoney(sellOnRes.totalPayoutK)}!`,
+        'success'
+      );
+    }
+
+    if (financials.scr && financials.scr.fineK > 0) {
+      state.budget = adjustBudget(state.budget, -financials.scr.fineK);
+      decayReasons.push(
+        `Squad Cost Ratio Breach (${financials.scr.scrPct}% / ${financials.scr.limitPct}%): -${formatMoney(financials.scr.fineK)} regulatory settlement levy.`
+      );
+      showToast(
+        `SCR Breach Levy (${financials.scr.scrPct}%/${financials.scr.limitPct}%): -${formatMoney(financials.scr.fineK)} fine deducted.`,
+        'warning'
+      );
+    }
+
+    if (state.transferAmortization && state.transferAmortization.length > 0) {
+      state.transferAmortization = state.transferAmortization
+        .map((e) => ({ ...e, yearsLeft: e.yearsLeft - 1 }))
+        .filter((e) => e.yearsLeft > 0);
+    }
+
+    if (state.multiYearSponsor) {
+      const nextMultiYears = state.multiYearSponsor.yearsLeft - 1;
+      if (nextMultiYears <= 0) {
+        showToast(`3-Year Principal Partner deal with ${state.multiYearSponsor.partnerName} has expired.`, 'info');
+        state.multiYearSponsor = undefined;
+      } else {
+        state.multiYearSponsor = { ...state.multiYearSponsor, yearsLeft: nextMultiYears };
+      }
+    }
+
+    if (nextTier > seasonLeague) {
+      const newParachute = computeParachutePaymentOnRelegation(seasonLeague, nextTier, clubCountry);
+      if (newParachute) {
+        state.parachutePayments = newParachute;
+        showToast(
+          `Parachute Payments Activated: +${formatMoney(newParachute.annualK)}/yr for ${newParachute.yearsLeft} season(s) to cushion relegation.`,
+          'info'
+        );
+      } else {
+        state.parachutePayments = advanceParachutePayment(state.parachutePayments, nextTier) || undefined;
+      }
+    } else {
+      state.parachutePayments = advanceParachutePayment(state.parachutePayments, nextTier) || undefined;
+    }
+
+    state.squadAvgAge = shiftSquadAge(state.squadAvgAge, 'season_rollover');
+
+    if (isSocioElectionYear(state.club, completedSeasonYear) && state.socioElectionLastYear !== completedSeasonYear) {
+      state.socioElectionLastYear = completedSeasonYear;
+      const strongMandate = approxPos <= 4 || wonTrophy;
+      if (strongMandate) {
+        state.boardGracePeriod = Math.min(3, (state.boardGracePeriod || 0) + 1);
+        state.reputation = Math.min(100, (state.reputation || 0) + 4);
+        state.club.morale = Math.min(100, (state.club.morale ?? 80) + 6);
+        showToast(`Socio Presidential Election: Members re-elected your sporting project with a strong mandate (+1 Board Grace, +4 Rep, +6 Morale).`, 'success');
+      } else {
+        state.club.morale = Math.max(25, (state.club.morale ?? 80) - 6);
+        state.boardWarning = true;
+        decayReasons.push('Socio Presidential Election: Opposition slate scrutinized sporting results (-6 Morale, Board scrutiny).');
+      }
+    }
+
     if (wonTrophy) {
       state.trophyDrought = 0;
     } else {
@@ -11558,6 +12001,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     state.regTransfersThisSeason = 0;
     state.keyTransfersThisSeason = 0;
     state.galacticosThisSeason = 0;
+    state.bosmanUsedThisSeason = false;
+    state.recruitmentChannel = 'balanced';
     state.marqueeSignedThisSeason = false;
     state.squadSalesThisSeason = 0;
     state.seasonPhase = 'start'; // Reset for next season
@@ -13621,6 +14066,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       }
     } else if (pendingEvent.type === 'squad_sale') {
       const regFee = pendingEvent.saleVal || 0;
+      const withSellOn = Boolean(pendingEvent.extraData?.withSellOnClause);
 
       if (choiceIndex === 0) {
         updated.budget = adjustBudget(updated.budget, regFee);
@@ -13628,10 +14074,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -2);
         updated.squadSalesThisSeason = (updated.squadSalesThisSeason || 0) + 1;
         updated.club.squadSize = Math.max(18, (updated.club.squadSize || 24) - 1);
+        updated.squadAvgAge = shiftSquadAge(updated.squadAvgAge, 'sell_player');
+        if (withSellOn) {
+          const origFee = pendingEvent.extraData?.originalRegFee || Math.round(regFee / 0.85);
+          const { clause } = createSellOnClause({
+            playerName: `Squad Regular (${updated.year})`,
+            soldYear: updated.year,
+            baseSaleValueK: origFee,
+            sellOnPct: 20,
+          });
+          updated.pendingSellOnClauses = [...(updated.pendingSellOnClauses || []), clause];
+        }
         showToast(
-          lang === 'de'
-            ? `Stammspieler verkauft! +${formatMoney(regFee)} erhalten (GES -2).`
-            : `Regular player sold! +${formatMoney(regFee)} received (OVR -2).`,
+          `Regular player sold! +${formatMoney(regFee)} received (OVR -2)${withSellOn ? ' + 20% Sell-On Clause attached.' : '.'}`,
           'success'
         );
       } else if (choiceIndex === 2) {
@@ -13641,10 +14096,19 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         updated.club.baseOvr = adjustOvr(updated.club.baseOvr, -4);
         updated.squadSalesThisSeason = (updated.squadSalesThisSeason || 0) + 1;
         updated.club.squadSize = Math.max(18, (updated.club.squadSize || 24) - 1);
+        updated.squadAvgAge = shiftSquadAge(updated.squadAvgAge, 'sell_player');
+        if (withSellOn) {
+          const origStarFee = pendingEvent.extraData?.originalStarFee || Math.round(starFee / 0.85);
+          const { clause } = createSellOnClause({
+            playerName: `Star Player (${updated.year})`,
+            soldYear: updated.year,
+            baseSaleValueK: origStarFee,
+            sellOnPct: 20,
+          });
+          updated.pendingSellOnClauses = [...(updated.pendingSellOnClauses || []), clause];
+        }
         showToast(
-          lang === 'de'
-            ? `Star-Veteran verkauft! +${formatMoney(starFee)} erhalten (GES -4). Platz für Talente geschaffen!`
-            : `Peak Star sold at top market value! +${formatMoney(starFee)} received (OVR -4). Wage bill slashed & room made for wonderkids!`,
+          `Peak Star sold at top market value! +${formatMoney(starFee)} received (OVR -4)${withSellOn ? ' + 20% Sell-On Clause attached!' : '. Wage bill slashed & room made for wonderkids!'}`,
           'success'
         );
       } else {
@@ -16418,8 +16882,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     [gameState, clubsDb]
   );
   const activeNotifications = useMemo(
-    () => (gameState ? buildActiveNotifications(gameState, financials) : []),
-    [gameState, financials]
+    () =>
+      gameState
+        ? buildActiveNotifications(gameState, financials, {
+            supercupEligible: Boolean(supercupEligibility?.eligible),
+            supercupTitle: supercupEligibility?.title,
+            hasPendingEvent: Boolean(pendingEvent && isValidGameEvent(pendingEvent)),
+          })
+        : [],
+    [gameState, financials, supercupEligibility, pendingEvent]
   );
   const quickActions: QuickActionItem[] = gameState
     ? [
@@ -16567,7 +17038,24 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         onNotificationSelect={(n) => {
           handleViewModeChange('game');
           if (n.actionTab) setActiveTab(n.actionTab);
-          if (n.actionId === 'media_heat') {
+          if (n.actionId === 'season_wrapup') {
+            const pendingWrapup = seasonFinishData || latestGameStateRef.current?.pendingSeasonFinishData || gameState?.pendingSeasonFinishData;
+            if (pendingWrapup && !gameState?.isCareerOver) {
+              seasonFinishClosingRef.current = false;
+              setActiveModal(null);
+              setSeasonFinishData(pendingWrapup);
+            }
+          } else if (n.actionId === 'intl_tournament') {
+            if (gameState?.pendingInternationalTournament) {
+              setInternationalTournament(gameState.pendingInternationalTournament);
+            }
+          } else if (n.actionId === 'transfer_saga') {
+            if (gameState?.activeTransferSaga) {
+              setActiveTransferSaga(gameState.activeTransferSaga);
+            } else {
+              setShowTransferModal(true);
+            }
+          } else if (n.actionId === 'media_heat') {
             setPressureIsCrisisTrigger(false);
             setShowPressureModal(true);
           } else if (n.actionId === 'ledger') {
@@ -16579,6 +17067,39 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           } else if (n.actionId === 'coach_market') {
             setCoachMarketTab('market');
             setShowCoachMarketModal(true);
+          } else if (n.actionId === 'coach_renew') {
+            setCoachMarketTab('staff');
+            setShowCoachMarketModal(true);
+          } else if (n.actionId === 'squad_roster') {
+            setShowSquadRegistrationModal(true);
+          } else if (n.actionId === 'bank_loan') {
+            setShowBankLoanModal(true);
+          } else if (n.actionId === 'board_impact') {
+            setShowImpactModal(true);
+          } else if (n.actionId === 'supercup') {
+            setShowSupercupModal(true);
+          } else if (n.actionId === 'manager_skills') {
+            setShowSkillsModal(true);
+          } else if (n.actionId === 'arena_events') {
+            setActiveTab('infrastructure');
+            if (typeof window !== 'undefined') {
+              window.setTimeout(() => {
+                const el = document.querySelector('[data-testid="infra-arena-events-section"]');
+                if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+                  (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+              }, 80);
+            }
+          } else if (n.actionId === 'commercial_desk') {
+            setActiveTab('commercial');
+            if (typeof window !== 'undefined') {
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+          } else if (n.actionId === 'pending_event') {
+            const forced = latestGameStateRef.current?.pendingForcedEvent || gameState?.pendingForcedEvent;
+            if (forced) {
+              setEventQueue((prev) => (prev.some((e) => e.id === forced.id) ? prev : [forced, ...prev]));
+            }
           }
         }}
         quickActions={quickActions}
@@ -16816,7 +17337,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                     {!isRecoveredSolvent && (
                       <button
                         type="button"
-                        onClick={handleSellPlayer}
+                        onClick={() => handleSellPlayer(false)}
                         className={`${bannerTheme.btn} text-xs font-bold px-3.5 py-2 sm:py-1.5 rounded-xl transition cursor-pointer shrink-0 w-full sm:w-auto text-center`}
                       >
                         Sell Players
@@ -16934,6 +17455,10 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onOpenPrestige={() => setShowPrestigeModal(true)}
               onOpenShields={() => setShowShieldsModal(true)}
               onResign={handleResign}
+              onSignMultiYearSponsor={handleSignMultiYearSponsor}
+              onHireCSuite={handleHireCSuite}
+              onBookArenaEvent={handleBookArenaEvent}
+              onViewArenaEvent3D={handleViewArenaEvent3D}
               recentSponsorName={
                 recentSponsorName ||
                 getOfficialModClubSponsor(gameState.club, isModActive) ||
@@ -17086,6 +17611,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           onGalacticoTransfer={handleGalacticoTransfer}
           onLoanPlayer={handleLoanPlayer}
           onSellPlayer={handleSellPlayer}
+          onSelectRecruitmentChannel={handleSelectRecruitmentChannel}
           onPullYouthToSquad={(id) => handleGraduateYouth(id, 'promote')}
           onSignVeteranRinger={handleSignVeteranRinger}
           onClose={() => setShowTransferModal(false)}
@@ -18135,6 +18661,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         );
       })()}
       </AnimatePresence>
+
+      {arenaEvent3DPreview && gameState && (
+        <ArenaEvent3DModal
+          state={gameState}
+          offer={arenaEvent3DPreview}
+          isModActive={isModActive}
+          onClose={() => setArenaEvent3DPreview(null)}
+        />
+      )}
 
       {showFeedbackModal && (
         <FeedbackModal

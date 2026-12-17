@@ -342,11 +342,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                   type="button"
                   onClick={() => setNotifOpen((p) => !p)}
                   aria-label="Club Notifications"
+                  aria-expanded={notifOpen}
+                  data-testid="notifications-bell-btn"
                   className="relative w-9 h-9 rounded-full bg-white border border-[#E6E3DC] text-[#18191F] hover:bg-[#F6F5F1] hover:border-[#CBC6BA] active:scale-95 flex items-center justify-center cursor-pointer transition shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
                 >
                   <i className="fa-regular fa-bell text-sm" />
                   {notifications.length > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-black flex items-center justify-center tabular-nums border-2 border-[#F5F3EE]">
+                    <span
+                      data-testid="notifications-bell-count"
+                      className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-black flex items-center justify-center tabular-nums border-2 border-[#F5F3EE]"
+                    >
                       {notifications.length}
                     </span>
                   )}
@@ -359,11 +364,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0, y: -4 }}
                       transition={{ duration: 0.12 }}
+                      data-testid="notifications-dropdown"
                       className="fixed left-3 right-3 top-14 w-auto sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white border border-[#E6E3DC] rounded-2xl shadow-[0_20px_50px_rgba(24,25,31,0.16)] p-2.5 z-50"
                     >
                       <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#E6E3DC] mb-1.5">
                         <span className="text-xs font-extrabold text-[#18191F]">
-                          Boardroom & Club Alerts
+                          Boardroom & Club Decisions
                         </span>
                         <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">
                           {notifications.length} active
@@ -374,7 +380,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                           All club departments are operating smoothly.
                         </div>
                       ) : (
-                        <div className="space-y-1.5 max-h-72 overflow-y-auto">
+                        <div className="space-y-1.5 max-h-80 overflow-y-auto overscroll-contain">
                           {notifications.map((n) => (
                             <button
                               key={n.id}

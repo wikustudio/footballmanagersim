@@ -672,16 +672,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <button 
               onClick={() => onShowAbout && onShowAbout()} 
               className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
-              title="Explore v3.4 Competition Broadcast Branding, Capo-Led 3D Crowds, Dynamic AI Leagues & Patch Notes"
+              title="Explore v3.5 Benelux Mod Leagues, 3D Arena Events, City-Scaled Away Ends & Patch Notes"
             >
               <span 
                 className="bg-[#18191F] text-white font-mono font-bold text-[10px] px-2 py-0.5 rounded-full tracking-wider shadow-2xs whitespace-nowrap shrink-0"
               >
-                v 3.4
+                v 3.5
               </span>
               <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-[11px] sm:text-xs font-semibold pr-0.5 sm:pr-1 tracking-tight flex items-center gap-1">
-                <span className="sm:hidden">Broadcast, Crowds &amp; AI Leagues</span>
-                <span className="hidden sm:inline">Competition Branding, Living Crowds &amp; AI Leagues</span>
+                <span className="sm:hidden">Benelux, 3D Events &amp; Realism</span>
+                <span className="hidden sm:inline">Benelux Leagues, 3D Arena Events &amp; Matchday Realism</span>
                 <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
               </span>
             </button>
@@ -1055,7 +1055,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                             type="text"
                             value={countrySearch}
                             onChange={(e) => setCountrySearch(e.target.value)}
-                            placeholder={t(`Filter ${isModActive ? 34 : 21} countries...`, `${isModActive ? 34 : 21} Länder filtern...`)}
+                            placeholder={t(`Filter ${isModActive ? 36 : 21} countries...`, `${isModActive ? 36 : 21} Länder filtern...`)}
                             className="w-full bg-[#F6F5F1] text-xs text-[#18191F] pl-7 pr-2.5 py-1.5 rounded-xl border border-[#E6E3DC] focus:border-[#18191F] focus:bg-white outline-none placeholder-[#9A9890] transition font-normal"
                           />
                           {countrySearch && (

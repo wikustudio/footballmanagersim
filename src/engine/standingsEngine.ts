@@ -11,6 +11,7 @@ import { ALL_CLUBS } from '../data/clubsData';
 import { getBaseModClubs, REAL_CLUB_ALIASES, simplifyClubName } from './moddingEngine';
 import { evaluateSeasonDebtSanctions } from './financialHealthEngine';
 import { getRegion, getRegionalQualificationLegend } from '../utils/regionHelpers';
+import { isClosedTopFlight, isPromotionBlockedIntoClosedTopFlight } from './macroRealismEngine';
 
 export interface LiveStandingsRow extends TableRow {
   isPromotionZone?: boolean;
@@ -294,6 +295,14 @@ const COUNTRY_FALLBACK_NAMES: Record<string, { top: string[]; lower: string[] }>
   SWE: {
     top: ['Helsingborgs IF', 'Örebro SK', 'GIF Sundsvall', 'Östersunds FK', 'Landskrona BoIS', 'Trelleborgs FF', 'Varbergs BoIS', 'IK Brage', 'Sandvikens IF', 'Skövde AIK'],
     lower: ['Utsiktens BK', 'IK Oddevold', 'Gefle IF', 'Falkenbergs FF', 'Umeå FC', 'FC Stockholm Internazionale', 'Norrby IF', 'Jönköpings Södra', 'AFC Eskilstuna', 'Vasalunds IF'],
+  },
+  NED: {
+    top: ['SC Cambuur', 'ADO Den Haag', 'De Graafschap', 'Roda JC Kerkrade', 'FC Volendam', 'SBV Excelsior', 'VVV-Venlo', 'FC Emmen', 'FC Dordrecht', 'MVV Maastricht'],
+    lower: ['SV Spakenburg', 'VV Katwijk', 'HHC Hardenberg', 'Quick Boys', 'Koninklijke HFC', 'Rijnsburgse Boys', 'De Treffers', 'AFC Amsterdam', 'GVVV Veenendaal', 'RKAV Volendam'],
+  },
+  BEL: {
+    top: ['SV Zulte Waregem', 'RWD Molenbeek', 'SK Beveren', 'Lommel SK', 'RAAL La Louvière', 'KMSK Deinze', 'Patro Eisden Maasmechelen', 'RFC Liège', 'Lierse SK', 'KAS Eupen'],
+    lower: ['KSC Lokeren-Temse', 'KFC Dessel Sport', 'KVK Tienen', 'KVV Thes Sport', 'Royal Knokke FC', 'KSK Heist', 'ROC Charleroi', 'RAEC Mons', 'Union Namur', 'RC Hades Hasselt'],
   },
 };
 
@@ -2053,14 +2062,15 @@ export interface StandingsZoneMapParams {
   maxTier: number;
   clubsDb?: Club[];
   canPromoteReserve?: (clubName: string) => boolean;
+  hasExtraClSpot?: boolean;
 }
 
 /**
  * Computes table zone status for every row index (0-based) in a division table:
- * - Tier 1: Champion (1st), Primary Intl. Comp (CL/Libertadores/etc.), Secondary Intl. Comps,
- *   and Relegation (only where a lower tier exists, i.e., tier < maxTier).
- * - Tier 2+: Automatic Promotion (top 2 eligible), Promotion Playoff (next 1 or 4 eligible),
- *   and Relegation (only where tier < maxTier).
+ * - Tier 1: Champion (1st), Primary Intl. Comp (CL/Libertadores/etc., +1 when nation holds Top-2 coeff bonus),
+ *   Secondary Intl. Comps, and Relegation (only where tier < maxTier and not a closed league like MLS).
+ * - Tier 2+: Automatic Promotion (top 2 eligible), Promotion Playoff (next 1 or 4 eligible) — omitted for USL Tier 2
+ *   below closed MLS — and Relegation (only where tier < maxTier).
  */
 export const computeStandingsZoneMap = ({
   rows,
@@ -2069,20 +2079,32 @@ export const computeStandingsZoneMap = ({
   maxTier,
   clubsDb,
   canPromoteReserve,
+  hasExtraClSpot = false,
 }: StandingsZoneMapParams): Map<number, StandingsZoneStatus> => {
   const map = new Map<number, StandingsZoneStatus>();
   if (!rows || rows.length === 0) return map;
 
   const effectiveMaxTier = Math.max(1, maxTier);
-  const hasRelegation = tier < effectiveMaxTier;
+  const closedTopFlight = isClosedTopFlight(country, tier);
+  const promoBlocked = isPromotionBlockedIntoClosedTopFlight(country, tier);
+  const hasRelegation = tier < effectiveMaxTier && !closedTopFlight;
 
   if (tier === 1) {
     const { clCutoff, euroCutoff } = getTier1ContinentalCutoffs(country);
+    const effectiveClCutoff =
+      hasExtraClSpot && clCutoff >= 2
+        ? Math.min(Math.max(clCutoff, rows.length - 4), clCutoff + 1)
+        : clCutoff;
+    const effectiveEuroCutoff = Math.max(euroCutoff, effectiveClCutoff + (euroCutoff > clCutoff ? 2 : 0));
     rows.forEach((_, idx) => {
       if (idx === 0) map.set(idx, 'champion');
-      else if (idx < clCutoff) map.set(idx, 'champions_league');
-      else if (idx < euroCutoff) map.set(idx, 'euro_quali');
+      else if (idx < effectiveClCutoff) map.set(idx, 'champions_league');
+      else if (idx < effectiveEuroCutoff) map.set(idx, 'euro_quali');
     });
+  } else if (promoBlocked) {
+    if (rows.length > 0) {
+      map.set(0, 'champion');
+    }
   } else {
     const targetAutoPromos = 2;
     const targetPlayoffs = isExtendedPlayoffCountry(country) ? 4 : 1;
@@ -2129,10 +2151,13 @@ export const getStandingsZoneLegendItems = (params: {
   country: string;
   maxTier: number;
   compact?: boolean;
+  hasExtraClSpot?: boolean;
 }): StandingsZoneLegendItem[] => {
-  const { tier, country, maxTier, compact = false } = params;
+  const { tier, country, maxTier, compact = false, hasExtraClSpot = false } = params;
   const effectiveMaxTier = Math.max(1, maxTier);
-  const hasRelegation = tier < effectiveMaxTier;
+  const closedTopFlight = isClosedTopFlight(country, tier);
+  const promoBlocked = isPromotionBlockedIntoClosedTopFlight(country, tier);
+  const hasRelegation = tier < effectiveMaxTier && !closedTopFlight;
   const items: StandingsZoneLegendItem[] = [];
 
   if (tier === 1) {
@@ -2164,7 +2189,9 @@ export const getStandingsZoneLegendItems = (params: {
       });
       items.push({
         key: 'champions_league',
-        label: compact ? compactPrimary : regionalLegend.primaryShort,
+        label: compact
+          ? `${compactPrimary}${hasExtraClSpot ? ' (+1)' : ''}`
+          : `${regionalLegend.primaryShort}${hasExtraClSpot ? ' (+1 Coeff Spot)' : ''}`,
         dotClass: 'bg-blue-600',
       });
     } else {
@@ -2181,6 +2208,19 @@ export const getStandingsZoneLegendItems = (params: {
       dotClass: 'bg-sky-500',
     });
 
+    if (hasRelegation) {
+      items.push({
+        key: 'relegation',
+        label: compact ? 'Relegation' : 'Relegation Zone',
+        dotClass: 'bg-rose-500',
+      });
+    }
+  } else if (promoBlocked) {
+    items.push({
+      key: 'champion',
+      label: compact ? 'Champion' : 'Division Champion (Closed Top Flight)',
+      dotClass: 'bg-amber-500',
+    });
     if (hasRelegation) {
       items.push({
         key: 'relegation',

@@ -9,6 +9,7 @@ import { OFFICIAL_KITS_LOWER_ESP_ITA } from './officialKitsLowerEspIta';
 import { OFFICIAL_KITS_LOWER_FRA_POR_SCO_TUR } from './officialKitsLowerFraPorScoTur';
 import { OFFICIAL_KITS_LOWER_NORDIC_POL } from './officialKitsLowerNordicPol';
 import { OFFICIAL_KITS_LOWER_AMERICAS_ASIA } from './officialKitsLowerAmericasAsia';
+import { OFFICIAL_KITS_NED_BEL } from './officialKitsNedBel';
 
 export type { OfficialClubKitSpec, OfficialKitTuple };
 
@@ -46,6 +47,7 @@ export const OFFICIAL_MOD_CLUB_KITS: Record<number, OfficialClubKitSpec> = {
   ...OFFICIAL_KITS_LOWER_FRA_POR_SCO_TUR,
   ...OFFICIAL_KITS_LOWER_NORDIC_POL,
   ...OFFICIAL_KITS_LOWER_AMERICAS_ASIA,
+  ...OFFICIAL_KITS_NED_BEL,
 };
 
 /**
@@ -77,6 +79,16 @@ export const RESERVE_PARENT_CLUB_IDS: Record<number, number> = {
   253: 204, // S.C. Braga B -> S.C. Braga
   254: 205, // Vitória S.C. B -> Vitória S.C.
   1060: 1024, // Portland Timbers 2 -> Portland Timbers
+  3835: 3802, // Jong Ajax -> AFC Ajax
+  3836: 3801, // Jong PSV -> PSV Eindhoven
+  3853: 3804, // Jong AZ -> AZ Alkmaar
+  3854: 3810, // Jong Sparta Rotterdam -> Sparta Rotterdam
+  3933: 3901, // Club NXT -> Club Brugge KV
+  3934: 3902, // RSCA Futures -> RSC Anderlecht
+  3935: 3904, // Jong KRC Genk -> KRC Genk
+  3936: 3907, // SL16 FC -> Standard Liège
+  3953: 3906, // Jong KAA Gent -> KAA Gent
+  3954: 3905, // Young Reds Antwerp -> Royal Antwerp FC
 };
 
 /**
@@ -195,6 +207,30 @@ const REGIONAL_MOD_SPONSORS: Record<string, readonly string[]> = {
     'DELTA',
     'FORD',
     'CHEVROLET',
+  ],
+  NED: [
+    'HEINEKEN',
+    'RABOBANK',
+    'ABN AMRO',
+    'ALBERT HEIJN',
+    'JUMBO',
+    'BOL.COM',
+    'PHILIPS',
+    'KPN',
+    'POSTNL',
+    'GROLSCH',
+  ],
+  BEL: [
+    'JUPILER',
+    'KBC BANK',
+    'PROXIMUS',
+    'BELFIUS',
+    'COLRUYT',
+    'DELHAIZE',
+    'LOTTO',
+    'SOUDAL',
+    'STELLA ARTOIS',
+    'BPOST',
   ],
 };
 

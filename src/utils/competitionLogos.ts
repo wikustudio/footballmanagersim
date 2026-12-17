@@ -133,6 +133,8 @@ export const REAL_TIER1_LEAGUE_URLS: Record<string, string> = {
   CHI: 'https://thumb.wikimedia.org/wikipedia/en/thumb/c/ce/LigaPrimeraChile.png/250px-LigaPrimeraChile.png',
   CRO: 'https://thumb.wikimedia.org/wikipedia/en/thumb/4/4d/SuperSport_HNL.png/250px-SuperSport_HNL.png',
   GRE: 'https://thumb.wikimedia.org/wikipedia/en/thumb/5/54/Super_League_Greece_logo.svg/250px-Super_League_Greece_logo.svg.png',
+  NED: 'https://commons.wikimedia.org/wiki/Special:FilePath/Eredivisie_nieuw_logo_2017-.svg?width=240',
+  BEL: 'https://commons.wikimedia.org/wiki/Special:FilePath/Belgian_Pro_League_logo_(2020,_boxed).svg?width=240',
 };
 
 export const REAL_DOMESTIC_CUP_URLS: Record<string, string> = {
@@ -171,6 +173,8 @@ export const REAL_DOMESTIC_CUP_URLS: Record<string, string> = {
   CHI: 'https://commons.wikimedia.org/wiki/Special:FilePath/Copachilemtslogo.png?width=240',
   CRO: 'https://de.wikipedia.org/wiki/Special:FilePath/Hrvatski_Nogometni_Savez.svg?width=240',
   GRE: 'https://thumb.wikimedia.org/wikipedia/en/thumb/d/d2/Betsson_Greek_Cup_Official_Logo.png/250px-Betsson_Greek_Cup_Official_Logo.png',
+  NED: 'https://commons.wikimedia.org/wiki/Special:FilePath/KNVB_Beker.svg?width=240',
+  BEL: 'https://commons.wikimedia.org/wiki/Special:FilePath/Icone_du_troph%C3%A9e_de_la_Coupe_de_Belgique.svg?width=240',
 };
 
 export const REAL_SUPERCUP_URLS: Record<string, string> = {
@@ -183,6 +187,8 @@ export const REAL_SUPERCUP_URLS: Record<string, string> = {
   TUR: 'https://thumb.wikimedia.org/wikipedia/en/thumb/1/1a/Turkishsupercup.jpg/250px-Turkishsupercup.jpg',
   ARG: 'https://thumb.wikimedia.org/wikipedia/en/thumb/2/2d/Supercup_of_Argentina_logo.svg/250px-Supercup_of_Argentina_logo.svg.png',
   BRA: 'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Supercopa_Rei_logo_%282023%29.svg/250px-Supercopa_Rei_logo_%282023%29.svg.png',
+  NED: 'https://commons.wikimedia.org/wiki/Special:FilePath/Johan_Cruijff_Schaal.svg?width=240',
+  BEL: 'https://commons.wikimedia.org/wiki/Special:FilePath/Icone_du_troph%C3%A9e_de_la_Supercoupe_de_Belgique.svg?width=240',
   UEFA: 'https://thumb.wikimedia.org/wikipedia/en/thumb/0/0b/UEFA_Super_Cup_logo.svg/250px-UEFA_Super_Cup_logo.svg.png',
 };
 
@@ -236,6 +242,8 @@ export const OFFICIAL_COMPETITION_SVG_LOGOS = {
   copaDoBrasil: makeEmblem('#065F46', '#047857', '#FDE047', '#FACC15', 'trophy', 'CDB'),
   copaArgentina: makeEmblem('#0284C7', '#0369A1', '#E0F2FE', '#FBBF24', 'trophy', 'ARG'),
   copaEcuador: makeEmblem('#0F172A', '#CA8A04', '#93C5FD', '#EF4444', 'trophy', 'ECU'),
+  knvbBeker: makeEmblem('#C2410C', '#EA580C', '#FFFFFF', '#FDE047', 'trophy', 'KNVB'),
+  crokyCup: makeEmblem('#18181B', '#B91C1C', '#FACC15', '#FDE047', 'trophy', 'CROKY'),
   supercup: makeEmblem('#18191F', '#6D28D9', '#FDE68A', '#FBBF24', 'crown', 'SUPER'),
 };
 
@@ -266,6 +274,7 @@ const TIER1_LEAGUE_SVG_LOGOS: Record<string, string> = {
   BRA: makeEmblem('#064E3B', '#15803D', '#FACC15', '#FDE047', 'trophy', 'BRA'),
   ARG: makeEmblem('#0369A1', '#0284C7', '#FFFFFF', '#FBBF24', 'crown', 'LPF'),
   NED: makeEmblem('#1E3A8A', '#EA580C', '#FFFFFF', '#F97316', 'shield', 'ERE'),
+  BEL: makeEmblem('#18181B', '#B91C1C', '#FACC15', '#FDE047', 'crown', 'JPL'),
   SCO: makeEmblem('#0F172A', '#1D4ED8', '#FBBF24', '#FACC15', 'lion', 'SPFL'),
   TUR: makeEmblem('#7F1D1D', '#DC2626', '#FDE68A', '#FFFFFF', 'crown', 'SL'),
   ECU: makeEmblem('#1E3A8A', '#B91C1C', '#FDE047', '#FACC15', 'shield', 'LPRO'),
@@ -457,6 +466,8 @@ export const getOfficialSvgFallback = ({
       BRA: OFFICIAL_COMPETITION_SVG_LOGOS.copaDoBrasil,
       ARG: OFFICIAL_COMPETITION_SVG_LOGOS.copaArgentina,
       ECU: OFFICIAL_COMPETITION_SVG_LOGOS.copaEcuador,
+      NED: OFFICIAL_COMPETITION_SVG_LOGOS.knvbBeker,
+      BEL: OFFICIAL_COMPETITION_SVG_LOGOS.crokyCup,
     };
     return map[c] || makeEmblem('#1E293B', '#0F766E', '#FDE68A', '#FBBF24', 'trophy', `${c}CUP`);
   }

@@ -9,6 +9,7 @@ import { getCupName } from '../data/randomEvents';
 import { getContinentalCupNames } from '../utils/regionHelpers';
 import { getPressureLevelMeta } from '../engine/pressureEngine';
 import { buildLiveStandingsSnapshot } from '../engine/liveSimVisualEngine';
+import { getMidSeasonCalendarLabels } from '../engine/macroRealismEngine';
 
 interface MidSeasonModalProps {
   state: GameState;
@@ -94,6 +95,7 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
   }
 
   const country = state.club.country || 'GER';
+  const calLabels = getMidSeasonCalendarLabels(country);
   const domesticCupName = getCupName('dfb', country, state.club.tier, state.club.name);
   const contCupNames = getContinentalCupNames(country);
   const isReserve = isReserveClub(state.club.name);
@@ -261,14 +263,14 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
         <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E6E3DC] bg-[#FAF9F6] flex justify-between items-center shrink-0 relative z-10">
           <div>
             <div className="text-[10px] font-semibold uppercase tracking-wider text-sky-700 mb-0.5">
-              {t(lang, 'Mid-Season Window', 'Winterpause')}
+              {t(lang, calLabels.breakHeader, 'Winterpause')}
             </div>
-            <h2 className="text-xl sm:text-2xl font-bold text-[#18191F] tracking-tight">{t(lang, 'Winter Break Overview', 'Winterpause Übersicht')}</h2>
+            <h2 className="text-xl sm:text-2xl font-bold text-[#18191F] tracking-tight">{t(lang, calLabels.breakTitle, 'Winterpause Übersicht')}</h2>
             <p className="text-xs text-[#6B6A64] font-medium">{t(lang, 'Board Progress & Squad Trajectory Report', 'Vorstands-Zwischenbericht & sportlicher Status')}</p>
           </div>
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-sky-50 text-sky-700 flex items-center justify-center text-base border border-sky-200 shrink-0">
-              <i className="fas fa-snowflake"></i>
+              <i className={`fas ${calLabels.iconClass}`}></i>
             </div>
             <button 
               type="button"
@@ -362,7 +364,7 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
                 </div>
                 <div className="mt-1 text-xs italic text-[#52525B] border-l-2 border-sky-600 pl-3 py-0.5">
                   {state.currentCoach.ovrBoost >= 1 ? (
-                    t(lang, '"We have a solid foundation, but to secure our targets, we need to stay sharp through the winter break."', '"Wir haben ein solides Fundament, müssen aber über die Winterpause konzentriert bleiben."')
+                    t(lang, `"We have a solid foundation, but to secure our targets, we need to stay sharp through the ${calLabels.breakPhrase}."`, '"Wir haben ein solides Fundament, müssen aber über die Pause konzentriert bleiben."')
                   ) : state.currentCoach.ovrBoost < 0 ? (
                     t(lang, '"The players are not listening. I need completely different players for my system. Buy anyone!"', '"Die Spieler hören mir nicht zu. Ich brauche komplett andere Spielertypen für mein System. Kauft irgendwen!"')
                   ) : (
@@ -467,8 +469,8 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
             <p className="text-[11px] sm:text-xs text-sky-900 leading-snug">
               {t(
                 lang,
-                'January Window Open: +2 Regular & +1 Key Transfer slots unlocked. Optional Training Camp & Squad Bonding available in the dashboard.',
-                'Januar-Transferfenster geöffnet: +2 reguläre & +1 Schlüssel-Transfer-Slots freigeschaltet. Optionales Trainingslager & Fan-Aktionen im Dashboard verfügbar.'
+                calLabels.windowBanner,
+                'Transferfenster geöffnet: +2 reguläre & +1 Schlüssel-Transfer-Slots freigeschaltet. Optionales Trainingslager & Fan-Aktionen im Dashboard verfügbar.'
               )}
             </p>
           </div>

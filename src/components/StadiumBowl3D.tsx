@@ -1048,22 +1048,42 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   }, [currentMatchday, effectiveOppName, liveSimSeed]);
 
   const isDerbyFixture = Boolean(derbyBanner || currentOutcome?.isDerby);
+  const homeMatchAwayClub = useMemo(() => {
+    if (opponentClub) {
+      return {
+        id: typeof opponentClub.id === 'number' ? opponentClub.id : Number(opponentClub.id) || undefined,
+        name: effectiveOppName,
+        country: opponentClub.country || club.country,
+        tier: opponentClub.tier ?? club.tier,
+        stadium: opponentClub.stadium,
+        isReserve: opponentClub.isReserve,
+      };
+    }
+    return effectiveOppName ? { name: effectiveOppName, country: club.country, tier: club.tier } : null;
+  }, [opponentClub, effectiveOppName, club.country, club.tier]);
+
   const liveAwayTurnoutFactor = useMemo(() => {
     const base = computeMatchdayAwayTurnoutFactor(
       Math.max(1, currentMatchday + liveSimSeed * 37),
       effectiveOppName,
-      isWorldCupActive
+      isWorldCupActive,
+      {
+        tier: club.tier,
+        awayClub: homeMatchAwayClub,
+        hostCountry: club.country,
+      }
     );
     return isDerbyFixture ? Math.max(0.96, base) : base;
-  }, [currentMatchday, liveSimSeed, effectiveOppName, isWorldCupActive, isDerbyFixture]);
+  }, [currentMatchday, liveSimSeed, effectiveOppName, isWorldCupActive, club.tier, club.country, homeMatchAwayClub, isDerbyFixture]);
 
   const seatProfile = useMemo(
     () =>
       computeSeatOccupancyProfile(geomEffectiveAttendance, capacity, isMatchdayActive, {
         awayTurnoutFactor: liveAwayTurnoutFactor,
         isWorldCup: isWorldCupActive,
+        tier: club.tier,
       }),
-    [geomEffectiveAttendance, capacity, isMatchdayActive, liveAwayTurnoutFactor, isWorldCupActive]
+    [geomEffectiveAttendance, capacity, isMatchdayActive, liveAwayTurnoutFactor, isWorldCupActive, club.tier]
   );
   // Real-time WebGL2 uses zero-teardown InstancedMesh updates (<0.3ms), so attendance,
   // arena-wide crowd spreading, and away-fan turnout fluctuate dynamically on EVERY simulated matchday!
@@ -1073,8 +1093,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         matchdaySeed: matchdaySpreadSeed,
         awayTurnoutFactor: liveAwayTurnoutFactor,
         isWorldCup: isWorldCupActive,
+        tier: club.tier,
       }),
-    [effectiveAttendance, capacity, isMatchdayActive, matchdaySpreadSeed, liveAwayTurnoutFactor, isWorldCupActive]
+    [effectiveAttendance, capacity, isMatchdayActive, matchdaySpreadSeed, liveAwayTurnoutFactor, isWorldCupActive, club.tier]
   );
 
   const effectiveTick = isLive ? subTick : 0;
@@ -1298,16 +1319,32 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const displayOccPct = emptyBowl
     ? 0
     : Math.min(100, Math.round((displayAttendance / Math.max(1, displayCapacity)) * 100));
+  const awayVenueTurnoutFactor = useMemo(() => {
+    if (!awayHostClub) return liveAwayTurnoutFactor;
+    const base = computeMatchdayAwayTurnoutFactor(
+      Math.max(1, currentMatchday + liveSimSeed * 37),
+      club.name,
+      false,
+      {
+        tier: awayHostClub.tier,
+        awayClub: displayAwayClubContext,
+        hostCountry: awayHostClub.country,
+      }
+    );
+    return isDerbyFixture ? Math.max(0.96, base) : base;
+  }, [awayHostClub, liveAwayTurnoutFactor, currentMatchday, liveSimSeed, club.name, displayAwayClubContext, isDerbyFixture]);
+
   const displayLiveSeatProfile = useMemo(
     () =>
       awayHostClub
         ? computeSeatOccupancyProfile(displayAttendance, displayCapacity, isMatchdayActive, {
             matchdaySeed: matchdaySpreadSeed,
-            awayTurnoutFactor: liveAwayTurnoutFactor,
+            awayTurnoutFactor: awayVenueTurnoutFactor,
             isWorldCup: false,
+            tier: awayHostClub.tier,
           })
         : liveSeatProfile,
-    [awayHostClub, displayAttendance, displayCapacity, isMatchdayActive, matchdaySpreadSeed, liveAwayTurnoutFactor, liveSeatProfile]
+    [awayHostClub, displayAttendance, displayCapacity, isMatchdayActive, matchdaySpreadSeed, awayVenueTurnoutFactor, liveSeatProfile]
   );
   const displayHomeKit = useMemo(
     () => (awayHostClub ? resolveEffectiveHomeKitVariant(awayHostClub, Boolean(isModActive)) : effectiveHomeKit),

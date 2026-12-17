@@ -98,10 +98,11 @@ export const handler = async (event: any) => {
 
     const safeScore = Math.max(0, Math.min(2000000, Math.round(numScore)));
     const safeTrophies = Math.max(0, Math.min(210, Math.round(numTrophies)));
-    const safeManager = String(managerName).trim().slice(0, 50);
-    const safeClub = String(clubName).trim().slice(0, 50);
-    const safeDate = date || new Date().toISOString();
-    const safeTier = typeof start_tier === 'number' ? Math.max(1, Math.min(11, start_tier)) : 1;
+    const safeManager = String(managerName).replace(/[\r\n]+/g, ' ').trim().slice(0, 50);
+    const safeClub = String(clubName).replace(/[\r\n]+/g, ' ').trim().slice(0, 50);
+    const safeDate = new Date().toISOString();
+    const rawTierNum = Number(start_tier);
+    const safeTier = Number.isFinite(rawTierNum) ? Math.max(1, Math.min(11, Math.round(rawTierNum))) : 1;
 
     const record = {
       managerName: safeManager,
@@ -136,7 +137,7 @@ export const handler = async (event: any) => {
     return {
       statusCode: 500,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ error: err.message || 'Internal error' })
+      body: JSON.stringify({ error: 'Internal error' })
     };
   }
 };
