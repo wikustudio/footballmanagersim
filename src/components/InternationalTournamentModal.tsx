@@ -1482,22 +1482,35 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                       onComplete={finalizeKnockoutLiveMatch}
                     />
                     {knockoutLiveEvents.length > 0 && (
-                      <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3 space-y-1.5 max-h-32 overflow-y-auto custom-scrollbar text-left">
-                        {knockoutLiveEvents.map((evt, idx) => (
-                          <div
-                            key={idx}
-                            className={`text-xs px-3 py-1.5 rounded-xl flex items-center gap-2 border ${
-                              evt.isGoal
-                                ? evt.forUser
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-bold'
-                                  : 'bg-rose-50 border-rose-200 text-rose-800 font-bold'
-                                : 'bg-white border-[#E6E3DC] text-[#4B5563]'
-                            }`}
-                          >
-                            <span className="font-mono font-black text-amber-700 tabular-nums shrink-0">{evt.minute}'</span>
-                            <span>{evt.text}</span>
-                          </div>
-                        ))}
+                      <div className="rounded-2xl border border-amber-400/25 bg-[#0F172A] overflow-hidden shadow-md text-left">
+                        <div className="h-[2px] w-full bg-gradient-to-r from-amber-400 via-yellow-300 to-sky-400 opacity-85" />
+                        <div className="p-2.5 sm:p-3 space-y-1.5 max-h-32 overflow-y-auto custom-scrollbar text-left">
+                          {knockoutLiveEvents.map((evt, idx) => (
+                            <div
+                              key={idx}
+                              className={`text-xs px-3 py-1.5 rounded-xl flex items-center gap-2 border ${
+                                evt.isGoal
+                                  ? evt.forUser
+                                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-100 font-bold'
+                                    : 'bg-rose-500/15 border-rose-400/40 text-rose-100 font-bold'
+                                  : 'bg-black/30 border-white/10 text-slate-200'
+                              }`}
+                            >
+                              <span
+                                className={`font-mono font-black tabular-nums shrink-0 ${
+                                  evt.isGoal
+                                    ? evt.forUser
+                                      ? 'text-emerald-300'
+                                      : 'text-rose-300'
+                                    : 'text-amber-300'
+                                }`}
+                              >
+                                {evt.minute}'
+                              </span>
+                              <span className="leading-snug">{evt.text}</span>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1824,28 +1837,42 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                     )}
 
                     {/* Commentary Ticker */}
-                    <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3 space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar text-left">
-                      {finalTickerEvents.length === 0 ? (
-                        <div className="text-xs text-[#6B7280] px-2 py-1">
-                          Kickoff at {hostNation.stadium} · Waiting for key match highlights...
-                        </div>
-                      ) : (
-                        finalTickerEvents.map((evt, idx) => (
-                          <div
-                            key={idx}
-                            className={`text-xs px-3 py-2 rounded-xl flex items-center gap-2.5 border ${
-                              evt.isGoal
-                                ? evt.forUser
-                                  ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-bold'
-                                  : 'bg-rose-50 border-rose-200 text-rose-800 font-bold'
-                                : 'bg-white border-[#E6E3DC] text-[#4B5563]'
-                            }`}
-                          >
-                            <span className="font-mono font-black text-amber-700 tabular-nums shrink-0">{evt.minute}'</span>
-                            <span>{evt.text}</span>
+                    <div className="rounded-2xl border border-amber-400/25 bg-[#0F172A] overflow-hidden shadow-md text-left">
+                      <div className="h-[2px] w-full bg-gradient-to-r from-amber-400 via-yellow-300 to-sky-400 opacity-85" />
+                      <div className="p-2.5 sm:p-3 space-y-1.5 max-h-36 overflow-y-auto custom-scrollbar text-left">
+                        {finalTickerEvents.length === 0 ? (
+                          <div className="text-xs text-slate-300/85 px-2 py-1 flex items-center gap-2">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0 animate-pulse" />
+                            <span>Kickoff at {hostNation.stadium} · Waiting for key match highlights...</span>
                           </div>
-                        ))
-                      )}
+                        ) : (
+                          finalTickerEvents.map((evt, idx) => (
+                            <div
+                              key={idx}
+                              className={`text-xs px-3 py-2 rounded-xl flex items-center gap-2.5 border ${
+                                evt.isGoal
+                                  ? evt.forUser
+                                    ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-100 font-bold'
+                                    : 'bg-rose-500/15 border-rose-400/40 text-rose-100 font-bold'
+                                  : 'bg-black/30 border-white/10 text-slate-200'
+                              }`}
+                            >
+                              <span
+                                className={`font-mono font-black tabular-nums shrink-0 ${
+                                  evt.isGoal
+                                    ? evt.forUser
+                                      ? 'text-emerald-300'
+                                      : 'text-rose-300'
+                                    : 'text-amber-300'
+                                }`}
+                              >
+                                {evt.minute}'
+                              </span>
+                              <span className="leading-snug">{evt.text}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
                     </div>
 
                     {!isFinalLiveRunning && finalPhase === 'result' && (

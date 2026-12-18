@@ -69,8 +69,11 @@ import {
   shouldSuppressUltrasHomeEdge,
 } from './engine/rareStadiumEventEngine';
 import {
+  getStadiumFanAllocationPolicy,
   getStadiumSeatPatternMeta,
   normalizeStadiumSeatPattern,
+  resolveAwaySectionAllocationPct,
+  resolveUltrasSectionAllocationPct,
   resolveUltrasStandingPreference,
   shouldDefaultUltrasStanding,
 } from './engine/stadiumSeatPatternEngine';
@@ -1090,6 +1093,14 @@ export const sanitizeGameState = (state: any): GameState | null => {
         : undefined,
     stadiumSeatPattern: normalizeStadiumSeatPattern(state.stadiumSeatPattern),
     ultrasStandingSection: resolveUltrasStandingPreference(state.ultrasStandingSection, cleanClub?.country),
+    awaySectionAllocationPct:
+      typeof state.awaySectionAllocationPct === 'number'
+        ? resolveAwaySectionAllocationPct(state.awaySectionAllocationPct, cleanClub?.country)
+        : undefined,
+    ultrasSectionAllocationPct:
+      typeof state.ultrasSectionAllocationPct === 'number'
+        ? resolveUltrasSectionAllocationPct(state.ultrasSectionAllocationPct, cleanClub?.country)
+        : undefined,
     stadiumNamingRights: state.stadiumNamingRights && typeof state.stadiumNamingRights === 'object' && (state.stadiumNamingRights.yearsLeft ?? 0) > 0
       ? state.stadiumNamingRights
       : null,
@@ -1404,7 +1415,7 @@ export default function App() {
   const [cupRun, setCupRun] = useState<{ id: string; nameEn: string; nameDe: string; startRound?: 'quarter' | 'semi' | 'final'; endRound?: 'quarter' | 'semi' | 'final'; initialPlayedOpponents?: string[]; resolve?: (result: any) => void } | null>(null);
   const [showCareerHistory, setShowCareerHistory] = useState(false);
   const [globalTourSummary, setGlobalTourSummary] = useState<GlobalTourSummaryData | null>(null);
-  const [decisionDay, setDecisionDay] = useState<{ resolve: (result: {won: boolean; draw?: boolean; choice?: number; userRank?: number; finalPts?: number; finalGd?: number; score?: string}) => void; rivalName: string; userPts: number; userGd: number; rivalPts: number; rivalGd: number; opponentName: string; opponentOvr: number; ddType?: 'title' | 'relegation' | 'promotion_playoff'; isBottomTier?: boolean; isCrossTierPlayoff?: boolean; pointsDeducted?: number; winProb?: number; userPos?: number } | null>(null);
+  const [decisionDay, setDecisionDay] = useState<{ resolve: (result: {won: boolean; draw?: boolean; choice?: number; userRank?: number; finalPts?: number; finalGd?: number; score?: string}) => void; rivalName: string; userPts: number; userGd: number; rivalPts: number; rivalGd: number; opponentName: string; opponentOvr: number; ddType?: 'title' | 'relegation' | 'promotion_playoff'; isBottomTier?: boolean; isCrossTierPlayoff?: boolean; pointsDeducted?: number; winProb?: number; userPos?: number; standings?: any[] } | null>(null);
   const pendingSeasonStateRef = useRef<GameState | null>(null);
   const [gameState, setGameState] = useState<GameState | null>(() => {
     try {
@@ -2593,6 +2604,50 @@ export default function App() {
         : 'Home Curva converted back to all-seater stands',
       'info'
     );
+  };
+
+  const handleSelectAwaySectionAllocation = (pct: number) => {
+    const current = latestGameStateRef.current || gameState;
+    const country = current?.club?.country || 'GER';
+    const policy = getStadiumFanAllocationPolicy(country);
+    if (!policy.awaySectionAllowed) return;
+    const clamped = resolveAwaySectionAllocationPct(pct, country);
+    if (current && resolveAwaySectionAllocationPct(current.awaySectionAllocationPct, country) === clamped && current.awaySectionAllocationPct === clamped) {
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const nextClamped = resolveAwaySectionAllocationPct(pct, prev.club.country);
+      if (prev.awaySectionAllocationPct === nextClamped) return prev;
+      const updated: GameState = {
+        ...prev,
+        awaySectionAllocationPct: nextClamped,
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+  };
+
+  const handleSelectUltrasSectionAllocation = (pct: number) => {
+    const current = latestGameStateRef.current || gameState;
+    const country = current?.club?.country || 'GER';
+    const policy = getStadiumFanAllocationPolicy(country);
+    if (!policy.ultrasAllocationAllowed) return;
+    const clamped = resolveUltrasSectionAllocationPct(pct, country);
+    if (current && resolveUltrasSectionAllocationPct(current.ultrasSectionAllocationPct, country) === clamped && current.ultrasSectionAllocationPct === clamped) {
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const nextClamped = resolveUltrasSectionAllocationPct(pct, prev.club.country);
+      if (prev.ultrasSectionAllocationPct === nextClamped) return prev;
+      const updated: GameState = {
+        ...prev,
+        ultrasSectionAllocationPct: nextClamped,
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
   };
 
   const handleSignNamingRights = (offer: NamingRightsOffer) => {
@@ -7837,6 +7892,8 @@ export default function App() {
       updated.stadiumSecondaryColor = undefined;
       updated.stadiumSeatPattern = 'classic';
       updated.ultrasStandingSection = shouldDefaultUltrasStanding(resolvedNewClub.country || updated.club.country || 'GER');
+      updated.awaySectionAllocationPct = undefined;
+      updated.ultrasSectionAllocationPct = undefined;
       updated.vipHospitality = false;
       updated.stadiumPolicy = 'balanced';
       updated.ultrasOvrBonusDelta = 0;
@@ -8172,7 +8229,7 @@ export default function App() {
         !isStartPhase && liveEntryState.pendingSeasonState
           ? {
               lockFirstHalfFrom: liveEntryState.pendingSeasonState,
-              dilemmaChoice: liveEntryState.pendingSeasonState.dilemmaChoice || 'B',
+              dilemmaChoice: liveEntryState.pendingSeasonState.dilemmaChoice,
               predictedPointsDeducted: preSimDeduction,
             }
           : {
@@ -9408,7 +9465,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
         ddOpponentName = matchOpponent.name;
         ddMatchOpponentId = typeof matchOpponent.id === 'number' ? matchOpponent.id : undefined;
-        setDecisionDay({ resolve, rivalName: finalRivalName, userPts: userPreGamePts, userGd: userPreGameGd, rivalPts: rivalPreGamePts, rivalGd: rivalPreGameGd, opponentName: matchOpponent.name, opponentOvr: Math.min(99, matchOpponent.baseOvr), ddType, isBottomTier, isCrossTierPlayoff, pointsDeducted, winProb, userPos: approxPos });
+        setDecisionDay({ resolve, rivalName: finalRivalName, userPts: userPreGamePts, userGd: userPreGameGd, rivalPts: rivalPreGamePts, rivalGd: rivalPreGameGd, opponentName: matchOpponent.name, opponentOvr: Math.min(99, matchOpponent.baseOvr), ddType, isBottomTier, isCrossTierPlayoff, pointsDeducted, winProb, userPos: approxPos, standings: md33Table });
 
         });
         setDecisionDay(null);
@@ -9519,7 +9576,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     const syncedPending = state.pendingSeasonState;
     state.pendingSeasonState = null;
     if (!isDecisionDayFired && syncedPending) {
-      approxPos = Math.max(1, Math.min(18, syncedPending.pos + deductionPosPenalty));
+      const syncedSched = syncedPending.matchdaySchedule || syncedPending.schedule || [];
+      const syncedFinalPos = syncedSched[syncedSched.length - 1]?.runningPos ?? syncedPending.pos;
+      const alreadyBakedDeduction =
+        (syncedPending._meta?.predictedPointsDeducted ?? 0) === pointsDeducted;
+      approxPos = Math.max(
+        1,
+        Math.min(18, syncedFinalPos + (alreadyBakedDeduction ? 0 : deductionPosPenalty))
+      );
       setInlineSim((prevSim) => {
         if (!prevSim.schedule || prevSim.schedule.length === 0) return prevSim;
         const endIdx = prevSim.schedule.length - 1;
@@ -11123,12 +11187,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     const wonAnySeasonTrophy = Boolean(
       trophiesThisYear?.bl || trophiesThisYear?.lower || trophiesThisYear?.dfb || trophiesThisYear?.cl || trophiesThisYear?.el || trophiesThisYear?.ecl || trophiesThisYear?.cwc || trophiesThisYear?.reg || trophiesThisYear?.efl || approxPos === 1
     );
-    const primarySeasonTrophyName = (trophiesThisYear?.cl || 0) > 0 ? 'Champions League'
+    const clubContCupNames = getContinentalCupNames(clubCountry);
+    const clubDomCupName = getDomesticCupInfo(clubCountry, seasonLeague, state.club.name, state.club.id).name;
+    const primarySeasonTrophyName = (trophiesThisYear?.cl || 0) > 0 ? clubContCupNames.cl
       : (trophiesThisYear?.bl || 0) > 0 ? `${league?.name || 'Top League'} Champions`
       : (trophiesThisYear?.lower || 0) > 0 || approxPos === 1 ? `${league?.name || `Tier ${seasonLeague}`} Champions`
-      : (trophiesThisYear?.dfb || 0) > 0 ? 'Domestic Cup'
-      : (trophiesThisYear?.el || 0) > 0 ? 'Europa League'
-      : (trophiesThisYear?.ecl || 0) > 0 ? 'Conference League'
+      : (trophiesThisYear?.dfb || 0) > 0 ? clubDomCupName
+      : (trophiesThisYear?.el || 0) > 0 ? clubContCupNames.el
+      : (trophiesThisYear?.ecl || 0) > 0 ? clubContCupNames.ecl
       : (trophiesThisYear?.reg || 0) > 0 ? 'Regional Cup'
       : undefined;
 
@@ -12425,6 +12491,18 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     });
 
     state.seasonStandingsArchive[completedSeasonYear][seasonLeague] = userTierTable;
+
+    // Guarantee 100% parity between the canonical archived table rank and history / wrap-up summary
+    const archivedUserRow = userTierTable.find((r) => r.isUser);
+    if (archivedUserRow && typeof archivedUserRow.pos === 'number' && archivedUserRow.pos !== approxPos) {
+      approxPos = archivedUserRow.pos;
+      if (Array.isArray(state.history) && state.history.length > 0) {
+        const latestHist = state.history[state.history.length - 1];
+        if (latestHist && latestHist.year === completedSeasonYear) {
+          latestHist.pos = archivedUserRow.pos;
+        }
+      }
+    }
 
     // Keep Season History rivalPts & rivalGd 100% aligned with the canonical archived division table
     if (!isLeagueDecisionDay && state.currentRival && !rivalIsPaused && Array.isArray(state.history) && state.history.length > 0) {
@@ -17392,6 +17470,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onSelectStadiumColor={handleSelectStadiumColor}
               onSelectStadiumSeatPattern={handleSelectStadiumSeatPattern}
               onToggleUltrasStandingSection={handleToggleUltrasStandingSection}
+              onSelectAwaySectionAllocation={handleSelectAwaySectionAllocation}
+              onSelectUltrasSectionAllocation={handleSelectUltrasSectionAllocation}
               onSelectStadiumPolicy={handleSelectStadiumPolicy}
               onToggleVipHospitality={handleToggleVipHospitality}
               onOpenNamingRights={() => setShowNamingRightsModal(true)}
@@ -18525,6 +18605,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         {showMarketingModal && gameState && (
           <MarketingModal
             state={gameState}
+            isModActive={isModActive}
             onClose={() => setShowMarketingModal(false)}
             onMarketingAction={handleMarketingAction}
             onCampaign={handleMarketingCampaign}

@@ -853,7 +853,15 @@ function* simulateAiLeaguesGen(
                 toLeagueName: getLeagueInfo(1, clubObj.country || country).name,
                 type: 'cinderella_surge',
                 pos: r.pos,
-                reason: `Cinderella Breakthrough · Sensationally claims ${r.pos}${r.pos === 1 ? 'st' : r.pos === 2 ? 'nd' : r.pos === 3 ? 'rd' : 'th'} place and European qualification!`
+                reason: `Cinderella Breakthrough · Sensationally claims ${r.pos}${r.pos === 1 ? 'st' : r.pos === 2 ? 'nd' : r.pos === 3 ? 'rd' : 'th'} place and ${
+                  CONMEBOL_COUNTRIES.includes(clubObj.country || country)
+                    ? 'Copa Libertadores qualification'
+                    : CONCACAF_COUNTRIES.includes(clubObj.country || country)
+                    ? 'CONCACAF Champions Cup qualification'
+                    : AFC_COUNTRIES.includes(clubObj.country || country)
+                    ? 'AFC Champions League qualification'
+                    : 'European qualification'
+                }!`
               });
             }
           }

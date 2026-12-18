@@ -1075,8 +1075,9 @@ const computePeerTargetPoints = (params: {
         const baseCurvePts = curve[posNum] ?? DEFAULT_MD34_CURVE[posNum] ?? 50;
         aboveTargetPts[i] = Math.min(98, Math.max(minAllowedPts, baseCurvePts));
       }
-      // Allow natural point ties (GD tiebreakers) between adjacent AI clubs when curve lands equal
-      const curveTiedWithAbove = i > 0 && curve[posNum] === curve[posNum - 1];
+      // Allow natural point ties (GD tiebreakers) between adjacent AI clubs when curve lands equal,
+      // except never let an adjacent AI peer tie/overtake a Decision Day direct rival.
+      const curveTiedWithAbove = !isDirectRival && i > 0 && curve[posNum] === curve[posNum - 1];
       minAllowedPts = curveTiedWithAbove ? aboveTargetPts[i] : aboveTargetPts[i] + 1;
     }
   }
@@ -1109,7 +1110,7 @@ const computePeerTargetPoints = (params: {
         }
       }
       const nextPosNum = posNum + 1;
-      const curveTiedWithNext = nextPosNum <= 18 && curve[nextPosNum] === curve[posNum];
+      const curveTiedWithNext = !isDirectRival && nextPosNum <= 18 && curve[nextPosNum] === curve[posNum];
       maxAllowedPts = curveTiedWithNext ? belowTargetPts[i] : Math.max(6, belowTargetPts[i] - 1);
     }
   }
@@ -1218,7 +1219,14 @@ const composePeerScheduleWithLockedFirstHalf = (
   const fhPts = fhW * 3 + fhD;
 
   const shGames = totalMds - lockedFirstHalf.length;
-  const remPts = Math.max(0, Math.min(shGames * 3, target.pts - fhPts));
+  // If a peer was reassigned to a different zone (e.g. promoted/relegated peer override or
+  // surprise point deduction) such that its MD 1-17 points cannot mathematically reach target.pts
+  // in the remaining games, fall back to a clean full-season schedule targeting exact target.pts
+  // so it never overshoots and displaces the user's canonical rank.
+  if (target.pts < fhPts || target.pts > fhPts + shGames * 3) {
+    return buildDeterministicPeerSchedule(seedPrefix, target, totalMds, pacingProfile, targetPos34);
+  }
+  const remPts = target.pts - fhPts;
   const { w: shW, d: shD, l: shL } = deriveWdLFromPts(remPts, shGames);
   const shGf = Math.max(shW, target.gf - fhGf);
   const shGa = Math.max(shL, target.ga - fhGa);
@@ -1350,6 +1358,14 @@ export const buildDeterministicDivisionTable = (
         ((c.id != null && rivalClub.id != null && String(c.id) === String(rivalClub.id)) ||
           (rivalNameLower && c.name.toLowerCase().trim() === rivalNameLower))
     );
+
+  // Pure seasonal strength ordering (identical between live simulation MD 1..34 and final archive)
+  const strengthOrderedPeers = [...peers].sort((a, b) => {
+    const bScore = getSeasonalPeerStrengthScore(b, year, country, tier);
+    const aScore = getSeasonalPeerStrengthScore(a, year, country, tier);
+    if (bScore !== aScore) return bScore - aScore;
+    return a.name.localeCompare(b.name);
+  });
 
   // Order peers deterministically by season strength & promotion/relegation coherence
   const orderedPeers = [...peers].sort((a, b) => {
@@ -1493,9 +1509,9 @@ export const buildDeterministicDivisionTable = (
   const lockedFhAnchorPos = pendingSeasonState?._meta?.lockedFirstHalfAnchorPos;
   const lockedFhHalfMds = pendingSeasonState?.dilemmaMatchday || Math.floor(totalMatchdays / 2);
   const lockedFirstHalfPeerMap =
-    userInTier && lockedFhAnchorPos != null && !userOverrideFinal && !directRivalOverride
+    userInTier && lockedFhAnchorPos != null
       ? buildLockedFirstHalfPeerMap({
-          orderedPeers,
+          orderedPeers: strengthOrderedPeers,
           year,
           country,
           tier,
@@ -1517,7 +1533,8 @@ export const buildDeterministicDivisionTable = (
     targetPts34: number,
     mustBeatUserGd: boolean,
     mustTrailUserGd: boolean,
-    overrideGd34?: number
+    overrideGd34?: number,
+    bypassLockedFirstHalf?: boolean
   ): LiveStandingsRow => {
     const { w: w34, d: d34, l: l34 } = deriveWdLFromPts(targetPts34, totalMatchdays);
     let gf34 = Math.max(
@@ -1548,7 +1565,7 @@ export const buildDeterministicDivisionTable = (
       `${year}-${country}-${tier}-${club.id}-${club.name}`,
       { pts: targetPts34, w: w34, d: d34, l: l34, gf: gf34, ga: ga34 },
       totalMatchdays,
-      lockedFirstHalfPeerMap?.get(`${club.id}-${club.name}`),
+      bypassLockedFirstHalf ? undefined : lockedFirstHalfPeerMap?.get(`${club.id}-${club.name}`),
       pacingProfile,
       targetPos34
     );
@@ -1590,8 +1607,9 @@ export const buildDeterministicDivisionTable = (
   peersAbove.forEach((club, idx) => {
     const pos34 = idx + 1;
     const pts34 = aboveTargetPts[idx];
-    const isRival =
-      directRivalOverride && club.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim();
+    const isRival = Boolean(
+      directRivalOverride && club.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim()
+    );
     rows.push(
       buildPeerRowAtMd(
         club,
@@ -1599,7 +1617,8 @@ export const buildDeterministicDivisionTable = (
         pts34,
         pts34 === anchorFinalNetPts,
         false,
-        isRival ? directRivalOverride?.gd : undefined
+        isRival ? directRivalOverride?.gd : undefined,
+        isRival
       )
     );
   });
@@ -1690,8 +1709,9 @@ export const buildDeterministicDivisionTable = (
   peersBelow.forEach((club, idx) => {
     const pos34 = userInTier ? anchorPos + 1 + idx : idx + 1;
     const pts34 = belowTargetPts[idx];
-    const isRival =
-      directRivalOverride && club.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim();
+    const isRival = Boolean(
+      directRivalOverride && club.name.toLowerCase().trim() === directRivalOverride.name.toLowerCase().trim()
+    );
     rows.push(
       buildPeerRowAtMd(
         club,
@@ -1699,7 +1719,8 @@ export const buildDeterministicDivisionTable = (
         pts34,
         false,
         pts34 === anchorFinalNetPts,
-        isRival ? directRivalOverride?.gd : undefined
+        isRival ? directRivalOverride?.gd : undefined,
+        isRival
       )
     );
   });

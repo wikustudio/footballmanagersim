@@ -22,6 +22,7 @@ import {
   resolveClubStadiumRegion,
 } from './regionalStadiums';
 import { formatStadiumStyleLabel, resolveWorldCupVenueHardware } from './worldCupStadiums';
+import { getRegion } from '../utils/regionHelpers';
 
 export interface ClubLiveEvent {
   minute: number;
@@ -370,17 +371,15 @@ export function resolveClubMatchVenueConfig(params: {
     : 'night';
 
   const countryCode = ((isAwayClubHost && hostClub?.country) || club.country || 'GER').toUpperCase();
-  const isConmebol = ['BRA', 'ARG', 'COL', 'ECU', 'PER', 'BOL', 'PAR', 'CHI'].includes(countryCode);
-  const isConcacaf = ['USA', 'CAN', 'MEX'].includes(countryCode);
-  const isAfc = ['JPN', 'KOR', 'AUS', 'KSA', 'IND', 'IDN'].includes(countryCode);
+  const matchRegion = getRegion(countryCode);
   const continentalNightLabel =
     competitionId === 'cwc'
       ? 'World Club Night'
-      : isConmebol
+      : matchRegion === 'CONMEBOL'
       ? 'Copa Night'
-      : isConcacaf
+      : matchRegion === 'CONCACAF'
       ? 'Continental Night'
-      : isAfc
+      : matchRegion === 'AFC'
       ? 'Asian Champions Night'
       : 'European Night';
 
@@ -445,6 +444,7 @@ const SUPERCUP_NEUTRAL_VENUES: Record<string, { name: string; capacity: number }
   BOL: { name: 'Estadio Hernando Siles, La Paz', capacity: 41143 },
   PAR: { name: 'Estadio Defensores del Chaco, Asunción', capacity: 42354 },
   CHI: { name: 'Estadio Nacional, Santiago', capacity: 48665 },
+  URU: { name: 'Estadio Centenario, Montevideo', capacity: 60235 },
   USA: { name: 'Rose Bowl, Pasadena', capacity: 89702 },
   CAN: { name: 'BMO Field, Toronto', capacity: 30000 },
   MEX: { name: 'Estadio Azteca, Mexico City', capacity: 87523 },

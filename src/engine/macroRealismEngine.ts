@@ -182,21 +182,22 @@ export const evaluateSquadCostRatio = (params: {
   const excessK = Math.max(0, totalSquadCostK - allowedK);
   const headroomK = Math.max(0, allowedK - totalSquadCostK);
 
+  const confed = getRegion(params.country || 'GER');
   let status: SquadCostRatioResult['status'] = 'compliant';
   let label = 'SCR Compliant';
   let fineK = 0;
-  let summary = `Squad cost (${scrPct}%) is comfortably below the ${limitPct}% ${params.euroStatus ? 'UEFA' : 'domestic'} ceiling.`;
+  let summary = `Squad cost (${scrPct}%) is comfortably below the ${limitPct}% ${params.euroStatus ? confed : 'domestic'} ceiling.`;
 
   if (scrPct > limitPct) {
     status = 'breach';
     label = `SCR Breach (${scrPct}%/${limitPct}%)`;
-    // Realistic UEFA settlement levy: 18% of squad cost overspend
+    // Realistic continental settlement levy: 18% of squad cost overspend
     fineK = Math.round(excessK * 0.18);
-    summary = `Exceeds ${limitPct}% ${params.euroStatus ? 'UEFA Squad Cost Ratio' : 'Domestic SCR'} ceiling. Trim wages or boost commercial revenue to avoid regulatory fines.`;
+    summary = `Exceeds ${limitPct}% ${params.euroStatus ? `${confed} Squad Cost Ratio` : 'Domestic SCR'} ceiling. Trim wages or boost commercial revenue to avoid regulatory fines.`;
   } else if (scrPct >= limitPct - 7) {
     status = 'watchlist';
     label = `SCR Watchlist (${scrPct}%/${limitPct}%)`;
-    summary = `Approaching the ${limitPct}% ${params.euroStatus ? 'UEFA' : 'domestic'} squad cost limit.`;
+    summary = `Approaching the ${limitPct}% ${params.euroStatus ? confed : 'domestic'} squad cost limit.`;
   }
 
   return {
@@ -705,7 +706,8 @@ export const getClubGovernanceModel = (
   }
 
   if (isPublic) {
-    const desc = 'Public shareholders monitor quarterly margins, dividends, and European qualification.';
+    const qualLabel = getRegion(country) === 'UEFA' ? 'European qualification' : 'continental qualification';
+    const desc = `Public shareholders monitor quarterly margins, dividends, and ${qualLabel}.`;
     return {
       id: 'listed_plc',
       label: 'Publicly Listed PLC',

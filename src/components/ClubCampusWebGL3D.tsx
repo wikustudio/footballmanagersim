@@ -15,8 +15,10 @@ import {
 } from '../engine/boardroomWebGLBuilder';
 import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 import {
+  probeWebGLSupport,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
+  scheduleDeferredWebGLDisposal,
   subscribeBackgroundWebGLPause,
 } from '../utils/webglSafety';
 
@@ -46,36 +48,6 @@ export interface ClubCampusWebGL3DProps {
   hasUltimatum?: boolean;
   camIdx: 0 | 1 | 2;
   isDaytime: boolean;
-}
-
-let cachedCampusWebGLProbe: { supported: boolean; isSoftwareGl: boolean } | null = null;
-
-function probeCampusWebGLSupport(): { supported: boolean; isSoftwareGl: boolean } {
-  if (cachedCampusWebGLProbe) return cachedCampusWebGLProbe;
-  try {
-    const testCanvas = document.createElement('canvas');
-    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
-    if (!gl) {
-      cachedCampusWebGLProbe = { supported: false, isSoftwareGl: false };
-      return cachedCampusWebGLProbe;
-    }
-    let isSoftwareGl = false;
-    try {
-      const ext = gl.getExtension('WEBGL_debug_renderer_info');
-      if (ext) {
-        const renderer = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
-        isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(renderer);
-      }
-    } catch {
-      // Ignore restricted extension queries
-    }
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    cachedCampusWebGLProbe = { supported: true, isSoftwareGl };
-    return cachedCampusWebGLProbe;
-  } catch {
-    cachedCampusWebGLProbe = { supported: false, isSoftwareGl: false };
-    return cachedCampusWebGLProbe;
-  }
 }
 
 function getCampusCameraPreset(
@@ -182,6 +154,36 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
   liveRef.current = props;
 
   const [contextRestoreSeq, setContextRestoreSeq] = useState(0);
+  const [hasEnteredViewport, setHasEnteredViewport] = useState<boolean>(
+    () => typeof IntersectionObserver === 'undefined'
+  );
+
+  // Lazy-activate WebGL only once the campus card approaches or enters the viewport
+  useEffect(() => {
+    if (hasEnteredViewport) return;
+    const container = mountRef.current;
+    if (!container || typeof IntersectionObserver === 'undefined') {
+      setHasEnteredViewport(true);
+      return;
+    }
+    const rect = container.getBoundingClientRect();
+    const vh = typeof window !== 'undefined' ? window.innerHeight || 900 : 900;
+    if (rect.top < vh + 180 && rect.bottom > -180 && rect.width > 0) {
+      setHasEnteredViewport(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setHasEnteredViewport(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: '180px 0px' }
+    );
+    io.observe(container);
+    return () => io.disconnect();
+  }, [hasEnteredViewport]);
 
   const structuralKey = [
     props.sceneKind,
@@ -201,12 +203,20 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
   ].join('|');
 
   useEffect(() => {
+    if (!hasEnteredViewport) return;
     const container = mountRef.current;
     if (!container) return;
 
-    const probe = probeCampusWebGLSupport();
+    const probe = probeWebGLSupport();
     if (!probe.supported) return;
     const isSoftwareGl = probe.isSoftwareGl;
+
+    let bootCancelled = false;
+    let bootRafId = 0;
+    let cleanupScene: (() => void) | null = null;
+
+    const initWebGLScene = () => {
+      if (bootCancelled || !mountRef.current) return;
 
     let renderer: THREE.WebGLRenderer;
     try {
@@ -465,12 +475,12 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
           }
         };
         syncTimerId = window.setTimeout(poll, 16);
-      } else if (isMobileTouch && !isUserInteracting && !transitionRef.current.active) {
+      } else if (!isUserInteracting && !transitionRef.current.active) {
         syncTimerId = window.setTimeout(() => {
           if (!disposed && isVisible && !isDocHidden && !isModalCovering) {
             rafId = requestAnimationFrame(nextTick);
           }
-        }, 38);
+        }, isMobileTouch ? 42 : 38);
       } else {
         rafId = requestAnimationFrame(nextTick);
       }
@@ -573,33 +583,46 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     // Synchronous frame 0 for immediate paint
     tick();
 
-    return () => {
-      disposed = true;
-      forceRenderRef.current = null;
-      stopLoop();
-      unsubscribeModalPause();
-      resizeObserver?.disconnect();
-      intersectionObserver?.disconnect();
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-      controls.removeEventListener('start', handleControlStart);
-      controls.removeEventListener('end', handleControlEnd);
-      renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
-      renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
-      safeDisposeWebGLRenderer(renderer, {
-        scene,
-        rig,
-        extraDisposables: [controls, envRT],
-        label: 'ClubCampusWebGL3D',
-      });
-      rigRef.current = null;
-      sceneRef.current = null;
-      camRef.current = null;
-      controlsRef.current = null;
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
+      cleanupScene = () => {
+        disposed = true;
+        forceRenderRef.current = null;
+        stopLoop();
+        unsubscribeModalPause();
+        resizeObserver?.disconnect();
+        intersectionObserver?.disconnect();
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        controls.removeEventListener('start', handleControlStart);
+        controls.removeEventListener('end', handleControlEnd);
+        renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
+        renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
+        rigRef.current = null;
+        sceneRef.current = null;
+        camRef.current = null;
+        controlsRef.current = null;
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
+        scheduleDeferredWebGLDisposal(renderer, {
+          scene,
+          rig,
+          extraDisposables: [controls, envRT],
+          label: 'ClubCampusWebGL3D',
+        });
+      };
     };
-  }, [structuralKey, contextRestoreSeq]);
+
+    bootRafId = requestAnimationFrame(initWebGLScene);
+
+    return () => {
+      bootCancelled = true;
+      if (bootRafId) {
+        cancelAnimationFrame(bootRafId);
+        bootRafId = 0;
+      }
+      cleanupScene?.();
+      cleanupScene = null;
+    };
+  }, [hasEnteredViewport, structuralKey, contextRestoreSeq]);
 
   // Zero-teardown Day/Night update
   useEffect(() => {

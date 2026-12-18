@@ -502,7 +502,222 @@ describe('standingsEngine unified table & ranking integrity', () => {
     });
     assert.ok(relegatedRow.consequenceBorder.includes('bg-rose-50/65'));
   });
+
+  it('keeps Live Sim MD 34 standings 100% identical to Season Wrap-Up / Archive standings after Mid-Season Dilemma recalculation (England 2035 runaway_breakaway)', () => {
+    const engT1 = ALL_CLUBS.filter((c) => (c.country || 'GER') === 'ENG' && c.tier === 1);
+    const liverpool =
+      engT1.find((c) => /liverpool|mersey/i.test(c.name)) ||
+      { ...engT1[0], baseOvr: 92 };
+    const club = { ...liverpool, baseOvr: 92 };
+    const peers = resolveDivisionClubs({
+      clubsDb: ALL_CLUBS,
+      country: 'ENG',
+      tier: 1,
+      year: 2035,
+      userClub: club,
+      excludeUserClub: true,
+    });
+
+    for (let trial = 0; trial < 40; trial++) {
+      const baseState = {
+        club,
+        year: 2035,
+        morale: 85,
+        tactic: 'possession',
+        budget: 150,
+        stadiumPolicy: 'balanced',
+        ownership: 'standard',
+      } as any;
+
+      const p1 = calculateProbabilisticSeason(baseState, ALL_CLUBS, false);
+      const p2 = calculateProbabilisticSeason(
+        { ...baseState, seasonPhase: 'mid', pendingSeasonState: p1 },
+        ALL_CLUBS,
+        false,
+        { lockFirstHalfFrom: p1, dilemmaChoice: 'B' }
+      );
+
+      // 1. Live Sim MD 34 table (what user sees in Live Sim Overview / Standings tab)
+      const liveMd34Table = buildDeterministicDivisionTable({
+        year: 2035,
+        country: 'ENG',
+        tier: 1,
+        playedMatchdays: 34,
+        totalMatchdays: 34,
+        userClub: club,
+        userInTier: true,
+        peers,
+        pendingSeasonState: p2,
+        latestOutcome: p2.matchdaySchedule[33],
+      });
+
+      // 2. Final / Archived MD 34 table (what Season Wrap-Up & Archive show with userOverrideFinal)
+      const finalArchiveTable = buildDeterministicDivisionTable({
+        year: 2035,
+        country: 'ENG',
+        tier: 1,
+        playedMatchdays: 34,
+        totalMatchdays: 34,
+        userClub: club,
+        userInTier: true,
+        peers,
+        pendingSeasonState: p2,
+        userOverrideFinal: {
+          pos: p2.pos,
+          w: p2.wins,
+          d: p2.draws,
+          l: p2.losses,
+          gf: p2.gf,
+          ga: p2.ga,
+          pts: p2.pts,
+        },
+      });
+
+      const liveUser = liveMd34Table.find((r) => r.isUser)!;
+      const archiveUser = finalArchiveTable.find((r) => r.isUser)!;
+
+      assert.equal(
+        p2.pos,
+        liveUser.pos,
+        `Trial ${trial}: p2.pos (${p2.pos}) must equal Live Sim MD 34 user pos (${liveUser.pos})`
+      );
+      assert.equal(
+        p2.matchdaySchedule[33].runningPos,
+        liveUser.pos,
+        `Trial ${trial}: schedule[33].runningPos must equal Live Sim MD 34 user pos`
+      );
+      assert.equal(
+        archiveUser.pos,
+        liveUser.pos,
+        `Trial ${trial}: Final/Archive user pos (${archiveUser.pos}) must equal Live Sim MD 34 pos (${liveUser.pos})`
+      );
+      assert.equal(
+        archiveUser.pts,
+        liveUser.pts,
+        `Trial ${trial}: Final/Archive user pts (${archiveUser.pts}) must equal Live Sim MD 34 pts (${liveUser.pts})`
+      );
+      assert.equal(
+        finalArchiveTable[0].name,
+        liveMd34Table[0].name,
+        `Trial ${trial}: Champion in Archive (${finalArchiveTable[0].name} ${finalArchiveTable[0].pts}) must match Live Sim MD 34 (${liveMd34Table[0].name} ${liveMd34Table[0].pts})`
+      );
+      assert.equal(
+        finalArchiveTable[0].pts,
+        liveMd34Table[0].pts,
+        `Trial ${trial}: Champion pts in Archive (${finalArchiveTable[0].pts}) must match Live Sim MD 34 (${liveMd34Table[0].pts})`
+      );
+    }
+  });
+
+  it('prevents promoted/relegated peer overrides, point deductions, or 3rd-party GD ties from drifting user or Decision Day rival ranks', () => {
+    const countries = ['GER', 'ITA', 'FRA', 'USA', 'ENG', 'ESP'];
+    for (let i = 0; i < 60; i++) {
+      const country = countries[i % countries.length];
+      const tier = (i % 3) + 1;
+      const pool = ALL_CLUBS.filter((c) => (c.country || 'GER') === country && c.tier === tier);
+      if (pool.length < 18) continue;
+      const club = pool[i % pool.length];
+      const year = 2026 + (i % 10);
+      const peers = resolveDivisionClubs({
+        clubsDb: ALL_CLUBS,
+        country,
+        tier,
+        year,
+        userClub: club,
+        excludeUserClub: true,
+      });
+
+      const baseState = {
+        club: { ...club },
+        year,
+        tactic: 'Total Football',
+        stadiumPolicy: 'balanced',
+        ownership: { isOwned: false, clubValue: 25000, stakeOwned: 0 },
+        budget: 25000,
+        fanbase: 50000,
+        history: [],
+        trophies: {},
+      } as any;
+
+      const p1 = calculateProbabilisticSeason(baseState, ALL_CLUBS, false, {
+        predictedPointsDeducted: 0,
+      });
+      const p2 = calculateProbabilisticSeason(
+        { ...baseState, club: { ...club, baseOvr: Math.max(40, club.baseOvr - 2) } },
+        ALL_CLUBS,
+        false,
+        { lockFirstHalfFrom: p1, dilemmaChoice: i % 2 === 0 ? 'A' : 'B', predictedPointsDeducted: 0 }
+      );
+
+      const surpriseDed = i % 5 === 0 ? 5 : 0;
+      const approxPos = Math.max(1, Math.min(18, p2.pos + Math.floor(surpriseDed / 2.5)));
+      const netPts = Math.max(0, p2.pts - surpriseDed);
+
+      const finalTable = buildDeterministicDivisionTable({
+        year,
+        country,
+        tier,
+        playedMatchdays: 34,
+        totalMatchdays: 34,
+        userClub: club,
+        userInTier: true,
+        peers,
+        pendingSeasonState: p2,
+        userOverrideFinal: {
+          pos: approxPos,
+          w: p2.wins,
+          d: p2.draws,
+          l: p2.losses,
+          gf: p2.gf,
+          ga: p2.ga,
+          pts: netPts,
+          grossPts: p2.pts,
+          pointsDeducted: surpriseDed || undefined,
+        },
+        userPointsDeducted: surpriseDed,
+        promotedPeerIds: new Set(tier > 1 ? [peers[2].id, peers[5].id] : []),
+        relegatedPeerIds: new Set([peers[peers.length - 1].id, peers[peers.length - 4].id]),
+      });
+
+      const userRow = finalTable.find((r) => r.isUser)!;
+      assert.equal(
+        userRow.pos,
+        approxPos,
+        `Case ${i} (${country} T${tier} ${year}): final table pos (${userRow.pos}) must match approxPos (${approxPos})`
+      );
+      assert.equal(userRow.pts, netPts);
+    }
+
+    // Direct Decision Day rival rank protection: 3rd-place peer must not tie & overtake #2 rival on GD
+    const fraT2 = ALL_CLUBS.filter((c) => c.country === 'FRA' && c.tier === 2);
+    const userClub = fraT2[0];
+    const peers = resolveDivisionClubs({
+      clubsDb: ALL_CLUBS,
+      country: 'FRA',
+      tier: 2,
+      year: 2030,
+      userClub,
+      excludeUserClub: true,
+    });
+    const rivalClub = peers[1];
+    const ddTable = buildDeterministicDivisionTable({
+      year: 2030,
+      country: 'FRA',
+      tier: 2,
+      playedMatchdays: 34,
+      totalMatchdays: 34,
+      userClub,
+      userInTier: true,
+      peers,
+      userOverrideFinal: { pos: 1, w: 21, d: 6, l: 7, gf: 68, ga: 19, pts: 69 },
+      directRivalOverride: { name: rivalClub.name, pts: 66, gd: 21, targetPos: 2 },
+    });
+    assert.equal(ddTable[0].isUser, true);
+    assert.equal(ddTable[1].name, rivalClub.name, 'Decision Day runner-up rival must hold #2 without 3rd-party GD jump');
+    assert.equal(ddTable[1].pts, 66);
+  });
 });
+
 
 
 

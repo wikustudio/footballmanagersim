@@ -25,7 +25,7 @@ import { resolveIconicClubStadium } from '../engine/iconicClubStadiums';
 import { resolveClubRegionalStadium } from '../engine/regionalStadiums';
 import { resolveEffectiveHomeKitVariant } from '../engine/clubKitEngine';
 import { formatMoney } from '../data/gameConstants';
-import { safeDisposeWebGLRenderer, safeRenderWebGL } from '../utils/webglSafety';
+import { probeWebGLSupport, safeDisposeWebGLRenderer, safeRenderWebGL } from '../utils/webglSafety';
 
 interface ArenaEvent3DModalProps {
   state: GameState;
@@ -97,19 +97,8 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       const width = Math.max(300, container.clientWidth || 720);
       const height = Math.max(240, container.clientHeight || 420);
 
-      // Probe software WebGL (SwiftShader / llvmpipe) to keep rendering crisp and responsive
-      let isSoftwareGl = false;
-      try {
-        const probe = document.createElement('canvas');
-        const pgl = probe.getContext('webgl2') || probe.getContext('webgl');
-        if (pgl) {
-          const dbg = pgl.getExtension('WEBGL_debug_renderer_info');
-          const rStr = dbg ? String(pgl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || '') : '';
-          isSoftwareGl = /swiftshader|llvmpipe|software|mesa offscreen/i.test(rStr);
-        }
-      } catch {
-        isSoftwareGl = false;
-      }
+      // Use session-cached software WebGL probe (SwiftShader / llvmpipe) to keep rendering crisp and responsive
+      const isSoftwareGl = probeWebGLSupport().isSoftwareGl;
 
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,

@@ -601,6 +601,8 @@ export interface GameState {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  awaySectionAllocationPct?: number;
+  ultrasSectionAllocationPct?: number;
   stadiumNamingRights?: StadiumNamingRightsDeal | null;
   namingRightsSignedYear?: number;
   supercupPlayedYear?: number;

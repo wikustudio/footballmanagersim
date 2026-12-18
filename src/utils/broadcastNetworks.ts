@@ -1605,12 +1605,12 @@ export const getBroadcastNetwork = (
     return BROADCAST_NETWORKS.dazn;
   }
 
-  // 3. North American Leagues Cup (USA & CAN clubs, exclusive Apple TV global broadcast)
+  // 3. North American Leagues Cup (USA, CAN & MEX clubs, exclusive Apple TV global broadcast)
   const isLeaguesCup =
     normComp.includes('leagues cup') ||
     normComp.includes('leagues challenge') ||
     (normComp.includes('leagues') && !normComp.includes('regional')) ||
-    ((code === 'USA' || code === 'CAN') && (normComp === 'el' || normComp.startsWith('el leagues')));
+    ((code === 'USA' || code === 'CAN' || code === 'MEX') && (normComp === 'el' || normComp.startsWith('el leagues')));
 
   if (isLeaguesCup) {
     return BROADCAST_NETWORKS.apple_tv_leagues_cup;

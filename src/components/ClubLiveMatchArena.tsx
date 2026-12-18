@@ -860,6 +860,8 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             stadiumSecondaryColor={venue.useClubIdentity ? venue.stadiumSecondaryColor : undefined}
             stadiumSeatPattern={venue.useClubIdentity ? venue.stadiumSeatPattern : undefined}
             ultrasStandingSection={venue.useClubIdentity ? venue.ultrasStandingSection : undefined}
+            awaySectionAllocationPct={venue.useClubIdentity && !isFinal ? gameState.awaySectionAllocationPct : undefined}
+            ultrasSectionAllocationPct={venue.useClubIdentity && !isFinal ? gameState.ultrasSectionAllocationPct : undefined}
             stadiumPolicy={venue.stadiumPolicy}
             vipHospitalityActive={venue.vipHospitalityActive}
             attendance={venue.attendance}
@@ -1168,37 +1170,65 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
       {/* Halftime Touchline Call Slot (Full-Width Flush Above Commentary Feed) */}
       {halftimeSlot && <div className="w-full">{halftimeSlot}</div>}
 
-      {/* World Cup-Style Live Commentary Feed */}
+      {/* Competition-Branded Live Commentary Feed */}
       <div
-        ref={feedRef}
-        data-testid={`${testIdPrefix}-commentary-feed`}
-        className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-2.5 sm:p-3 space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-left"
+        data-competition-brand={brand.id}
+        className="rounded-2xl border overflow-hidden shadow-md text-left"
+        style={{
+          backgroundColor: brand.topBarBgHex,
+          borderColor: brand.borderHex,
+        }}
       >
-        {events.length === 0 ? (
-          <div className="text-xs text-[#6B7280] px-2 py-0.5">
-            Kickoff at {venue.name} · Waiting for key match highlights...
-          </div>
-        ) : (
-          events.map((evt, idx) => (
-            <div
-              key={`${evt.minute}-${idx}`}
-              className={`text-xs px-2.5 py-1.5 rounded-xl flex items-center gap-2 border ${
-                evt.isGoal
-                  ? evt.forUser
-                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 font-bold'
-                    : 'bg-rose-50 border-rose-200 text-rose-800 font-bold'
-                  : evt.isRivalUpdate
-                  ? 'bg-sky-50 border-sky-200 text-sky-900 font-medium'
-                  : 'bg-white border-[#E6E3DC] text-[#4B5563]'
-              }`}
-            >
-              <span className={`font-mono font-black tabular-nums shrink-0 ${brand.highlightMinuteClass}`}>
-                {evt.minute}'
-              </span>
-              <span>{evt.text}</span>
+        <div
+          className="h-[2px] w-full opacity-85"
+          style={{ background: brand.topStripeGradient }}
+        />
+        <div
+          ref={feedRef}
+          data-testid={`${testIdPrefix}-commentary-feed`}
+          className="p-2.5 sm:p-3 space-y-1.5 max-h-28 overflow-y-auto custom-scrollbar text-left"
+        >
+          {events.length === 0 ? (
+            <div className="text-xs text-slate-300/85 px-2 py-0.5 flex items-center gap-2">
+              <span
+                className="w-1.5 h-1.5 rounded-full shrink-0 animate-pulse"
+                style={{ backgroundColor: brand.accentHex }}
+              />
+              <span>Kickoff at {venue.name} · Waiting for key match highlights...</span>
             </div>
-          ))
-        )}
+          ) : (
+            events.map((evt, idx) => (
+              <div
+                key={`${evt.minute}-${idx}`}
+                className={`text-xs px-2.5 py-1.5 rounded-xl flex items-center gap-2 border ${
+                  evt.isGoal
+                    ? evt.forUser
+                      ? 'bg-emerald-500/15 border-emerald-400/40 text-emerald-100 font-bold'
+                      : 'bg-rose-500/15 border-rose-400/40 text-rose-100 font-bold'
+                    : evt.isRivalUpdate
+                    ? 'bg-sky-500/15 border-sky-400/35 text-sky-100 font-medium'
+                    : 'bg-black/30 border-white/10 text-slate-200'
+                }`}
+              >
+                <span
+                  className="font-mono font-black tabular-nums shrink-0"
+                  style={{
+                    color: evt.isGoal
+                      ? evt.forUser
+                        ? '#6EE7B7'
+                        : '#FDA4AF'
+                      : evt.isRivalUpdate
+                      ? '#7DD3FC'
+                      : brand.accentLightHex,
+                  }}
+                >
+                  {evt.minute}'
+                </span>
+                <span className="leading-snug">{evt.text}</span>
+              </div>
+            ))
+          )}
+        </div>
       </div>
     </div>
   );

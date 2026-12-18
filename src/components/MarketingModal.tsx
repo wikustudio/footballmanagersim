@@ -3,6 +3,8 @@ import { motion, AnimatePresence } from 'motion/react';
 import { GameState } from '../types';
 import { formatMoney, getLeagueScaledVal } from '../data/gameConstants';
 import { analyzeCatchment } from '../engine/catchmentEngine';
+import { getGlobalTourOpponents } from '../engine/realismAndFlowRules';
+import { getRegion } from '../utils/regionHelpers';
 
 export interface TourMatch {
   opponent: string;
@@ -21,6 +23,7 @@ interface OutcomeResult {
 
 interface MarketingModalProps {
   state: GameState;
+  isModActive?: boolean;
   onClose: () => void;
   onMarketingAction?: (
     cost: number,
@@ -64,6 +67,7 @@ const SPIN_PLACEHOLDERS: string[] = [
 
 export const MarketingModal: React.FC<MarketingModalProps> = ({
   state,
+  isModActive = false,
   onClose,
   onMarketingAction,
   onCampaign,
@@ -108,16 +112,21 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
   const isTourCompletedThisSeason = (state.globalToursThisSeason || 0) >= 1;
   const canAccessGlobalTour = isTier1 && hasGlobalTourBudget && !isTourCompletedThisSeason;
 
-  const tourTitle = state.club.country === 'USA'
+  const clubRegion = getRegion(country);
+  const tourTitle = clubRegion === 'CONCACAF'
     ? 'European Pre-Season Tour'
-    : state.club.country === 'ECU'
+    : clubRegion === 'CONMEBOL'
     ? 'European Showcase Tour'
+    : clubRegion === 'AFC'
+    ? 'European & Americas Tour'
     : 'Global Tour (Asia/USA)';
 
-  const tourDesc = state.club.country === 'USA'
-    ? 'Showcase matches against European giants to expand global brand and hone squad chemistry.'
-    : state.club.country === 'ECU'
-    ? 'High-profile showcase matches across Europe and the Americas to elevate international standing.'
+  const tourDesc = clubRegion === 'CONCACAF'
+    ? 'Showcase matches against European & South American giants to expand global brand and hone squad chemistry.'
+    : clubRegion === 'CONMEBOL'
+    ? 'High-profile showcase matches across Europe and North America to elevate international standing.'
+    : clubRegion === 'AFC'
+    ? 'Marquee overseas matches across Europe and the Americas to elevate global stature and squad sharpness.'
     : 'Expand global brand and test squad fitness. Marquee international showcase directly impacting overall rating.';
 
   useEffect(() => {
@@ -263,14 +272,13 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
     });
   };
 
-  const getTourOpponents = (clubCountry: string) => {
-    const usaPool = ['Real Madrid', 'Bayern Munich', 'Arsenal', 'Barcelona', 'Man City', 'PSG', 'Juventus', 'AC Milan', 'Liverpool', 'Dortmund'];
-    const ecuPool = ['Boca Juniors', 'Flamengo', 'River Plate', 'Palmeiras', 'Santos', 'Colo-Colo', 'Sao Paulo', 'Penarol', 'Independiente'];
-    const defaultPool = ['LA Galaxy', 'Tokyo FC', 'Sydney FC', 'NY City FC', 'Al Hilal', 'Yokohama FM', 'Seattle Sounders', 'Melbourne Victory', 'Urawa Reds', 'Al Nassr', 'Inter Miami'];
-    
-    const pool = clubCountry === 'USA' ? usaPool : clubCountry === 'ECU' ? ecuPool : defaultPool;
-    return [...pool].sort(() => 0.5 - Math.random()).slice(0, 3);
-  };
+  const getTourOpponents = (clubCountry: string) =>
+    getGlobalTourOpponents({
+      clubName: state.club.name,
+      clubCountry,
+      isModActive: Boolean(isModActive),
+      count: 3,
+    });
 
   // Card 3: Global Tour (Tier 1 Exclusive)
   const runGlobalTour = () => {

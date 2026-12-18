@@ -125,11 +125,10 @@ export const PressConferenceWall: React.FC<PressConferenceWallProps> = ({
       }
     }
 
-    while (items.length < 8) {
-      items.push({ type: 'slot', index: items.length + 1, tier: '30_days' });
-    }
-
-    return [...items, ...items];
+    // Repeat the row's true 5 slots twice per marquee half (10 per half, 20 total)
+    // so wide monitors scroll seamlessly without fabricating duplicate #6/#7/#8 slots across rows.
+    const halfTrack = [...items, ...items];
+    return [...halfTrack, ...halfTrack];
   };
 
   const row1Items = createTrackItems(0);

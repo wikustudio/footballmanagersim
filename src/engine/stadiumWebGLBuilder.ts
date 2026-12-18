@@ -88,7 +88,9 @@ import type { MatchdayWeatherType } from './stadiumWeatherEngine';
 import {
   DUSSELDORF_CONFETTI_PALETTE,
   buildPixelatedClubPalette,
+  computeAwaySectionGeometryScale,
   computeStandingFanMetrics,
+  getStadiumFanAllocationPolicy,
   isStandingSectionSeat,
   normalizeStadiumSeatPattern,
   resolveSeatPatternToneIndex,
@@ -130,6 +132,8 @@ export interface StadiumWebGLStructuralConfig {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  awaySectionAllocationPct?: number;
+  ultrasSectionAllocationPct?: number;
   stadiumPolicy?: string;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
@@ -2487,9 +2491,18 @@ export function buildStadiumWebGLScene(
   );
   const biomePal = getRegionalBiomePalette(regional?.biome);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
+  const fanAllocPolicy = getStadiumFanAllocationPolicy(config.club.country);
+  const awayAllocGeom = computeAwaySectionGeometryScale(
+    config.worldCupMode?.active || !fanAllocPolicy.awaySectionAllowed
+      ? 10
+      : config.awaySectionAllocationPct
+  );
   const clubCurvaContext = {
     ...config.club,
     effectiveCapacity: config.capacity,
+    ultrasSectionAllocationPct: fanAllocPolicy.ultrasAllocationAllowed
+      ? config.ultrasSectionAllocationPct
+      : undefined,
   };
   const ultrasTierProfile = computeUltrasSectionTierScale(
     config.club.tier,
@@ -2502,7 +2515,10 @@ export function buildStadiumWebGLScene(
     config.club.tier,
     config.worldCupMode?.active,
     config.stadiumPolicy,
-    clubCurvaContext
+    clubCurvaContext,
+    config.worldCupMode?.active || !fanAllocPolicy.awaySectionAllowed
+      ? undefined
+      : config.awaySectionAllocationPct
   );
 
   const resolveStadiumPalette = (rawPrimary?: string, rawSecondary?: string) => {
@@ -6235,6 +6251,75 @@ export function buildStadiumWebGLScene(
   ultrasStandingGroup.visible = Boolean(config.ultrasStandingSection) && dims.hasHomeEndStand;
 
   // =========================================================================
+  // 5C-2. AWAY SECTOR SEGREGATION BARRIER (Visibly scales with 5%-15% Away Allocation)
+  // =========================================================================
+  if (fanAllocPolicy.awaySectionAllowed && !config.worldCupMode?.active && dims.hasTopStand) {
+    const awaySegGroup = new THREE.Group();
+    const segPostMat = makeToon('#475569');
+    const segGlassMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: '#CBD5E1',
+        transparent: true,
+        opacity: 0.42,
+        side: THREE.DoubleSide,
+      })
+    );
+    const segTopRailMat = makeToon('#94A3B8');
+
+    const segSteps = Math.max(4, Math.min(8, Math.round(dims.standDepth * 0.65)));
+    if (dims.isOvalTrackBowl) {
+      const ovalAwayCosMin = Math.max(0.20, 0.57 - awayAllocGeom.ovalHalfCos);
+      const dividerTheta = Math.PI * 2 - Math.acos(ovalAwayCosMin);
+      const cosD = Math.cos(dividerTheta);
+      const sinD = Math.sin(dividerTheta);
+      for (let i = 0; i < segSteps; i++) {
+        const rf0 = i / segSteps;
+        const rf1 = (i + 1) / segSteps;
+        const rfMid = (rf0 + rf1) * 0.5;
+        const d0 = rf0 * dims.standDepth;
+        const d1 = rf1 * dims.standDepth;
+        const dMid = rfMid * dims.standDepth;
+        const yMid = Math.max(0.45, rfMid * dims.standHeight + 0.55);
+        const segLen = Math.max(0.4, d1 - d0);
+        const px = cosD * (dims.ovalInnerRx + dMid);
+        const pz = sinD * (dims.ovalInnerRz + dMid);
+        const panel = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.06, 0.72, segLen)),
+          segGlassMat
+        );
+        panel.position.set(px, yMid, pz);
+        panel.rotation.y = Math.atan2(cosD, sinD);
+        awaySegGroup.add(panel);
+      }
+    } else {
+      const halfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
+      const dividerX = -halfSpan + awayAllocGeom.sidelineStartCf * halfSpan * 2;
+      const segDepth = Math.max(2.0, dims.standDepth);
+      const stepLen = segDepth / segSteps;
+      const postGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.85, 0.08));
+      for (let i = 0; i < segSteps; i++) {
+        const rfMid = (i + 0.5) / segSteps;
+        const zMid = -(dims.standInnerZ + rfMid * segDepth);
+        const yMid = Math.max(0.45, rfMid * dims.standHeight + 0.52);
+        const panel = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.055, 0.72, stepLen * 0.96)),
+          segGlassMat
+        );
+        panel.position.set(dividerX, yMid, zMid);
+        const topRail = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.09, 0.07, stepLen * 0.98)),
+          segTopRailMat
+        );
+        topRail.position.set(dividerX, yMid + 0.37, zMid);
+        const post = new THREE.Mesh(postGeo, segPostMat);
+        post.position.set(dividerX, yMid - 0.04, zMid + stepLen * 0.46);
+        awaySegGroup.add(panel, topRail, post);
+      }
+    }
+    scene.add(awaySegGroup);
+  }
+
+  // =========================================================================
   // 5D. TIER 2 & TIER 1 BROADCAST & PRESS MEDIA INSTALLATIONS
   // Tier 2: Pitchside TV camera rigs + operators, press photographers, North TV Press Box, OB satellite truck
   // Tier 1: All Tier 2 media + Animated 4-cable overhead Spidercam, dual goal-end camera cranes,
@@ -8441,7 +8526,7 @@ export function buildStadiumWebGLScene(
     currentAwayEndFill = state.seatProfile.awayEndFill;
 
     // Resolve authentic country, tier, and visiting-club Away Curva profile for this matchday
-    currentAwayCurvaProfile = computeAwayCurvaProfile({
+    const baseAwayCurva = computeAwayCurvaProfile({
       hostCountry: config.club.country,
       awayClub: state.awayClub,
       tier: config.club.tier,
@@ -8450,6 +8535,16 @@ export function buildStadiumWebGLScene(
       worldCupActive: isWC,
       awayEndFill: state.seatProfile.awayEndFill,
     });
+    currentAwayCurvaProfile =
+      !isWC && fanAllocPolicy.awaySectionAllowed && config.awaySectionAllocationPct != null
+        ? {
+            ...baseAwayCurva,
+            spanFrac: Number(Math.max(0.22, Math.min(1.0, baseAwayCurva.spanFrac * awayAllocGeom.spanMult)).toFixed(2)),
+            bannerWidthScale: Number(
+              Math.max(0.36, Math.min(1.32, baseAwayCurva.bannerWidthScale * awayAllocGeom.bannerWidthMult)).toFixed(2)
+            ),
+          }
+        : baseAwayCurva;
 
     // Scale security steward cordons up/down in front of Home Ultras & Away Ultras (hidden on non-matchday arena shows)
     if (nonMatchdayEvent) {
@@ -8493,18 +8588,18 @@ export function buildStadiumWebGLScene(
     const awayPriCol = new THREE.Color(resolvedAwayHex);
     const awayTintCol = awayPriCol.clone().lerp(whiteCol, 0.22);
     const awayDeepCol = awayPriCol.clone().lerp(darkCol, 0.24);
+    const isNeutralClubFinal = !isWC && currentWorldCupFinal;
     const showAwaySectionIdentity = !nonMatchdayEvent && !state.emptyBowl && rareType !== 'stadium_ban' && !isWC;
     const showAwayBanners =
       showAwaySectionIdentity &&
-      currentAwayCurvaProfile.showFrontBanners &&
-      currentAwayEndFill >= 0.02;
+      (isNeutralClubFinal || (currentAwayCurvaProfile.showFrontBanners && currentAwayEndFill >= 0.02));
     for (let b = 0; b < awayBannerMeshes.length; b++) {
       if (awayBannerMeshes.length === 1) {
         awayBannerMeshes[b].visible = showAwayBanners;
-        awayBannerMeshes[b].scale.set(currentAwayCurvaProfile.bannerWidthScale, 1, 1);
+        awayBannerMeshes[b].scale.set(isNeutralClubFinal ? 1.0 : currentAwayCurvaProfile.bannerWidthScale, 1, 1);
       } else {
         awayBannerMeshes[b].visible =
-          showAwayBanners && (b === 0 || currentAwayCurvaProfile.bannerWidthScale >= 0.66);
+          showAwayBanners && (isNeutralClubFinal || b === 0 || currentAwayCurvaProfile.bannerWidthScale >= 0.66);
       }
     }
     const spreadSeed = state.matchdaySpreadSeed ?? 0;
@@ -8560,7 +8655,8 @@ export function buildStadiumWebGLScene(
           spreadSeed,
           isWC,
           rareType,
-          currentAwayCurvaProfile
+          currentAwayCurvaProfile,
+          isNeutralClubFinal
         );
       occupiedFlags[i] = occ ? 1 : 0;
 
@@ -8582,7 +8678,7 @@ export function buildStadiumWebGLScene(
       const sec = layout.section[i] as CrowdSection;
       const bucket = layout.colorBucket[i];
 
-      // Assign vibrant supporter jersey colors per section (or casual/event attire on non-matchday arena shows)
+      // Assign vibrant supporter jersey colors per section (50/50 bowl split on World Cup & Neutral Club Finals)
       if (eventPalette) {
         tempColor.copy(eventPalette[(i * 7 + bucket * 3) % eventPalette.length]);
       } else if (isWC) {
@@ -8597,6 +8693,19 @@ export function buildStadiumWebGLScene(
           else if (bucket === 1) tempColor.copy(homeSecCol);
           else if (bucket === 2) tempColor.copy(i % 7 === 0 ? wcGoldCol : whiteCol);
           else tempColor.copy(homePriCol);
+        }
+      } else if (isNeutralClubFinal) {
+        const isAwayFinalistHalf = isWorldCupAwayHalfSeat(layout.x[i], sec);
+        if (isAwayFinalistHalf) {
+          if (bucket === 0) tempColor.copy(awayPriCol);
+          else if (bucket === 1) tempColor.copy(awayTintCol);
+          else if (bucket === 2) tempColor.copy(awayDeepCol);
+          else tempColor.copy(i % 6 === 0 ? whiteCol : awayPriCol);
+        } else {
+          if (bucket === 0) tempColor.copy(homePriCol);
+          else if (bucket === 1) tempColor.copy(homeSecCol);
+          else if (bucket === 2) tempColor.copy(homeTertCol);
+          else tempColor.copy(i % 6 === 0 ? whiteCol : homePriCol);
         }
       } else if (sec === CrowdSection.AwayEnd) {
         if (bucket === 0) tempColor.copy(awayPriCol);
@@ -8620,7 +8729,7 @@ export function buildStadiumWebGLScene(
 
       const standMetrics =
         !nonMatchdayEvent &&
-        ((sec === CrowdSection.AwayEnd && !isWC && currentAwayCurvaProfile.allowAwayStanding) ||
+        ((sec === CrowdSection.AwayEnd && !isWC && !isNeutralClubFinal && currentAwayCurvaProfile.allowAwayStanding) ||
           isBaseSeatOnStandingTerrace(i, currentUltrasStanding))
           ? standingCurvaMetrics
           : computeStandingFanMetrics(sec, false);
@@ -8650,6 +8759,18 @@ export function buildStadiumWebGLScene(
               sIdx % 5 === 0
                 ? wcGoldCol
                 : isAwayNationSide
+                ? bucket % 2 === 0
+                  ? awayPriCol
+                  : awayTintCol
+                : bucket % 2 === 0
+                ? homePriCol
+                : homeSecCol
+            );
+          } else if (isNeutralClubFinal) {
+            const isAwayFinalistHalf = isWorldCupAwayHalfSeat(layout.x[i], sec);
+            scarfMesh.setColorAt(
+              sIdx,
+              isAwayFinalistHalf
                 ? bucket % 2 === 0
                   ? awayPriCol
                   : awayTintCol
@@ -8806,7 +8927,8 @@ export function buildStadiumWebGLScene(
           currentAwayCurvaProfile,
           spreadSeed,
           isWC,
-          rareType
+          rareType,
+          isNeutralClubFinal
         );
       occupiedFlags[mIdx] = occ ? 1 : 0;
 
@@ -8876,9 +8998,9 @@ export function buildStadiumWebGLScene(
     if (fanTorsoMesh.instanceColor) fanTorsoMesh.instanceColor.needsUpdate = true;
     if (scarfMesh.instanceColor) scarfMesh.instanceColor.needsUpdate = true;
 
-    // Repaint confetti ribbons for World Cup, Club Legend Testimonial (championship gold), or standard club colors
+    // Repaint confetti ribbons for World Cup / Neutral Finals (both finalists + gold), Legend Testimonial, or Home club
     if (confettiMesh) {
-      if (isWC) {
+      if (isWC || currentWorldCupFinal) {
         for (let i = 0; i < CONFETTI_COUNT; i++) {
           confettiMesh.setColorAt(
             i,
@@ -8990,7 +9112,7 @@ export function buildStadiumWebGLScene(
         ? standingExtra.rowFrac[idx]
         : layout.rowFrac[idx];
 
-      const isAwayFan = isFanOnAwaySide(sec, bx, currentWorldCupActive);
+      const isAwayFan = isFanOnAwaySide(sec, bx, currentWorldCupActive, currentWorldCupFinal);
       const motion = evaluateInstancedFanWave(
         bAngle,
         ph,
@@ -9961,15 +10083,19 @@ export function buildStadiumWebGLScene(
     }
 
     // 0B. Away Curva Two-Stick Banners ("Doppelhalter") & Away Bass Drum (independent chant tempo)
-    const effectiveAwayTurnout = currentAwayEndFill * currentAwayCurvaProfile.turnoutScale;
+    const isSplitNeutral = isWC || currentWorldCupFinal;
+    const effectiveAwayTurnout = currentWorldCupFinal
+      ? 1.0
+      : currentAwayEndFill * currentAwayCurvaProfile.turnoutScale;
     const awayChant = resolveUltraChantPhase(tSec * 0.94 + 1.3, opts.isLive, isAwayGoal, 0);
     const awayDrumVisible =
       showCrowdFx &&
       !isWC &&
       !isStadiumBan &&
-      currentAwayCurvaProfile.hasAwayCurva &&
-      currentAwayCurvaProfile.sizeTier !== 'tiny' &&
-      effectiveAwayTurnout >= 0.18;
+      (currentWorldCupFinal ||
+        (currentAwayCurvaProfile.hasAwayCurva &&
+          currentAwayCurvaProfile.sizeTier !== 'tiny' &&
+          effectiveAwayTurnout >= 0.18));
     awayDrumGroup.visible = awayDrumVisible;
     if (awayDrumVisible) {
       const awayDrumScale = !isHomeGoal
@@ -9990,7 +10116,9 @@ export function buildStadiumWebGLScene(
           : 0;
       const activeAwayTwoSticks =
         showCrowdFx && !isWC && !isStadiumBan
-          ? Math.min(awayTwoStickSpecs.length, currentAwayCurvaProfile.maxAwayTwoSticks, awayTwoTurnoutCap)
+          ? currentWorldCupFinal
+            ? awayTwoStickSpecs.length
+            : Math.min(awayTwoStickSpecs.length, currentAwayCurvaProfile.maxAwayTwoSticks, awayTwoTurnoutCap)
           : 0;
       const showAwayTwoSticks = activeAwayTwoSticks > 0;
       awayTwoStickPoleMesh.visible = showAwayTwoSticks;
@@ -10051,7 +10179,7 @@ export function buildStadiumWebGLScene(
         : effectiveAwayTurnout >= 0.04
         ? 1
         : 0;
-    const allowedAwayFlags = isWC
+    const allowedAwayFlags = isSplitNeutral
       ? 99
       : Math.min(currentAwayCurvaProfile.maxAwayFlags, awayFlagTurnoutCap);
     let awayFlagSeen = 0;
@@ -10071,9 +10199,11 @@ export function buildStadiumWebGLScene(
       const flagCelebrating = (isHomeGoal && !flagIsAway) || (isAwayGoal && flagIsAway);
       const flagConceding = (isHomeGoal && flagIsAway) || (isAwayGoal && !flagIsAway);
       // Subtle Home Curva club-logo flag presence boost under Ultras First or Legend Testimonial;
-      // Away flags scale with Away Curva size tier (big curva = full bold flags, small = compact)
+      // Away flags scale equally on Neutral Finals, or with Away Curva size tier in league ties
       const flagScale = flagIsAway
-        ? currentAwayCurvaProfile.sizeTier === 'big'
+        ? currentWorldCupFinal
+          ? 1.08
+          : currentAwayCurvaProfile.sizeTier === 'big'
           ? 1.06
           : currentAwayCurvaProfile.sizeTier === 'medium'
           ? 0.96
@@ -10211,13 +10341,13 @@ export function buildStadiumWebGLScene(
     smokeMesh.instanceMatrix.needsUpdate = true;
     if (smokeMesh.instanceColor) smokeMesh.instanceColor.needsUpdate = true;
 
-    // 3. Tumbling Club Confetti Ribbons (Home Curva confetti only celebrates Home goals, not Away goals!)
-    const fullArenaConfetti = isWC || isLegendMode;
-    const homeGoalConfetti = isHomeGoal || (isWC && isAwayGoal);
+    // 3. Tumbling Club Confetti Ribbons (Home Curva confetti only celebrates Home goals; Neutral Finals celebrate both sides!)
+    const fullArenaConfetti = isSplitNeutral || isLegendMode;
+    const homeGoalConfetti = isHomeGoal || (isSplitNeutral && isAwayGoal);
     const showConfetti =
       showCrowdFx &&
       !isUltraStrike &&
-      (!isAwayGoal || isWC) &&
+      (!isAwayGoal || isSplitNeutral) &&
       (homeGoalConfetti || isUltras || opts.isLive || fullArenaConfetti);
     for (let i = 0; i < CONFETTI_COUNT; i++) {
       if (!showConfetti) {
@@ -10254,7 +10384,7 @@ export function buildStadiumWebGLScene(
         flashMesh.setMatrixAt(i, dummy.matrix);
         continue;
       }
-      const flashIsAway = isWC ? sp.x > 0 : sp.x > dims.standInnerX * 0.82;
+      const flashIsAway = isSplitNeutral ? sp.x > 0 : sp.x > dims.standInnerX * 0.82;
       const flashCelebrating = (isHomeGoal && !flashIsAway) || (isAwayGoal && flashIsAway);
       const flashConceding = (isHomeGoal && flashIsAway) || (isAwayGoal && !flashIsAway);
       const v = Math.sin(tSec * sp.speed + sp.phase);

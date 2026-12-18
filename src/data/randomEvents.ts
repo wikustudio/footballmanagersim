@@ -1,6 +1,6 @@
 import { GameState, GameEvent } from '../types';
 import { formatMoney, getLeagueScaledFans, getLeagueScaledVal, getDomesticCupInfo, isCanadianMLSClub, calculateClubFinancials, getLeagueInfo, isReserveClub } from './gameConstants';
-import { getContinentalCupNames } from '../utils/regionHelpers';
+import { getContinentalCupNames, getRegion } from '../utils/regionHelpers';
 import { isLicensedRealClubEventType } from '../engine/realismAndFlowRules';
 
 
@@ -963,7 +963,10 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
     {
       type: 'funny_anthem_35',
       title: { en: 'WRONG ANTHEM', de: 'FALSCHE HYMNE' },
-      desc: { en: "Stadium DJ played the Imperial March instead of the Champions League anthem.", de: "Stadion DJ spielte den Imperial March statt CL-Hymne." },
+      desc: {
+        en: `Stadium DJ played the Imperial March instead of the ${getContinentalCupNames(clubCountry).cl} anthem.`,
+        de: `Stadion DJ spielte den Imperial March statt der ${getContinentalCupNames(clubCountry).cl}-Hymne.`,
+      },
       opt1: { 
         title: { en: 'Fire DJ', de: 'DJ feuern' }, 
         goodPct: 100, 
@@ -974,7 +977,10 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 80, 
         goodTxt: { en: 'Intimidated the opponent! (+1 OVR, +1000 Fans)', de: 'Gegner eingeschüchtert! (+1 GES, +1000 Fans)' },
         badPct: 20,
-        badTxt: { en: `UEFA fined you (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -1 Rep)`, de: `UEFA Strafe (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -1 Rep)` }
+        badTxt: {
+          en: `${getRegion(clubCountry)} fined you (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -1 Rep)`,
+          de: `${getRegion(clubCountry)} Strafe (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -1 Rep)`,
+        }
       },
       extraData: {
         opt1Cost: getLeagueScaledVal(tier, 500, clubCountry),

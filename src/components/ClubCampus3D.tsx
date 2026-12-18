@@ -14,6 +14,7 @@ import { resolveBoardroomMood } from '../engine/boardroomWebGLBuilder';
 import { ClubLogo } from './ClubLogo';
 import { ClubCampusWebGL3D } from './ClubCampusWebGL3D';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
+import { probeWebGLSupport } from '../utils/webglSafety';
 
 export type CampusSceneType =
   | 'hq'
@@ -117,16 +118,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
 
   const webglSupported = useMemo(() => {
     if (scene !== 'hq' && scene !== 'training' && scene !== 'boardroom') return false;
-    if (typeof document === 'undefined') return false;
-    try {
-      const c = document.createElement('canvas');
-      const gl = c.getContext('webgl2') || c.getContext('webgl');
-      if (!gl) return false;
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return true;
-    } catch {
-      return false;
-    }
+    return probeWebGLSupport().supported;
   }, [scene]);
   const useWebGL = webglSupported && !webglCrashed;
 

@@ -203,7 +203,7 @@ export const BankLoanModal: React.FC<BankLoanModalProps> = ({
             </span>
           </div>
           <p className="text-[11px] text-[#4B5563] leading-relaxed mb-2.5">
-            Draw institutional capital to fund a bold promotion push, expand facilities, or refinance overdrafts. Achieving Promotion or European qualification while leveraged earns a 15% interest rebate.
+            Draw institutional capital to fund a bold promotion push, expand facilities, or refinance overdrafts. Achieving Promotion or continental qualification while leveraged earns a 15% interest rebate.
           </p>
           <div className="pt-2 border-t border-sky-200/80 flex justify-between items-center text-xs">
             <span className="text-[#4B5563] font-medium">Projected Post-Loan Treasury:</span>

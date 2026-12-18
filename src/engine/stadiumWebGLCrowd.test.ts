@@ -1704,5 +1704,71 @@ test('Home Curva safe-standing concrete terrace cleanly separates from flanking 
   }
 });
 
+test('Neutral Club Finals enforce an exact 50/50 audience split with equal sellout density and dual-half goal reactions', () => {
+  const finalArch = computeStadiumArchitecture(70000, 'continental_bowl');
+  const finalDims = computeStadiumDimensions3D(finalArch, false);
+  const finalLayout = buildStadiumSeatLayout(finalDims, 1, false, 'ultras');
+  const soldOutProfile = computeSeatOccupancyProfile(69650, 70000, true, {
+    awayTurnoutFactor: 1.0,
+    isWorldCup: true,
+    tier: 1,
+  });
+
+  // Even if the away finalist has a tiny/no-curva domestic profile (e.g. MLS club in Leagues Challenge final),
+  // a neutral final MUST pack both halves equally at 50/50!
+  const smallAwayProfile = computeAwayCurvaProfile({
+    hostCountry: 'USA',
+    tier: 1,
+    awayClub: { name: 'Charlotte FC', country: 'USA', tier: 1, stadium: 38000 },
+    awayEndFill: 0.4,
+  });
+
+  let homeHalfOccupied = 0;
+  let awayHalfOccupied = 0;
+  for (let i = 0; i < finalLayout.count; i++) {
+    const occ = isSeatOccupied(
+      finalLayout,
+      i,
+      soldOutProfile,
+      'ultras',
+      false,
+      7,
+      false, // isWorldCup = false (club final!)
+      null,
+      smallAwayProfile,
+      true // isNeutralFinal = true
+    );
+    if (!occ) continue;
+    const sec = finalLayout.section[i] as CrowdSection;
+    const isAway = isFanOnAwaySide(sec, finalLayout.x[i], false, true);
+    if (isAway) awayHalfOccupied++;
+    else homeHalfOccupied++;
+  }
+
+  const totalOcc = homeHalfOccupied + awayHalfOccupied;
+  assert.ok(totalOcc > 500, `Final bowl must be densely occupied, got ${totalOcc}`);
+  const awayShare = awayHalfOccupied / totalOcc;
+  assert.ok(
+    awayShare >= 0.47 && awayShare <= 0.53,
+    `Neutral final audience must be 50/50 (away share ${(awayShare * 100).toFixed(1)}%, home=${homeHalfOccupied}, away=${awayHalfOccupied})`
+  );
+
+  // Regular club match (isNeutralFinal=false) keeps North/South midfield seats on Home side
+  assert.equal(isFanOnAwaySide(CrowdSection.NorthMain, 12, false, false), false);
+  // Neutral final (isNeutralFinal=true) splits North/South midfield seats 50/50 across x=0
+  assert.equal(isFanOnAwaySide(CrowdSection.NorthMain, 12, false, true), true);
+  assert.equal(isFanOnAwaySide(CrowdSection.NorthMain, -12, false, true), false);
+  assert.equal(isFanOnAwaySide(CrowdSection.SouthMain, 12, false, true), true);
+  assert.equal(isFanOnAwaySide(CrowdSection.SouthMain, -12, false, true), false);
+
+  // Neutral all-seater finals disable lopsided away standing extras
+  for (let ae = 0; ae < finalLayout.awayStandingExtra.count; ae++) {
+    assert.equal(
+      isAwayStandingExtraOccupied(finalLayout, ae, soldOutProfile, false, smallAwayProfile, 7, false, null, true),
+      false
+    );
+  }
+});
+
 
 

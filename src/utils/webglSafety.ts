@@ -4,6 +4,53 @@ export interface DisposableLike {
   dispose: () => void;
 }
 
+export interface WebGLSupportProbe {
+  supported: boolean;
+  isSoftwareGl: boolean;
+}
+
+let cachedWebGLSupportProbe: WebGLSupportProbe | null = null;
+
+/**
+ * Probes WebGL2/WebGL availability and software-renderer status (SwiftShader,
+ * llvmpipe, etc.) ONCE per browser session and caches the result so mounting
+ * 3D cards or switching tabs never allocates redundant throwaway GPU contexts.
+ */
+export function probeWebGLSupport(): WebGLSupportProbe {
+  if (cachedWebGLSupportProbe) return cachedWebGLSupportProbe;
+  if (typeof document === 'undefined') {
+    return { supported: false, isSoftwareGl: false };
+  }
+  try {
+    const testCanvas = document.createElement('canvas');
+    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
+    if (!gl) {
+      cachedWebGLSupportProbe = { supported: false, isSoftwareGl: false };
+      return cachedWebGLSupportProbe;
+    }
+    let isSoftwareGl = false;
+    try {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) {
+        const rendererStr = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || '');
+        isSoftwareGl = /SwiftShader|llvmpipe|softpipe|Software|Basic Render|Mesa OffScreen/i.test(
+          rendererStr
+        );
+      }
+    } catch {
+      // Ignore restricted extension queries
+    }
+    gl.getExtension('WEBGL_lose_context')?.loseContext();
+    testCanvas.width = 0;
+    testCanvas.height = 0;
+    cachedWebGLSupportProbe = { supported: true, isSoftwareGl };
+    return cachedWebGLSupportProbe;
+  } catch {
+    cachedWebGLSupportProbe = { supported: false, isSoftwareGl: false };
+    return cachedWebGLSupportProbe;
+  }
+}
+
 const MATERIAL_TEXTURE_SLOTS = [
   'map',
   'emissiveMap',
@@ -191,6 +238,28 @@ export function safeDisposeWebGLRenderer(
     } catch (err) {
       console.warn(`[${label}] WebGLRenderer.dispose() caught non-fatal cleanup error:`, err);
     }
+  }
+}
+
+/**
+ * Defers heavy WebGL geometry/texture/renderer disposal until the next macrotask
+ * after React finishes committing and painting a tab switch or modal close,
+ * preventing synchronous GPU pipeline flushes from stalling UI responsiveness.
+ */
+export function scheduleDeferredWebGLDisposal(
+  renderer: Pick<THREE.WebGLRenderer, 'dispose'> | null | undefined,
+  opts?: {
+    scene?: THREE.Scene | null;
+    rig?: DisposableLike | null;
+    extraDisposables?: Array<DisposableLike | null | undefined>;
+    label?: string;
+  }
+): void {
+  const run = () => safeDisposeWebGLRenderer(renderer, opts);
+  if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
+    window.setTimeout(run, 0);
+  } else {
+    run();
   }
 }
 

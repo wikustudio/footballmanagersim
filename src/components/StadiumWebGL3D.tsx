@@ -65,8 +65,10 @@ import {
 } from '../engine/stadiumWebGLCrowd';
 import {
   disposeSceneResources,
+  probeWebGLSupport,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
+  scheduleDeferredWebGLDisposal,
   subscribeBackgroundWebGLPause,
 } from '../utils/webglSafety';
 import {
@@ -112,6 +114,8 @@ export interface StadiumWebGL3DProps {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  awaySectionAllocationPct?: number;
+  ultrasSectionAllocationPct?: number;
   vipHospitalityActive: boolean;
   activeSponsorName?: string;
   isModActive?: boolean;
@@ -407,6 +411,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       props.regionalStadium?.id || 'none',
       props.pitchDesignId || 'default',
       props.stadiumPolicy || 'balanced',
+      props.awaySectionAllocationPct ?? 'auto',
+      props.ultrasSectionAllocationPct ?? 'auto',
       props.vipHospitalityActive ? 'vip' : 'std',
       props.activeSponsorName || '',
       props.worldCupMode?.active
@@ -425,12 +431,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       buildCountRef.current += 1;
       container.setAttribute('data-webgl-builds', String(buildCountRef.current));
 
-      // Create WebGL2 renderer once with automatic SwiftShader / software-GL protection
-      const testCanvas = document.createElement('canvas');
-      const probeGl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl');
-      if (!probeGl) return;
-      const isSoftwareGl = detectSoftwareWebGL(probeGl);
-      probeGl.getExtension('WEBGL_lose_context')?.loseContext();
+      // Create WebGL2 renderer once with session-cached software-GL detection
+      const probe = probeWebGLSupport();
+      if (!probe.supported) return;
+      const isSoftwareGl = probe.isSoftwareGl;
 
       let renderer: THREE.WebGLRenderer;
       try {
@@ -658,18 +662,17 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         if (disposed || !isInViewport || !isTabVisible || isModalCovering) return;
         if (!isSoftwareGl) {
           const cur = liveRef.current;
-          const isIdleMobile =
-            isMobileTouch &&
+          const isIdle =
             !cur.isLive &&
             !userInteracting &&
             !transitionRef.current.active &&
             !autoSpinRef.current;
-          if (isIdleMobile) {
+          if (isIdle) {
             syncTimerId = window.setTimeout(() => {
               if (!disposed && isInViewport && isTabVisible && !isModalCovering) {
                 rafId = window.requestAnimationFrame(next);
               }
-            }, 34);
+            }, isMobileTouch ? 42 : 34);
           } else {
             rafId = window.requestAnimationFrame(next);
           }
@@ -1300,12 +1303,6 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
         const currentRig = rigRef.current;
         rigRef.current = null;
-        safeDisposeWebGLRenderer(renderer, {
-          scene,
-          rig: currentRig,
-          extraDisposables: [orthoControls, perspControls],
-          label: 'StadiumWebGL3D',
-        });
         rendererRef.current = null;
         sceneRef.current = null;
         orthoCamRef.current = null;
@@ -1315,6 +1312,12 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         if (renderer.domElement.parentNode === container) {
           container.removeChild(renderer.domElement);
         }
+        scheduleDeferredWebGLDisposal(renderer, {
+          scene,
+          rig: currentRig,
+          extraDisposables: [orthoControls, perspControls],
+          label: 'StadiumWebGL3D',
+        });
       };
     }, [contextRestoreSeq]);
 
@@ -1366,6 +1369,8 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
             stadiumSecondaryColor: cur.stadiumSecondaryColor,
             stadiumSeatPattern: cur.stadiumSeatPattern,
             ultrasStandingSection: cur.ultrasStandingSection,
+            awaySectionAllocationPct: cur.awaySectionAllocationPct,
+            ultrasSectionAllocationPct: cur.ultrasSectionAllocationPct,
             stadiumPolicy: cur.stadiumPolicy,
             vipHospitalityActive: cur.vipHospitalityActive,
             activeSponsorName: cur.activeSponsorName,
@@ -1426,9 +1431,21 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       container.setAttribute('data-stadium-color', cur.stadiumColor || 'club');
       container.setAttribute('data-seat-pattern', cur.stadiumSeatPattern || 'classic');
       container.setAttribute('data-ultras-standing', cur.ultrasStandingSection ? 'true' : 'false');
+      container.setAttribute(
+        'data-away-allocation-pct',
+        cur.awaySectionAllocationPct != null ? String(cur.awaySectionAllocationPct) : 'default'
+      );
+      container.setAttribute(
+        'data-ultras-allocation-pct',
+        cur.ultrasSectionAllocationPct != null ? String(cur.ultrasSectionAllocationPct) : 'default'
+      );
       container.setAttribute('data-stadium-region', cur.regionalStadium?.region || 'europe');
       container.setAttribute('data-regional-stadium', cur.regionalStadium?.id || 'none');
       container.setAttribute('data-world-cup-mode', cur.worldCupMode?.active ? 'true' : 'false');
+      container.setAttribute(
+        'data-crowd-split',
+        cur.worldCupMode?.active || cur.worldCupMode?.isFinal ? '50-50' : 'home-away'
+      );
       container.setAttribute('data-player-tunnel', 'true');
       container.setAttribute('data-media-tier', rig.mediaLevel);
       container.setAttribute(
@@ -1437,7 +1454,11 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           ? 'commercial'
           : 'classic'
       );
-      const clubCurvaCtx = { ...cur.club, effectiveCapacity: cur.capacity };
+      const clubCurvaCtx = {
+        ...cur.club,
+        effectiveCapacity: cur.capacity,
+        ultrasSectionAllocationPct: cur.ultrasSectionAllocationPct,
+      };
       container.setAttribute(
         'data-ultras-scale',
         computeUltrasSectionTierScale(
@@ -1600,6 +1621,10 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
         mountRef.current.setAttribute('data-stadium-policy', props.stadiumPolicy);
         mountRef.current.setAttribute('data-rare-stadium-event', props.activeRareStadiumEvent?.type || 'none');
         mountRef.current.setAttribute('data-world-cup-mode', props.worldCupMode?.active ? 'true' : 'false');
+        mountRef.current.setAttribute(
+          'data-crowd-split',
+          props.worldCupMode?.active || props.worldCupMode?.isFinal ? '50-50' : 'home-away'
+        );
         mountRef.current.setAttribute('data-home-fan-color', getClubCampusColors(props.club).primary);
         mountRef.current.setAttribute('data-away-fan-color', props.opponentColor);
         const secDep = rig.getSecurityDeployment();

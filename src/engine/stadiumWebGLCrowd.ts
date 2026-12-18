@@ -18,6 +18,8 @@ import {
   type ClubCurvaScaleContext,
   type ClubCurvaScaleProfile,
   computeAwayCurvaProfile,
+  computeAwaySectionGeometryScale,
+  computeUltrasAllocationScaleMultiplier,
   resolveAwayCurvaCulture,
   resolveClubCurvaScaleProfile,
 } from './clubCurvaScale';
@@ -31,6 +33,8 @@ export {
   type ClubCurvaScaleContext,
   type ClubCurvaScaleProfile,
   computeAwayCurvaProfile,
+  computeAwaySectionGeometryScale,
+  computeUltrasAllocationScaleMultiplier,
   resolveAwayCurvaCulture,
   resolveClubCurvaScaleProfile,
 };
@@ -608,7 +612,8 @@ export function buildStadiumSeatLayout(
   clubTier?: number,
   worldCupActive?: boolean,
   stadiumPolicy?: string,
-  clubContext?: ClubCurvaScaleContext | null
+  clubContext?: ClubCurvaScaleContext | null,
+  awaySectionAllocationPct?: number
 ): StadiumSeatLayoutBuffers {
   const ultrasTierProfile = computeUltrasSectionTierScale(
     clubTier === undefined ? 1 : clubTier,
@@ -617,6 +622,11 @@ export function buildStadiumSeatLayout(
     clubContext
   );
   const homeStandingFootprint = computeHomeStandingTerraceFootprint(dims, ultrasTierProfile);
+  const awayGeom = computeAwaySectionGeometryScale(worldCupActive ? 10 : awaySectionAllocationPct);
+  const ovalAwayCosMin = Math.max(0.20, 0.57 - awayGeom.ovalHalfCos);
+  const ovalAwayCosMax = Math.min(0.90, 0.57 + awayGeom.ovalHalfCos);
+  const ovalAwayHalfCos = Math.max(0.08, (ovalAwayCosMax - ovalAwayCosMin) * 0.5);
+  const ovalAwayCenterCos = (ovalAwayCosMin + ovalAwayCosMax) * 0.5;
 
   interface TempSeat {
     x: number;
@@ -981,12 +991,11 @@ export function buildStadiumSeatLayout(
             scarfProb = env.scarfProb;
             haloBoost = env.haloBoost;
           }
-        } else if (sinT < -0.50 && cosT > 0.36 && cosT < 0.78) {
-          // Compact dedicated Away Sector on the far-right North sideline (not behind the goal)
+        } else if (sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin && cosT < ovalAwayCosMax) {
+          // Dedicated Away Sector on the far-right North sideline (scales 5%-15% by club away allocation)
           sec = CrowdSection.AwayEnd;
           scarfProb = 0.54;
-          // Center of oval away sector sits at cosT ≈ 0.57 (theta ≈ -0.96 rad)
-          awayLocalLat = Math.min(1, Math.abs(cosT - 0.57) / 0.21);
+          awayLocalLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / ovalAwayHalfCos);
         } else if (sinT >= 0 && !dims.isSmallOvalVenue) {
           sec = CrowdSection.SouthMain;
           scarfProb = 0.28;
@@ -1157,8 +1166,8 @@ export function buildStadiumSeatLayout(
         if (!isAngleInSmallOvalStand(theta)) continue;
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
-        if (!(sinT < -0.50 && cosT > 0.36 && cosT < 0.78)) continue;
-        const localLat = Math.min(1, Math.abs(cosT - 0.57) / 0.21);
+        if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin && cosT < ovalAwayCosMax)) continue;
+        const localLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / ovalAwayHalfCos);
         const jRad = (hashDeterministic(r * 67.3 + s * 23.1) - 0.5) * 0.045;
         const jAng = (hashDeterministic(r * 43.9 + s * 17.7) - 0.5) * 0.003;
         const tJ = theta + jAng;
@@ -1176,9 +1185,8 @@ export function buildStadiumSeatLayout(
         const perimMid =
           Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
         const denseSteps = Math.max(160, Math.round(perimMid / 0.34));
-        // Away sector arc lies in theta ∈ [2π - 1.21, 2π - 0.67]
-        const startTheta = Math.PI * 2 - 1.21;
-        const endTheta = Math.PI * 2 - 0.67;
+        const startTheta = Math.PI * 2 - Math.acos(ovalAwayCosMin) - 0.04;
+        const endTheta = Math.PI * 2 - Math.acos(ovalAwayCosMax) + 0.04;
         const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
         const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
         for (let s = sMin; s <= sMax; s++) {
@@ -1186,8 +1194,8 @@ export function buildStadiumSeatLayout(
           if (!isAngleInSmallOvalStand(theta)) continue;
           const cosT = Math.cos(theta);
           const sinT = Math.sin(theta);
-          if (!(sinT < -0.50 && cosT > 0.37 && cosT < 0.77)) continue;
-          const localLat = Math.min(1, Math.abs(cosT - 0.57) / 0.20);
+          if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin + 0.01 && cosT < ovalAwayCosMax - 0.01)) continue;
+          const localLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / Math.max(0.08, ovalAwayHalfCos - 0.01));
           const jRad = (hashDeterministic(r * 83.7 + s * 31.3) - 0.5) * 0.045;
           const cx = Math.cos(theta) * (rxMid + jRad);
           const cz = Math.sin(theta) * (rzMid + jRad);
@@ -1218,10 +1226,13 @@ export function buildStadiumSeatLayout(
         }
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = sidelineBlockIndex(c, colsSideline);
-        // Far-right sideline block (block 4, cf > 0.80) hosts the dedicated Away Supporters Curva / Sector
-        const isAwaySidelineBlock = cf > 0.8;
+        // Far-right sideline block hosts the dedicated Away Supporters Curva / Sector (scaled 5%-15%)
+        const awayStartCf = awayGeom.sidelineStartCf;
+        const awayHalfCf = Math.max(0.05, (1.0 - awayStartCf) * 0.5);
+        const awayCenterCf = awayStartCf + awayHalfCf;
+        const isAwaySidelineBlock = cf > awayStartCf;
         const awayLocalLat = isAwaySidelineBlock
-          ? Math.min(1, Math.abs(cf - 0.90) / 0.10)
+          ? Math.min(1, Math.abs(cf - awayCenterCf) / awayHalfCf)
           : 0;
         pushSeat(
           x,
@@ -1242,7 +1253,7 @@ export function buildStadiumSeatLayout(
 
       // Dense shoulder-to-shoulder Away Curva standing supporters inside far-right North sideline block
       // (Pre-allocated once; dynamically filtered per visiting club, country culture, tier & derby!)
-      const awayMinX = halfSpan * 0.62;
+      const awayMinX = -halfSpan + Math.min(0.95, awayGeom.sidelineStartCf + 0.01) * halfSpan * 2;
       const awayMaxX = halfSpan * 0.985;
       const awayMidX = (awayMinX + awayMaxX) * 0.5;
       const awayHalfW = Math.max(0.5, (awayMaxX - awayMinX) * 0.5);
@@ -1786,14 +1797,15 @@ export function isWorldCupAwayHalfSeat(x: number, section: CrowdSection): boolea
 /**
  * Determines whether a spectator seat belongs to the visiting/away supporter base.
  * - Regular club matches: only `CrowdSection.AwayEnd` represents away fans; all other stands support the home club.
- * - World Cup neutral-venue matches: 50/50 dual-nation bowl split (`isWorldCupAwayHalfSeat`).
+ * - World Cup & Neutral Cup/Playoff/Supercup Finals: 50/50 dual-club bowl split (`isWorldCupAwayHalfSeat`).
  */
 export function isFanOnAwaySide(
   section: CrowdSection,
   seatX: number,
-  isWorldCup: boolean
+  isWorldCup: boolean,
+  isNeutralFinal: boolean = false
 ): boolean {
-  if (isWorldCup) return isWorldCupAwayHalfSeat(seatX, section);
+  if (isWorldCup || isNeutralFinal) return isWorldCupAwayHalfSeat(seatX, section);
   return section === CrowdSection.AwayEnd;
 }
 
@@ -1865,7 +1877,8 @@ export function isSeatOccupied(
   matchdaySpreadSeed: number = 0,
   isWorldCup: boolean = false,
   rareEventType?: RareStadiumEventType | null,
-  awayCurvaProfile?: AwayCurvaProfile | null
+  awayCurvaProfile?: AwayCurvaProfile | null,
+  isNeutralFinal: boolean = false
 ): boolean {
   if (emptyBowl) return false;
   if (rareEventType === 'stadium_ban') return false;
@@ -1904,15 +1917,18 @@ export function isSeatOccupied(
   let awayEnvelopePenalty = 0;
   if (sec === CrowdSection.HomeCurva) {
     sectionFill =
-      stadiumPolicy === 'ultras'
+      isNeutralFinal
+        ? Math.max(0.95, seatProfile.homeEndFill)
+        : stadiumPolicy === 'ultras'
         ? Math.min(1, seatProfile.homeEndFill * 1.14 + 0.06)
         : stadiumPolicy === 'commercial'
         ? Math.max(0.22, seatProfile.homeEndFill * 0.76)
         : seatProfile.homeEndFill;
   } else if (sec === CrowdSection.AwayEnd) {
     // Honor dynamic per-matchday away turnout + country/tier/club away-curva footprint!
-    if (isWorldCup) {
-      sectionFill = Math.max(0.92, seatProfile.awayEndFill);
+    // Neutral Finals & World Cup matches always grant an equal 50/50 sellout allocation.
+    if (isWorldCup || isNeutralFinal) {
+      sectionFill = Math.max(0.95, seatProfile.awayEndFill);
     } else if (awayCurvaProfile) {
       sectionFill = Math.min(1, seatProfile.awayEndFill * awayCurvaProfile.turnoutScale);
       if (awayCurvaProfile.spanFrac < 0.94 || awayCurvaProfile.depthFrac < 0.94) {
@@ -2057,11 +2073,12 @@ export function isAwayStandingExtraOccupied(
   awayCurvaProfile?: AwayCurvaProfile | null,
   matchdaySpreadSeed: number = 0,
   isWorldCup: boolean = false,
-  rareEventType?: RareStadiumEventType | null
+  rareEventType?: RareStadiumEventType | null,
+  isNeutralFinal: boolean = false
 ): boolean {
   if (emptyBowl) return false;
   if (rareEventType === 'stadium_ban') return false;
-  if (isWorldCup) return false;
+  if (isWorldCup || isNeutralFinal) return false;
   if (seatProfile.totalRatio <= 0) return false;
   if (!awayCurvaProfile || !awayCurvaProfile.allowAwayStanding) return false;
 
@@ -2817,31 +2834,48 @@ export function computeUltrasSectionTierScale(
     ...clubContext,
     tier: clubContext.tier ?? resolvedTier,
   });
-  if (curvaScale.category === 'standard') return profile;
+  const allocScale = computeUltrasAllocationScaleMultiplier(
+    clubContext.ultrasSectionAllocationPct,
+    clubContext.country
+  );
+  const hasExplicitAlloc =
+    typeof clubContext.ultrasSectionAllocationPct === 'number' &&
+    Number.isFinite(clubContext.ultrasSectionAllocationPct);
+
+  if (curvaScale.category === 'standard' && !hasExplicitAlloc) return profile;
+
+  const combinedSpanMult = curvaScale.spanMult * allocScale.spanMult;
+  const combinedDepthMult = curvaScale.depthMult * allocScale.depthMult;
+  const combinedPropMult = curvaScale.propMult * allocScale.propMult;
 
   const scaledSpan = Number(
-    Math.max(0.14, Math.min(1.0, profile.spanFrac * curvaScale.spanMult)).toFixed(2)
+    Math.max(
+      0.14,
+      Math.min(1.0, allocScale.isMaxWall ? Math.max(profile.spanFrac * combinedSpanMult, 0.92 * curvaScale.spanMult) : profile.spanFrac * combinedSpanMult)
+    ).toFixed(2)
   );
   const scaledDepth = Number(
-    Math.max(0.22, Math.min(1.0, profile.depthFrac * curvaScale.depthMult)).toFixed(2)
+    Math.max(
+      0.22,
+      Math.min(1.0, allocScale.isMaxWall ? Math.max(profile.depthFrac * combinedDepthMult, 0.94 * curvaScale.depthMult) : profile.depthFrac * combinedDepthMult)
+    ).toFixed(2)
   );
-  const propMult = curvaScale.propMult;
 
   return {
     ...profile,
     spanFrac: scaledSpan,
     depthFrac: scaledDepth,
-    maxHomeFlags: Math.max(1, Math.round(profile.maxHomeFlags * propMult)),
+    maxHomeFlags: Math.max(1, Math.min(7, Math.round(profile.maxHomeFlags * combinedPropMult))),
     maxBackFlags:
       curvaScale.category === 'reserve'
         ? 0
-        : Math.max(curvaScale.category === 'micro' ? 1 : 1, Math.round(profile.maxBackFlags * propMult)),
-    maxTwoStickBanners: Math.max(1, Math.round(profile.maxTwoStickBanners * propMult)),
-    pyroCoreCount: Math.max(1, Math.round(profile.pyroCoreCount * propMult)),
-    pyroUltrasExtraCount: Math.max(1, Math.round(profile.pyroUltrasExtraCount * propMult)),
+        : Math.max(1, Math.min(4, Math.round(profile.maxBackFlags * combinedPropMult))),
+    maxTwoStickBanners: Math.max(1, Math.min(10, Math.round(profile.maxTwoStickBanners * combinedPropMult))),
+    pyroCoreCount: Math.max(1, Math.min(6, Math.round(profile.pyroCoreCount * combinedPropMult))),
+    pyroUltrasExtraCount: Math.max(1, Math.min(4, Math.round(profile.pyroUltrasExtraCount * combinedPropMult))),
     pyroRigBoxCount:
-      scaledSpan < 0.42 ? 0 : profile.pyroRigBoxCount >= 4 && propMult < 0.7 ? 2 : profile.pyroRigBoxCount,
-    capoScale: Number(Math.max(0.48, profile.capoScale * (0.76 + 0.24 * propMult)).toFixed(2)),
+      scaledSpan < 0.42 ? 0 : profile.pyroRigBoxCount >= 4 && combinedPropMult < 0.7 ? 2 : profile.pyroRigBoxCount,
+    capoScale: Number(Math.max(0.48, Math.min(1.0, profile.capoScale * (0.76 + 0.24 * combinedPropMult))).toFixed(2)),
     hasDualDrums: profile.hasDualDrums && scaledSpan >= 0.45,
   };
 }

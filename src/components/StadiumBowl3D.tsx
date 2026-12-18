@@ -39,6 +39,7 @@ import { formatNum, isReserveClub } from '../data/gameConstants';
 import { ClubLogo } from './ClubLogo';
 import { JumbotronOverlaySpec, NightFlashSpot, StadiumLivePitchLayer } from './StadiumLivePitchLayer';
 import { StadiumAtmosphereCanvas } from './StadiumAtmosphereCanvas';
+import { probeWebGLSupport } from '../utils/webglSafety';
 import {
   type GoalCelebrationSide,
   computeUltrasSectionTierScale,
@@ -159,6 +160,8 @@ interface StadiumBowl3DProps {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  awaySectionAllocationPct?: number;
+  ultrasSectionAllocationPct?: number;
   stadiumPolicy?: StadiumPolicy;
   vipHospitalityActive?: boolean;
   attendance: number;
@@ -240,6 +243,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   stadiumSecondaryColor,
   stadiumSeatPattern,
   ultrasStandingSection,
+  awaySectionAllocationPct,
+  ultrasSectionAllocationPct,
   stadiumPolicy = 'balanced',
   vipHospitalityActive = false,
   attendance,
@@ -345,18 +350,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
   // Real-time WebGL2 Three.js stadium capability check (always active in modern browsers & Chromium;
   // legacy 2D SVG stays as a non-mounted graceful fallback only when WebGL is unavailable or fails).
-  const webglSupported = useMemo(() => {
-    if (typeof document === 'undefined') return false;
-    try {
-      const c = document.createElement('canvas');
-      const gl = c.getContext('webgl2') || c.getContext('webgl');
-      if (!gl) return false;
-      gl.getExtension('WEBGL_lose_context')?.loseContext();
-      return true;
-    } catch {
-      return false;
-    }
-  }, []);
+  const webglSupported = useMemo(() => probeWebGLSupport().supported, []);
   const useWebGL = webglSupported && !webglCrashed;
 
   // Interactive Pinch-to-Zoom, Pan & 360° Stadium Spin/Orbit Engine
@@ -1008,6 +1002,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const isMatchdayActive =
     !emptyBowl && (isLive || currentMatchday > 0 || effectiveAttendance > 0 || isStadiumBan);
   const isWorldCupActive = Boolean(worldCupMode?.active);
+  const isNeutralFinalSplit = isWorldCupActive || Boolean(worldCupMode?.isFinal);
 
   const autoWeather: MatchdayWeatherType = useMemo(
     () =>
@@ -1066,7 +1061,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     const base = computeMatchdayAwayTurnoutFactor(
       Math.max(1, currentMatchday + liveSimSeed * 37),
       effectiveOppName,
-      isWorldCupActive,
+      isNeutralFinalSplit,
       {
         tier: club.tier,
         awayClub: homeMatchAwayClub,
@@ -1074,16 +1069,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       }
     );
     return isDerbyFixture ? Math.max(0.96, base) : base;
-  }, [currentMatchday, liveSimSeed, effectiveOppName, isWorldCupActive, club.tier, club.country, homeMatchAwayClub, isDerbyFixture]);
+  }, [currentMatchday, liveSimSeed, effectiveOppName, isNeutralFinalSplit, club.tier, club.country, homeMatchAwayClub, isDerbyFixture]);
 
   const seatProfile = useMemo(
     () =>
       computeSeatOccupancyProfile(geomEffectiveAttendance, capacity, isMatchdayActive, {
         awayTurnoutFactor: liveAwayTurnoutFactor,
-        isWorldCup: isWorldCupActive,
+        isWorldCup: isNeutralFinalSplit,
         tier: club.tier,
       }),
-    [geomEffectiveAttendance, capacity, isMatchdayActive, liveAwayTurnoutFactor, isWorldCupActive, club.tier]
+    [geomEffectiveAttendance, capacity, isMatchdayActive, liveAwayTurnoutFactor, isNeutralFinalSplit, club.tier]
   );
   // Real-time WebGL2 uses zero-teardown InstancedMesh updates (<0.3ms), so attendance,
   // arena-wide crowd spreading, and away-fan turnout fluctuate dynamically on EVERY simulated matchday!
@@ -1092,10 +1087,10 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       computeSeatOccupancyProfile(effectiveAttendance, capacity, isMatchdayActive, {
         matchdaySeed: matchdaySpreadSeed,
         awayTurnoutFactor: liveAwayTurnoutFactor,
-        isWorldCup: isWorldCupActive,
+        isWorldCup: isNeutralFinalSplit,
         tier: club.tier,
       }),
-    [effectiveAttendance, capacity, isMatchdayActive, matchdaySpreadSeed, liveAwayTurnoutFactor, isWorldCupActive, club.tier]
+    [effectiveAttendance, capacity, isMatchdayActive, matchdaySpreadSeed, liveAwayTurnoutFactor, isNeutralFinalSplit, club.tier]
   );
 
   const effectiveTick = isLive ? subTick : 0;
@@ -3955,6 +3950,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       data-scoreboard-type={isViewingAwayStadium ? 'auto' : scoreboardType || 'auto'}
       data-away-fill-pct={String(Math.round(displayLiveSeatProfile.awayEndFill * 100))}
       data-world-cup-mode={isWorldCupActive ? 'true' : 'false'}
+      data-crowd-split={isNeutralFinalSplit ? '50-50' : 'home-away'}
       data-derby-active={isDerbyFixture && isLive ? 'true' : 'false'}
       data-venue-view={resolvedVenueView}
       data-venue-mode={venueMode}
@@ -4011,6 +4007,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               stadiumSecondaryColor={isViewingAwayStadium ? undefined : stadiumSecondaryColor}
               stadiumSeatPattern={displaySeatPattern}
               ultrasStandingSection={displayUltrasStanding}
+              awaySectionAllocationPct={isViewingAwayStadium ? undefined : awaySectionAllocationPct}
+              ultrasSectionAllocationPct={isViewingAwayStadium ? undefined : ultrasSectionAllocationPct}
               vipHospitalityActive={displayVipHospitality}
               activeSponsorName={displaySponsorName}
               isModActive={isModActive}
@@ -7658,7 +7656,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         {isInteractiveMatchMode ? (
           <div
             data-testid="stadium-matchup-hud"
-            className={`pointer-events-auto w-full bg-white/95 rounded-2xl px-2.5 py-2 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 transition-colors duration-200 ${
+            className={`pointer-events-auto w-full bg-white/95 rounded-2xl px-2.5 py-2 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-2 transition-colors duration-200 ${
               isLive && derbyBanner
                 ? 'border border-amber-400 ring-2 ring-amber-400/30'
                 : 'border border-white/85 ring-1 ring-black/[0.04]'
@@ -7669,7 +7667,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               {/* Row 1: Single Non-Duplicated Scorebug */}
               <div
                 data-testid="stadium-scoreboard-hud"
-                className="flex items-center gap-1.5 @[480px]:gap-2 min-w-0"
+                className="flex items-center justify-between @[440px]:justify-start gap-1.5 @[480px]:gap-2 min-w-0"
               >
                 <div className="flex items-center gap-1.5 min-w-0">
                   <ClubLogo
@@ -7678,7 +7676,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     isModActive={isModActive}
                     className="w-4 h-4 @[480px]:w-5 @[480px]:h-5 shrink-0 rounded-md"
                   />
-                  <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[82px] @[480px]:max-w-[138px] leading-tight">
+                  <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[122px] @[480px]:max-w-[144px] leading-tight">
                     {club.name}
                   </span>
                 </div>
@@ -7697,8 +7695,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   <span>{oppGoals}</span>
                 </div>
 
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[82px] @[480px]:max-w-[138px] leading-tight">
+                <div className="flex items-center justify-end gap-1.5 min-w-0">
+                  <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[122px] @[480px]:max-w-[144px] leading-tight text-right @[440px]:text-left">
                     {effectiveOppName}
                   </span>
                   <ClubLogo
@@ -7762,20 +7760,20 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             </div>
 
             {/* Right Action Cluster: Single Focused CTA / Speed Control */}
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1.5 w-full @[440px]:w-auto shrink-0">
               {isLive ? (
                 <>
                   <button
                     type="button"
                     onClick={onToggleSimSpeed}
-                    className="min-h-[32px] px-2.5 py-1 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 border border-[#E6E3DC] text-[#18191F] text-[10px] sm:text-[11px] font-mono font-bold tabular-nums transition cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] @[440px]:min-h-[32px] px-2.5 py-1 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 border border-[#E6E3DC] text-[#18191F] text-[10px] sm:text-[11px] font-mono font-bold tabular-nums transition cursor-pointer whitespace-nowrap flex-1 @[440px]:flex-initial justify-center flex items-center"
                   >
                     {isFastMode ? '2X' : '1X'}
                   </button>
                   <button
                     type="button"
                     onClick={onSkipInlineSim}
-                    className="min-h-[32px] px-2.5 py-1 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] @[440px]:min-h-[32px] px-2.5 py-1 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap flex-1 @[440px]:flex-initial justify-center flex items-center"
                   >
                     Skip →
                   </button>
@@ -7786,10 +7784,10 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     type="button"
                     onClick={onOpenSupercup}
                     data-testid="play-supercup-btn"
-                    className="min-h-[32px] px-2.5 py-1 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs min-w-0"
+                    className="min-h-[34px] @[440px]:min-h-[32px] px-2.5 py-1 rounded-xl bg-[#F59E0B] hover:bg-[#D97706] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs min-w-0 flex-1 @[440px]:flex-initial"
                   >
                     <i className="fa-solid fa-trophy text-[10px] shrink-0" />
-                    <span className="truncate max-w-[100px] sm:max-w-none">
+                    <span className="truncate">
                       Play {supercupEligibility.cupName}
                     </span>
                   </button>
@@ -7797,7 +7795,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     type="button"
                     onClick={onSimulateSeason}
                     data-testid="simulate-season-btn"
-                    className="min-h-[32px] px-2.5 py-1 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap"
+                    className="min-h-[34px] @[440px]:min-h-[32px] px-3 py-1 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10px] sm:text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 flex items-center justify-center"
                   >
                     Sim →
                   </button>
@@ -7807,7 +7805,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   type="button"
                   onClick={onSimulateSeason}
                   data-testid="simulate-season-btn"
-                  className="min-h-[32px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+                  className="min-h-[34px] @[440px]:min-h-[32px] px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-95 text-white text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap w-full @[440px]:w-auto"
                 >
                   <i className="fa-solid fa-trophy text-[10px] shrink-0" />
                   <span>Season Wrap-Up</span>
@@ -7817,7 +7815,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   type="button"
                   disabled
                   data-testid="simulate-season-btn"
-                  className="min-h-[32px] px-3 py-1.5 rounded-xl bg-[#18191F]/80 text-white text-[11px] font-extrabold flex items-center gap-1.5 shadow-xs whitespace-nowrap cursor-wait opacity-90"
+                  className="min-h-[34px] @[440px]:min-h-[32px] px-3 py-1.5 rounded-xl bg-[#18191F]/80 text-white text-[11px] font-extrabold flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap cursor-wait opacity-90 w-full @[440px]:w-auto"
                 >
                   <i className="fa-solid fa-spinner fa-spin text-[10px] shrink-0" />
                   <span>Finalizing...</span>
@@ -7827,7 +7825,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   type="button"
                   onClick={onSimulateSeason}
                   data-testid="simulate-season-btn"
-                  className="min-h-[32px] px-3 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[11px] font-extrabold transition cursor-pointer flex items-center gap-1.5 shadow-xs whitespace-nowrap"
+                  className="min-h-[34px] @[440px]:min-h-[32px] px-3 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap w-full @[440px]:w-auto"
                 >
                   <i className="fa-solid fa-play text-[9px] shrink-0" />
                   <span>
@@ -7840,7 +7838,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         ) : (
           /* Infrastructure / Clean Venue Showcase Header Cards */
           <>
-            <div className="pointer-events-auto min-w-0 max-w-[54%] @[480px]:max-w-[48%] bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3 @[440px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-2">
+            <div className="pointer-events-auto min-w-0 max-w-[58%] @[480px]:max-w-[48%] bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3 @[440px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-2">
               <ClubLogo
                 club={displayHostClub}
                 size={28}
@@ -7862,7 +7860,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               </div>
             </div>
 
-            <div className="pointer-events-auto shrink-0 max-w-[44%] bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3 @[440px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] text-right">
+            <div className="pointer-events-auto shrink-0 max-w-[40%] @[440px]:max-w-[44%] bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1.5 @[440px]:px-3 @[440px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] text-right">
               <div
                 className="text-[11px] @[440px]:text-xs font-mono font-black text-[#18191F] tabular-nums leading-tight whitespace-nowrap"
                 data-testid="stadium-capacity-badge"
@@ -7870,9 +7868,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 {formatNum(displayCapacity)} Seats
               </div>
               <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums mt-0.5 truncate">
-                {emptyBowl
-                  ? 'Empty Bowl · Blueprint'
-                  : isLive || (currentMatchday > 0 && currentMatchday < totalMatchdays)
+                {emptyBowl ? (
+                  <>
+                    <span className="@[440px]:hidden">Empty · Blueprint</span>
+                    <span className="hidden @[440px]:inline">Empty Bowl · Blueprint</span>
+                  </>
+                ) : isLive || (currentMatchday > 0 && currentMatchday < totalMatchdays)
                   ? `MD ${currentMatchday} · ${formatNum(displayAttendance)} (${displayOccPct}%)`
                   : `Avg ${formatNum(displayAttendance)} (${displayOccPct}% full)`}
               </div>
@@ -7998,7 +7999,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       {/* BOTTOM HUD ROW: Calm Compact Controls | Quiet Single-Line Attendance Readout */}
       <div
         data-stadium-hud="true"
-        className="pointer-events-none absolute inset-x-2 bottom-2 @[440px]:inset-x-3 @[440px]:bottom-3 flex flex-wrap items-end justify-between gap-1.5 @[440px]:gap-2"
+        className="pointer-events-none absolute inset-x-2 bottom-2 @[440px]:inset-x-3 @[440px]:bottom-3 flex flex-wrap items-end justify-between gap-1 @[440px]:gap-2"
       >
         <div
           data-testid="stadium-camera-pill"

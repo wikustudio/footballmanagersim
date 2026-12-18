@@ -35,7 +35,7 @@ import {
 import { HalftimeTacticalBar } from './HalftimeTacticalBar';
 import { ClubLiveMatchArena } from './ClubLiveMatchArena';
 import { CompetitionLogo } from './CompetitionLogo';
-import { ClubLiveEvent, buildClubShootoutSequence } from '../engine/clubLiveArenaHelpers';
+import { ClubLiveEvent, buildClubShootoutSequence, resolveSupercupNeutralVenue } from '../engine/clubLiveArenaHelpers';
 import { resolveCompetitionBroadcastBrand } from '../engine/competitionBroadcastBrand';
 import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
 import { WorldCupShootoutKick } from '../types';
@@ -269,7 +269,25 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
     oppClub.name
   );
 
-
+  const isSingleLegPlayoffFinal = isPlayoff && !isTwoLegged;
+  const ddLeagueName = useMemo(
+    () => getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || theme.badgeLabel.en,
+    [gameState.club.tier, gameState.club.country, theme.badgeLabel.en]
+  );
+  const ddBrand = useMemo(
+    () =>
+      resolveCompetitionBroadcastBrand({
+        competitionKind: 'league',
+        competitionId: normalizedDdType,
+        competitionName: ddLeagueName,
+        country: gameState.club.country || 'GER',
+        tier: gameState.club.tier,
+        ddType: normalizedDdType,
+        isCrossTierPlayoff: Boolean(isCrossTierPlayoff),
+        isFinal: isSingleLegPlayoffFinal,
+      }),
+    [normalizedDdType, ddLeagueName, gameState.club.country, gameState.club.tier, isCrossTierPlayoff, isSingleLegPlayoffFinal]
+  );
 
   // Match Stakes Consequence Matrix panel dynamically framing the 90 or 180 minute stakes
   const renderMatchStakes = (isLive: boolean = false) => {
@@ -388,9 +406,128 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
       else activeCard = 'loss';
     }
 
+    if (isLive) {
+      return (
+        <div
+          className="rounded-2xl border p-3 sm:p-3.5 space-y-2 w-full text-white"
+          style={{
+            backgroundColor: ddBrand.topBarBgHex,
+            borderColor: ddBrand.borderHex,
+          }}
+        >
+          {/* Dark Broadcast Stakes Header */}
+          <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-white/10">
+            <div className="flex items-center gap-2 min-w-0">
+              <div
+                className="w-6 h-6 rounded-lg border flex items-center justify-center text-[11px] shrink-0"
+                style={{
+                  backgroundColor: `${ddBrand.accentHex}1F`,
+                  borderColor: `${ddBrand.accentHex}45`,
+                  color: ddBrand.accentLightHex,
+                }}
+              >
+                <i className="fa-solid fa-scale-balanced" />
+              </div>
+              <div className="min-w-0">
+                <div className={`text-[9px] font-bold uppercase tracking-widest leading-none ${ddBrand.badgeTextClass}`}>
+                  Match Stakes · Direct Duel Matrix
+                </div>
+                <h3 className="text-xs font-bold text-white mt-0.5 leading-snug truncate">
+                  {stakesHeader}
+                </h3>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-300 tabular-nums shrink-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+              <span>As It Stands ({matchMinute}')</span>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-white/65 font-normal leading-snug">
+            {stakesSubtitle}
+          </p>
+
+          {/* 3 Dark Consequence Tiles: WIN | DRAW | LOSS */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            {/* WIN */}
+            <div
+              className={`rounded-xl p-2.5 sm:p-3 flex flex-col justify-between transition-all duration-300 border ${
+                activeCard === 'win'
+                  ? 'bg-emerald-500/15 border-emerald-400/75 shadow-[0_0_20px_rgba(16,185,129,0.14)]'
+                  : 'bg-white/[0.03] border-white/10 opacity-70'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`text-[10px] font-bold uppercase tracking-wider ${activeCard === 'win' ? 'text-emerald-300' : 'text-emerald-400/80'}`}>
+                    Victory
+                  </span>
+                  <i className={`fa-solid fa-trophy text-[11px] ${activeCard === 'win' ? 'text-emerald-300' : 'text-white/40'}`} />
+                </div>
+                <div className="text-xs font-bold text-white leading-snug">
+                  {winTitle}
+                </div>
+              </div>
+              <p className="text-[10px] text-white/65 mt-1.5 leading-normal font-normal">
+                {winDesc}
+              </p>
+            </div>
+
+            {/* DRAW */}
+            <div
+              className={`rounded-xl p-2.5 sm:p-3 flex flex-col justify-between transition-all duration-300 border ${
+                activeCard === 'draw'
+                  ? 'bg-sky-500/15 border-sky-400/75 shadow-[0_0_20px_rgba(56,189,248,0.14)]'
+                  : 'bg-white/[0.03] border-white/10 opacity-70'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`text-[10px] font-bold uppercase tracking-wider ${activeCard === 'draw' ? 'text-sky-300' : 'text-sky-400/80'}`}>
+                    Draw
+                  </span>
+                  <i className={`fa-solid fa-handshake text-[11px] ${activeCard === 'draw' ? 'text-sky-300' : 'text-white/40'}`} />
+                </div>
+                <div className="text-xs font-bold text-white leading-snug">
+                  {drawTitle}
+                </div>
+              </div>
+              <p className="text-[10px] text-white/65 mt-1.5 leading-normal font-normal">
+                {drawDesc}
+              </p>
+            </div>
+
+            {/* LOSS */}
+            <div
+              className={`rounded-xl p-2.5 sm:p-3 flex flex-col justify-between transition-all duration-300 border ${
+                activeCard === 'loss'
+                  ? 'bg-rose-500/15 border-rose-400/75 shadow-[0_0_20px_rgba(244,63,94,0.14)]'
+                  : 'bg-white/[0.03] border-white/10 opacity-70'
+              }`}
+            >
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <span className={`text-[10px] font-bold uppercase tracking-wider ${activeCard === 'loss' ? 'text-rose-300' : 'text-rose-400/80'}`}>
+                    Defeat
+                  </span>
+                  <i className={`fa-solid fa-arrow-trend-down text-[11px] ${activeCard === 'loss' ? 'text-rose-300' : 'text-white/40'}`} />
+                </div>
+                <div className="text-xs font-bold text-white leading-snug">
+                  {lossTitle}
+                </div>
+              </div>
+              <p className="text-[10px] text-white/65 mt-1.5 leading-normal font-normal">
+                {lossDesc}
+              </p>
+            </div>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-4 sm:p-5 shadow-sm space-y-3 w-full">
-        {/* Header with Icon and Badge */}
+        {/* Header with Icon */}
         <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-3">
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 text-xs shrink-0">
@@ -405,18 +542,9 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               </h3>
             </div>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {isLive ? (
-              <span className="flex items-center gap-1.5 text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-ping" />
-                <span>As It Stands ({matchMinute}')</span>
-              </span>
-            ) : (
-              <span className="text-[9px] font-bold uppercase tracking-wider text-[#6B7280] bg-white border border-[#E6E3DC] px-2.5 py-0.5 rounded-full hidden sm:inline">
-                {isTwoLegged ? '180 Minutes' : '90 Minutes'}
-              </span>
-            )}
-          </div>
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] hidden sm:inline shrink-0">
+            {isTwoLegged ? '180 Minutes' : '90 Minutes'}
+          </span>
         </div>
 
         {/* Subtitle / Framing */}
@@ -426,76 +554,37 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
         {/* 3 Consequence Cards: WIN | DRAW | LOSS */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
-          {/* WIN */}
-          <div
-            className={`rounded-xl p-3 flex flex-col justify-between transition-all duration-300 ${
-              isLive && activeCard === 'win'
-                ? 'bg-emerald-50 border-2 border-emerald-500 shadow-sm'
-                : 'bg-emerald-50/70 border border-emerald-200'
-            }`}
-          >
+          <div className="rounded-xl p-3 flex flex-col justify-between bg-emerald-50/70 border border-emerald-200">
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-emerald-800 bg-white px-2 py-0.5 rounded-full border border-emerald-200">
-                  Victory
-                </span>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Victory</span>
                 <i className="fa-solid fa-trophy text-[11px] text-emerald-700" />
               </div>
-              <div className="text-xs font-bold text-emerald-950 leading-snug">
-                {winTitle}
-              </div>
+              <div className="text-xs font-bold text-emerald-950 leading-snug">{winTitle}</div>
             </div>
-            <p className="text-[10px] text-emerald-800 mt-1.5 leading-normal font-normal">
-              {winDesc}
-            </p>
+            <p className="text-[10px] text-emerald-800 mt-1.5 leading-normal font-normal">{winDesc}</p>
           </div>
 
-          {/* DRAW */}
-          <div
-            className={`rounded-xl p-3 flex flex-col justify-between transition-all duration-300 ${
-              isLive && activeCard === 'draw'
-                ? 'bg-sky-50 border-2 border-sky-500 shadow-sm'
-                : 'bg-white border border-[#E6E3DC]'
-            }`}
-          >
+          <div className="rounded-xl p-3 flex flex-col justify-between bg-white border border-[#E6E3DC]">
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[9px] font-extrabold uppercase tracking-wider text-sky-800 bg-sky-50 px-2 py-0.5 rounded-full border border-sky-200">
-                  Draw
-                </span>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-sky-800">Draw</span>
                 <i className="fa-solid fa-handshake text-[11px] text-sky-700" />
               </div>
-              <div className="text-xs font-bold text-[#18191F] leading-snug">
-                {drawTitle}
-              </div>
+              <div className="text-xs font-bold text-[#18191F] leading-snug">{drawTitle}</div>
             </div>
-            <p className="text-[10px] text-[#4B5563] mt-1.5 leading-normal font-normal">
-              {drawDesc}
-            </p>
+            <p className="text-[10px] text-[#4B5563] mt-1.5 leading-normal font-normal">{drawDesc}</p>
           </div>
 
-          {/* LOSS */}
-          <div
-            className={`rounded-xl p-3 flex flex-col justify-between transition-all duration-300 ${
-              isLive && activeCard === 'loss'
-                ? 'bg-rose-50 border-2 border-rose-500 shadow-sm'
-                : `border ${lossBadgeColor}`
-            }`}
-          >
+          <div className={`rounded-xl p-3 flex flex-col justify-between border ${lossBadgeColor}`}>
             <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="text-[9px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-rose-800">
-                  Defeat
-                </span>
+              <div className="flex items-center justify-between mb-1">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800">Defeat</span>
                 <i className="fa-solid fa-arrow-trend-down text-[11px] text-rose-700" />
               </div>
-              <div className="text-xs font-bold leading-snug text-[#18191F]">
-                {lossTitle}
-              </div>
+              <div className="text-xs font-bold leading-snug text-[#18191F]">{lossTitle}</div>
             </div>
-            <p className="text-[10px] text-[#4B5563] mt-1.5 leading-normal font-normal">
-              {lossDesc}
-            </p>
+            <p className="text-[10px] text-[#4B5563] mt-1.5 leading-normal font-normal">{lossDesc}</p>
           </div>
         </div>
       </div>
@@ -1316,93 +1405,87 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.98, opacity: 0 }}
         transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-        className={`bg-white w-full ${stage === 'match' ? 'max-w-3xl' : 'max-w-2xl'} rounded-[24px] sm:rounded-[32px] border border-[#E6E3DC] shadow-[0_24px_70px_rgba(24,25,31,0.18)] relative flex flex-col h-[90vh] sm:h-auto max-h-[92vh] sm:max-h-[90vh] min-h-0 my-auto overflow-hidden text-left shrink-0`}
+        className={`w-full ${
+          stage === 'match'
+            ? 'max-w-3xl shadow-[0_28px_80px_rgba(0,0,0,0.62)]'
+            : 'max-w-2xl bg-white border-[#E6E3DC] shadow-[0_24px_70px_rgba(24,25,31,0.18)]'
+        } rounded-[22px] sm:rounded-[30px] border relative flex flex-col h-[92vh] sm:h-auto max-h-[92vh] sm:max-h-[90vh] min-h-0 my-auto overflow-hidden text-left shrink-0`}
+        style={
+          stage === 'match'
+            ? {
+                backgroundColor: ddBrand.shellBgHex,
+                borderColor: ddBrand.borderHex,
+              }
+            : undefined
+        }
       >
-        {/* Subtle Ambient Background Tint with Prestige Accent */}
         {/* Competition Brand Top Signature Hairline */}
         <div
-          className="absolute top-0 inset-x-0 h-1.5 z-30"
-          style={{
-            background: resolveCompetitionBroadcastBrand({
-              competitionKind: 'league',
-              competitionId: normalizedDdType,
-              competitionName: getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || theme.badgeLabel.en,
-              country: gameState.club.country || 'GER',
-              tier: gameState.club.tier,
-              ddType: normalizedDdType,
-              isCrossTierPlayoff: Boolean(isCrossTierPlayoff),
-              isFinal: false,
-            }).topStripeGradient,
-          }}
-        />
-        <div
-          className="absolute -top-28 -right-28 w-80 h-80 rounded-full blur-3xl pointer-events-none opacity-15"
-          style={{ background: theme.accentHex }}
+          className="absolute top-0 inset-x-0 h-1 z-30"
+          style={{ background: ddBrand.topStripeGradient }}
         />
 
         {/* ========================================================================= */}
         {/* STAGE 1: TACTICAL RECOMMENDATIONS FOR HEAD COACH                          */}
         {/* ========================================================================= */}
-        {stage === 'choice' && (() => {
-          const ddLeagueName = getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || theme.badgeLabel.en;
-          const ddBrand = resolveCompetitionBroadcastBrand({
-            competitionKind: 'league',
-            competitionId: normalizedDdType,
-            competitionName: ddLeagueName,
-            country: gameState.club.country || 'GER',
-            tier: gameState.club.tier,
-            ddType: normalizedDdType,
-            isCrossTierPlayoff: Boolean(isCrossTierPlayoff),
-            isFinal: false,
-          });
-          return (
+        {stage === 'choice' && (
           <div className="flex flex-col h-full min-h-0 overflow-hidden" data-competition-brand={ddBrand.id}>
-            {/* Header: Competition-Branded Decision Day Stakes (Pinned on mobile & desktop) */}
+            {/* Header: Competition-Branded Decision Day Stakes */}
             <div
-              className="shrink-0 relative z-20 border-b px-4 py-3.5 sm:px-6 sm:py-5 flex items-center justify-between gap-3 text-left text-white overflow-hidden"
+              className="shrink-0 relative z-20 border-b px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between gap-3 text-left text-white overflow-hidden"
               style={{
-                background: `linear-gradient(135deg, ${ddBrand.topBarBgHex} 0%, ${ddBrand.shellBgHex} 62%, ${ddBrand.accentDarkHex} 100%)`,
+                background: `linear-gradient(135deg, ${ddBrand.topBarBgHex} 0%, ${ddBrand.shellBgHex} 64%, ${ddBrand.accentDarkHex} 100%)`,
                 borderColor: ddBrand.borderHex,
               }}
             >
               <div
-                className="absolute -right-12 -top-12 w-48 h-48 rounded-full blur-2xl pointer-events-none opacity-25"
+                className="absolute -right-12 -top-12 w-44 h-44 rounded-full blur-2xl pointer-events-none opacity-25"
                 style={{ background: ddBrand.accentHex }}
               />
-              <div className="relative z-10 flex items-center gap-3 sm:gap-4 min-w-0">
-                {/* Prestige Trophy / Upward Arrow Emblem / Survival Shield */}
-                <div className="relative shrink-0">
+              <div className="relative z-10 flex items-center gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                <div className="relative shrink-0 hidden sm:block">
                   {ddType === 'title' ? (
                     <PrestigeTrophy
                       type={ddType}
-                      size={Math.min(theme.trophyHeight, 46)}
+                      size={Math.min(theme.trophyHeight, 44)}
                       className="drop-shadow-[0_4px_10px_rgba(0,0,0,0.45)]"
                     />
                   ) : isPlayoff ? (
-                    <div className="w-11 h-11 rounded-2xl bg-white/12 border border-white/20 flex items-center justify-center text-emerald-300 text-xl shadow-sm">
-                      <i className="fa-solid fa-arrow-trend-up"></i>
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-emerald-300 text-lg">
+                      <i className="fa-solid fa-arrow-trend-up" />
                     </div>
                   ) : (
-                    <div className="w-11 h-11 rounded-2xl bg-white/12 border border-white/20 flex items-center justify-center text-rose-300 text-xl">
-                      <i className="fa-solid fa-shield-halved"></i>
+                    <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-rose-300 text-lg">
+                      <i className="fa-solid fa-shield-halved" />
                     </div>
                   )}
                 </div>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 sm:gap-2 mb-1 flex-wrap">
-                    <span className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 sm:px-2.5 py-0.5 rounded-full border ${ddBrand.badgeBgClass} ${ddBrand.badgeTextClass}`}>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 sm:gap-2 mb-0.5 flex-wrap text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                    <span className={`font-bold ${ddBrand.badgeTextClass}`}>
                       {ddBrand.tagline}
                     </span>
-                    <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-white/95 bg-white/12 border border-white/20 px-2 sm:px-2.5 py-0.5 rounded-full">
-                      {isTwoLegged ? (currentLeg === 1 ? 'Playoff · Leg 1 of 2 (Away)' : 'Playoff · Leg 2 of 2 (Home Decider)') : (isPlayoff ? 'Post-Season Knockout Tie' : 'Matchday 34 · Final')}
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span className="text-white/90">
+                      {isTwoLegged
+                        ? currentLeg === 1
+                          ? 'Leg 1 of 2 (Away)'
+                          : 'Leg 2 of 2 (Home)'
+                        : isPlayoff
+                        ? 'Post-Season Knockout Tie'
+                        : 'Matchday 34 · Final'}
                     </span>
                     {isModActive && (
-                      <div className="bg-black/45 border border-white/15 rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
+                      <div
+                        className="bg-black/45 border border-white/15 rounded-md px-1.5 py-0.5 inline-flex items-center shrink-0"
+                        title="Official Broadcast"
+                        aria-label="Official Broadcast"
+                      >
                         <BroadcastBadge country={gameState.club.country} competitionId={ddType} isModActive={isModActive} tier={gameState.club.tier} />
                       </div>
                     )}
                   </div>
-                  <h2 className="text-base sm:text-2xl font-extrabold text-white tracking-tight leading-tight flex items-center gap-2">
+                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-snug sm:leading-tight flex items-center gap-2">
                     <CompetitionLogo
                       kind="league"
                       country={gameState.club.country || 'GER'}
@@ -1413,60 +1496,64 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
                       data-testid="dd-stage1-comp-logo"
                     />
-                    <span className="truncate">
+                    <span className="sm:truncate">
                       {isTwoLegged
-                        ? (ddType === 'relegation'
-                            ? (currentLeg === 1 ? 'Relegation Playoff · First Leg' : 'Relegation Playoff · Second Leg Decider')
-                            : (currentLeg === 1 ? 'Promotion Playoff · First Leg' : 'Promotion Playoff · Second Leg Decider'))
+                        ? ddType === 'relegation'
+                          ? currentLeg === 1
+                            ? 'Relegation Playoff · First Leg'
+                            : 'Relegation Playoff · Second Leg Decider'
+                          : currentLeg === 1
+                          ? 'Promotion Playoff · First Leg'
+                          : 'Promotion Playoff · Second Leg Decider'
                         : isPlayoff
                         ? 'Promotion Playoff Final'
                         : ddType === 'relegation'
-                        ? (isBottomTier
-                            ? 'Pyramid Floor Survival Duel'
-                            : isCrossTierPlayoff
-                            ? 'Relegation Playoff Decider'
-                            : 'Board Survival Battle')
+                        ? isBottomTier
+                          ? 'Pyramid Floor Survival Duel'
+                          : isCrossTierPlayoff
+                          ? 'Relegation Playoff Decider'
+                          : 'Board Survival Battle'
                         : 'Championship Decider'}
                     </span>
                   </h2>
-                  <p className="text-[11px] sm:text-xs text-white/75 mt-0.5 font-normal truncate sm:whitespace-normal">
+                  <p className="text-[11px] text-white/75 mt-0.5 font-normal leading-snug">
                     <strong className="text-white/95 font-semibold">{ddLeagueName}</strong> ·{' '}
                     {isTwoLegged
-                      ? (currentLeg === 1
-                          ? `First leg away at ${oppClub.name}. Set your gameplan to secure a strong road result before returning home.`
-                          : `Decisive second leg at home! Aggregate score determines promotion or survival.`)
+                      ? currentLeg === 1
+                        ? `First leg away at ${oppClub.name}. Set your gameplan before returning home.`
+                        : `Decisive second leg at home. Aggregate score determines promotion or survival.`
                       : isPlayoff
-                      ? `Winner takes the promotion ticket to the higher league`
+                      ? `Winner takes the promotion ticket to the higher league.`
                       : ddType === 'relegation'
-                      ? (isBottomTier
-                          ? `Pyramid floor: No lower division exists. Avoid the bottom-three dismissal zone to preserve your managerial contract (club remains in tier)`
-                          : isCrossTierPlayoff
-                          ? `Two-legged playoff decider against ${oppClub.name} to retain your league status`
-                          : `High-stakes survival duel to escape the bottom-three dismissal zone and keep the board from terminating your contract`)
-                      : `Final match to decide the league championship`}
+                      ? isBottomTier
+                        ? `Pyramid floor: Avoid the bottom-three dismissal zone to preserve your contract.`
+                        : isCrossTierPlayoff
+                        ? `Two-legged playoff decider against ${oppClub.name} to retain your league status.`
+                        : `High-stakes survival duel to escape the relegation zone on Matchday 34.`
+                      : `Final 90 minutes to decide the league championship.`}
                   </p>
                 </div>
               </div>
 
-              {/* Head Coach Pill */}
-              <div className="relative z-10 bg-white/12 border border-white/15 rounded-xl sm:rounded-2xl px-2.5 py-1.5 sm:px-3.5 sm:py-2 text-right shrink-0">
-                <div className="text-[10px] text-white/65 uppercase tracking-wider font-semibold">Head Coach</div>
-                <div className="text-xs font-bold text-white truncate max-w-[115px] sm:max-w-[155px] mt-0.5">
+              {/* Head Coach Readout (Desktop) */}
+              <div className="relative z-10 hidden sm:block bg-white/10 border border-white/15 rounded-xl px-3 py-2 text-right shrink-0">
+                <div className="text-[9px] text-white/60 uppercase tracking-wider font-semibold">Head Coach</div>
+                <div className="text-xs font-bold text-white truncate max-w-[145px] mt-0.5">
                   {gameState.currentCoach?.name || 'Head Coach'}
                 </div>
-                <div className="text-[10px] text-white/70 truncate max-w-[155px] hidden sm:block">
+                <div className="text-[10px] text-white/65 truncate max-w-[145px]">
                   {gameState.currentCoach?.role || 'Tactical Lead'}
                 </div>
               </div>
             </div>
 
             {/* Scrollable Body Container */}
-            <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 space-y-4 sm:space-y-5 custom-scrollbar relative z-10 text-left">
+            <div ref={scrollContainerRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 custom-scrollbar relative z-10 text-left">
               {/* First Leg Aggregate Status Banner for Leg 2 */}
               {isTwoLegged && currentLeg === 2 && leg1Result && (
-                <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-white border border-sky-200 flex items-center justify-center text-sky-700 font-bold text-sm shrink-0">
+                <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 sm:p-4 flex flex-col sm:flex-row items-center justify-between gap-2 text-center sm:text-left">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white border border-sky-200 flex items-center justify-center text-sky-700 font-bold text-[11px] sm:text-xs shrink-0">
                       Leg 2
                     </div>
                     <div>
@@ -1478,28 +1565,17 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] uppercase font-bold text-[#6B7280] tracking-wider">Aggregate:</span>
-                    <span className="text-sm font-black text-amber-800 font-mono tabular-nums bg-white px-3 py-1 rounded-xl border border-amber-200">
-                      {userClub.name} {leg1Result.me} – {leg1Result.opp} {oppClub.name}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] uppercase font-bold text-[#6B7280] tracking-wider">Agg</span>
+                    <span className="text-xs sm:text-sm font-black text-amber-800 font-mono tabular-nums bg-white px-2.5 py-1 rounded-xl border border-amber-200 whitespace-nowrap">
+                      {leg1Result.me} – {leg1Result.opp}
                     </span>
                   </div>
                 </div>
               )}
 
-              {/* Matchup Header */}
-              <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-4 sm:p-5 shadow-sm space-y-3">
-                {isModActive && (
-                  <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-2 text-[10px]">
-                    <span className="text-[#4B5563] font-semibold tracking-wider uppercase flex items-center gap-1.5">
-                      <i className="fa-solid fa-satellite-dish text-sky-600 text-xs" />
-                      <span>Official Matchday Broadcast</span>
-                    </span>
-                    <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
-                      <BroadcastBadge country={gameState.club.country} competitionId={ddType} isModActive={isModActive} tier={gameState.club.tier} />
-                    </div>
-                  </div>
-                )}
+              {/* Matchup Card */}
+              <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
                 <div className="grid grid-cols-7 items-center">
                   <div className="col-span-3 flex flex-col items-center text-center">
                     <ClubLogo
@@ -1509,15 +1585,17 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       logo={userClub.logo}
                       fallbackLogo={userClub.fallbackLogo}
                       isModActive={isModActive}
-                      className="w-14 h-14 object-contain mb-1.5 drop-shadow-sm"
-                      fallbackClassName="w-14 h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
+                      className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
+                      fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
                     />
-                    <div className="text-xl sm:text-2xl font-bold text-emerald-700 tabular-nums">{playerOvr} OVR</div>
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] mt-0.5 py-0.5 leading-normal">{userClub.name}</div>
+                    <div className="text-lg sm:text-2xl font-extrabold text-emerald-700 tabular-nums leading-none">{playerOvr} <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700/75">OVR</span></div>
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{userClub.name}</div>
                   </div>
 
                   <div className="col-span-1 flex flex-col items-center justify-center">
-                    <span className="text-xs font-bold text-[#6B7280] uppercase tracking-wider">VS</span>
+                    <span className="text-[11px] font-black text-[#6B7280] uppercase tracking-widest bg-white border border-[#E6E3DC] rounded-lg px-2 py-1">
+                      VS
+                    </span>
                   </div>
 
                   <div className="col-span-3 flex flex-col items-center text-center">
@@ -1528,16 +1606,16 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       logo={oppClub.logo}
                       fallbackLogo={oppClub.fallbackLogo}
                       isModActive={isModActive}
-                      className="w-14 h-14 object-contain mb-1.5 drop-shadow-sm"
-                      fallbackClassName="w-14 h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
+                      className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
+                      fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
                     />
-                    <div className="text-xl sm:text-2xl font-bold text-[#4B5563] tabular-nums">{localOpponentOvr} OVR</div>
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] mt-0.5 py-0.5 leading-normal">{oppClub.name}</div>
+                    <div className="text-lg sm:text-2xl font-extrabold text-[#4B5563] tabular-nums leading-none">{localOpponentOvr} <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">OVR</span></div>
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{oppClub.name}</div>
                   </div>
                 </div>
 
                 {/* Pre-Match Table Context & Stakes Banner inside Matchup Card */}
-                <div className="mt-2 pt-2.5 border-t border-[#E6E3DC] flex flex-col items-center justify-center text-center gap-1.5">
+                <div className="pt-2.5 border-t border-[#E6E3DC] flex flex-col items-center justify-center text-center gap-1.5">
                   <div
                     data-testid="dd-prematch-standings"
                     className="text-[11px] font-semibold text-[#4B5563] tabular-nums flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5"
@@ -1564,8 +1642,16 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       </>
                     )}
                   </div>
-                  <div className="text-[11px] sm:text-xs font-semibold text-amber-900 flex items-center gap-1.5 px-3 py-1 bg-amber-50 border border-amber-200 rounded-xl">
-                    <span>{ddType === 'title' ? '🏆' : ddType === 'promotion_playoff' ? '⚡' : '🛡️'}</span>
+                  <div className="text-[11px] sm:text-xs font-semibold text-amber-900 flex items-center gap-1.5 px-3 py-1 bg-amber-50/90 border border-amber-200/90 rounded-xl">
+                    <i
+                      className={`fa-solid ${
+                        ddType === 'title'
+                          ? 'fa-trophy text-amber-600'
+                          : ddType === 'promotion_playoff'
+                          ? 'fa-arrow-trend-up text-emerald-600'
+                          : 'fa-shield-halved text-rose-600'
+                      } text-[11px]`}
+                    />
                     <span>
                       {getDecisionDayStakesSummary({
                         ddType: normalizedDdType,
@@ -1584,20 +1670,20 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
               {/* Tactical Directives / Recommendation Choice */}
               <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between text-xs px-1">
-                  <span className="font-semibold text-[#18191F] flex items-center gap-1.5">
+                <div className="flex items-center justify-between text-xs px-0.5">
+                  <span className="font-bold text-[#18191F] flex items-center gap-1.5">
                     <i className="fa-solid fa-clipboard-check text-sky-600 text-xs" />
                     <span>Tactical Recommendation for Head Coach</span>
                   </span>
-                  <span className="text-[#6B7280] text-[11px] font-medium">
+                  <span className="text-[#6B7280] text-[10px] font-semibold uppercase tracking-wider">
                     {isTacticalDuel ? 'Counter System' : 'Strategic Directive'}
                   </span>
                 </div>
 
                 {/* Scout Insight & Identity Alignment Bar */}
-                <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl px-3.5 py-2.5 text-xs flex flex-col gap-1.5">
+                <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl px-3 py-2 text-[11px] flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[#4B5563] flex items-center gap-1.5">
+                    <span className="text-[#4B5563] flex items-center gap-1.5 flex-wrap">
                       <i className="fa-solid fa-compass text-sky-600 text-[11px]" />
                       <span>Philosophy: <strong className="text-[#18191F] font-semibold">{gameState.tactic || 'Total Football'}</strong></span>
                       <span className="text-[#D1CEC7]">·</span>
@@ -1614,12 +1700,12 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                         Tactical Master Coach decoded <strong className="text-amber-700 font-semibold">{oppTacticInfo.en}</strong>
                       </span>
                     ) : isTacticalMasterCoach ? (
-                      <span className="text-[#6B7280] italic text-[11px]">
+                      <span className="text-[#6B7280] italic">
                         <i className="fa-solid fa-lock text-[10px] mr-1" />
                         Coach couldn't decode {oppClub.name} · Activate 'Tactical Genius' perk for all odds
                       </span>
                     ) : (
-                      <span className="text-[#6B7280] italic text-[11px]">
+                      <span className="text-[#6B7280] italic">
                         <i className="fa-solid fa-lock text-[10px] mr-1" />
                         Activate 'Tactical Genius' manager perk to reveal opponent system &amp; odds
                       </span>
@@ -1642,148 +1728,184 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                   )}
                 </div>
 
-                {/* Tactical Selections */}
-                <div className="space-y-2">
+                {/* Tactical Selections: Crisp 2-Column Executive Grid */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {isTacticalDuel ? (
                     <>
-                      <button
-                        onClick={() => handleTacticalDuelChoice('Gegenpressing')}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
-                            ⚡ Gegenpressing
+                      {[
+                        {
+                          id: 'Gegenpressing' as const,
+                          label: 'Gegenpressing',
+                          desc: 'Beats Tiki-Taka · Vulnerable to Counter',
+                          icon: 'fa-bolt',
+                          iconCls: 'bg-amber-50 text-amber-700 border-amber-200',
+                          spanFull: false,
+                        },
+                        {
+                          id: 'Direct Counter' as const,
+                          label: 'Direct Counter',
+                          desc: 'Beats Gegenpress · Vulnerable to Catenaccio',
+                          icon: 'fa-crosshairs',
+                          iconCls: 'bg-rose-50 text-rose-700 border-rose-200',
+                          spanFull: false,
+                        },
+                        {
+                          id: 'Catenaccio' as const,
+                          label: 'Catenaccio (Park the Bus)',
+                          desc: 'Beats Direct Counter · Vulnerable to Tiki-Taka',
+                          icon: 'fa-shield-halved',
+                          iconCls: 'bg-slate-100 text-slate-700 border-slate-200',
+                          spanFull: false,
+                        },
+                        {
+                          id: 'Tiki-Taka' as const,
+                          label: 'Tiki-Taka',
+                          desc: 'Beats Catenaccio · Vulnerable to Gegenpress',
+                          icon: 'fa-diagram-project',
+                          iconCls: 'bg-sky-50 text-sky-700 border-sky-200',
+                          spanFull: false,
+                        },
+                        {
+                          id: 'Total Football' as const,
+                          label: 'Total Football',
+                          desc: 'Fluid positional play · Dependent on philosophy & coach',
+                          icon: 'fa-scale-balanced',
+                          iconCls: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+                          spanFull: true,
+                        },
+                      ].map((item) => (
+                        <button
+                          key={item.id}
+                          onClick={() => handleTacticalDuelChoice(item.id)}
+                          className={`${item.spanFull ? 'sm:col-span-2' : ''} w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]`}
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className={`w-7 h-7 rounded-lg border flex items-center justify-center text-[11px] shrink-0 ${item.iconCls}`}>
+                              <i className={`fa-solid ${item.icon}`} />
+                            </div>
+                            <div className="min-w-0">
+                              <div className="font-bold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors truncate">
+                                {item.label}
+                              </div>
+                              <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                                {item.desc}
+                              </div>
+                            </div>
                           </div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Tiki-Taka · Vulnerable to Counter</div>
-                        </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor('Gegenpressing')}`}>
-                          {canSeeOdds ? formatThreeWayLabel(getRpsOdds('Gegenpressing')) : '???% Odds'}
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => handleTacticalDuelChoice('Direct Counter')}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
-                            🎯 Direct Counter
+                          <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor(item.id)}`}>
+                            {canSeeOdds ? formatThreeWayLabel(getRpsOdds(item.id)) : '???% Odds'}
                           </div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Gegenpress · Vulnerable to Catenaccio</div>
-                        </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor('Direct Counter')}`}>
-                          {canSeeOdds ? formatThreeWayLabel(getRpsOdds('Direct Counter')) : '???% Odds'}
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => handleTacticalDuelChoice('Catenaccio')}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
-                            🛡️ Catenaccio (Park the Bus)
-                          </div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Direct Counter · Vulnerable to Tiki-Taka</div>
-                        </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor('Catenaccio')}`}>
-                          {canSeeOdds ? formatThreeWayLabel(getRpsOdds('Catenaccio')) : '???% Odds'}
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => handleTacticalDuelChoice('Tiki-Taka')}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors">
-                            🧠 Tiki-Taka
-                          </div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Beats Catenaccio · Vulnerable to Gegenpress</div>
-                        </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor('Tiki-Taka')}`}>
-                          {canSeeOdds ? formatThreeWayLabel(getRpsOdds('Tiki-Taka')) : '???% Odds'}
-                        </div>
-                      </button>
-
-                      <button
-                        onClick={() => handleTacticalDuelChoice('Total Football')}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 group cursor-pointer active:scale-[0.99]"
-                      >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors">
-                            ⚖️ Total Football
-                          </div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Fluid positional play · Dependent on philosophy &amp; coach</div>
-                        </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor('Total Football')}`}>
-                          {canSeeOdds ? formatThreeWayLabel(getRpsOdds('Total Football')) : '???% Odds'}
-                        </div>
-                      </button>
+                        </button>
+                      ))}
                     </>
                   ) : (
                     <>
                       <button
                         onClick={() => handleChoice(1)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs">Trust the Routine (Ancelotti · {gameState.tactic || 'Club Identity'})</div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Rely on your established club philosophy &amp; coach synergy</div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center text-[11px] shrink-0">
+                            <i className="fa-solid fa-compass" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors truncate">
+                              Trust the Routine ({gameState.tactic || 'Club Identity'})
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                              Ancelotti calm · Philosophy &amp; coach synergy
+                            </div>
+                          </div>
                         </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
                           {canSeeOdds ? formatThreeWayLabel(netSafeOdds) : '???% Odds'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(2)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs">Emotional War Cry (Klopp · Gegenpressing)</div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Maximum pressing intensity · Clashes with Low Block philosophy</div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center text-[11px] shrink-0">
+                            <i className="fa-solid fa-fire" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-amber-700 transition-colors truncate">
+                              Emotional War Cry (Gegenpress)
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                              Klopp intensity · Clashes with Low Block
+                            </div>
+                          </div>
                         </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
                           {canSeeOdds ? formatThreeWayLabel(netEmoOdds) : '???% Odds'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(3)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs">Last-Minute System Overhaul (Pep · Tiki-Taka)</div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Intricate possession overload · Clashes with Direct Counter &amp; Low Block</div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center text-[11px] shrink-0">
+                            <i className="fa-solid fa-diagram-project" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors truncate">
+                              System Overhaul (Tiki-Taka)
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                              Pep overload · Clashes with Counter &amp; Low Block
+                            </div>
+                          </div>
                         </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
                           {canSeeOdds ? formatThreeWayLabel(netTacOdds) : '???% Odds'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(4)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/25 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-[#18191F] text-xs">Press Conference Mind Games (Mourinho · Low Block)</div>
-                          <div className="text-[11px] text-[#6B7280] mt-0.5">Pragmatic defensive siege · Clashes with Gegenpressing &amp; Tiki-Taka</div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center text-[11px] shrink-0">
+                            <i className="fa-solid fa-shield-halved" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors truncate">
+                              Press Mind Games (Low Block)
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                              Mourinho siege · Clashes with Press &amp; Tiki-Taka
+                            </div>
+                          </div>
                         </div>
-                        <div className={`text-xs tabular-nums font-semibold px-2.5 py-1 rounded-xl bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
                           {canSeeOdds ? formatThreeWayLabel(netRattleOdds) : '???% Odds'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(5)}
-                        className="w-full bg-emerald-50 hover:bg-emerald-100/70 border border-emerald-200 p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-emerald-50/75 hover:bg-emerald-100/70 border border-emerald-200 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-emerald-900 text-xs">Set-Pieces &amp; Marginal Gains</div>
-                          <div className="text-[11px] text-emerald-700 mt-0.5">Risk everything on dead-ball efficiency</div>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center text-[11px] shrink-0">
+                            <i className="fa-solid fa-bullseye" />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-emerald-950 text-xs truncate">
+                              Set-Pieces &amp; Marginal Gains
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] text-emerald-800 mt-0.5 leading-snug">
+                              Risk everything on dead-ball efficiency
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-xs tabular-nums font-semibold text-emerald-800 px-2.5 py-1 rounded-xl bg-white border border-emerald-200 whitespace-nowrap shrink-0">
+                        <div className="text-[11px] tabular-nums font-bold text-emerald-800 px-2 py-1 rounded-lg bg-white border border-emerald-200 whitespace-nowrap shrink-0">
                           {canSeeOdds ? formatThreeWayLabel(setPieceOdds) : '???% Odds'}
                         </div>
                       </button>
@@ -1791,16 +1913,23 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       <button
                         onClick={() => handleChoice(6)}
                         disabled={(gameState.skillPoints || 0) < 5}
-                        className={`w-full ${(gameState.skillPoints || 0) >= 5 ? 'bg-amber-50 hover:bg-amber-100/70 border border-amber-200 cursor-pointer' : 'bg-[#FAF9F6] border border-[#E6E3DC] opacity-50 cursor-not-allowed'} p-3 rounded-2xl text-left transition-all flex items-center justify-between gap-3 active:scale-[0.99]`}
+                        className={`w-full ${(gameState.skillPoints || 0) >= 5 ? 'bg-amber-50 hover:bg-amber-100/75 border border-amber-200 cursor-pointer' : 'bg-[#FAF9F6] border border-[#E6E3DC] opacity-50 cursor-not-allowed'} p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 active:scale-[0.99]`}
                       >
-                        <div className="min-w-0">
-                          <div className="font-semibold text-amber-900 text-xs flex items-center gap-1.5">
-                            <span className="truncate">Masterclass Directive</span>
-                            <span className="text-[11px] font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-lg border border-amber-300 tabular-nums whitespace-nowrap shrink-0 inline-flex items-center leading-normal">-5 DP</span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-white border border-amber-300 text-amber-700 flex items-center justify-center text-[11px] shrink-0">
+                            <i className="fa-solid fa-crown" />
                           </div>
-                          <div className="text-[11px] text-amber-800 mt-0.5">+12 OVR decisive tactical blueprint</div>
+                          <div className="min-w-0">
+                            <div className="font-bold text-amber-950 text-xs flex items-center gap-1.5">
+                              <span className="truncate">Masterclass Directive</span>
+                              <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded-md border border-amber-300 tabular-nums whitespace-nowrap shrink-0 leading-none">-5 DP</span>
+                            </div>
+                            <div className="text-[10px] sm:text-[11px] text-amber-800 mt-0.5 leading-snug">
+                              +12 OVR decisive tactical blueprint
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-xs tabular-nums font-semibold text-amber-900 px-2.5 py-1 rounded-xl bg-white border border-amber-200 whitespace-nowrap shrink-0">
+                        <div className="text-[11px] tabular-nums font-bold text-amber-900 px-2 py-1 rounded-lg bg-white border border-amber-200 whitespace-nowrap shrink-0">
                           {canSeeOdds ? formatThreeWayLabel(calcThreeWay(12)) : '???% Odds'}
                         </div>
                       </button>
@@ -1810,83 +1939,72 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               </div>
             </div>
           </div>
-          );
-        })()}
+        )}
 
         {/* ========================================================================= */}
-        {/* STAGE 2: THE GAME UNFOLDS (WORLD CUP 3D STADIUM BROADCAST FORMAT)         */}
+        {/* STAGE 2: THE GAME UNFOLDS (UNIFIED DARK COMPETITION BROADCAST SHELL)      */}
         {/* ========================================================================= */}
-        {stage === 'match' && (() => {
-          const ddLeagueName = getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || theme.badgeLabel.en;
-          const ddBrand = resolveCompetitionBroadcastBrand({
-            competitionKind: 'league',
-            competitionId: normalizedDdType,
-            competitionName: ddLeagueName,
-            country: gameState.club.country || 'GER',
-            tier: gameState.club.tier,
-            ddType: normalizedDdType,
-            isCrossTierPlayoff: Boolean(isCrossTierPlayoff),
-            isFinal: false,
-          });
-          return (
+        {stage === 'match' && (
           <div className="flex flex-col h-full min-h-0 overflow-hidden" data-competition-brand={ddBrand.id}>
-            {/* Compact Pinned Competition-Branded Stage 2 Header */}
+            {/* Sleek Ultra-Compact Pinned Competition Ribbon */}
             <div
-              className="shrink-0 relative z-20 border-b px-4 py-2.5 sm:px-5 sm:py-3 flex items-center justify-between gap-3 text-left text-white"
+              className="shrink-0 relative z-20 border-b px-3.5 py-2 sm:px-5 sm:py-2.5 flex items-center justify-between gap-3 text-left text-white"
               style={{
                 background: `linear-gradient(90deg, ${ddBrand.topBarBgHex} 0%, ${ddBrand.shellBgHex} 65%, ${ddBrand.accentDarkHex} 100%)`,
                 borderColor: ddBrand.borderHex,
               }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <div className="relative shrink-0 flex items-center gap-1.5">
-                  <CompetitionLogo
-                    kind="league"
-                    country={gameState.club.country || 'GER'}
-                    tier={gameState.club.tier}
-                    isModActive={Boolean(isModActive)}
-                    alt={ddLeagueName}
-                    showTierBadgeFallback={true}
-                    className="w-7 h-7 sm:w-8 sm:h-8 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
-                    data-testid="dd-stage2-comp-logo"
-                  />
-                </div>
+                <CompetitionLogo
+                  kind="league"
+                  country={gameState.club.country || 'GER'}
+                  tier={gameState.club.tier}
+                  isModActive={Boolean(isModActive)}
+                  alt={ddLeagueName}
+                  showTierBadgeFallback={true}
+                  className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                  data-testid="dd-stage2-comp-logo"
+                />
                 <div className="min-w-0">
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-white/75 flex items-center gap-1.5 flex-wrap">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-white/70 flex items-center gap-1.5 flex-wrap leading-none">
                     <span className={`font-bold ${ddBrand.badgeTextClass}`}>{ddBrand.tagline}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>{isTwoLegged ? `Leg ${currentLeg} of 2` : (isPlayoff ? 'Playoff Tie' : 'Matchday 34')}</span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span>{isTwoLegged ? `Leg ${currentLeg} of 2` : isPlayoff ? 'Playoff Tie' : 'Matchday 34'}</span>
                   </div>
-                  <h2 className="text-sm sm:text-lg font-extrabold text-white tracking-tight leading-tight truncate">
+                  <h2 className="text-sm sm:text-base font-extrabold text-white tracking-tight leading-tight truncate mt-0.5">
                     {isTwoLegged
-                      ? (ddType === 'relegation'
-                          ? (currentLeg === 1 ? 'Relegation Playoff · First Leg' : 'Relegation Playoff · Second Leg Decider')
-                          : (currentLeg === 1 ? 'Promotion Playoff · First Leg' : 'Promotion Playoff · Second Leg Decider'))
+                      ? ddType === 'relegation'
+                        ? currentLeg === 1
+                          ? 'Relegation Playoff · First Leg'
+                          : 'Relegation Playoff · Second Leg Decider'
+                        : currentLeg === 1
+                        ? 'Promotion Playoff · First Leg'
+                        : 'Promotion Playoff · Second Leg Decider'
                       : isPlayoff
                       ? 'Promotion Playoff Final'
                       : ddType === 'relegation'
-                      ? (isBottomTier
-                          ? 'Pyramid Floor Survival Duel'
-                          : isCrossTierPlayoff
-                          ? 'Relegation Playoff Decider'
-                          : 'Board Survival Battle')
+                      ? isBottomTier
+                        ? 'Pyramid Floor Survival Duel'
+                        : isCrossTierPlayoff
+                        ? 'Relegation Playoff Decider'
+                        : 'Board Survival Battle'
                       : 'Championship Decider'}
                   </h2>
                 </div>
               </div>
 
               <div className="text-right shrink-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/65 leading-none">
                   {ddLeagueName}
                 </div>
-                <div className={`text-xs font-bold font-mono tabular-nums ${ddBrand.statusAccentClass}`}>
+                <div className={`text-xs sm:text-sm font-black font-mono tabular-nums mt-0.5 ${ddBrand.statusAccentClass}`}>
                   {liveArenaPhase === 'shootout' ? 'SHOOTOUT' : `${matchMinute}'`}
                 </div>
               </div>
             </div>
 
             {/* Scrollable Stage 2 Body */}
-            <div ref={matchScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-5 custom-scrollbar relative z-10 flex flex-col items-center justify-start gap-3">
+            <div ref={matchScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 sm:p-4 custom-scrollbar relative z-10 flex flex-col items-center justify-start gap-2.5 sm:gap-3">
               <ClubLiveMatchArena
                 competitionName={ddLeagueName}
                 competitionId={normalizedDdType}
@@ -1926,19 +2044,21 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                   stadiumStyle: oppClub.stadiumStyle,
                   isReserve: oppClub.isReserve,
                 }}
-                isHomeMatch={!isTwoLegged || currentLeg === 2}
-                isFinal={false}
+                isHomeMatch={!isSingleLegPlayoffFinal && (!isTwoLegged || currentLeg === 2)}
+                isFinal={isSingleLegPlayoffFinal}
                 isDecisionDay={true}
                 isDerby={isDirectHeadToHead}
                 isModActive={Boolean(isModActive)}
                 activeSponsorName={recentSponsorName}
                 stadiumOverride={
-                  isTwoLegged && currentLeg === 1
+                  isSingleLegPlayoffFinal
+                    ? resolveSupercupNeutralVenue(gameState.club.country || 'GER')
+                    : isTwoLegged && currentLeg === 1
                     ? {
                         name: getEffectiveStadiumName(oppClub, null),
                         capacity:
                           oppClub.stadium ||
-                          (clubsDb.find((c) => c.id === oppClub.id || c.name === oppClub.name)?.stadium) ||
+                          clubsDb.find((c) => c.id === oppClub.id || c.name === oppClub.name)?.stadium ||
                           Math.max(8000, gameState.club.stadium || 25000),
                       }
                     : null
@@ -1982,19 +2102,25 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 testIdPrefix="dd-live"
               />
 
-              {/* Match Stakes Panel: Streamlined live status on mobile, full matrix on desktop */}
+              {/* Match Stakes Panel: Streamlined dark live strip on mobile, full dark matrix on desktop */}
               <div className="w-full shrink-0">
-                <div className="sm:hidden px-3.5 py-2.5 rounded-2xl bg-[#F6F5F1] border border-[#E6E3DC] text-center shadow-sm">
-                  <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 flex items-center justify-center gap-2">
-                    <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse" />
+                <div
+                  className="sm:hidden px-3.5 py-2.5 rounded-xl border text-center"
+                  style={{
+                    backgroundColor: ddBrand.topBarBgHex,
+                    borderColor: ddBrand.borderHex,
+                  }}
+                >
+                  <div className={`text-[11px] font-bold uppercase tracking-wider flex items-center justify-center gap-2 ${ddBrand.statusAccentClass}`}>
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                     <span>
                       {(() => {
                         const aggMe = isTwoLegged && currentLeg === 2 ? (leg1Result?.me || 0) + liveScore.me : liveScore.me;
                         const aggOpp = isTwoLegged && currentLeg === 2 ? (leg1Result?.opp || 0) + liveScore.opp : liveScore.opp;
                         const drawWins = userPts > rivalPts || (userPts === rivalPts && userGd >= rivalGd);
                         if (ddType === 'title') {
-                          if (liveScore.me > liveScore.opp) return 'LIVE STANDING: #1 (CHAMPIONS 🏆)';
-                          if (liveScore.me === liveScore.opp) return drawWins ? 'LIVE STANDING: #1 ON TIEBREAK 🏆' : 'LIVE STANDING: #2 (NEED GOAL)';
+                          if (liveScore.me > liveScore.opp) return 'LIVE STANDING: #1 (CHAMPIONS)';
+                          if (liveScore.me === liveScore.opp) return drawWins ? 'LIVE STANDING: #1 ON TIEBREAK' : 'LIVE STANDING: #2 (NEED GOAL)';
                           return 'LIVE STANDING: #2 (RUNNER-UP)';
                         }
                         if (isPlayoff) {
@@ -2022,42 +2148,65 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               </div>
             </div>
           </div>
-          );
-        })()}
+        )}
 
         {/* ========================================================================= */}
         {/* STAGE: LEG 1 SUMMARY / HALFTIME BETWEEN LEGS                              */}
         {/* ========================================================================= */}
         {stage === 'leg1_summary' && leg1Result && (
-          <div className="flex flex-col h-full min-h-0 overflow-hidden">
-            {/* Header */}
-            <div className="shrink-0 relative z-20 border-b border-[#E6E3DC] bg-white px-4 py-3.5 sm:px-6 sm:py-5 flex items-center justify-between gap-3 text-left">
-              <div className="flex items-center gap-3 sm:gap-4 min-w-0">
-                <div className="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 text-xl shadow-sm shrink-0">
-                  <i className="fa-solid fa-arrow-trend-up"></i>
-                </div>
+          <div className="flex flex-col h-full min-h-0 overflow-hidden" data-competition-brand={ddBrand.id}>
+            {/* Competition-Branded Dark Broadcast Header */}
+            <div
+              className="shrink-0 relative z-20 border-b px-4 py-3.5 sm:px-6 sm:py-4 flex items-center justify-between gap-3 text-left text-white overflow-hidden"
+              style={{
+                background: `linear-gradient(135deg, ${ddBrand.topBarBgHex} 0%, ${ddBrand.shellBgHex} 65%, ${ddBrand.accentDarkHex} 100%)`,
+                borderColor: ddBrand.borderHex,
+              }}
+            >
+              <div
+                className="absolute -right-12 -top-12 w-40 h-40 rounded-full blur-2xl pointer-events-none opacity-20"
+                style={{ background: ddBrand.accentHex }}
+              />
+              <div className="relative z-10 flex items-center gap-3 min-w-0">
+                <CompetitionLogo
+                  kind="league"
+                  country={gameState.club.country || 'GER'}
+                  tier={gameState.club.tier}
+                  isModActive={Boolean(isModActive)}
+                  alt={ddLeagueName}
+                  showTierBadgeFallback={true}
+                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 sm:gap-2 mb-1 flex-wrap">
-                    <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-sky-800 bg-sky-50 border border-sky-200 px-2 sm:px-2.5 py-0.5 rounded-full">
-                      Leg 1 of 2 Complete
-                    </span>
+                  <div className="flex items-center gap-2 mb-0.5 flex-wrap text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                    <span className={`font-bold ${ddBrand.badgeTextClass}`}>{ddBrand.tagline}</span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span className="text-white/90">Leg 1 of 2 Complete</span>
                     {isModActive && (
-                      <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
+                      <div className="bg-black/45 border border-white/15 rounded-md px-1.5 py-0.5 inline-flex items-center shrink-0">
                         <BroadcastBadge country={gameState.club.country} competitionId={ddType} isModActive={isModActive} tier={gameState.club.tier} />
                       </div>
                     )}
                   </div>
-                  <h2 className="text-base sm:text-2xl font-bold text-[#18191F] tracking-tight leading-tight">
+                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-tight">
                     Playoff · First Leg Whistle
                   </h2>
-                  <p className="text-[11px] sm:text-xs text-[#6B7280] mt-0.5">
-                    Halfway through the series. Review the first leg score and set your tactics for the home return leg.
+                  <p className="text-[11px] text-white/75 mt-0.5">
+                    Halfway through the tie. Review the road result and set your tactics for the home return leg.
                   </p>
                 </div>
               </div>
-              <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-3 py-1.5 text-center shrink-0">
-                <div className="text-[9px] text-[#6B7280] uppercase tracking-wider font-semibold">Leg 1 Score</div>
-                <div className="text-sm font-bold text-[#18191F] font-mono tabular-nums">{(leg1Result?.score || '0-0').replace('-', ' – ')}</div>
+              <div
+                className="relative z-10 rounded-xl border px-3 py-1.5 text-center shrink-0"
+                style={{
+                  backgroundColor: 'rgba(0,0,0,0.35)',
+                  borderColor: ddBrand.borderHex,
+                }}
+              >
+                <div className="text-[9px] text-white/60 uppercase tracking-wider font-semibold">Leg 1 Score</div>
+                <div className="text-sm sm:text-base font-black text-amber-300 font-mono tabular-nums">
+                  {(leg1Result?.score || '0-0').replace('-', ' – ')}
+                </div>
               </div>
             </div>
 
@@ -2065,7 +2214,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-start text-center space-y-4">
               <div className="w-full max-w-md my-auto shrink-0 bg-[#F6F5F1] border border-[#E6E3DC] rounded-3xl p-5 sm:p-6 shadow-sm">
                 <div className="text-[10px] font-bold uppercase tracking-widest text-[#6B7280] mb-4">
-                  First Leg Result (Away)
+                  First Leg Result · Away
                 </div>
                 <div className="grid grid-cols-7 items-center mb-5">
                   <div className="col-span-3 flex flex-col items-center text-center">
@@ -2082,7 +2231,13 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                   </div>
 
                   <div className="col-span-1 flex flex-col items-center justify-center">
-                    <div className="text-2xl sm:text-3xl font-black text-amber-300 font-mono tabular-nums bg-[#10131C] px-3 py-1.5 rounded-2xl border border-[#232736] whitespace-nowrap">
+                    <div
+                      className="text-2xl sm:text-3xl font-black text-amber-300 font-mono tabular-nums px-3 py-1.5 rounded-2xl border whitespace-nowrap"
+                      style={{
+                        backgroundColor: ddBrand.topBarBgHex,
+                        borderColor: ddBrand.borderHex,
+                      }}
+                    >
                       {leg1Result.me} – {leg1Result.opp}
                     </div>
                   </div>
@@ -2106,7 +2261,15 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                   <div className="text-[10px] text-[#6B7280] uppercase tracking-wider font-semibold">
                     Current Aggregate Status
                   </div>
-                  <div className="text-base sm:text-lg font-bold text-emerald-700 mt-0.5">
+                  <div
+                    className={`text-base sm:text-lg font-bold mt-0.5 ${
+                      leg1Result.me > leg1Result.opp
+                        ? 'text-emerald-700'
+                        : leg1Result.me === leg1Result.opp
+                        ? 'text-sky-700'
+                        : 'text-rose-700'
+                    }`}
+                  >
                     {leg1Result.me > leg1Result.opp
                       ? `Advantage ${userClub.name} (+${leg1Result.me - leg1Result.opp} Agg)`
                       : leg1Result.me === leg1Result.opp
@@ -2125,9 +2288,9 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 {/* Next Step CTA */}
                 <button
                   onClick={handleProceedToLeg2}
-                  className="w-full py-3.5 px-6 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white font-bold text-sm sm:text-base tracking-wide transition-all shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+                  className="w-full py-3.5 px-5 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white font-bold text-sm tracking-wide transition-all shadow-sm active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
                 >
-                  <span>Proceed to Leg 2 (Home Decider) · Set Tactics</span>
+                  <span>Proceed to Leg 2 · Set Tactics</span>
                   <i className="fa-solid fa-arrow-right" />
                 </button>
               </div>
@@ -2139,50 +2302,53 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
         {/* STAGE 3: RESULT & TROPHY PRESENTATION / WRAP-UP                           */}
         {/* ========================================================================= */}
         {stage === 'result' && matchResult && (
-          <div className="flex flex-col h-full min-h-0 overflow-hidden">
-            {/* Pinned Stage 3 Header */}
-            <div className="shrink-0 relative z-20 border-b border-[#E6E3DC] bg-white px-4 py-3 sm:px-6 sm:py-4 flex items-center justify-between gap-3 text-left">
-              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-                <div className="relative shrink-0">
-                  {ddType === 'title' ? (
-                    <PrestigeTrophy
-                      type={!didWinDuel && gameState.club.tier > 1 ? 'promotion' : ddType}
-                      size={38}
-                      className="drop-shadow-sm"
-                    />
-                  ) : isPlayoff ? (
-                    <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-700 text-lg shadow-sm">
-                      <i className="fa-solid fa-arrow-trend-up"></i>
-                    </div>
-                  ) : (
-                    <div className="w-10 h-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 text-lg">
-                      <i className="fa-solid fa-shield-halved"></i>
-                    </div>
-                  )}
-                </div>
+          <div className="flex flex-col h-full min-h-0 overflow-hidden" data-competition-brand={ddBrand.id}>
+            {/* Competition-Branded Full-Time Broadcast Header */}
+            <div
+              className="shrink-0 relative z-20 border-b px-4 py-3.5 sm:px-6 sm:py-4 flex items-center justify-between gap-3 text-left text-white overflow-hidden"
+              style={{
+                background: `linear-gradient(135deg, ${ddBrand.topBarBgHex} 0%, ${ddBrand.shellBgHex} 65%, ${ddBrand.accentDarkHex} 100%)`,
+                borderColor: ddBrand.borderHex,
+              }}
+            >
+              <div
+                className="absolute -right-12 -top-12 w-44 h-44 rounded-full blur-2xl pointer-events-none opacity-25"
+                style={{ background: ddBrand.accentHex }}
+              />
+              <div className="relative z-10 flex items-center gap-3 min-w-0">
+                <CompetitionLogo
+                  kind="league"
+                  country={gameState.club.country || 'GER'}
+                  tier={gameState.club.tier}
+                  isModActive={Boolean(isModActive)}
+                  alt={ddLeagueName}
+                  showTierBadgeFallback={true}
+                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
+                />
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 sm:gap-2 mb-0.5 flex-wrap">
-                    <span className={`text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider px-2 sm:px-2.5 py-0.5 rounded-full ${theme.tagPillBg}`}>
-                      {theme.badgeLabel.en}
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 sm:px-2.5 py-0.5 rounded-full">
-                      Full Time · Season Finale
-                    </span>
-                    <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
+                  <div className="flex items-center gap-2 mb-0.5 flex-wrap text-[10px] font-semibold uppercase tracking-wider text-white/75">
+                    <span className={`font-bold ${ddBrand.badgeTextClass}`}>{ddBrand.tagline}</span>
+                    <span className="text-white/30" aria-hidden="true">·</span>
+                    <span className="text-white/90">Full Time · Season Finale</span>
+                    <div className="bg-black/45 border border-white/15 rounded-md px-1.5 py-0.5 inline-flex items-center shrink-0">
                       <BroadcastBadge country={gameState.club.country} competitionId={ddType} isModActive={isModActive} tier={gameState.club.tier} />
                     </div>
                   </div>
-                  <h2 className="text-sm sm:text-xl font-bold text-[#18191F] tracking-tight leading-tight">
-                    {didWinDuel 
-                      ? (ddType === 'title' 
-                          ? 'Champions of the League!' 
-                          : ddType === 'relegation'
-                          ? (isCrossTierPlayoff ? 'Survival Secured (Playoff Winner)!' : 'Board Survival Secured!') 
-                          : 'Promotion Playoff Winners!')
-                      : (ddType === 'title' && gameState.club.tier > 1)
+                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-tight truncate">
+                    {didWinDuel
+                      ? ddType === 'title'
+                        ? 'Champions of the League!'
+                        : ddType === 'relegation'
+                        ? isCrossTierPlayoff
+                          ? 'Survival Secured (Playoff Winner)!'
+                          : 'Board Survival Secured!'
+                        : 'Promotion Playoff Winners!'
+                      : ddType === 'title' && gameState.club.tier > 1
                       ? 'Promoted as Runner-Up!'
                       : ddType === 'relegation'
-                      ? (isBottomTier ? 'Dismissal Zone Confirmed (Sacked)' : 'Relegation Confirmed')
+                      ? isBottomTier
+                        ? 'Dismissal Zone Confirmed (Sacked)'
+                        : 'Relegation Confirmed'
                       : matchResult.draw
                       ? 'Final Day Draw'
                       : 'Final Day Heartbreak'}
@@ -2191,123 +2357,150 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               </div>
 
               {/* Final Score Badge */}
-              <div className="bg-[#10131C] border border-[#232736] rounded-xl sm:rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 text-center shrink-0">
-                <div className="text-[9px] sm:text-[10px] text-zinc-400 uppercase tracking-wider font-semibold">Final Score</div>
-                <div className="text-sm sm:text-base font-bold text-amber-300 font-mono tabular-nums">{(matchResult?.score || '0-0').replace('-', '–')}</div>
+              <div
+                className="relative z-10 rounded-xl sm:rounded-2xl border px-3 py-1.5 sm:px-4 sm:py-2 text-center shrink-0"
+                style={{
+                  backgroundColor: 'rgba(0,0,0,0.35)',
+                  borderColor: ddBrand.borderHex,
+                }}
+              >
+                <div className="text-[9px] sm:text-[10px] text-white/60 uppercase tracking-wider font-semibold">Final Score</div>
+                <div className="text-sm sm:text-base font-black text-amber-300 font-mono tabular-nums">
+                  {(matchResult?.score || '0-0').replace('-', ' – ')}
+                </div>
               </div>
             </div>
 
             {/* Scrollable Stage 3 Body */}
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-start text-center">
-              <div className="my-auto shrink-0 w-full flex flex-col items-center justify-center">
-              {/* Grand Emblem: Prestige Trophy for Title, Upward Arrow for Playoff, Shield for Relegation */}
-              {ddType === 'title' ? (
-                <div className="mb-3">
-                  <PrestigeTrophy
-                    type={!didWinDuel && gameState.club.tier > 1 ? 'promotion' : ddType}
-                    size={Math.round(theme.trophyHeight * 1.1)}
-                    className="animate-pulse drop-shadow-md"
-                  />
+              <div className="my-auto shrink-0 w-full max-w-lg flex flex-col items-center justify-center">
+                {/* Grand Emblem Presentation */}
+                <div className="relative mb-3 flex flex-col items-center">
+                  {didWinDuel && (
+                    <div
+                      className="absolute -inset-6 rounded-full blur-2xl opacity-20 pointer-events-none"
+                      style={{ background: ddBrand.accentHex }}
+                    />
+                  )}
+                  {ddType === 'title' ? (
+                    <div className="relative z-10 mb-1">
+                      <PrestigeTrophy
+                        type={!didWinDuel && gameState.club.tier > 1 ? 'promotion' : ddType}
+                        size={Math.round(theme.trophyHeight * 1.1)}
+                        className="drop-shadow-[0_10px_22px_rgba(24,25,31,0.18)]"
+                      />
+                    </div>
+                  ) : isPlayoff ? (
+                    <div className="relative z-10 flex flex-col items-center">
+                      <div
+                        className={`w-20 h-20 sm:w-24 sm:h-24 rounded-3xl border flex items-center justify-center text-3xl sm:text-4xl shadow-sm ${
+                          didWinDuel
+                            ? 'bg-sky-50 border-sky-200 text-sky-700'
+                            : 'bg-[#F6F5F1] border-[#E6E3DC] text-[#6B7280]'
+                        }`}
+                      >
+                        <i className={`fa-solid ${didWinDuel ? 'fa-arrow-trend-up' : 'fa-xmark'}`} />
+                      </div>
+                      <div className="mt-2.5 text-[11px] font-bold uppercase tracking-widest text-sky-700">
+                        {didWinDuel
+                          ? !userPos || userPos === 3
+                            ? 'Direct Promotion Secured · #3 Playoff Winner'
+                            : `Direct Promotion Secured · #${userPos} Playoff Winner`
+                          : 'Promotion Playoff Finalist'}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="relative z-10 flex flex-col items-center">
+                      <div
+                        className={`w-20 h-20 sm:w-24 sm:h-24 rounded-3xl border flex items-center justify-center text-3xl sm:text-4xl shadow-sm ${
+                          didWinDuel
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                            : 'bg-rose-50 border-rose-200 text-rose-700'
+                        }`}
+                      >
+                        <i className={`fa-solid ${didWinDuel ? 'fa-shield-halved' : 'fa-arrow-trend-down'}`} />
+                      </div>
+                      <div className="mt-2.5 text-[11px] font-bold uppercase tracking-widest text-[#4B5563]">
+                        {didWinDuel
+                          ? 'Survival Secured'
+                          : isBottomTier
+                          ? 'Dismissal Zone Confirmed'
+                          : 'Relegation Confirmed'}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              ) : isPlayoff ? (
-                <div className="mb-4 flex flex-col items-center">
-                  <div className={`w-24 h-24 rounded-3xl border flex items-center justify-center text-4xl shadow-sm transition-all duration-500 ${
-                    didWinDuel
-                      ? 'bg-sky-50 border-sky-200 text-sky-700 animate-bounce'
-                      : 'bg-[#F6F5F1] border-[#E6E3DC] text-[#6B7280]'
-                  }`}>
-                    <i className={`fa-solid ${didWinDuel ? 'fa-arrow-trend-up' : 'fa-xmark'}`} />
-                  </div>
-                  <div className="mt-2 text-xs font-bold uppercase tracking-widest text-sky-700">
-                    {didWinDuel ? 'Direct Promotion Secured · #3 Playoff Winner' : 'Promotion Playoff Finalist'}
-                  </div>
-                </div>
-              ) : (
-                <div className="mb-4 flex flex-col items-center">
-                  <div className={`w-24 h-24 rounded-3xl border flex items-center justify-center text-4xl shadow-sm transition-all duration-500 ${
-                    didWinDuel
-                      ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                      : 'bg-rose-50 border-rose-200 text-rose-700 animate-pulse'
-                  }`}>
-                    <i className={`fa-solid ${didWinDuel ? 'fa-shield-halved' : 'fa-arrow-trend-down'}`} />
-                  </div>
-                  <div className="mt-2 text-xs font-bold uppercase tracking-widest text-[#4B5563]">
-                    {didWinDuel 
-                      ? 'Survival Secured' 
-                      : (isBottomTier ? 'Dismissal Zone Confirmed' : 'Relegation Confirmed')}
-                  </div>
-                </div>
-              )}
 
-              {/* Official Broadcast Branding - always active for Decision Day presentation */}
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <div className="bg-[#10131C] rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
-                  <BroadcastBadge country={gameState.club.country} competitionId={ddType} isModActive={isModActive} tier={gameState.club.tier} />
+                {/* Crisp Scoreline Ribbon */}
+                <div className="inline-flex items-center gap-3 px-4 py-1.5 rounded-full bg-[#F6F5F1] border border-[#E6E3DC] text-xs font-bold text-[#18191F] mb-3 tabular-nums">
+                  <span className="truncate max-w-[120px] sm:max-w-[160px]">{userClub.name}</span>
+                  <span className="font-mono text-sm font-black px-2 py-0.5 rounded-md bg-[#18191F] text-amber-300">
+                    {(matchResult?.score || '0-0').replace('-', ' – ')}
+                  </span>
+                  <span className="truncate max-w-[120px] sm:max-w-[160px]">{oppClub.name}</span>
                 </div>
-                <span className="text-[10px] font-bold tracking-widest text-[#4B5563] uppercase bg-[#F6F5F1] border border-[#E6E3DC] px-2 py-0.5 rounded-md">
-                  Official Broadcast
-                </span>
-              </div>
 
-              <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-widest text-[#6B7280] mb-1 tabular-nums">
-                <span>{(matchResult?.score || '0-0').replace('-', ' – ')} Full Time</span>
-              </div>
-
-              <h2 className="text-2xl sm:text-3xl font-bold text-[#18191F] uppercase tracking-tight mb-2">
-                {didWinDuel 
-                  ? (ddType === 'title' 
-                      ? 'CHAMPIONS OF THE LEAGUE!' 
+                <h2 className="text-2xl sm:text-3xl font-black text-[#18191F] uppercase tracking-tight mb-2 leading-tight">
+                  {didWinDuel
+                    ? ddType === 'title'
+                      ? 'CHAMPIONS OF THE LEAGUE!'
                       : ddType === 'relegation'
-                      ? (isCrossTierPlayoff ? 'SURVIVAL SECURED (PLAYOFF WINNER)!' : 'BOARD SURVIVAL SECURED!') 
-                      : 'PROMOTION ACHIEVED (PLAYOFF WINNER)!')
-                  : (ddType === 'title' && gameState.club.tier > 1)
-                  ? 'PROMOTED AS RUNNER-UP!'
-                  : ddType === 'relegation'
-                  ? (isBottomTier ? 'DISMISSAL ZONE CONFIRMED (SACKED)' : 'RELEGATION CONFIRMED')
-                  : matchResult?.draw
-                  ? 'FINAL DAY DRAW'
-                  : 'FINAL DAY HEARTBREAK'}
-              </h2>
+                      ? isCrossTierPlayoff
+                        ? 'SURVIVAL SECURED (PLAYOFF WINNER)!'
+                        : 'BOARD SURVIVAL SECURED!'
+                      : 'PROMOTION ACHIEVED (PLAYOFF WINNER)!'
+                    : ddType === 'title' && gameState.club.tier > 1
+                    ? 'PROMOTED AS RUNNER-UP!'
+                    : ddType === 'relegation'
+                    ? isBottomTier
+                      ? 'DISMISSAL ZONE CONFIRMED (SACKED)'
+                      : 'RELEGATION CONFIRMED'
+                    : matchResult?.draw
+                    ? 'FINAL DAY DRAW'
+                    : 'FINAL DAY HEARTBREAK'}
+                </h2>
 
-              <p className="text-sm text-[#4B5563] max-w-md mb-4 font-normal leading-relaxed">
-                {didWinDuel
-                  ? (ddType === 'title'
-                      ? (matchResult?.draw
-                          ? `Clinched on the final whistle! A hard-fought draw on Decision Day keeps ${userClub.name} ahead of ${rivalName} to capture the championship trophy!`
-                          : `Victory! ${userClub.name} finishes on top of the table and captures the coveted championship trophy!`)
+                <p className="text-sm text-[#4B5563] max-w-md mb-5 font-normal leading-relaxed">
+                  {didWinDuel
+                    ? ddType === 'title'
+                      ? matchResult?.draw
+                        ? `Clinched on the final whistle! A hard-fought draw on Decision Day keeps ${userClub.name} ahead of ${rivalName} to capture the championship trophy!`
+                        : `Victory! ${userClub.name} finishes on top of the table and captures the coveted championship trophy!`
                       : ddType === 'relegation'
-                      ? (isBottomTier
-                          ? `Survival secured! The squad holds firm on Decision Day, avoiding the bottom-3 sacking zone to keep the manager in charge!`
-                          : isCrossTierPlayoff
-                          ? `Playoff victory! ${userClub.name} triumphs in the Relegation Playoff against ${oppClub.name} and defends their place in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'}!`
-                          : `Defiant survival! The club holds firm on the final matchday and maintains league status.`)
+                      ? isBottomTier
+                        ? `Survival secured! The squad holds firm on Decision Day, avoiding the bottom-3 sacking zone to keep the manager in charge!`
+                        : isCrossTierPlayoff
+                        ? `Playoff victory! ${userClub.name} triumphs in the Relegation Playoff against ${oppClub.name} and defends their place in ${ddLeagueName}!`
+                        : `Defiant survival! The club holds firm on the final matchday and maintains league status.`
                       : `Promotion locked! ${userClub.name} triumphs on Decision Day as Playoff Winners${isCrossTierPlayoff ? ` against ${oppClub.name}` : ''} and punches their ticket to ${
-                          gameState.club.tier > 1 ? (getLeagueInfo(Math.max(1, gameState.club.tier - 1), gameState.club.country)?.name || 'higher division') : 'the higher division'
-                        }!`)
-                  : (ddType === 'title' && gameState.club.tier > 1)
-                  ? `Although the title was claimed by ${rivalName}, finishing as 2nd-place Runner-Up secures direct promotion to the higher division! A landmark campaign!`
-                  : matchResult?.draw
-                  ? (ddType === 'relegation'
+                          gameState.club.tier > 1
+                            ? getLeagueInfo(Math.max(1, gameState.club.tier - 1), gameState.club.country)?.name || 'higher division'
+                            : 'the higher division'
+                        }!`
+                    : ddType === 'title' && gameState.club.tier > 1
+                    ? `Although the title was claimed by ${rivalName}, finishing as 2nd-place Runner-Up secures direct promotion to the higher division! A landmark campaign!`
+                    : matchResult?.draw
+                    ? ddType === 'relegation'
                       ? `A tense draw on Decision Day was not enough to overtake ${rivalName}. The club drops below the survival line.`
-                      : `A tense draw on Decision Day leaves ${userClub.name} just behind ${rivalName} in the final table.`)
-                  : (ddType === 'title'
-                      ? (matchResult?.won
-                          ? `Despite winning on the final day, ${rivalName} holds on by goal difference to finish ahead.`
-                          : `A slip-up on the final matchday costs the title. ${rivalName} takes advantage to finish ahead.`)
-                      : ddType === 'relegation'
-                      ? (isBottomTier
-                          ? (matchResult?.won
-                              ? `Despite a final-day victory, goal difference leaves the club in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'}, but the Board of Directors has immediately sacked you for sporting failure!`
-                              : `Heartbreaking final matchday defeat. The club finishes in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'}, but the Board of Directors has immediately sacked you for sporting failure!`)
-                          : isCrossTierPlayoff
-                          ? `Heartbreaking playoff defeat. The club drops below the line and is relegated to the lower division.`
-                          : matchResult?.won
-                          ? `Despite winning on the final matchday, goal difference leaves the club below the survival line into relegation.`
-                          : `Heartbreaking final matchday defeat. The club drops below the line into relegation.`)
-                      : `Promotion playoff falls short (${matchResult?.score || `${liveScore.me}-${liveScore.opp}`}). ${userClub.name} finishes ${userPos || 4}${userPos === 1 ? 'st' : userPos === 2 ? 'nd' : userPos === 3 ? 'rd' : 'th'} in the regular season standings. The squad will remain in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'} for the upcoming campaign.`)}
-              </p>
+                      : `A tense draw on Decision Day leaves ${userClub.name} just behind ${rivalName} in the final table.`
+                    : ddType === 'title'
+                    ? matchResult?.won
+                      ? `Despite winning on the final day, ${rivalName} holds on by goal difference to finish ahead.`
+                      : `A slip-up on the final matchday costs the title. ${rivalName} takes advantage to finish ahead.`
+                    : ddType === 'relegation'
+                    ? isBottomTier
+                      ? matchResult?.won
+                        ? `Despite a final-day victory, goal difference leaves the club in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${ddLeagueName}, but the Board of Directors has immediately sacked you for sporting failure!`
+                        : `Heartbreaking final matchday defeat. The club finishes in the sporting relegation zone. As this is the pyramid floor, ${userClub.name} remains in ${ddLeagueName}, but the Board of Directors has immediately sacked you for sporting failure!`
+                      : isCrossTierPlayoff
+                      ? `Heartbreaking playoff defeat. The club drops below the line and is relegated to the lower division.`
+                      : matchResult?.won
+                      ? `Despite winning on the final matchday, goal difference leaves the club below the survival line into relegation.`
+                      : `Heartbreaking final matchday defeat. The club drops below the line into relegation.`
+                    : `Promotion playoff falls short (${matchResult?.score || `${liveScore.me}-${liveScore.opp}`}). ${userClub.name} finishes ${userPos || 4}${userPos === 1 ? 'st' : userPos === 2 ? 'nd' : userPos === 3 ? 'rd' : 'th'} in the regular season standings. The squad will remain in ${getLeagueInfo(gameState.club.tier, gameState.club.country)?.name || 'current division'} for the upcoming campaign.`}
+                </p>
 
-                <div className="pt-2 pb-4 shrink-0 w-full flex justify-center">
+                <div className="pt-1 pb-2 shrink-0 w-full flex justify-center">
                   <button
                     onClick={() => {
                       const fallbackOutcome = resolveDecisionDayOutcome({

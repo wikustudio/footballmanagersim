@@ -25,6 +25,7 @@ export interface ClubCurvaScaleContext {
   stadium?: number;
   effectiveCapacity?: number;
   isReserve?: boolean;
+  ultrasSectionAllocationPct?: number;
 }
 
 export interface ClubCurvaScaleProfile {
@@ -775,4 +776,321 @@ export function computeAwayCurvaProfile(
     ultraChantIntensity,
   };
 }
+
+/**
+ * Countries where domestic league fixtures do NOT feature a configurable 5%-15%
+ * visiting away section (Argentina's domestic away-fan ban; USA/Canada/Australia
+ * continental travel leagues without European-style segregated away blocks).
+ */
+export const NO_AWAY_ALLOCATION_COUNTRIES: ReadonlySet<string> = new Set([
+  'ARG',
+  'USA',
+  'CAN',
+  'AUS',
+]);
+
+/**
+ * Countries with iconic massive Ultras/Curva terraces (up to 30% of stadium capacity,
+ * e.g. Dortmund Südtribüne, Boca La 12, Serie A Curvas, Turkish/Greek/Balkan/Polish ends).
+ */
+export const HIGH_CAP_ULTRAS_COUNTRIES: ReadonlySet<string> = new Set([
+  'GER',
+  'ARG',
+  'TUR',
+  'GRE',
+  'POL',
+  'ITA',
+  'SRB',
+  'CRO',
+  'AUT',
+  'SWE',
+]);
+
+/**
+ * Countries with active organized Ultras / Torcida / Barra / J-League curving cultures
+ * (up to 25% of stadium capacity).
+ */
+export const STANDARD_CAP_ULTRAS_COUNTRIES: ReadonlySet<string> = new Set([
+  'FRA',
+  'SUI',
+  'NED',
+  'BEL',
+  'NOR',
+  'DEN',
+  'CZE',
+  'SVK',
+  'HUN',
+  'ROU',
+  'BUL',
+  'SVN',
+  'BIH',
+  'UKR',
+  'RUS',
+  'ALB',
+  'MKD',
+  'MNE',
+  'BLR',
+  'MDA',
+  'LTU',
+  'LVA',
+  'EST',
+  'KOS',
+  'BRA',
+  'MEX',
+  'COL',
+  'CHI',
+  'URU',
+  'PER',
+  'ECU',
+  'JPN',
+  'KOR',
+]);
+
+/**
+ * Countries with regulated Grada de Animación / singing-end ultras blocks (up to 20%).
+ */
+export const MODERATE_CAP_ULTRAS_COUNTRIES: ReadonlySet<string> = new Set([
+  'ESP',
+  'POR',
+  'SCO',
+]);
+
+export interface StadiumFanAllocationPolicy {
+  country: string;
+  awaySectionAllowed: boolean;
+  awayMinPct: number;
+  awayMaxPct: number;
+  awayDefaultPct: number;
+  ultrasAllocationAllowed: boolean;
+  ultrasMinPct: number;
+  ultrasMaxPct: number;
+  ultrasDefaultPct: number;
+  awayCultureNote: string;
+  ultrasCultureNote: string;
+}
+
+export function getStadiumFanAllocationPolicy(
+  country?: string | null
+): StadiumFanAllocationPolicy {
+  const code = String(country || 'GER').trim().toUpperCase() || 'GER';
+
+  const awaySectionAllowed = !NO_AWAY_ALLOCATION_COUNTRIES.has(code);
+  const awayDefaultPct =
+    code === 'ESP' ||
+    code === 'POR' ||
+    code === 'BRA' ||
+    code === 'MEX' ||
+    code === 'COL' ||
+    code === 'CHI' ||
+    code === 'URU' ||
+    code === 'PER' ||
+    code === 'ECU' ||
+    code === 'JPN' ||
+    code === 'KOR'
+      ? 8
+      : 10;
+
+  let ultrasAllocationAllowed = false;
+  let ultrasMaxPct = 20;
+  let ultrasDefaultPct = 12;
+
+  if (HIGH_CAP_ULTRAS_COUNTRIES.has(code)) {
+    ultrasAllocationAllowed = true;
+    ultrasMaxPct = 30;
+    ultrasDefaultPct = 18;
+  } else if (STANDARD_CAP_ULTRAS_COUNTRIES.has(code)) {
+    ultrasAllocationAllowed = true;
+    ultrasMaxPct = 25;
+    ultrasDefaultPct = 15;
+  } else if (MODERATE_CAP_ULTRAS_COUNTRIES.has(code)) {
+    ultrasAllocationAllowed = true;
+    ultrasMaxPct = 20;
+    ultrasDefaultPct = 12;
+  }
+
+  const awayCultureNote = !awaySectionAllowed
+    ? code === 'ARG'
+      ? 'Domestic away allocations are restricted in Argentina.'
+      : 'Continental league format does not use segregated 5%–15% away blocks.'
+    : 'Dictate how much of the bowl goes to visiting supporters (5%–15%).';
+
+  const ultrasCultureNote = !ultrasAllocationAllowed
+    ? code === 'ENG' || code === 'WAL'
+      ? 'Traditional British all-seater / singing-end culture (no continental ultras terrace scaler).'
+      : 'Continental ultras end allocation is not applicable in this country.'
+    : `Scale the dedicated Home Curva ultras block up to ${ultrasMaxPct}% of capacity.`;
+
+  return {
+    country: code,
+    awaySectionAllowed,
+    awayMinPct: 5,
+    awayMaxPct: 15,
+    awayDefaultPct,
+    ultrasAllocationAllowed,
+    ultrasMinPct: 5,
+    ultrasMaxPct,
+    ultrasDefaultPct,
+    awayCultureNote,
+    ultrasCultureNote,
+  };
+}
+
+export function resolveAwaySectionAllocationPct(
+  explicitPct: number | undefined | null,
+  country?: string | null
+): number {
+  const policy = getStadiumFanAllocationPolicy(country);
+  if (!policy.awaySectionAllowed) return policy.awayDefaultPct;
+  if (typeof explicitPct !== 'number' || !Number.isFinite(explicitPct)) {
+    return policy.awayDefaultPct;
+  }
+  return Math.max(policy.awayMinPct, Math.min(policy.awayMaxPct, Math.round(explicitPct)));
+}
+
+export function resolveUltrasSectionAllocationPct(
+  explicitPct: number | undefined | null,
+  country?: string | null
+): number {
+  const policy = getStadiumFanAllocationPolicy(country);
+  if (!policy.ultrasAllocationAllowed) return policy.ultrasDefaultPct;
+  if (typeof explicitPct !== 'number' || !Number.isFinite(explicitPct)) {
+    return policy.ultrasDefaultPct;
+  }
+  return Math.max(policy.ultrasMinPct, Math.min(policy.ultrasMaxPct, Math.round(explicitPct)));
+}
+
+export interface AwaySectionGeometryScale {
+  /** Normalized 0..1 slider fraction across 5%..15% */
+  norm: number;
+  /** Rectangular North stand cf threshold where AwayEnd begins (0.87 at 5% .. 0.80 at 10% .. 0.70 at 15%) */
+  sidelineStartCf: number;
+  /** Oval bowl away-sector half cosine width (0.13 at 5% .. 0.21 at 10% .. 0.29 at 15%) */
+  ovalHalfCos: number;
+  /** Oval bowl sinT ceiling for away sector (-0.58 at 5% .. -0.50 at 10% .. -0.36 at 15%) */
+  ovalSinLimit: number;
+  /** Front-rail away banner width multiplier (0.72..1.30) */
+  bannerWidthMult: number;
+  /** Away curva span multiplier (0.78..1.24) */
+  spanMult: number;
+}
+
+export function computeAwaySectionGeometryScale(
+  awayPct?: number | null
+): AwaySectionGeometryScale {
+  const pct =
+    typeof awayPct === 'number' && Number.isFinite(awayPct)
+      ? Math.max(5, Math.min(15, awayPct))
+      : 10;
+  const norm = (pct - 5) / 10;
+  const sidelineStartCf =
+    pct <= 10
+      ? 0.87 - ((pct - 5) / 5) * 0.07
+      : 0.80 - ((pct - 10) / 5) * 0.10;
+  const ovalHalfCos = 0.13 + norm * 0.16;
+  const ovalSinLimit = pct <= 10 ? -0.58 + ((pct - 5) / 5) * 0.08 : -0.50 + ((pct - 10) / 5) * 0.14;
+  const bannerWidthMult = Number((0.72 + norm * 0.58).toFixed(3));
+  const spanMult = Number((0.78 + norm * 0.46).toFixed(3));
+  return {
+    norm,
+    sidelineStartCf: Number(sidelineStartCf.toFixed(4)),
+    ovalHalfCos: Number(ovalHalfCos.toFixed(4)),
+    ovalSinLimit: Number(ovalSinLimit.toFixed(4)),
+    bannerWidthMult,
+    spanMult,
+  };
+}
+
+export interface UltrasAllocationScaleMultiplier {
+  spanMult: number;
+  depthMult: number;
+  propMult: number;
+  isMaxWall: boolean;
+}
+
+export function computeUltrasAllocationScaleMultiplier(
+  ultrasPct?: number | null,
+  country?: string | null
+): UltrasAllocationScaleMultiplier {
+  if (typeof ultrasPct !== 'number' || !Number.isFinite(ultrasPct)) {
+    return { spanMult: 1, depthMult: 1, propMult: 1, isMaxWall: false };
+  }
+  const policy = getStadiumFanAllocationPolicy(country);
+  if (!policy.ultrasAllocationAllowed) {
+    return { spanMult: 1, depthMult: 1, propMult: 1, isMaxWall: false };
+  }
+  const clamped = Math.max(policy.ultrasMinPct, Math.min(policy.ultrasMaxPct, ultrasPct));
+  const range = Math.max(1, policy.ultrasMaxPct - policy.ultrasMinPct);
+  const norm = (clamped - policy.ultrasMinPct) / range;
+  const defNorm = (policy.ultrasDefaultPct - policy.ultrasMinPct) / range;
+
+  let spanMult: number;
+  let depthMult: number;
+  let propMult: number;
+  if (norm <= defNorm) {
+    const t = defNorm > 0 ? norm / defNorm : 1;
+    spanMult = 0.40 + t * 0.60;
+    depthMult = 0.50 + t * 0.50;
+    propMult = 0.45 + t * 0.55;
+  } else {
+    const t = 1 - defNorm > 0 ? (norm - defNorm) / (1 - defNorm) : 0;
+    spanMult = 1.0 + t * 0.48;
+    depthMult = 1.0 + t * 0.36;
+    propMult = 1.0 + t * 0.35;
+  }
+  return {
+    spanMult: Number(spanMult.toFixed(3)),
+    depthMult: Number(depthMult.toFixed(3)),
+    propMult: Number(propMult.toFixed(3)),
+    isMaxWall: norm >= 0.88,
+  };
+}
+
+export function describeAwayAllocationEffect(awayPct: number): {
+  badge: string;
+  effectText: string;
+} {
+  if (awayPct <= 6) {
+    return {
+      badge: 'Tight Cage',
+      effectText: 'Max home-crowd share · minimal visiting support',
+    };
+  }
+  if (awayPct >= 13) {
+    return {
+      badge: 'Expanded End',
+      effectText: 'Electric derby noise · higher visiting ticket demand',
+    };
+  }
+  return {
+    badge: 'League Standard',
+    effectText: 'Balanced home advantage & visiting-fan allocation',
+  };
+}
+
+export function describeUltrasAllocationEffect(
+  ultrasPct: number,
+  maxPct: number
+): {
+  badge: string;
+  effectText: string;
+} {
+  const ratio = maxPct > 5 ? (ultrasPct - 5) / (maxPct - 5) : 0.5;
+  if (ratio <= 0.25) {
+    return {
+      badge: 'Compact Core',
+      effectText: 'More premium seated blocks · quieter home end',
+    };
+  }
+  if (ratio >= 0.8) {
+    return {
+      badge: 'Full Wall',
+      effectText: 'Peak home-end roar, flags & banners · lower seat yield',
+    };
+  }
+  return {
+    badge: 'Balanced Curva',
+    effectText: 'Authentic home atmosphere without crowding out seated fans',
+  };
+}
+
 

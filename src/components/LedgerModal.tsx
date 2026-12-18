@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { GameState } from '../types';
 import { getLeagueInfo, formatMoney, calculateClubFinancials, getCreditLimit, isReserveClub, getLuxuryTaxThresholds } from '../data/gameConstants';
 import { evaluateClubFinancialHealth } from '../engine/financialHealthEngine';
+import { getRegion } from '../utils/regionHelpers';
 import { t as translate } from '../data/translations';
 
 const EUROPEAN_PRIZE_COUNTRIES = new Set([
@@ -69,6 +70,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
   const debtInterestRatePct = (fin as any).debtInterestRatePct || 10;
   const overdraftTierLabel = (fin as any).overdraftTierLabel || 'Standard Overdraft';
   const squadCostRatioPct = scrInfo.scrPct;
+  const clubConfed = getRegion(clubCountry);
   const squadCostBand =
     scrInfo.status === 'breach'
       ? { label: `Breach (Limit ${scrInfo.limitPct}%)`, tone: 'text-rose-700' }
@@ -76,7 +78,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
       ? { label: `Watchlist (Limit ${scrInfo.limitPct}%)`, tone: 'text-amber-800' }
       : squadCostRatioPct <= 55
       ? { label: 'Lean Payroll', tone: 'text-emerald-700' }
-      : { label: `${state.euroStatus ? 'UEFA' : 'Domestic'} Compliant`, tone: 'text-sky-700' };
+      : { label: `${state.euroStatus ? clubConfed : 'Domestic'} Compliant`, tone: 'text-sky-700' };
   const finHealth = evaluateClubFinancialHealth({
     budget: currentBudget,
     creditLimit,
@@ -176,7 +178,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               <div className="mt-1.5 space-y-1" data-testid="ledger-squad-cost-ratio">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold tabular-nums">
                   <span className="opacity-75">
-                    {state.euroStatus ? 'UEFA SCR (70% Cap):' : 'Domestic SCR (85% Cap):'}
+                    {state.euroStatus ? `${clubConfed} SCR (70% Cap):` : 'Domestic SCR (85% Cap):'}
                   </span>
                   <span className={squadCostBand.tone}>
                     {squadCostRatioPct}% · {squadCostBand.label}

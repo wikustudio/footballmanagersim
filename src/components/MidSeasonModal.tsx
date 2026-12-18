@@ -224,10 +224,10 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
     const euroKey = activeEuro === 'EL' ? 'el' : activeEuro === 'ECL' ? 'ecl' : 'cl';
     if (activeEuro === 'EL') {
       contName = contCupNames.el;
-      catName = t(lang, 'Continental League', 'Europa League');
+      catName = t(lang, 'Continental Cup', 'Europa League');
     } else if (activeEuro === 'ECL') {
       contName = contCupNames.ecl;
-      catName = t(lang, 'Conference Cup', 'Conference League');
+      catName = t(lang, 'Continental Challenge', 'Conference League');
     }
     const cupInfo = getCupStatusInfo(euroKey);
     compList.push({

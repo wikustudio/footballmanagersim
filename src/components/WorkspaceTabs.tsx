@@ -61,6 +61,7 @@ import { ClubLogo } from './ClubLogo';
 import { NamingRightsOffer } from '../engine/liveSimVisualEngine';
 import { getStadiumOptions } from './StadiumModal';
 import { CompetitionLogo } from './CompetitionLogo';
+import { getRegion } from '../utils/regionHelpers';
 import {
   buildSeasonSnapshotOptions,
   resolveSeasonSnapshotView,
@@ -152,6 +153,8 @@ interface WorkspaceTabsProps {
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
   onSelectStadiumSeatPattern?: (pattern: StadiumSeatPattern) => void;
   onToggleUltrasStandingSection?: (enabled: boolean) => void;
+  onSelectAwaySectionAllocation?: (pct: number) => void;
+  onSelectUltrasSectionAllocation?: (pct: number) => void;
   onSelectStadiumPolicy: (policy: StadiumPolicy) => void;
   onToggleVipHospitality?: () => void;
   onOpenNamingRights: () => void;
@@ -228,6 +231,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onSelectStadiumColor,
   onSelectStadiumSeatPattern,
   onToggleUltrasStandingSection,
+  onSelectAwaySectionAllocation,
+  onSelectUltrasSectionAllocation,
   onSelectStadiumPolicy,
   onToggleVipHospitality,
   onOpenNamingRights,
@@ -299,9 +304,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     state.pendingSeasonState?.schedule ||
     [];
   const activeSchedule =
-    inlineSim.schedule.length > 0
+    inlineSim.active && inlineSim.schedule.length > 0
       ? inlineSim.schedule
-      : pendingSchedule;
+      : pendingSchedule.length > 0
+      ? pendingSchedule
+      : inlineSim.schedule;
   const totalMds = inlineSim.active
     ? inlineSim.totalMatchdays
     : state.pendingSeasonState?.totalMatchdays || inlineSim.totalMatchdays || 34;
@@ -1246,6 +1253,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     stadiumSecondaryColor={state.stadiumSecondaryColor}
                     stadiumSeatPattern={state.stadiumSeatPattern}
                     ultrasStandingSection={state.ultrasStandingSection}
+                    awaySectionAllocationPct={state.awaySectionAllocationPct}
+                    ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                     stadiumPolicy={state.stadiumPolicy || 'balanced'}
                     vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
                     activeRareStadiumEvent={state.activeRareStadiumEvent}
@@ -1871,7 +1880,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                               : 'text-emerald-700 font-bold'
                           }
                         >
-                          {state.euroStatus ? 'UEFA' : 'Dom.'} SCR {financials.scr.scrPct}%/{financials.scr.limitPct}%
+                          {state.euroStatus ? getRegion(state.club.country || 'GER') : 'Dom.'} SCR {financials.scr.scrPct}%/{financials.scr.limitPct}%
                         </span>
                       ) : (
                         <>Academy L{acadLvl} &amp; Medical L{medLvl}</>
@@ -2409,7 +2418,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-1.5 mb-3">
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mb-3">
                       <div className="editorial-well p-2 min-w-0">
                         <div className="text-[10px] text-[#6B7280] truncate">Synergy</div>
                         <div
@@ -2420,16 +2429,16 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                           {coach ? (synergyActive ? 'Aligned' : 'Standard') : 'None'}
                         </div>
                       </div>
-                      <div className="editorial-well p-2 min-w-0">
-                        <div className="text-[10px] text-[#6B7280] truncate">Specialty</div>
-                        <div className="text-[11px] font-extrabold text-[#18191F] mt-0.5 truncate" title={coach?.strength || 'General'}>
-                          {coach?.strength || 'General'}
-                        </div>
-                      </div>
-                      <div className="editorial-well p-2 min-w-0">
+                      <div className="editorial-well p-2 min-w-0 sm:order-3">
                         <div className="text-[10px] text-[#6B7280] truncate">Salary</div>
                         <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
                           {coach ? `${formatMoney(coach.cost)}/y` : '—'}
+                        </div>
+                      </div>
+                      <div className="editorial-well p-2 min-w-0 col-span-2 sm:col-span-1 sm:order-2">
+                        <div className="text-[10px] text-[#6B7280] truncate">Specialty</div>
+                        <div className="text-[11px] font-extrabold text-[#18191F] mt-0.5 truncate" title={coach?.strength || 'General'}>
+                          {coach?.strength || 'General'}
                         </div>
                       </div>
                     </div>
@@ -2866,6 +2875,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 stadiumSecondaryColor={state.stadiumSecondaryColor}
                 stadiumSeatPattern={state.stadiumSeatPattern}
                 ultrasStandingSection={state.ultrasStandingSection}
+                awaySectionAllocationPct={state.awaySectionAllocationPct}
+                ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                 stadiumPolicy={selectedPolicy}
                 vipHospitalityActive={vipSuitesShown}
                 attendance={0}
@@ -2896,6 +2907,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 stadiumSecondaryColor={state.stadiumSecondaryColor}
                 stadiumSeatPattern={state.stadiumSeatPattern}
                 ultrasStandingSection={state.ultrasStandingSection}
+                awaySectionAllocationPct={state.awaySectionAllocationPct}
+                ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                 infraPreviewCap={infraPreviewCap}
                 pendingRemodelStyle={pendingRemodelStyle}
                 pendingRemodelBlueprintId={pendingRemodelBlueprintId}
@@ -2907,6 +2920,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 onSelectStadiumColor={onSelectStadiumColor}
                 onSelectStadiumSeatPattern={onSelectStadiumSeatPattern}
                 onToggleUltrasStandingSection={onToggleUltrasStandingSection}
+                onSelectAwaySectionAllocation={onSelectAwaySectionAllocation}
+                onSelectUltrasSectionAllocation={onSelectUltrasSectionAllocation}
                 onChangePreviewCap={setInfraPreviewCap}
                 onChangePendingRemodel={setPendingRemodelStyle}
                 onChangePendingBlueprint={setPendingRemodelBlueprintId}

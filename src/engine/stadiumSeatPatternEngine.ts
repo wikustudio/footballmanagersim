@@ -154,6 +154,23 @@ export function resolveUltrasStandingPreference(
   return shouldDefaultUltrasStanding(country);
 }
 
+export {
+  NO_AWAY_ALLOCATION_COUNTRIES,
+  HIGH_CAP_ULTRAS_COUNTRIES,
+  STANDARD_CAP_ULTRAS_COUNTRIES,
+  MODERATE_CAP_ULTRAS_COUNTRIES,
+  type StadiumFanAllocationPolicy,
+  type AwaySectionGeometryScale,
+  type UltrasAllocationScaleMultiplier,
+  getStadiumFanAllocationPolicy,
+  resolveAwaySectionAllocationPct,
+  resolveUltrasSectionAllocationPct,
+  computeAwaySectionGeometryScale,
+  computeUltrasAllocationScaleMultiplier,
+  describeAwayAllocationEffect,
+  describeUltrasAllocationEffect,
+} from './clubCurvaScale';
+
 interface RgbTuple {
   r: number;
   g: number;

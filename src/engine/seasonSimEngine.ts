@@ -1492,7 +1492,7 @@ export function calculateProbabilisticSeason(
 
     const shScores = buildExactFootballScorelines(shOutcomesPool, shGf, shGa);
 
-    let rPts = lockedFirstHalf[16].runningPts;
+    let rPts = fhWins * 3 + fhDraws;
     let rW = fhWins;
     let rD = fhDraws;
     let rL = fhLosses;
@@ -1813,7 +1813,7 @@ export function calculateProbabilisticSeason(
   };
 
   // Single Source of Truth: stamp exact real-table runningPos/runningPosition for MD 1..34
-  const synced = syncScheduleRunningPositions({
+  let synced = syncScheduleRunningPositions({
     year,
     country: clubCountry,
     tier: seasonLeague,
@@ -1826,11 +1826,36 @@ export function calculateProbabilisticSeason(
     isModActive,
   });
 
+  // Reconcile draftPending.pos/approxPos with the true MD 34 table rank (critical when locked
+  // 1st-half peer records cap how many points chasing peers can reach in the 2nd half)
+  const syncedFinalPos =
+    synced.schedule[synced.schedule.length - 1]?.runningPos ?? draftPending.pos;
+  if (syncedFinalPos !== draftPending.pos) {
+    draftPending.pos = syncedFinalPos;
+    draftPending.approxPos = syncedFinalPos;
+    synced = syncScheduleRunningPositions({
+      year,
+      country: clubCountry,
+      tier: seasonLeague,
+      totalMatchdays: 34,
+      userClub: state.club,
+      peers: divisionOpponents,
+      pendingSeasonState: draftPending,
+      rivalClub: state.currentRival,
+      userPointsDeducted: predictedDeduction,
+      isModActive,
+    });
+  }
+
   schedule = synced.schedule;
+  const resolvedFinalPos =
+    schedule[schedule.length - 1]?.runningPos ?? draftPending.pos;
   const firstHalfSlice = schedule.slice(0, 17);
 
   return {
     ...draftPending,
+    pos: resolvedFinalPos,
+    approxPos: resolvedFinalPos,
     schedule,
     matchdaySchedule: schedule,
     _meta: {

@@ -619,4 +619,36 @@ describe('clubLiveArenaHelpers', () => {
     expect(arenaSrc).not.toContain('activeSponsors');
     expect(arenaSrc).not.toContain('if (!venue.useClubIdentity) return null;');
   });
+
+  it('themes live commentary feeds to match the active competition broadcast design and wires 50/50 final crowds', () => {
+    const arenaSrc = fs.readFileSync(path.resolve('src/components/ClubLiveMatchArena.tsx'), 'utf8');
+    const feedIdx = arenaSrc.indexOf('commentary-feed');
+    expect(feedIdx).toBeGreaterThan(-1);
+    const feedSection = arenaSrc.slice(Math.max(0, feedIdx - 400), feedIdx + 2400);
+    expect(feedSection).toContain('brand.topBarBgHex');
+    expect(feedSection).toContain('brand.borderHex');
+    expect(feedSection).toContain('brand.topStripeGradient');
+    expect(feedSection).toContain('brand.accentLightHex');
+    expect(feedSection).not.toContain('bg-[#FAF9F6]');
+    expect(feedSection).not.toContain('bg-white border-[#E6E3DC]');
+
+    const wcModalSrc = fs.readFileSync(path.resolve('src/components/InternationalTournamentModal.tsx'), 'utf8');
+    const finalTickerIdx = wcModalSrc.indexOf('Commentary Ticker');
+    expect(finalTickerIdx).toBeGreaterThan(-1);
+    const finalTickerBlock = wcModalSrc.slice(finalTickerIdx, finalTickerIdx + 900);
+    expect(finalTickerBlock).toContain('bg-[#0F172A]');
+    expect(finalTickerBlock).not.toContain('bg-[#FAF9F6]');
+
+    const bowlSrc = fs.readFileSync(path.resolve('src/components/StadiumBowl3D.tsx'), 'utf8');
+    const webglSrc = fs.readFileSync(path.resolve('src/components/StadiumWebGL3D.tsx'), 'utf8');
+    const builderSrc = fs.readFileSync(path.resolve('src/engine/stadiumWebGLBuilder.ts'), 'utf8');
+    const ddSrc = fs.readFileSync(path.resolve('src/components/DecisionDayModal.tsx'), 'utf8');
+
+    expect(bowlSrc).toContain('isNeutralFinalSplit');
+    expect(bowlSrc).toContain("data-crowd-split={isNeutralFinalSplit ? '50-50' : 'home-away'}");
+    expect(webglSrc).toContain("'data-crowd-split'");
+    expect(builderSrc).toContain('isNeutralClubFinal');
+    expect(ddSrc).toContain('isSingleLegPlayoffFinal');
+  });
 });
+
