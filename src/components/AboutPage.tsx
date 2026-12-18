@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Club, Language } from '../types';
 import { ALL_CLUBS } from '../data/clubsData';
 import { DatabaseModal } from './DatabaseModal';
+import { SEO_FAQ_ITEMS } from '../utils/seoMetadata';
 
 interface AboutPageProps {
   clubsDb?: Club[];
@@ -20,7 +21,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 }) => {
   const [showDbModal, setShowDbModal] = useState(false);
   const [activeSection, setActiveSection] = useState<
-    'all' | 'updates' | 'basics' | 'tactics' | 'economy' | 'regulations'
+    'all' | 'roadmap' | 'updates' | 'basics' | 'tactics' | 'economy' | 'regulations'
   >('all');
   const isDe = lang === 'de';
 
@@ -45,6 +46,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
   const filterTabs = [
     { id: 'all', label: 'All Topics' },
+    { id: 'roadmap', label: '2027 Roadmap' },
     { id: 'updates', label: 'Patch Notes' },
     { id: 'basics', label: 'Career & Basics' },
     { id: 'tactics', label: 'Tactics & Match Engine' },
@@ -100,12 +102,12 @@ export const AboutPage: React.FC<AboutPageProps> = ({
       </div>
 
       {/* Progressive Disclosure Filter Bar */}
-      <div className="flex items-center gap-1.5 overflow-x-auto custom-scrollbar pb-3 mb-8 sm:mb-10 sm:justify-center">
+      <div className="flex items-center gap-1.5 overflow-x-auto sm:overflow-visible sm:flex-wrap sm:justify-center custom-scrollbar pb-3 mb-8 sm:mb-10">
         {filterTabs.map((tab) => (
           <button
             key={tab.id}
             onClick={() => setActiveSection(tab.id as any)}
-            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-all cursor-pointer shrink-0 ${
               activeSection === tab.id
                 ? 'bg-[#18191F] text-white shadow-xs'
                 : 'bg-white text-[#4B5563] hover:text-[#18191F] hover:bg-[#EFECE4] border border-[#E6E3DC]'
@@ -118,6 +120,175 @@ export const AboutPage: React.FC<AboutPageProps> = ({
 
       {/* Main Bento Grid */}
       <div className="space-y-6">
+        {/* Game Overview Section (Moved from Homepage for Focused Landing & Deep About Context) */}
+        {(activeSection === 'all' || activeSection === 'basics') && (
+          <section
+            aria-label="About Football Manager Sim"
+            className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm"
+            data-testid="about-overview-section"
+          >
+            <div className="mb-5">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-sky-700 mb-1">
+                Overview
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight">
+                A Complete Free Browser Football Manager
+              </h2>
+              <p className="text-xs sm:text-sm text-[#4B5563] mt-1.5 max-w-2xl leading-relaxed">
+                Built for fast sessions and multi-decade Road to Glory saves on desktop, Chromebook, and mobile—no installs, paywalls, or logins.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5">
+                <h3 className="text-sm font-extrabold text-[#18191F] mb-1.5">
+                  1,206 Clubs Across 21 Nations &amp; 67 Divisions
+                </h3>
+                <p className="text-xs text-[#4B5563] leading-relaxed">
+                  Climb authentic promotion and relegation pyramids in Germany (11 tiers), England (7 tiers), Spain, Italy, Portugal, France, the USA, Brazil, Argentina, Japan, Turkey, and Scotland.
+                </p>
+              </article>
+
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5">
+                <h3 className="text-sm font-extrabold text-[#18191F] mb-1.5">
+                  325 Iconic 3D Stadiums &amp; Live Match Engine
+                </h3>
+                <p className="text-xs text-[#4B5563] leading-relaxed">
+                  Watch matchdays unfold in real-time 3D WebGL venues with day/night floodlights, weather, ultras and away fan allocations, custom stadium expansions, and Decision Day title showdowns.
+                </p>
+              </article>
+
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5">
+                <h3 className="text-sm font-extrabold text-[#18191F] mb-1.5">
+                  Tactics, Transfers, Youth Academy &amp; Finances
+                </h3>
+                <p className="text-xs text-[#4B5563] leading-relaxed">
+                  Master tactical philosophies, hire head coaches, negotiate signings, graduate U19 wonderkids, pitch sponsors, manage club debt or launch an IPO while keeping the board confident.
+                </p>
+              </article>
+
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5">
+                <h3 className="text-sm font-extrabold text-[#18191F] mb-1.5">
+                  Domestic Cups, Continental Glory &amp; World Cup
+                </h3>
+                <p className="text-xs text-[#4B5563] leading-relaxed">
+                  Chase national cups, Supercups, European and global continental crowns, and international World Cup glory across 35-season dynasties, Endless Mode, or historical eras from 1950 to 2026.
+                </p>
+              </article>
+            </div>
+          </section>
+        )}
+
+        {/* 2027 Roadmap Bento Box */}
+        {(activeSection === 'all' || activeSection === 'roadmap' || activeSection === 'updates') && (
+          <section
+            aria-label="2027 Roadmap"
+            className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden"
+            data-testid="about-roadmap-2027"
+          >
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-widest text-emerald-700 mb-1">
+                  Roadmap 2027
+                </div>
+                <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight leading-snug">
+                  African Leagues &amp; Continental Expansion
+                </h2>
+              </div>
+              <span className="shrink-0 whitespace-nowrap text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full font-bold flex items-center gap-1.5">
+                <i className="fa-solid fa-earth-africa text-emerald-600" aria-hidden="true"></i>
+                <span>Planned for 2027</span>
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 mb-5">
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center text-sm mb-3 border border-rose-200">
+                    <i className="fa-solid fa-flag" aria-hidden="true"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">Morocco</h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed">
+                    Playable Moroccan divisions featuring fierce Casablanca and Rabat derbies, passionate ultras culture, and iconic North African grounds.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-[#18191F] pt-2.5 mt-3 border-t border-[#E6E3DC]">
+                  Domestic Pyramid &amp; Cup
+                </div>
+              </article>
+
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center text-sm mb-3 border border-emerald-200">
+                    <i className="fa-solid fa-shield-halved" aria-hidden="true"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">Algeria</h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed">
+                    Playable Algerian league tiers bringing historic Maghreb clubs, electric stadium atmospheres, and dramatic title races.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-[#18191F] pt-2.5 mt-3 border-t border-[#E6E3DC]">
+                  Domestic Pyramid &amp; Cup
+                </div>
+              </article>
+
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-700 flex items-center justify-center text-sm mb-3 border border-amber-200">
+                    <i className="fa-solid fa-sun" aria-hidden="true"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">South Africa</h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed">
+                    Playable South African football pyramid with landmark championship venues, Soweto derby nights, and youth talent pipelines.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-[#18191F] pt-2.5 mt-3 border-t border-[#E6E3DC]">
+                  Domestic Pyramid &amp; Cup
+                </div>
+              </article>
+
+              <article className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4.5 flex flex-col justify-between">
+                <div>
+                  <div className="w-9 h-9 rounded-xl bg-sky-50 text-sky-700 flex items-center justify-center text-sm mb-3 border border-sky-200">
+                    <i className="fa-solid fa-trophy" aria-hidden="true"></i>
+                  </div>
+                  <h3 className="text-sm font-bold text-[#18191F] mb-1.5">
+                    African Champions League
+                  </h3>
+                  <p className="text-xs text-[#4B5563] leading-relaxed">
+                    Continental knockout and group-stage tournament uniting Africa&apos;s top clubs in pursuit of continental silverware and global prestige.
+                  </p>
+                </div>
+                <div className="text-[11px] font-bold text-[#18191F] pt-2.5 mt-3 border-t border-[#E6E3DC]">
+                  Continental Competition
+                </div>
+              </article>
+            </div>
+
+            {/* Community Involvement Callout */}
+            <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-[#18191F]">
+                  Want to get involved?
+                </div>
+                <p className="text-xs text-[#4B5563] mt-0.5 leading-relaxed">
+                  Leave comments, club requests, and feedback on Reddit to help shape the 2027 Roadmap.
+                </p>
+              </div>
+              <a
+                href="https://www.reddit.com/r/FootballManagerSim/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-xs font-bold transition active:scale-95 whitespace-nowrap"
+              >
+                <i className="fa-brands fa-reddit text-[#FF6B35] text-sm" aria-hidden="true"></i>
+                <span>Comment on Reddit</span>
+                <i className="fa-solid fa-arrow-up-right-from-square text-[10px] opacity-75" aria-hidden="true"></i>
+              </a>
+            </div>
+          </section>
+        )}
+
         {/* v3.5 Spotlight Bento Box */}
         {(activeSection === 'all' || activeSection === 'updates') && (
           <div className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm relative overflow-hidden" data-testid="about-v35-spotlight">
@@ -1731,6 +1902,40 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               <span className="text-xl sm:text-2xl font-black text-[#18191F] tabular-nums">~584.500</span>
             </div>
           </div>
+        )}
+
+        {/* Frequently Asked Questions (Integrated from Homepage) */}
+        {(activeSection === 'all' || activeSection === 'basics' || activeSection === 'roadmap') && (
+          <section
+            aria-label="Frequently Asked Questions"
+            className="bg-white border border-[#E6E3DC] rounded-[28px] p-6 sm:p-8 shadow-sm"
+            data-testid="about-faq-section"
+          >
+            <div className="mb-4">
+              <div className="text-[10px] font-bold uppercase tracking-widest text-sky-700 mb-1">
+                Quick Answers
+              </div>
+              <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight">
+                Frequently Asked Questions
+              </h2>
+            </div>
+            <div className="divide-y divide-[#EAE7E0]">
+              {SEO_FAQ_ITEMS.map((item) => (
+                <details key={item.question} className="group py-3 first:pt-0 last:pb-0">
+                  <summary className="list-none flex items-center justify-between gap-3 cursor-pointer text-xs sm:text-sm font-bold text-[#18191F] select-none">
+                    <span>{item.question}</span>
+                    <i
+                      className="fa-solid fa-chevron-down text-[11px] text-[#6B6A64] transition-transform duration-150 group-open:rotate-180 shrink-0"
+                      aria-hidden="true"
+                    />
+                  </summary>
+                  <p className="mt-2 text-xs sm:text-[13px] text-[#4B5563] leading-relaxed pr-4">
+                    {item.answer}
+                  </p>
+                </details>
+              ))}
+            </div>
+          </section>
         )}
       </div>
 

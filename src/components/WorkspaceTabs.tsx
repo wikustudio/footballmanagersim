@@ -75,6 +75,13 @@ import {
   isFixtureAgainstRival,
 } from '../engine/rivalryEngine';
 import { getCountryFanCulture } from '../engine/fanCultureEngine';
+import {
+  describeAwayAllocationEffect,
+  describeUltrasAllocationEffect,
+  getStadiumFanAllocationPolicy,
+  resolveAwaySectionAllocationPct,
+  resolveUltrasSectionAllocationPct,
+} from '../engine/clubCurvaScale';
 import { getRareStadiumEventOvrModifier } from '../engine/rareStadiumEventEngine';
 import {
   computeStandingsZoneMap,
@@ -2568,6 +2575,28 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         : 'balanced';
     const activePolicyInfo = policyChoices.find((p) => p.id === selectedPolicy) || policyChoices[0];
     const vipSuitesShown = Boolean(state.vipHospitality || selectedPolicy === 'commercial');
+    const fanAllocPolicy = getStadiumFanAllocationPolicy(state.club.country);
+    const effectiveVenueCap = infraPreviewCap ?? maxAtt;
+    const activeAwayAllocPct = resolveAwaySectionAllocationPct(
+      state.awaySectionAllocationPct,
+      state.club.country
+    );
+    const activeUltrasAllocPct = resolveUltrasSectionAllocationPct(
+      state.ultrasSectionAllocationPct,
+      state.club.country
+    );
+    const awayAllocSeats = Math.round((effectiveVenueCap * activeAwayAllocPct) / 100);
+    const ultrasAllocSeats = Math.round((effectiveVenueCap * activeUltrasAllocPct) / 100);
+    const awayAllocMeta = describeAwayAllocationEffect(activeAwayAllocPct);
+    const ultrasAllocMeta = describeUltrasAllocationEffect(
+      activeUltrasAllocPct,
+      fanAllocPolicy.ultrasMaxPct
+    );
+    const awayPctForBar = fanAllocPolicy.awaySectionAllowed ? activeAwayAllocPct : 0;
+    const ultrasPctForBar = fanAllocPolicy.ultrasAllocationAllowed ? activeUltrasAllocPct : 0;
+    const homeSeatedPctForBar = Math.max(0, 100 - awayPctForBar - ultrasPctForBar);
+    const hasFanSectionScalers =
+      fanAllocPolicy.awaySectionAllowed || fanAllocPolicy.ultrasAllocationAllowed;
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="infrastructure-grid">
@@ -2650,32 +2679,33 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
           </div>
 
-          {/* Fan Strategy (Exact 4 Options + Visualized in 3D Live Stadium) */}
-          <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none lg:flex-1 flex flex-col justify-between" data-testid="fan-strategy-card">
+          {/* Fan Strategy & Country-Authentic Fan Section Scaling */}
+          <div
+            className="editorial-card p-4 sm:p-5 order-3 lg:order-none lg:flex-1 flex flex-col gap-3.5"
+            data-testid="fan-strategy-card"
+          >
             <div>
               <div className="flex items-center justify-between gap-2 mb-1">
                 <h3 className="text-xs font-extrabold text-[#18191F]">Fan Strategy</h3>
-                <div className="flex items-center gap-1 flex-wrap justify-end">
-                  <span className="px-2 py-0.5 rounded-full bg-[#F6F5F1] border border-[#E6E3DC] text-[10px] font-extrabold text-[#18191F]">
-                    {activePolicyInfo.badge}
-                  </span>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end text-[10px] font-extrabold">
+                  <span className="text-[#18191F]">{activePolicyInfo.badge}</span>
                   {vipSuitesShown && selectedPolicy !== 'commercial' && (
                     <span
                       data-testid="fan-strategy-vip-combo-badge"
-                      className="px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-[10px] font-extrabold text-amber-800"
+                      className="text-amber-700"
                     >
-                      + VIP Suites (+18% Cash)
+                      · + VIP Suites (+18% Cash)
                     </span>
                   )}
                 </div>
               </div>
-              <p className="text-[11px] text-[#6B7280] mb-2.5">
-                Each choice shapes supporter atmosphere, club events &amp; visually appears in the 3D live stadium.
+              <p className="text-[11px] text-[#6B7280]">
+                Shapes supporter atmosphere, club events &amp; matchday visuals in the 3D stadium.
               </p>
               {state.activeRareStadiumEvent && (
                 <div
                   data-testid="fan-strategy-rare-event-alert"
-                  className={`mb-2.5 p-2.5 rounded-xl border text-[11px] leading-snug ${
+                  className={`mt-2.5 p-2.5 rounded-xl border text-[11px] leading-snug ${
                     state.activeRareStadiumEvent.tone === 'legend'
                       ? 'bg-amber-50 border-amber-300 text-amber-950'
                       : state.activeRareStadiumEvent.tone === 'vip'
@@ -2693,7 +2723,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 </div>
               )}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-stretch flex-1">
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 items-stretch">
               {policyChoices.map((pol) => {
                 const active = selectedPolicy === pol.id;
                 return (
@@ -2702,33 +2733,217 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     type="button"
                     data-testid={`fan-strategy-${pol.id}`}
                     onClick={() => onSelectStadiumPolicy(pol.id)}
-                    className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-start h-full ${
+                    className={`p-3 rounded-2xl border text-left transition cursor-pointer flex flex-col justify-start ${
                       active
                         ? 'bg-[#18191F] text-white border-[#18191F] shadow-xs'
                         : 'bg-[#F6F5F1] text-[#18191F] border-[#E6E3DC] hover:border-[#18191F]'
                     }`}
                   >
-                    <div>
-                      <div className="text-xs font-extrabold leading-tight">{pol.title}</div>
-                      <div
-                        className={`inline-block text-[10px] font-extrabold mt-0.5 ${
-                          active ? 'text-amber-300' : 'text-emerald-700'
-                        }`}
-                      >
-                        {pol.badge}
-                      </div>
-                      <p
-                        className={`text-[10px] mt-1 leading-snug ${
-                          active ? 'text-zinc-300' : 'text-[#6B7280]'
-                        }`}
-                      >
-                        {pol.desc}
-                      </p>
+                    <div className="text-xs font-extrabold leading-tight">{pol.title}</div>
+                    <div
+                      className={`text-[10px] font-extrabold mt-0.5 ${
+                        active ? 'text-amber-300' : 'text-emerald-700'
+                      }`}
+                    >
+                      {pol.badge}
                     </div>
+                    <p
+                      className={`text-[10px] mt-1 leading-snug ${
+                        active ? 'text-zinc-300' : 'text-[#6B7280]'
+                      }`}
+                    >
+                      {pol.desc}
+                    </p>
                   </button>
                 );
               })}
             </div>
+
+            {/* Integrated Fan Section Scaling (Away 5%-15% & Country-Applicable Ultras Curva) */}
+            {hasFanSectionScalers && (
+              <div
+                className="border-t border-[#EAE7E0] pt-3.5 space-y-3"
+                data-testid="infra-fan-allocations-grid"
+              >
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <h4 className="text-xs font-extrabold text-[#18191F]">Fan Section Scaling</h4>
+                    <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums truncate">
+                      <span>Home {homeSeatedPctForBar}%</span>
+                      {fanAllocPolicy.ultrasAllocationAllowed && (
+                        <span> · Ultras {activeUltrasAllocPct}%</span>
+                      )}
+                      {fanAllocPolicy.awaySectionAllowed && (
+                        <span> · Away {activeAwayAllocPct}%</span>
+                      )}
+                    </div>
+                  </div>
+                  <div
+                    className="h-1.5 w-full rounded-full bg-[#EAE7E0] overflow-hidden flex"
+                    aria-hidden="true"
+                  >
+                    <div
+                      className="h-full bg-[#CBC6BA] transition-all duration-150"
+                      style={{ width: `${homeSeatedPctForBar}%` }}
+                    />
+                    {fanAllocPolicy.ultrasAllocationAllowed && (
+                      <div
+                        className="h-full bg-[#18191F] transition-all duration-150"
+                        style={{ width: `${ultrasPctForBar}%` }}
+                      />
+                    )}
+                    {fanAllocPolicy.awaySectionAllowed && (
+                      <div
+                        className="h-full bg-sky-600 transition-all duration-150"
+                        style={{ width: `${awayPctForBar}%` }}
+                      />
+                    )}
+                  </div>
+                </div>
+
+                {fanAllocPolicy.awaySectionAllowed && (
+                  <div className="space-y-1.5" data-testid="infra-away-allocation-card">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                        <span className="w-2 h-2 rounded-xs bg-sky-600 shrink-0" aria-hidden="true" />
+                        <span className="text-[11px] font-extrabold text-[#18191F] whitespace-nowrap">
+                          Away Section
+                        </span>
+                        <span className="text-[10px] font-medium text-[#6B7280] whitespace-nowrap">
+                          · {awayAllocMeta.badge}
+                        </span>
+                        {fanAllocPolicy.awayAlwaysStanding && (
+                          <span className="text-[10px] font-semibold text-sky-700 whitespace-nowrap">
+                            · Standing Terrace
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className="text-[11px] font-black text-[#18191F] tabular-nums shrink-0"
+                        data-testid="infra-away-allocation-value"
+                      >
+                        {activeAwayAllocPct}% · ~{formatNum(awayAllocSeats)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums w-5">
+                        {fanAllocPolicy.awayMinPct}%
+                      </span>
+                      <input
+                        type="range"
+                        min={fanAllocPolicy.awayMinPct}
+                        max={fanAllocPolicy.awayMaxPct}
+                        step={1}
+                        value={activeAwayAllocPct}
+                        aria-label="Away Section Allocation percentage"
+                        data-testid="infra-away-allocation-slider"
+                        onChange={(e) => onSelectAwaySectionAllocation?.(Number(e.target.value))}
+                        className="flex-1 h-1.5 accent-[#18191F] cursor-pointer"
+                      />
+                      <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums w-6 text-right">
+                        {fanAllocPolicy.awayMaxPct}%
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0 ml-1">
+                        {[5, 10, 15].map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            data-testid={`infra-away-allocation-preset-${preset}`}
+                            onClick={() => onSelectAwaySectionAllocation?.(preset)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold tabular-nums transition cursor-pointer border whitespace-nowrap ${
+                              activeAwayAllocPct === preset
+                                ? 'bg-[#18191F] border-[#18191F] text-white'
+                                : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] border-[#E6E3DC] text-[#4B5563]'
+                            }`}
+                          >
+                            {preset}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <p className="text-[10px] text-[#6B7280] leading-snug">
+                      {fanAllocPolicy.awayAlwaysStanding
+                        ? `${awayAllocMeta.effectText}. Always safe-standing terracing in this country.`
+                        : awayAllocMeta.effectText}
+                    </p>
+                  </div>
+                )}
+
+                {fanAllocPolicy.ultrasAllocationAllowed && (
+                  <div
+                    className={`space-y-1.5 ${
+                      fanAllocPolicy.awaySectionAllowed ? 'pt-2.5 border-t border-[#F0EDE6]' : ''
+                    }`}
+                    data-testid="infra-ultras-allocation-card"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 min-w-0">
+                        <span className="w-2 h-2 rounded-xs bg-[#18191F] shrink-0" aria-hidden="true" />
+                        <span className="text-[11px] font-extrabold text-[#18191F] whitespace-nowrap">
+                          Ultras Curva
+                        </span>
+                        <span className="text-[10px] font-medium text-[#6B7280] whitespace-nowrap">
+                          · {ultrasAllocMeta.badge}
+                        </span>
+                      </div>
+                      <span
+                        className="text-[11px] font-black text-[#18191F] tabular-nums shrink-0"
+                        data-testid="infra-ultras-allocation-value"
+                      >
+                        {activeUltrasAllocPct}% · ~{formatNum(ultrasAllocSeats)}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums w-5">
+                        {fanAllocPolicy.ultrasMinPct}%
+                      </span>
+                      <input
+                        type="range"
+                        min={fanAllocPolicy.ultrasMinPct}
+                        max={fanAllocPolicy.ultrasMaxPct}
+                        step={1}
+                        value={activeUltrasAllocPct}
+                        aria-label="Ultras Allocation percentage"
+                        data-testid="infra-ultras-allocation-slider"
+                        onChange={(e) => onSelectUltrasSectionAllocation?.(Number(e.target.value))}
+                        className="flex-1 h-1.5 accent-[#18191F] cursor-pointer"
+                      />
+                      <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums w-6 text-right">
+                        {fanAllocPolicy.ultrasMaxPct}%
+                      </span>
+                      <div className="flex items-center gap-1 shrink-0 ml-1">
+                        {[
+                          { id: 'min', pct: fanAllocPolicy.ultrasMinPct },
+                          { id: 'default', pct: fanAllocPolicy.ultrasDefaultPct },
+                          { id: 'max', pct: fanAllocPolicy.ultrasMaxPct },
+                        ].map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            data-testid={`infra-ultras-allocation-preset-${preset.id}`}
+                            onClick={() => onSelectUltrasSectionAllocation?.(preset.pct)}
+                            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold tabular-nums transition cursor-pointer border whitespace-nowrap ${
+                              activeUltrasAllocPct === preset.pct
+                                ? 'bg-[#18191F] border-[#18191F] text-white'
+                                : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] border-[#E6E3DC] text-[#4B5563]'
+                            }`}
+                          >
+                            {preset.pct}%
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    <p className="text-[10px] text-[#6B7280] leading-snug">
+                      {ultrasAllocMeta.effectText}
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         </div>
 

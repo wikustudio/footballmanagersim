@@ -1431,6 +1431,7 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
       container.setAttribute('data-stadium-color', cur.stadiumColor || 'club');
       container.setAttribute('data-seat-pattern', cur.stadiumSeatPattern || 'classic');
       container.setAttribute('data-ultras-standing', cur.ultrasStandingSection ? 'true' : 'false');
+      container.setAttribute('data-away-standing', rig.awayAlwaysStanding ? 'true' : 'false');
       container.setAttribute(
         'data-away-allocation-pct',
         cur.awaySectionAllocationPct != null ? String(cur.awaySectionAllocationPct) : 'default'

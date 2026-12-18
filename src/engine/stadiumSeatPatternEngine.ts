@@ -156,12 +156,14 @@ export function resolveUltrasStandingPreference(
 
 export {
   NO_AWAY_ALLOCATION_COUNTRIES,
+  AWAY_ALWAYS_STANDING_COUNTRIES,
   HIGH_CAP_ULTRAS_COUNTRIES,
   STANDARD_CAP_ULTRAS_COUNTRIES,
   MODERATE_CAP_ULTRAS_COUNTRIES,
   type StadiumFanAllocationPolicy,
   type AwaySectionGeometryScale,
   type UltrasAllocationScaleMultiplier,
+  isAwaySectionAlwaysStanding,
   getStadiumFanAllocationPolicy,
   resolveAwaySectionAllocationPct,
   resolveUltrasSectionAllocationPct,
@@ -318,13 +320,17 @@ export function resolveSeatPatternToneIndex(
 }
 
 /**
- * Returns true if the given stadium section is converted into the Ultras Safe-Standing Terrace
- * (plastic seats removed, steel crush-barrier rails installed, standing fans taller & livelier).
+ * Returns true if the given stadium section is converted into a Safe-Standing Terrace
+ * (plastic seats removed, steel crush-barrier rails installed, standing fans taller & livelier):
+ * - HomeCurva when `ultrasStandingSection` is active
+ * - AwayEnd when `awayAlwaysStanding` is true (Germany, Austria, Switzerland, Poland, Benelux, etc.)
  */
 export function isStandingSectionSeat(
   section: CrowdSection,
-  ultrasStandingSection: boolean
+  ultrasStandingSection: boolean,
+  awayAlwaysStanding = false
 ): boolean {
+  if (awayAlwaysStanding && section === CrowdSection.AwayEnd) return true;
   return ultrasStandingSection && section === CrowdSection.HomeCurva;
 }
 
@@ -340,9 +346,10 @@ export interface StandingFanTransformAdjust {
 
 export function computeStandingFanMetrics(
   section: CrowdSection,
-  ultrasStandingSection: boolean
+  ultrasStandingSection: boolean,
+  awayAlwaysStanding = false
 ): StandingFanTransformAdjust {
-  if (isStandingSectionSeat(section, ultrasStandingSection)) {
+  if (isStandingSectionSeat(section, ultrasStandingSection, awayAlwaysStanding)) {
     return {
       isStanding: true,
       torsoOffsetY: FAN_3D_METRICS.torsoOffsetY + ULTRAS_STANDING_METRICS.torsoOffsetDeltaY,

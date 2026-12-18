@@ -12,7 +12,6 @@ import { t as tr } from '../data/translations';
 import { ALL_CLUBS } from '../data/clubsData';
 import { parseAndNormalizeModBudget } from '../engine/moddingEngine';
 import { computeOpeningClubBudget } from '../engine/financialHealthEngine';
-import { SEO_FAQ_ITEMS } from '../utils/seoMetadata';
 
 interface OnboardingProps {
   lang: Language;
@@ -834,81 +833,6 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               <i className="fas fa-trophy text-xs text-amber-600"></i> {t('View Global Leaderboard', 'Globale Rangliste')}
             </button>
           </div>
-
-          {/* Below-the-Fold Editorial Overview & FAQ (Zero Above-the-Fold Clutter, Full Search Authority) */}
-          <section
-            aria-label="About Football Manager Sim"
-            className="mt-10 sm:mt-16 pt-8 sm:pt-10 border-t border-[#E6E3DC] text-left max-w-3xl mx-auto"
-          >
-            <div className="text-center mb-6">
-              <h2 className="text-lg sm:text-2xl font-extrabold text-[#18191F] tracking-tight">
-                A Complete Free Browser Football Manager
-              </h2>
-              <p className="text-xs sm:text-sm text-[#5E5D57] mt-1.5 max-w-xl mx-auto leading-relaxed">
-                Built for fast sessions and multi-decade Road to Glory saves on desktop, Chromebook, and mobile—no installs, paywalls, or logins.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8">
-              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
-                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
-                  1,206 Clubs Across 21 Nations &amp; 67 Divisions
-                </h3>
-                <p className="text-xs text-[#5E5D57] leading-relaxed">
-                  Climb authentic promotion and relegation pyramids in Germany (11 tiers), England (7 tiers), Spain, Italy, Portugal, France, the USA, Brazil, Argentina, Japan, Turkey, and Scotland.
-                </p>
-              </article>
-
-              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
-                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
-                  325 Iconic 3D Stadiums &amp; Live Match Engine
-                </h3>
-                <p className="text-xs text-[#5E5D57] leading-relaxed">
-                  Watch matchdays unfold in real-time 3D WebGL venues with day/night floodlights, weather, ultras and away fan allocations, custom stadium expansions, and Decision Day title showdowns.
-                </p>
-              </article>
-
-              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
-                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
-                  Tactics, Transfers, Youth Academy &amp; Finances
-                </h3>
-                <p className="text-xs text-[#5E5D57] leading-relaxed">
-                  Master tactical philosophies, hire head coaches, negotiate signings, graduate U19 wonderkids, pitch sponsors, manage club debt or launch an IPO while keeping the board confident.
-                </p>
-              </article>
-
-              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
-                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
-                  Domestic Cups, Continental Glory &amp; World Cup
-                </h3>
-                <p className="text-xs text-[#5E5D57] leading-relaxed">
-                  Chase national cups, Supercups, European and global continental crowns, and international World Cup glory across 35-season dynasties, Endless Mode, or historical eras from 1950 to 2026.
-                </p>
-              </article>
-            </div>
-
-            <div className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4 sm:p-5">
-              <h2 className="text-sm sm:text-base font-extrabold text-[#18191F] mb-3">
-                Frequently Asked Questions
-              </h2>
-              <div className="divide-y divide-[#EAE7E0]">
-                {SEO_FAQ_ITEMS.map((item) => (
-                  <details key={item.question} className="group py-2.5 first:pt-0 last:pb-0">
-                    <summary className="list-none flex items-center justify-between gap-3 cursor-pointer text-xs sm:text-[13px] font-bold text-[#18191F] select-none">
-                      <span>{item.question}</span>
-                      <i
-                        className="fa-solid fa-chevron-down text-[10px] text-[#6B6A64] transition-transform duration-150 group-open:rotate-180 shrink-0"
-                        aria-hidden="true"
-                      />
-                    </summary>
-                    <p className="mt-1.5 text-xs text-[#5E5D57] leading-relaxed pr-4">
-                      {item.answer}
-                    </p>
-                  </details>
-                ))}
-              </div>
-            </div>
-          </section>
         </div>
         </>
       )}

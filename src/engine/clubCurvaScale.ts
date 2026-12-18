@@ -669,17 +669,21 @@ export function computeAwayCurvaProfile(
       : false;
 
   // Shoulder-to-shoulder standing away terrace:
+  // - Countries with permanent standing away terraces (Germany, Austria, Switzerland, Poland,
+  //   Benelux, Nordics, Central/Eastern Europe, Turkey, France) ALWAYS stand in the Gästeblock
   // - Strong European/Balkan/Turkish away curvas & JPN organized away curves stand tightly whenever present
   // - Moderate (SCO/LatAm/POR) stands on big/medium trips or derbies
   // - British away ends stand tightly in lower tiers (Tier 3+) or big derbies (top-flight PL is mostly seated/safe-standing mix)
-  const allowAwayStanding =
-    culture === 'strong_curva' || culture === 'organized_no_pyro'
-      ? awayFill >= 0.14 && (sizeTier !== 'tiny' || isDerby)
-      : culture === 'moderate_curva'
-      ? awayFill >= 0.24 && (sizeTier === 'big' || isDerby || (isScotland && sizeTier === 'medium'))
-      : culture === 'british_away'
-      ? awayFill >= 0.28 && (isDerby || resolvedTier >= 3)
-      : false;
+  const hostAlwaysStandingAway = isAwaySectionAlwaysStanding(hostCode);
+  const allowAwayStanding = hostAlwaysStandingAway
+    ? awayFill > 0.01
+    : culture === 'strong_curva' || culture === 'organized_no_pyro'
+    ? awayFill >= 0.14 && (sizeTier !== 'tiny' || isDerby)
+    : culture === 'moderate_curva'
+    ? awayFill >= 0.24 && (sizeTier === 'big' || isDerby || (isScotland && sizeTier === 'medium'))
+    : culture === 'british_away'
+    ? awayFill >= 0.28 && (isDerby || resolvedTier >= 3)
+    : false;
 
   // Away waving flags (0..5)
   let rawFlags = base.flags * clubPropMult * (input.awayStadiumPolicy === 'ultras' ? 1.2 : 1.0) + (isDerby ? 1 : 0);
@@ -790,6 +794,47 @@ export const NO_AWAY_ALLOCATION_COUNTRIES: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Countries where the visiting Away Section (Gästeblock / Stehplatz) is
+ * architecturally safe-standing terracing by default (no plastic bucket seats,
+ * stepped concrete risers & steel crush-barrier rails regardless of Home Curva mode).
+ */
+export const AWAY_ALWAYS_STANDING_COUNTRIES: ReadonlySet<string> = new Set([
+  'GER',
+  'AUT',
+  'SUI',
+  'NED',
+  'BEL',
+  'FRA',
+  'POL',
+  'SWE',
+  'NOR',
+  'DEN',
+  'CZE',
+  'SVK',
+  'HUN',
+  'CRO',
+  'SRB',
+  'SVN',
+  'BIH',
+  'ROU',
+  'BUL',
+  'GRE',
+  'TUR',
+  'UKR',
+  'RUS',
+  'ALB',
+  'MKD',
+  'MNE',
+  'KOS',
+]);
+
+export function isAwaySectionAlwaysStanding(country?: string | null): boolean {
+  const code = String(country || '').trim().toUpperCase();
+  if (!code) return false;
+  return AWAY_ALWAYS_STANDING_COUNTRIES.has(code);
+}
+
+/**
  * Countries with iconic massive Ultras/Curva terraces (up to 30% of stadium capacity,
  * e.g. Dortmund Südtribüne, Boca La 12, Serie A Curvas, Turkish/Greek/Balkan/Polish ends).
  */
@@ -858,6 +903,7 @@ export const MODERATE_CAP_ULTRAS_COUNTRIES: ReadonlySet<string> = new Set([
 export interface StadiumFanAllocationPolicy {
   country: string;
   awaySectionAllowed: boolean;
+  awayAlwaysStanding: boolean;
   awayMinPct: number;
   awayMaxPct: number;
   awayDefaultPct: number;
@@ -875,6 +921,7 @@ export function getStadiumFanAllocationPolicy(
   const code = String(country || 'GER').trim().toUpperCase() || 'GER';
 
   const awaySectionAllowed = !NO_AWAY_ALLOCATION_COUNTRIES.has(code);
+  const awayAlwaysStanding = awaySectionAllowed && isAwaySectionAlwaysStanding(code);
   const awayDefaultPct =
     code === 'ESP' ||
     code === 'POR' ||
@@ -912,6 +959,8 @@ export function getStadiumFanAllocationPolicy(
     ? code === 'ARG'
       ? 'Domestic away allocations are restricted in Argentina.'
       : 'Continental league format does not use segregated 5%–15% away blocks.'
+    : awayAlwaysStanding
+    ? 'Safe-standing away terrace (5%–15% of bowl capacity).'
     : 'Dictate how much of the bowl goes to visiting supporters (5%–15%).';
 
   const ultrasCultureNote = !ultrasAllocationAllowed
@@ -923,6 +972,7 @@ export function getStadiumFanAllocationPolicy(
   return {
     country: code,
     awaySectionAllowed,
+    awayAlwaysStanding,
     awayMinPct: 5,
     awayMaxPct: 15,
     awayDefaultPct,

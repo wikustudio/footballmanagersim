@@ -11,8 +11,6 @@ import {
   DUSSELDORF_CONFETTI_PALETTE,
   STADIUM_SEAT_PATTERN_OPTIONS,
   buildPixelatedClubPalette,
-  describeAwayAllocationEffect,
-  describeUltrasAllocationEffect,
   getStadiumFanAllocationPolicy,
   getStadiumSeatPatternMeta,
   normalizeStadiumSeatPattern,
@@ -194,10 +192,6 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   const fanAllocPolicy = getStadiumFanAllocationPolicy(club.country);
   const activeAwayAllocPct = resolveAwaySectionAllocationPct(awaySectionAllocationPct, club.country);
   const activeUltrasAllocPct = resolveUltrasSectionAllocationPct(ultrasSectionAllocationPct, club.country);
-  const awayAllocSeats = Math.round((effectiveCapForCurated * activeAwayAllocPct) / 100);
-  const ultrasAllocSeats = Math.round((effectiveCapForCurated * activeUltrasAllocPct) / 100);
-  const awayAllocMeta = describeAwayAllocationEffect(activeAwayAllocPct);
-  const ultrasAllocMeta = describeUltrasAllocationEffect(activeUltrasAllocPct, fanAllocPolicy.ultrasMaxPct);
 
   const hasCustomHardwareOrScale =
     Boolean(stadiumColor) ||
@@ -734,6 +728,9 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
               </div>
               <div className="text-[10px] text-[#6B7280] mt-0.5">
                 Replaces Home Curva chairs with stepped concrete terracing, steel crush-barrier rails &amp; standing supporters.
+                {fanAllocPolicy.awayAlwaysStanding
+                  ? ' Away section is always standing terracing in this country.'
+                  : ''}
               </div>
             </div>
             <button
@@ -751,152 +748,6 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
               {ultrasStandingSection ? 'Switch to Seated' : 'Install Standing Section'}
             </button>
           </div>
-
-          {/* Country-Applicable Section Allocation Scalers (Away 5%-15% & Ultras up to Country Max) */}
-          {(fanAllocPolicy.awaySectionAllowed || fanAllocPolicy.ultrasAllocationAllowed) && (
-            <div
-              className={`grid grid-cols-1 ${
-                fanAllocPolicy.awaySectionAllowed && fanAllocPolicy.ultrasAllocationAllowed
-                  ? 'md:grid-cols-2'
-                  : ''
-              } gap-2.5`}
-              data-testid="infra-fan-allocations-grid"
-            >
-              {fanAllocPolicy.awaySectionAllowed && (
-                <div
-                  className="px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] space-y-2"
-                  data-testid="infra-away-allocation-card"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[11px] font-extrabold text-[#18191F] truncate">
-                        Away Section Size
-                      </span>
-                      <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[#EAE7E0] text-[#4B5563] shrink-0">
-                        {awayAllocMeta.badge}
-                      </span>
-                    </div>
-                    <span
-                      className="text-[11px] font-black text-[#18191F] tabular-nums shrink-0"
-                      data-testid="infra-away-allocation-value"
-                    >
-                      {activeAwayAllocPct}% · ~{formatNum(awayAllocSeats)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">5%</span>
-                    <input
-                      type="range"
-                      min={fanAllocPolicy.awayMinPct}
-                      max={fanAllocPolicy.awayMaxPct}
-                      step={1}
-                      value={activeAwayAllocPct}
-                      aria-label="Away Section Allocation percentage"
-                      data-testid="infra-away-allocation-slider"
-                      onChange={(e) => onSelectAwaySectionAllocation?.(Number(e.target.value))}
-                      className="flex-1 h-1.5 accent-[#18191F] cursor-pointer"
-                    />
-                    <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">15%</span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-[#6B7280] leading-tight">
-                      {awayAllocMeta.effectText}
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {[5, 10, 15].map((preset) => (
-                        <button
-                          key={preset}
-                          type="button"
-                          data-testid={`infra-away-allocation-preset-${preset}`}
-                          onClick={() => onSelectAwaySectionAllocation?.(preset)}
-                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums transition cursor-pointer border ${
-                            activeAwayAllocPct === preset
-                              ? 'bg-[#18191F] border-[#18191F] text-white'
-                              : 'bg-white hover:bg-[#EAE7E0] border-[#D8D4CA] text-[#4B5563]'
-                          }`}
-                        >
-                          {preset}%
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-
-              {fanAllocPolicy.ultrasAllocationAllowed && (
-                <div
-                  className="px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] space-y-2"
-                  data-testid="infra-ultras-allocation-card"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[11px] font-extrabold text-[#18191F] truncate">
-                        Ultras Allocation
-                      </span>
-                      <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md bg-[#EAE7E0] text-[#4B5563] shrink-0">
-                        {ultrasAllocMeta.badge}
-                      </span>
-                    </div>
-                    <span
-                      className="text-[11px] font-black text-[#18191F] tabular-nums shrink-0"
-                      data-testid="infra-ultras-allocation-value"
-                    >
-                      {activeUltrasAllocPct}% · ~{formatNum(ultrasAllocSeats)}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">
-                      {fanAllocPolicy.ultrasMinPct}%
-                    </span>
-                    <input
-                      type="range"
-                      min={fanAllocPolicy.ultrasMinPct}
-                      max={fanAllocPolicy.ultrasMaxPct}
-                      step={1}
-                      value={activeUltrasAllocPct}
-                      aria-label="Ultras Allocation percentage"
-                      data-testid="infra-ultras-allocation-slider"
-                      onChange={(e) => onSelectUltrasSectionAllocation?.(Number(e.target.value))}
-                      className="flex-1 h-1.5 accent-[#18191F] cursor-pointer"
-                    />
-                    <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">
-                      {fanAllocPolicy.ultrasMaxPct}%
-                    </span>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-[#6B7280] leading-tight">
-                      {ultrasAllocMeta.effectText}
-                    </span>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {[
-                        { id: 'min', pct: fanAllocPolicy.ultrasMinPct },
-                        { id: 'default', pct: fanAllocPolicy.ultrasDefaultPct },
-                        { id: 'max', pct: fanAllocPolicy.ultrasMaxPct },
-                      ].map((preset) => (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          data-testid={`infra-ultras-allocation-preset-${preset.id}`}
-                          onClick={() => onSelectUltrasSectionAllocation?.(preset.pct)}
-                          className={`px-1.5 py-0.5 rounded-md text-[10px] font-extrabold tabular-nums transition cursor-pointer border ${
-                            activeUltrasAllocPct === preset.pct
-                              ? 'bg-[#18191F] border-[#18191F] text-white'
-                              : 'bg-white hover:bg-[#EAE7E0] border-[#D8D4CA] text-[#4B5563]'
-                          }`}
-                        >
-                          {preset.pct}%
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          )}
 
           {/* Seat & Bowl Color Palette */}
           <div className="space-y-1.5">

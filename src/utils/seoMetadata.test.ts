@@ -105,3 +105,28 @@ test('resolveViewSeoMetadata returns tailored titles within SERP limits', () => 
     'Arsenal FC (2028) | Football Manager Sim'
   );
 });
+
+test('Overview & FAQ live on AboutPage (not homepage) alongside 2027 Roadmap and Reddit link', () => {
+  const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
+  const aboutSrc = fs.readFileSync('src/components/AboutPage.tsx', 'utf-8');
+
+  assert.equal(
+    onboardingSrc.includes('A Complete Free Browser Football Manager'),
+    false,
+    'Homepage must not render the long-form overview section'
+  );
+  assert.equal(
+    onboardingSrc.includes('SEO_FAQ_ITEMS'),
+    false,
+    'Homepage must not render the FAQ accordion'
+  );
+
+  assert.ok(aboutSrc.includes('A Complete Free Browser Football Manager'));
+  assert.ok(aboutSrc.includes('SEO_FAQ_ITEMS'));
+  assert.ok(aboutSrc.includes('Roadmap 2027'));
+  assert.ok(aboutSrc.includes('Morocco'));
+  assert.ok(aboutSrc.includes('Algeria'));
+  assert.ok(aboutSrc.includes('South Africa'));
+  assert.ok(aboutSrc.includes('African Champions League'));
+  assert.ok(aboutSrc.includes('https://www.reddit.com/r/FootballManagerSim/'));
+});
