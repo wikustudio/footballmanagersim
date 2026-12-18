@@ -1,6 +1,6 @@
 {
   "name": "Football Manager Sim",
-  "description": "A browser-based football management simulation game featuring a 198-club pyramid, youth academy, realistic transfer market, stadium expansions, and dynamic 35-season careers across European leagues.",
+  "description": "Play Football Manager Sim free in your browser. Manage 1,206 clubs across 21 nations with 3D stadiums, tactics, transfers, youth academy & 35-season careers.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

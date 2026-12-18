@@ -3,6 +3,7 @@
 import { getContinentalCupNames } from './utils/regionHelpers';
 import { assignRival } from './utils/rivalHelpers';
 import { getCompetitionLogo } from './utils/competitionLogos';
+import { applyDocumentSeoMetadata } from './utils/seoMetadata';
 import { clearAllPersistedStadiumCameraPoses } from './engine/stadiumCameraState';
 import {
   applyCustomClubIdentity,
@@ -2111,6 +2112,20 @@ export default function App() {
   isSimulatingRef.current = isSimulating;
   const [showSimulatingOverlay, setShowSimulatingOverlay] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
+  useEffect(() => {
+    const seoView =
+      viewMode === 'about'
+        ? 'about'
+        : viewMode === 'leaderboard'
+        ? 'leaderboard'
+        : gameState && !gameState.isCareerOver
+        ? 'game'
+        : 'landing';
+    applyDocumentSeoMetadata(seoView, {
+      clubName: gameState?.club?.name,
+      seasonYear: gameState?.year,
+    });
+  }, [viewMode, gameState?.club?.name, gameState?.year, gameState?.isCareerOver]);
   const [cameraAngle, setCameraAngle] = useState<CameraAngle>('isometric');
   const [showNamingRightsModal, setShowNamingRightsModal] = useState<boolean>(false);
   const [showAttendanceModal, setShowAttendanceModal] = useState<boolean>(false);
@@ -17212,7 +17227,9 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           ? 'pt-[60px] sm:pt-16 lg:pt-20 pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-12'
           : 'pt-14 sm:pt-20 pb-[max(2rem,env(safe-area-inset-bottom))] sm:pb-12'
       }`}>
-        <h1 className="sr-only">Football Manager Sim</h1>
+        {viewMode === 'game' && gameState && !gameState.isCareerOver && (
+          <h1 className="sr-only">Football Manager Sim – Free Online Football Manager Game</h1>
+        )}
         {viewMode === 'about' ? (
           <React.Suspense fallback={<div className="py-16 text-center text-xs font-bold uppercase tracking-widest text-[#6B6A64]">Loading About...</div>}>
             <AboutPage 

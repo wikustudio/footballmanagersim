@@ -1,9 +1,17 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"
+>
   <url>
     <loc>https://footballmanagersim.com/</loc>
-    <lastmod>2026-10-09</lastmod>
-    <changefreq>daily</changefreq>
+    <lastmod>2026-12-18</lastmod>
+    <changefreq>weekly</changefreq>
     <priority>1.0</priority>
+    <image:image>
+      <image:loc>https://footballmanagersim.com/assets/og-card.png</image:loc>
+      <image:title>Football Manager Sim – Free Online Football Manager Game</image:title>
+      <image:caption>Manage 1,206 clubs across 21 nations with interactive 3D stadiums, tactics, transfers, youth academies, and 35-season career mode.</image:caption>
+    </image:image>
   </url>
 </urlset>

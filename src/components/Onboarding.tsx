@@ -12,6 +12,7 @@ import { t as tr } from '../data/translations';
 import { ALL_CLUBS } from '../data/clubsData';
 import { parseAndNormalizeModBudget } from '../engine/moddingEngine';
 import { computeOpeningClubBudget } from '../engine/financialHealthEngine';
+import { SEO_FAQ_ITEMS } from '../utils/seoMetadata';
 
 interface OnboardingProps {
   lang: Language;
@@ -662,13 +663,13 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       {/* STEP 1: Game Mode */}
       {step === 1 && (
         <>
-          <div className="max-w-2xl mx-auto text-center fade-in px-3 sm:px-4 py-2 sm:py-8 relative">
-          <div className="w-14 h-14 sm:w-22 sm:h-22 border border-[#E5E1D8] rounded-[20px] sm:rounded-[26px] mx-auto overflow-hidden shadow-[0_12px_30px_rgba(24,25,31,0.14)] ring-4 ring-white/80 mb-3 sm:mb-6 bg-[#18191F] transition-transform duration-300 hover:scale-[1.03]">
+          <div className="max-w-2xl mx-auto text-center fade-in px-3 sm:px-4 py-2 sm:py-4 relative">
+          <div className="w-14 h-14 sm:w-[72px] sm:h-[72px] border border-[#E5E1D8] rounded-[20px] sm:rounded-[22px] mx-auto overflow-hidden shadow-[0_12px_30px_rgba(24,25,31,0.14)] ring-4 ring-white/80 mb-3 sm:mb-4 bg-[#18191F] transition-transform duration-300 hover:scale-[1.03]">
             <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim Logo" className="w-full h-full object-cover" />
           </div>
 
           {/* Editorial Release Kicker & CR27 Mod Switcher */}
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-5 flex-wrap">
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-3.5 flex-wrap">
             <button 
               onClick={() => onShowAbout && onShowAbout()} 
               className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
@@ -703,26 +704,26 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             </button>
           </div>
 
-          <h1 className="text-[28px] sm:text-5xl font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.06] mb-2 sm:mb-3 text-balance">
+          <h1 className="text-[28px] sm:text-[44px] font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.06] mb-2 sm:mb-2.5 text-balance">
             {t('Football Manager Sim', 'Fussball Manager Sim')}
           </h1>
-          <p className="text-[13px] sm:text-base text-[#5E5D57] mb-3.5 sm:mb-7 font-normal max-w-lg mx-auto leading-snug sm:leading-relaxed">
+          <p className="text-[13px] sm:text-[15px] text-[#5E5D57] mb-3.5 sm:mb-4 font-normal max-w-xl mx-auto leading-snug sm:leading-relaxed">
             {t(
-              'Lead a club over 35 seasons. Hire coaches, scout talent, and build a lasting football dynasty.',
+              'Free online football manager game. Take charge of 1,206 clubs across 21 nations with 3D stadiums, tactics, transfers, and 35-season careers.',
               'Fuehre einen Verein ueber 35 Saisons. Stelle Trainer ein, scoute Talente und baue eine Dynastie auf.'
             )}
           </p>
 
           {/* Compact Editorial Scale Strip */}
-          <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-white/75 border border-[#E6E3DC] text-[10.5px] sm:text-[11px] font-semibold text-[#5E5D57] mb-4 sm:mb-7 shadow-[0_1px_2px_rgba(24,25,31,0.03)]">
+          <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-white/75 border border-[#E6E3DC] text-[10.5px] sm:text-[11px] font-semibold text-[#5E5D57] mb-4 sm:mb-5 shadow-[0_1px_2px_rgba(24,25,31,0.03)]">
             <span className="inline-flex items-center gap-1 sm:gap-1.5">
               <i className="fa-solid fa-earth-americas text-sky-700 text-[10px]" />
-              <span className="font-mono font-bold text-[#18191F]">1,200+</span> Clubs
+              <span className="font-mono font-bold text-[#18191F]">1,206</span> Clubs · <span className="font-mono font-bold text-[#18191F]">21</span> Nations
             </span>
             <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 sm:gap-1.5">
               <i className="fa-solid fa-landmark text-emerald-700 text-[10px]" />
-              3D Live Stadium
+              <span className="font-mono font-bold text-[#18191F]">325</span> 3D Stadiums
             </span>
             <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
             <span className="inline-flex items-center gap-1 sm:gap-1.5">
@@ -735,7 +736,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             <button
               type="button"
               onClick={() => setMode('standard')}
-              className={`p-3.5 sm:p-6 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[176px] hover:-translate-y-0.5 active:scale-[0.98] ${
+              className={`p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[164px] hover:-translate-y-0.5 active:scale-[0.98] ${
                 mode === 'standard'
                   ? 'bg-white border-[#18191F] shadow-[0_12px_30px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
                   : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
@@ -752,7 +753,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </>
               )}
               <div className="flex flex-col items-center w-full">
-                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-base sm:text-xl mb-2 sm:mb-3.5 transition-colors ${
+                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg mb-2 sm:mb-3 transition-colors ${
                   mode === 'standard' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
                 }`}>
                   <i className="fas fa-list"></i>
@@ -762,21 +763,21 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
                 <div className="text-[11px] sm:text-xs text-[#6B6A64] font-normal leading-snug sm:leading-relaxed max-w-[220px]">
                   {t(
-                    'Choose any of the 1,200+ clubs worldwide.',
-                    'Waehle einen beliebigen von 1.200+ Vereinen weltweit.'
+                    'Choose any of the 1,206 clubs worldwide.',
+                    'Waehle einen beliebigen von 1.206 Vereinen weltweit.'
                   )}
                 </div>
               </div>
-              <div className="pt-2 sm:pt-3 mt-2.5 sm:mt-4 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
+              <div className="pt-2 sm:pt-2.5 mt-2.5 sm:mt-3 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
                 <i className="fa-solid fa-earth-americas text-[10px] text-[#6B6A64]"></i>
-                <span className="truncate">{isDe ? '1.202 Vereine' : '1,202 clubs'}</span>
+                <span className="truncate">{isDe ? '1.206 Vereine' : '1,206 clubs'}</span>
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setMode('realistic')}
-              className={`p-3.5 sm:p-6 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[176px] hover:-translate-y-0.5 active:scale-[0.98] ${
+              className={`p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[164px] hover:-translate-y-0.5 active:scale-[0.98] ${
                 mode === 'realistic'
                   ? 'bg-white border-[#18191F] shadow-[0_12px_30px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
                   : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
@@ -793,7 +794,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </>
               )}
               <div className="flex flex-col items-center w-full">
-                <div className={`w-10 h-10 sm:w-12 sm:h-12 rounded-2xl flex items-center justify-center text-base sm:text-xl mb-2 sm:mb-3.5 transition-colors ${
+                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg mb-2 sm:mb-3 transition-colors ${
                   mode === 'realistic' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
                 }`}>
                   <i className="fas fa-bolt"></i>
@@ -808,18 +809,18 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   )}
                 </div>
               </div>
-              <div className="pt-2 sm:pt-3 mt-2.5 sm:mt-4 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
+              <div className="pt-2 sm:pt-2.5 mt-2.5 sm:mt-3 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
                 <i className="fa-solid fa-briefcase text-[10px] text-[#6B6A64]"></i>
                 <span className="truncate">{isDe ? 'Grassroots-Jobs' : 'Grassroots offers'}</span>
               </div>
             </button>
           </div>
 
-          <div className="mt-4 sm:mt-8 fade-in-delay-2 pb-4 sm:pb-6 flex flex-col items-center justify-center gap-2.5 sm:gap-4">
+          <div className="mt-4 sm:mt-5 fade-in-delay-2 pb-4 sm:pb-4 flex flex-col items-center justify-center gap-2 sm:gap-2.5">
             <button
               type="button"
               onClick={() => setStep(2)}
-              className="w-full sm:w-auto min-h-[48px] bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-bold py-3 sm:py-3.5 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_10px_28px_rgba(24,25,31,0.2)] cursor-pointer sm:min-w-[230px] flex items-center justify-center gap-2.5 group"
+              className="w-full sm:w-auto min-h-[48px] bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-bold py-3 sm:py-3 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_10px_28px_rgba(24,25,31,0.2)] cursor-pointer sm:min-w-[230px] flex items-center justify-center gap-2.5 group"
             >
               <span>{t('Continue', 'Weiter')}</span>
               <i className="fa-solid fa-arrow-right text-xs group-hover:translate-x-0.5 transition-transform"></i>
@@ -833,6 +834,81 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               <i className="fas fa-trophy text-xs text-amber-600"></i> {t('View Global Leaderboard', 'Globale Rangliste')}
             </button>
           </div>
+
+          {/* Below-the-Fold Editorial Overview & FAQ (Zero Above-the-Fold Clutter, Full Search Authority) */}
+          <section
+            aria-label="About Football Manager Sim"
+            className="mt-10 sm:mt-16 pt-8 sm:pt-10 border-t border-[#E6E3DC] text-left max-w-3xl mx-auto"
+          >
+            <div className="text-center mb-6">
+              <h2 className="text-lg sm:text-2xl font-extrabold text-[#18191F] tracking-tight">
+                A Complete Free Browser Football Manager
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5E5D57] mt-1.5 max-w-xl mx-auto leading-relaxed">
+                Built for fast sessions and multi-decade Road to Glory saves on desktop, Chromebook, and mobile—no installs, paywalls, or logins.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-8">
+              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
+                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
+                  1,206 Clubs Across 21 Nations &amp; 67 Divisions
+                </h3>
+                <p className="text-xs text-[#5E5D57] leading-relaxed">
+                  Climb authentic promotion and relegation pyramids in Germany (11 tiers), England (7 tiers), Spain, Italy, Portugal, France, the USA, Brazil, Argentina, Japan, Turkey, and Scotland.
+                </p>
+              </article>
+
+              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
+                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
+                  325 Iconic 3D Stadiums &amp; Live Match Engine
+                </h3>
+                <p className="text-xs text-[#5E5D57] leading-relaxed">
+                  Watch matchdays unfold in real-time 3D WebGL venues with day/night floodlights, weather, ultras and away fan allocations, custom stadium expansions, and Decision Day title showdowns.
+                </p>
+              </article>
+
+              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
+                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
+                  Tactics, Transfers, Youth Academy &amp; Finances
+                </h3>
+                <p className="text-xs text-[#5E5D57] leading-relaxed">
+                  Master tactical philosophies, hire head coaches, negotiate signings, graduate U19 wonderkids, pitch sponsors, manage club debt or launch an IPO while keeping the board confident.
+                </p>
+              </article>
+
+              <article className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4">
+                <h3 className="text-xs sm:text-sm font-extrabold text-[#18191F] mb-1">
+                  Domestic Cups, Continental Glory &amp; World Cup
+                </h3>
+                <p className="text-xs text-[#5E5D57] leading-relaxed">
+                  Chase national cups, Supercups, European and global continental crowns, and international World Cup glory across 35-season dynasties, Endless Mode, or historical eras from 1950 to 2026.
+                </p>
+              </article>
+            </div>
+
+            <div className="bg-white/85 border border-[#E6E3DC] rounded-2xl p-4 sm:p-5">
+              <h2 className="text-sm sm:text-base font-extrabold text-[#18191F] mb-3">
+                Frequently Asked Questions
+              </h2>
+              <div className="divide-y divide-[#EAE7E0]">
+                {SEO_FAQ_ITEMS.map((item) => (
+                  <details key={item.question} className="group py-2.5 first:pt-0 last:pb-0">
+                    <summary className="list-none flex items-center justify-between gap-3 cursor-pointer text-xs sm:text-[13px] font-bold text-[#18191F] select-none">
+                      <span>{item.question}</span>
+                      <i
+                        className="fa-solid fa-chevron-down text-[10px] text-[#6B6A64] transition-transform duration-150 group-open:rotate-180 shrink-0"
+                        aria-hidden="true"
+                      />
+                    </summary>
+                    <p className="mt-1.5 text-xs text-[#5E5D57] leading-relaxed pr-4">
+                      {item.answer}
+                    </p>
+                  </details>
+                ))}
+              </div>
+            </div>
+          </section>
         </div>
         </>
       )}
