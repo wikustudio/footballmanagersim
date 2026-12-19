@@ -11,6 +11,7 @@ interface ShotEfficiencyCardProps {
   schedule: MatchdayOutcome[];
   upToIdx: number;
   clubOvr: number;
+  divisionAvgOvr?: number;
   playedMatchdays: number;
   clubColor?: string;
   onChangeTactic?: () => void;
@@ -50,6 +51,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
   schedule,
   upToIdx,
   clubOvr,
+  divisionAvgOvr,
   playedMatchdays,
   onChangeTactic,
 }) => {
@@ -57,8 +59,8 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
   const effectiveTick = Math.floor(subTick / 2);
 
   const outcome = useMemo(
-    () => buildTacticalOutcomeHeatmap(tactic, clubOvr, schedule, upToIdx, effectiveTick),
-    [tactic, clubOvr, schedule, upToIdx, effectiveTick]
+    () => buildTacticalOutcomeHeatmap(tactic, clubOvr, schedule, upToIdx, effectiveTick, divisionAvgOvr),
+    [tactic, clubOvr, schedule, upToIdx, effectiveTick, divisionAvgOvr]
   );
 
   const isDefensiveRelaxed = outcome.tacticKey === 'Defensive';

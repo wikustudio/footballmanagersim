@@ -341,15 +341,19 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
             className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 mt-0.5"
           />
           <div className="min-w-0">
-            <div className="flex items-center gap-1.5 flex-wrap text-xs sm:text-[13px] text-[#18191F] leading-snug">
-              <span className="font-extrabold tracking-tight">{resolvedClubName}</span>
-              <span>{resolvedFlag}</span>
-              <span className="text-[#9CA3AF]">·</span>
-              <span className="text-[#6B7280] font-medium">{currentLeagueName}</span>
-              <span className="text-[#9CA3AF]">·</span>
-              <span className="text-[#6B7280] font-medium">{currentStadiumName}</span>
-              <span className="text-[#9CA3AF]">·</span>
-              <span className="font-bold text-[#374151]">{statureLabel}</span>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:flex-wrap gap-y-0.5 sm:gap-x-1.5 text-xs sm:text-[13px] text-[#18191F] leading-snug">
+              <span className="inline-flex items-center gap-1.5 font-extrabold tracking-tight">
+                <span>{resolvedClubName}</span>
+                <span>{resolvedFlag}</span>
+              </span>
+              <span className="text-[11px] sm:text-xs text-[#6B7280] font-medium">
+                <span className="hidden sm:inline text-[#9CA3AF] mr-1.5">·</span>
+                {currentLeagueName}
+                <span className="mx-1 text-[#9CA3AF]">·</span>
+                {currentStadiumName}
+                <span className="mx-1 text-[#9CA3AF]">·</span>
+                <span className="font-bold text-[#374151]">{statureLabel}</span>
+              </span>
             </div>
             <p className="text-[11px] sm:text-xs text-[#4B5563] leading-relaxed mt-1 line-clamp-2">
               {clubHistoryBlurb}
@@ -428,7 +432,9 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
                 label:
                   isModActive && region === 'UEFA'
                     ? 'Champ. Lg'
-                    : clName.replace(/\s+Cup$/i, '') || 'Champions',
+                    : (clName.replace(/\s+Cup$/i, '') || 'Champions')
+                        .replace(/^North American\s+/i, 'N.A. ')
+                        .replace(/^South American\s+/i, 'S.A. '),
                 count: trophyCounts.cl,
                 icon: 'fa-star',
                 tone: 'text-sky-600',
@@ -439,7 +445,9 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
                 label:
                   isModActive && region === 'UEFA'
                     ? 'Euro Cup'
-                    : elName || 'Euro Cup',
+                    : (elName || 'Euro Cup')
+                        .replace(/^North American\s+/i, 'N.A. ')
+                        .replace(/^South American\s+/i, 'S.A. '),
                 count: trophyCounts.el,
                 icon: 'fa-globe',
                 tone: 'text-orange-600',
@@ -450,7 +458,9 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
                 label:
                   isModActive && region === 'UEFA'
                     ? 'Conf. Lg'
-                    : eclName.replace(/\s+Cup$/i, '') || 'Challenge',
+                    : (eclName.replace(/\s+Cup$/i, '') || 'Challenge')
+                        .replace(/^North American\s+/i, 'N.A. ')
+                        .replace(/^South American\s+/i, 'S.A. '),
                 count: trophyCounts.ecl,
                 icon: 'fa-shield-halved',
                 tone: 'text-emerald-600',

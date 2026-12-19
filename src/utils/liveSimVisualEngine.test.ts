@@ -432,6 +432,27 @@ describe('liveSimVisualEngine', () => {
     expect(diffCount).toBeGreaterThan(10);
   });
 
+  it('keeps Tactical Outcome Win+Draw+Loss equal to 100%, xGD sign coherent, and lower-league OVR relative to division average', () => {
+    for (const tactic of ['Total Football', 'Gegenpressing', 'Tiki-Taka', 'Direct Counter', 'Defensive']) {
+      for (const [ovr, divAvg] of [
+        [98, 78], // Elite Tier 1 favorite (tests upper cap: Win+Draw+Loss must never exceed 100%)
+        [47, 47], // Tier 7 mid-table club (must not be penalized against hardcoded 68)
+        [38, 52], // Underdog (lossProb > winProb -> xGD must be negative!)
+      ] as const) {
+        const res = buildTacticalOutcomeHeatmap(tactic, ovr, [], -1, 0, divAvg);
+        expect(res.winProb + res.drawProb + res.lossProb).toBe(100);
+        const xgd = parseFloat(res.expectedGoalDiff);
+        if (res.winProb > res.lossProb) expect(xgd).toBeGreaterThan(0);
+        if (res.lossProb > res.winProb) expect(xgd).toBeLessThan(0);
+      }
+    }
+
+    // Tier 7 club with OVR 47 in an OVR 47 division should have a realistic competitive projection, not Win 28% / Loss 49%
+    const rtgMid = buildTacticalOutcomeHeatmap('Total Football', 47, [], -1, 0, 47);
+    expect(rtgMid.winProb).toBeGreaterThanOrEqual(40);
+    expect(rtgMid.winProb).toBeGreaterThan(rtgMid.lossProb);
+  });
+
   it('maps match outcome ticks to dynamic phases including shots and goal celebrations', () => {
     const goalPhase = getMatchPhaseForOutcome(
       { userGoals: 2, result: 'W' } as any,

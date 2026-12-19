@@ -45,6 +45,7 @@ import {
   deterministicHash,
   estimateDebtPointDeduction,
   healSyntheticScheduleOpponents,
+  placePlayoffOpponentInArchivedTable,
   resolveDivisionClubs,
 } from './engine/standingsEngine';
 import { IPOModal } from './components/IPOModal';
@@ -12405,30 +12406,16 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
 
     // Ensure cross-tier playoff opponent is at their exact playoff rank (16th or 3rd) in the archived table
     if (ddOpponentId && ddOpponentTier && ddOpponentRank && state.seasonStandingsArchive[completedSeasonYear]?.[ddOpponentTier]) {
-      const oppTable = [...state.seasonStandingsArchive[completedSeasonYear][ddOpponentTier]];
-      const oppIdx = oppTable.findIndex(r => r.id === ddOpponentId || (finalRivalName && r.name === finalRivalName));
-      const targetIdx = Math.max(0, Math.min(oppTable.length - 1, ddOpponentRank - 1));
-      if (oppIdx !== -1 && oppIdx !== targetIdx) {
-        const [oppRow] = oppTable.splice(oppIdx, 1);
-        const refPts = oppTable[targetIdx]?.pts ?? (ddOpponentRank === 3 ? 62 : 26);
-        oppRow.pts = refPts;
-        let w = Math.min(34, Math.max(1, Math.floor(refPts / 3)));
-        let d = Math.max(0, refPts - w * 3);
-        while (d < 4 && w > 2 && w + d < 34) { w -= 1; d += 3; }
-        const l = Math.max(0, 34 - w - d);
-        oppRow.w = w;
-        oppRow.d = d;
-        oppRow.l = l;
-        const refGd = parseInt(oppTable[targetIdx]?.gd, 10) || (ddOpponentRank === 3 ? 16 : -14);
-        const oppGf = Math.max(20, Math.round(w * 1.85 + d * 1.0));
-        const oppGa = Math.max(15, oppGf - refGd);
-        oppRow.gf = oppGf;
-        oppRow.ga = oppGa;
-        oppRow.gd = (oppGf - oppGa) > 0 ? `+${oppGf - oppGa}` : `${oppGf - oppGa}`;
-        oppTable.splice(targetIdx, 0, oppRow);
-        oppTable.forEach((r, idx) => { r.pos = idx + 1; });
-        state.seasonStandingsArchive[completedSeasonYear][ddOpponentTier] = oppTable;
-      }
+      state.seasonStandingsArchive[completedSeasonYear][ddOpponentTier] =
+        placePlayoffOpponentInArchivedTable(
+          state.seasonStandingsArchive[completedSeasonYear][ddOpponentTier],
+          {
+            opponentId: ddOpponentId,
+            opponentName: finalRivalName,
+            targetRank: ddOpponentRank,
+            totalMatchdays: 34,
+          }
+        );
     }
 
     // Build user's completed season table deterministically using shared standings engine

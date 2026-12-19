@@ -2903,7 +2903,8 @@ export const buildTacticalOutcomeHeatmap = (
   clubOvr: number = 70,
   schedule: MatchdayOutcome[] = [],
   upToIdx: number = -1,
-  subTick: number = 0
+  subTick: number = 0,
+  divisionAvgOvr?: number
 ): TacticalOutcomeSummary => {
   const key = normalizeHeatmapTactic(tactic);
   const grid = TACTIC_BASE_GRIDS[key] || TACTIC_BASE_GRIDS['Total Football'];
@@ -2953,7 +2954,11 @@ export const buildTacticalOutcomeHeatmap = (
     }
   }
 
-  const ovrEdge = Math.max(-15, Math.min(18, (clubOvr - 68) * 0.7));
+  const benchmarkOvr =
+    typeof divisionAvgOvr === 'number' && Number.isFinite(divisionAvgOvr) && divisionAvgOvr > 0
+      ? divisionAvgOvr
+      : 68;
+  const ovrEdge = Math.max(-15, Math.min(18, (clubOvr - benchmarkOvr) * 0.85));
   const lastMatch = safeSlice.length > 0 ? safeSlice[safeSlice.length - 1] : undefined;
   const tickJitter = Math.round(Math.sin(phaseWave * 0.85) * 2);
 
@@ -2964,9 +2969,10 @@ export const buildTacticalOutcomeHeatmap = (
   if (lastMatch?.result === 'W') baseWin += 3;
   if (lastMatch?.result === 'L') baseWin -= 3;
 
-  const winProb = Math.max(18, Math.min(76, baseWin));
   const drawProb = Math.max(14, Math.min(38, baseDraw));
-  const lossProb = Math.max(8, 100 - winProb - drawProb);
+  const maxWinProb = Math.min(76, 100 - drawProb - 8);
+  const winProb = Math.max(18, Math.min(maxWinProb, baseWin));
+  const lossProb = 100 - winProb - drawProb;
 
   const attackBase =
     key === 'Gegenpressing' ? 84 : key === 'Total Football' ? 88 : key === 'Direct Counter' ? 76 : key === 'Tiki-Taka' ? 74 : 38;
@@ -2979,17 +2985,20 @@ export const buildTacticalOutcomeHeatmap = (
   const pressIntensity = Math.max(22, Math.min(99, Math.round(pressBase + (midSum / 8 - 0.5) * 12)));
   const controlIndex = Math.max(30, Math.min(99, Math.round(controlBase + (defSum / 8 - 0.5) * 12)));
 
-  const rawXgDiff =
-    key === 'Gegenpressing'
-      ? 0.48
-      : key === 'Total Football'
-      ? 0.54
+  const probEdge = (winProb - lossProb) / 100;
+  const tempoSlope =
+    key === 'Total Football'
+      ? 2.2
+      : key === 'Gegenpressing'
+      ? 2.1
       : key === 'Tiki-Taka'
-      ? 0.39
+      ? 1.85
       : key === 'Direct Counter'
-      ? 0.34
-      : 0.16;
-  const adjXg = rawXgDiff + formDelta * 1.4 + Math.sin(phaseWave) * 0.06 + ovrEdge * 0.025;
+      ? 1.75
+      : 1.45;
+  let adjXg = probEdge * tempoSlope + formDelta * 0.45 + Math.sin(phaseWave) * 0.04;
+  if (winProb > lossProb && adjXg < 0.02) adjXg = 0.02;
+  if (lossProb > winProb && adjXg > -0.02) adjXg = -0.02;
   const expectedGoalDiff = `${adjXg >= 0 ? '+' : ''}${adjXg.toFixed(2)}`;
 
   const meta: Record<string, { styleTag: string; summary: string; heatTint: string; heatGlow: string }> = {

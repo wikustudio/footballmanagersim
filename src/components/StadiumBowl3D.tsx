@@ -8125,9 +8125,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           ) : (
             <>
               <span>{formatNum(displayAttendance)}</span>
-              <span className="text-[#9CA3AF] font-normal">/ {formatNum(displayCapacity)}</span>
-              <span aria-hidden="true" className="hidden @[540px]:inline text-[#D1D5DB]">·</span>
-              <span className="hidden @[540px]:inline font-sans font-semibold text-[#6B7280]">
+              <span className="text-[#52525B] font-medium">/ {formatNum(displayCapacity)}</span>
+              <span aria-hidden="true" className="hidden @[540px]:inline text-[#9CA3AF]">·</span>
+              <span className="hidden @[540px]:inline font-sans font-semibold text-[#52525B]">
                 {displayOccPct}%
               </span>
             </>

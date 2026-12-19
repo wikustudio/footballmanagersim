@@ -1536,7 +1536,11 @@ export const buildDeterministicDivisionTable = (
     overrideGd34?: number,
     bypassLockedFirstHalf?: boolean
   ): LiveStandingsRow => {
-    const { w: w34, d: d34, l: l34 } = deriveWdLFromPts(targetPts34, totalMatchdays);
+    const isDebtPenalized = Boolean(insolventClubName && club.name === insolventClubName);
+    const grossTargetPts34 = isDebtPenalized
+      ? Math.min(totalMatchdays * 3, targetPts34 + 2)
+      : targetPts34;
+    const { w: w34, d: d34, l: l34 } = deriveWdLFromPts(grossTargetPts34, totalMatchdays);
     let gf34 = Math.max(
       w34 + 6,
       Math.round(w34 * 2.08 + d34 * 1.05 + l34 * 0.45 + (targetPos34 <= 3 ? (4 - targetPos34) * 3 : 2))
@@ -1563,7 +1567,7 @@ export const buildDeterministicDivisionTable = (
     const pacingProfile = resolvePeerPacingProfile(year, country, tier, targetPos34, archetype);
     const peerSched = composePeerScheduleWithLockedFirstHalf(
       `${year}-${country}-${tier}-${club.id}-${club.name}`,
-      { pts: targetPts34, w: w34, d: d34, l: l34, gf: gf34, ga: ga34 },
+      { pts: grossTargetPts34, w: w34, d: d34, l: l34, gf: gf34, ga: ga34 },
       totalMatchdays,
       bypassLockedFirstHalf ? undefined : lockedFirstHalfPeerMap?.get(`${club.id}-${club.name}`),
       pacingProfile,
@@ -1576,9 +1580,10 @@ export const buildDeterministicDivisionTable = (
     const l = slice.filter((m) => m.res === 'L').length;
     const gf = slice.reduce((s, m) => s + m.gf, 0);
     const ga = slice.reduce((s, m) => s + m.ga, 0);
-    const pts = w * 3 + d;
+    const rawPts = w * 3 + d;
+    const appliedDeduction = isDebtPenalized && effectiveMd > 0 ? Math.min(2, rawPts) : 0;
+    const pts = rawPts - appliedDeduction;
     const gdNum = gf - ga;
-    const isDebtPenalized = Boolean(insolventClubName && club.name === insolventClubName);
 
     return {
       pos: targetPos34,
@@ -1597,7 +1602,7 @@ export const buildDeterministicDivisionTable = (
       isUser: false,
       isReserve: Boolean(club.isReserve) || isReserveTeam(club.name),
       isRival: isPeerRival(club),
-      pointsDeducted: isDebtPenalized ? 2 : undefined,
+      pointsDeducted: appliedDeduction > 0 ? appliedDeduction : undefined,
       form: slice.slice(-5).map((m) => m.res),
     };
   };
@@ -2444,3 +2449,142 @@ export const resolveStandingsRowPresentation = (params: {
   };
 };
 
+/**
+ * Places a cross-tier playoff opponent at their exact playoff rank (e.g. 3rd or 16th)
+ * inside an archived division table while preserving strict mathematical validity:
+ * - W + D + L === totalMatchdays (34)
+ * - 3*W + D === pts
+ * - GF - GA === GD
+ * - Strict descending sort order relative to BOTH neighbors (above >= opp >= below).
+ */
+export const placePlayoffOpponentInArchivedTable = <
+  T extends {
+    id?: number | string;
+    name: string;
+    pos?: number;
+    pts: number;
+    w?: number;
+    d?: number;
+    l?: number;
+    gf?: number;
+    ga?: number;
+    gd: string | number;
+    mp?: number;
+  }
+>(
+  table: T[],
+  params: {
+    opponentId?: number | string | null;
+    opponentName?: string | null;
+    targetRank: number;
+    totalMatchdays?: number;
+  }
+): T[] => {
+  const { opponentId, opponentName, targetRank, totalMatchdays = 34 } = params;
+  if (!Array.isArray(table) || table.length === 0) return table;
+
+  const oppTable = table.map((row) => ({ ...row }));
+  const normalizedOppName = opponentName?.toLowerCase().trim() || '';
+  const oppIdx = oppTable.findIndex(
+    (r) =>
+      (opponentId != null && r.id != null && String(r.id) === String(opponentId)) ||
+      (normalizedOppName && r.name?.toLowerCase().trim() === normalizedOppName)
+  );
+  const targetIdx = Math.max(0, Math.min(oppTable.length - 1, targetRank - 1));
+  if (oppIdx === -1 || oppIdx === targetIdx) {
+    return oppTable.map((r, idx) => ({ ...r, pos: idx + 1 }));
+  }
+
+  const [oppRow] = oppTable.splice(oppIdx, 1);
+  const above = targetIdx > 0 ? oppTable[targetIdx - 1] : null;
+  const below = targetIdx < oppTable.length ? oppTable[targetIdx] : null;
+
+  const abovePts = above ? Number(above.pts) : null;
+  const belowPts = below ? Number(below.pts) : null;
+  let targetPts: number;
+  if (abovePts != null && belowPts != null) {
+    const hi = Math.max(abovePts, belowPts);
+    const lo = Math.min(abovePts, belowPts);
+    targetPts = Math.max(lo, Math.min(hi, Math.round((hi + lo) / 2)));
+  } else if (abovePts != null) {
+    targetPts = Math.max(0, abovePts - 1);
+  } else if (belowPts != null) {
+    targetPts = Math.min(totalMatchdays * 3, belowPts + 1);
+  } else {
+    targetPts = targetRank <= 6 ? 62 : 26;
+  }
+
+  const { w, d, l } = deriveWdLFromPts(targetPts, totalMatchdays);
+  const aboveGd = above ? parseInt(String(above.gd), 10) || 0 : null;
+  const belowGd = below ? parseInt(String(below.gd), 10) || 0 : null;
+
+  let desiredGd = belowGd != null ? belowGd + 1 : aboveGd != null ? aboveGd - 1 : targetRank <= 6 ? 16 : -14;
+  if (abovePts != null && targetPts === abovePts && aboveGd != null) {
+    desiredGd = Math.min(desiredGd, aboveGd);
+  }
+  if (belowPts != null && targetPts === belowPts && belowGd != null) {
+    desiredGd = Math.max(desiredGd, belowGd);
+  }
+  // If tied on points with above and below has strictly lower GD, stay strictly below above's GD when room exists
+  if (
+    abovePts != null &&
+    targetPts === abovePts &&
+    aboveGd != null &&
+    (belowPts == null || targetPts > belowPts || (belowGd != null && aboveGd - 1 >= belowGd))
+  ) {
+    desiredGd = Math.min(desiredGd, aboveGd - 1);
+  }
+
+  let oppGf = Math.max(20, Math.round(w * 1.85 + d * 1.0));
+  let oppGa = oppGf - desiredGd;
+  if (oppGa < 15) {
+    oppGa = 15;
+    oppGf = oppGa + desiredGd;
+  }
+  if (oppGf < 15) {
+    oppGf = 15;
+    oppGa = oppGf - desiredGd;
+  }
+
+  // Respect GF tie-breaker when tied on BOTH pts and GD with an adjacent row
+  if (
+    above &&
+    abovePts === targetPts &&
+    aboveGd === desiredGd &&
+    typeof above.gf === 'number' &&
+    oppGf > above.gf
+  ) {
+    const delta = oppGf - above.gf;
+    if (oppGa - delta >= 0) {
+      oppGf -= delta;
+      oppGa -= delta;
+    }
+  }
+  if (
+    below &&
+    belowPts === targetPts &&
+    belowGd === desiredGd &&
+    typeof below.gf === 'number' &&
+    oppGf < below.gf
+  ) {
+    const delta = below.gf - oppGf;
+    oppGf += delta;
+    oppGa += delta;
+  }
+
+  oppRow.pts = targetPts;
+  oppRow.mp = totalMatchdays;
+  oppRow.w = w;
+  oppRow.d = d;
+  oppRow.l = l;
+  oppRow.gf = oppGf;
+  oppRow.ga = oppGa;
+  const finalGd = oppGf - oppGa;
+  oppRow.gd = finalGd > 0 ? `+${finalGd}` : `${finalGd}`;
+
+  oppTable.splice(targetIdx, 0, oppRow);
+  oppTable.forEach((r, idx) => {
+    r.pos = idx + 1;
+  });
+  return oppTable;
+};

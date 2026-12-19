@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildDeterministicDivisionTable,
   estimateDebtPointDeduction,
+  placePlayoffOpponentInArchivedTable,
   resolveDivisionClubs,
   resolveStandingsRowPresentation,
 } from './standingsEngine';
@@ -715,6 +716,113 @@ describe('standingsEngine unified table & ranking integrity', () => {
     assert.equal(ddTable[0].isUser, true);
     assert.equal(ddTable[1].name, rivalClub.name, 'Decision Day runner-up rival must hold #2 without 3rd-party GD jump');
     assert.equal(ddTable[1].pts, 66);
+  });
+
+  it('subtracts insolvent AI club -2 pts deduction from net points without drifting user rank or sort order', () => {
+    const gerT1 = ALL_CLUBS.filter((c) => (c.country || 'GER') === 'GER' && c.tier === 1).slice(0, 18);
+    const userClub = gerT1[0];
+    const peers = gerT1.slice(1, 18);
+    const penalizedPeer = peers[4];
+
+    for (const targetPos of [1, 4, 9, 15, 18]) {
+      const pts = Math.max(12, 86 - targetPos * 3);
+      const w = Math.floor(pts / 3);
+      const d = pts - w * 3;
+      const l = 34 - w - d;
+      const gf = w * 2 + d + 10;
+      const ga = l * 2 + d + 8;
+
+      const rows = buildDeterministicDivisionTable({
+        year: 2027,
+        country: 'GER',
+        tier: 1,
+        playedMatchdays: 34,
+        totalMatchdays: 34,
+        userClub,
+        userInTier: true,
+        peers,
+        userOverrideFinal: { pos: targetPos, w, d, l, gf, ga, pts },
+        insolventClubName: penalizedPeer.name,
+      });
+
+      const userRow = rows.find((r) => r.isUser);
+      assert.equal(userRow?.pos, targetPos, `user rank must remain #${targetPos} with insolvent peer`);
+
+      const insRow = rows.find((r) => r.name === penalizedPeer.name);
+      assert.ok(insRow, 'penalized peer must appear in table');
+      assert.equal(insRow.pointsDeducted, 2);
+      assert.equal(
+        insRow.w * 3 + insRow.d - (insRow.pointsDeducted || 0),
+        insRow.pts,
+        'insolvent AI club pts must equal 3*W + D - pointsDeducted'
+      );
+
+      for (let i = 1; i < rows.length; i++) {
+        assert.ok(
+          rows[i - 1].pts >= rows[i].pts,
+          `table sort order must stay descending at index ${i}`
+        );
+      }
+    }
+  });
+
+  it('places cross-tier playoff opponents in archived tables with strict sort order and exact GD/WDL math', () => {
+    const baseTable = Array.from({ length: 18 }, (_, i) => {
+      const pts = 78 - i * 3;
+      const w = Math.floor(pts / 3);
+      const d = pts - w * 3;
+      const l = 34 - w - d;
+      const gd = 34 - i * 4;
+      const ga = 30 + i;
+      const gf = ga + gd;
+      return {
+        id: i + 1,
+        name: `Club ${i + 1}`,
+        pos: i + 1,
+        mp: 34,
+        w,
+        d,
+        l,
+        gf,
+        ga,
+        gd: gd > 0 ? `+${gd}` : `${gd}`,
+        pts,
+      };
+    });
+
+    for (const [oppId, targetRank] of [
+      [1, 3],
+      [12, 3],
+      [8, 16],
+      [18, 16],
+    ] as const) {
+      const result = placePlayoffOpponentInArchivedTable(baseTable, {
+        opponentId: oppId,
+        targetRank,
+        totalMatchdays: 34,
+      });
+
+      assert.equal(result.length, 18);
+      const placed = result[targetRank - 1];
+      assert.equal(placed.id, oppId);
+      assert.equal(placed.pos, targetRank);
+      assert.equal((placed.w || 0) + (placed.d || 0) + (placed.l || 0), 34);
+      assert.equal((placed.w || 0) * 3 + (placed.d || 0), placed.pts);
+      assert.equal((placed.gf || 0) - (placed.ga || 0), parseInt(String(placed.gd), 10));
+
+      for (let i = 1; i < result.length; i++) {
+        const prev = result[i - 1];
+        const curr = result[i];
+        const prevGd = parseInt(String(prev.gd), 10);
+        const currGd = parseInt(String(curr.gd), 10);
+        assert.ok(
+          prev.pts > curr.pts ||
+            (prev.pts === curr.pts && prevGd > currGd) ||
+            (prev.pts === curr.pts && prevGd === currGd && (prev.gf || 0) >= (curr.gf || 0)),
+          `archived table must remain strictly sorted between #${i} and #${i + 1}`
+        );
+      }
+    }
   });
 });
 

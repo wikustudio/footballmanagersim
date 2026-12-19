@@ -191,6 +191,8 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
           stadiumSecondaryColor: state.stadiumSecondaryColor,
           stadiumSeatPattern: state.stadiumSeatPattern,
           ultrasStandingSection: state.ultrasStandingSection,
+          awaySectionAllocationPct: state.awaySectionAllocationPct,
+          ultrasSectionAllocationPct: state.ultrasSectionAllocationPct,
           stadiumPolicy: state.stadiumPolicy || 'balanced',
           vipHospitalityActive: Boolean(state.vipHospitalityActive),
           activeSponsorName:
@@ -394,6 +396,8 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
     state.stadiumSecondaryColor,
     state.stadiumSeatPattern,
     state.ultrasStandingSection,
+    state.awaySectionAllocationPct,
+    state.ultrasSectionAllocationPct,
     state.stadiumPolicy,
     state.vipHospitalityActive,
     state.multiYearSponsor?.brandName,

@@ -336,6 +336,17 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     [state, clubsDb, playedMatchdays, currentOutcome]
   );
 
+  const divisionAvgOvr = useMemo(() => {
+    const activeCountry = state.club.country || 'GER';
+    const activeTier = state.club.tier || 1;
+    const peers = (clubsDb || []).filter(
+      (c) => (c.country || 'GER') === activeCountry && c.tier === activeTier && typeof c.baseOvr === 'number'
+    );
+    if (peers.length === 0) return state.club.baseOvr || 70;
+    const sum = peers.reduce((acc, c) => acc + (c.baseOvr || 68), 0);
+    return Math.round(sum / peers.length);
+  }, [clubsDb, state.club.country, state.club.tier, state.club.baseOvr]);
+
   // Opponent & W-D-L records for embedded stadium Matchup + Scoreboard HUD (with full stadium metadata for Home/Away toggle)
   const previewOpponent = useMemo(() => {
     const enrichFromDb = (
@@ -667,28 +678,28 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         <div className="grid grid-cols-3 gap-1.5 mt-3">
-          <div className="editorial-well p-2 lg:px-1.5 xl:p-2.5 min-w-0 flex flex-col justify-between">
+          <div className="editorial-well p-2 lg:px-1.5 2xl:p-2.5 min-w-0 flex flex-col justify-between">
             <div className="text-[9px] xl:text-[10px] font-medium text-[#6B7280] leading-tight truncate">Revenue</div>
             <div
-              className="text-[10px] xl:text-xs font-extrabold text-emerald-700 tabular-nums whitespace-nowrap truncate leading-tight mt-1"
+              className="text-[10px] 2xl:text-[11px] font-extrabold text-emerald-700 tabular-nums tracking-tight whitespace-nowrap truncate leading-tight mt-1"
               title={`+${formatMoney(Math.abs(financials.estRevenue))}`}
             >
               {`+${formatMoney(Math.abs(financials.estRevenue))}`}
             </div>
           </div>
-          <div className="editorial-well p-2 lg:px-1.5 xl:p-2.5 min-w-0 flex flex-col justify-between">
+          <div className="editorial-well p-2 lg:px-1.5 2xl:p-2.5 min-w-0 flex flex-col justify-between">
             <div className="text-[9px] xl:text-[10px] font-medium text-[#6B7280] leading-tight truncate">Expenses</div>
             <div
-              className="text-[10px] xl:text-xs font-extrabold text-rose-700 tabular-nums whitespace-nowrap truncate leading-tight mt-1"
+              className="text-[10px] 2xl:text-[11px] font-extrabold text-rose-700 tabular-nums tracking-tight whitespace-nowrap truncate leading-tight mt-1"
               title={`-${formatMoney(Math.abs(financials.wages))}`}
             >
               {`-${formatMoney(Math.abs(financials.wages))}`}
             </div>
           </div>
-          <div className="editorial-well p-2 lg:px-1.5 xl:p-2.5 min-w-0 flex flex-col justify-between">
+          <div className="editorial-well p-2 lg:px-1.5 2xl:p-2.5 min-w-0 flex flex-col justify-between">
             <div className="text-[9px] xl:text-[10px] font-medium text-[#6B7280] leading-tight truncate">Net</div>
             <div
-              className={`text-[10px] xl:text-xs font-extrabold tabular-nums whitespace-nowrap truncate leading-tight mt-1 ${
+              className={`text-[10px] 2xl:text-[11px] font-extrabold tabular-nums tracking-tight whitespace-nowrap truncate leading-tight mt-1 ${
                 financials.net >= 0 ? 'text-emerald-700' : 'text-rose-700'
               }`}
               title={`${financials.net >= 0 ? '+' : ''}${formatMoney(financials.net)}`}
@@ -1348,6 +1359,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             schedule={activeSchedule}
             upToIdx={Math.max(-1, playedMatchdays - 1)}
             clubOvr={state.club.baseOvr || 70}
+            divisionAvgOvr={divisionAvgOvr}
             playedMatchdays={playedMatchdays}
             clubColor={state.club.color}
             onChangeTactic={onOpenPhilosophy}

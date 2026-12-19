@@ -1012,12 +1012,14 @@ export function resolveUltrasSectionAllocationPct(
 export interface AwaySectionGeometryScale {
   /** Normalized 0..1 slider fraction across 5%..15% */
   norm: number;
-  /** Rectangular North stand cf threshold where AwayEnd begins (0.87 at 5% .. 0.80 at 10% .. 0.70 at 15%) */
+  /** Rectangular North stand cf threshold where AwayEnd begins (0.90 at 5% .. 0.80 at 10% .. 0.62 at 15%) */
   sidelineStartCf: number;
-  /** Oval bowl away-sector half cosine width (0.13 at 5% .. 0.21 at 10% .. 0.29 at 15%) */
+  /** Oval bowl away-sector half cosine width (0.11 at 5% .. 0.21 at 10% .. 0.32 at 15%) */
   ovalHalfCos: number;
-  /** Oval bowl sinT ceiling for away sector (-0.58 at 5% .. -0.50 at 10% .. -0.36 at 15%) */
+  /** Oval bowl sinT ceiling for away sector (-0.60 at 5% .. -0.50 at 10% .. -0.32 at 15%) */
   ovalSinLimit: number;
+  /** True for compact 5%-7% allocations: occupies lower tier only on multi-tier bowls */
+  isLowerTierOnly: boolean;
   /** Front-rail away banner width multiplier (0.72..1.30) */
   bannerWidthMult: number;
   /** Away curva span multiplier (0.78..1.24) */
@@ -1034,10 +1036,17 @@ export function computeAwaySectionGeometryScale(
   const norm = (pct - 5) / 10;
   const sidelineStartCf =
     pct <= 10
-      ? 0.87 - ((pct - 5) / 5) * 0.07
-      : 0.80 - ((pct - 10) / 5) * 0.10;
-  const ovalHalfCos = 0.13 + norm * 0.16;
-  const ovalSinLimit = pct <= 10 ? -0.58 + ((pct - 5) / 5) * 0.08 : -0.50 + ((pct - 10) / 5) * 0.14;
+      ? 0.90 - ((pct - 5) / 5) * 0.10
+      : 0.80 - ((pct - 10) / 5) * 0.18;
+  const ovalHalfCos =
+    pct <= 10
+      ? 0.11 + ((pct - 5) / 5) * 0.10
+      : 0.21 + ((pct - 10) / 5) * 0.11;
+  const ovalSinLimit =
+    pct <= 10
+      ? -0.60 + ((pct - 5) / 5) * 0.10
+      : -0.50 + ((pct - 10) / 5) * 0.18;
+  const isLowerTierOnly = pct <= 7;
   const bannerWidthMult = Number((0.72 + norm * 0.58).toFixed(3));
   const spanMult = Number((0.78 + norm * 0.46).toFixed(3));
   return {
@@ -1045,6 +1054,7 @@ export function computeAwaySectionGeometryScale(
     sidelineStartCf: Number(sidelineStartCf.toFixed(4)),
     ovalHalfCos: Number(ovalHalfCos.toFixed(4)),
     ovalSinLimit: Number(ovalSinLimit.toFixed(4)),
+    isLowerTierOnly,
     bannerWidthMult,
     spanMult,
   };

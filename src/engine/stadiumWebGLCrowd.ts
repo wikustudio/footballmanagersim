@@ -14,12 +14,14 @@ import {
   type AwayCurvaProfile,
   type AwayCurvaProfileInput,
   type AwayCurvaSizeTier,
+  type AwaySectionGeometryScale,
   type ClubCurvaCategory,
   type ClubCurvaScaleContext,
   type ClubCurvaScaleProfile,
   computeAwayCurvaProfile,
   computeAwaySectionGeometryScale,
   computeUltrasAllocationScaleMultiplier,
+  getStadiumFanAllocationPolicy,
   resolveAwayCurvaCulture,
   resolveClubCurvaScaleProfile,
 } from './clubCurvaScale';
@@ -29,6 +31,7 @@ export {
   type AwayCurvaProfile,
   type AwayCurvaProfileInput,
   type AwayCurvaSizeTier,
+  type AwaySectionGeometryScale,
   type ClubCurvaCategory,
   type ClubCurvaScaleContext,
   type ClubCurvaScaleProfile,
@@ -196,6 +199,37 @@ export interface HomeStandingTerraceFootprint {
   ovalSegs: number;
 }
 
+export interface AwaySectionFootprint {
+  /** Whether the venue has a buildable North stand hosting the Away Section */
+  enabled: boolean;
+  /** True for elliptical/oval track bowls, false for rectangular/continental stands */
+  isOval: boolean;
+  /** True when the Away Section spans full stand height; false when compact lower-tier only (5%-7% on multi-tier bowls) */
+  isFullHeight: boolean;
+  /** Maximum rowFrac (0..1) covered by the Away Section (1.0 full height, 0.475 lower-tier only) */
+  maxRowFrac: number;
+  /** Rectangular stands: cf threshold matching AwayEnd seats */
+  sidelineStartCf: number;
+  /** Rectangular stands: exact X coordinate of segregation divider snapped cleanly between seat columns */
+  dividerX: number;
+  /** Rectangular stands: total width of Away Section deck (`halfSpan - dividerX`) */
+  awaySpanX: number;
+  /** Rectangular stands: center X of Away Section deck */
+  awayCenterX: number;
+  /** Oval bowls: lower cosine boundary of Away sector */
+  ovalAwayCosMin: number;
+  /** Oval bowls: upper cosine boundary of Away sector (strictly shared with seat builder) */
+  ovalAwayCosMax: number;
+  /** Oval bowls: sinT ceiling for Away sector */
+  ovalSinLimit: number;
+  /** Oval bowls: angle of the left segregation divider */
+  dividerTheta: number;
+  /** Oval bowls: arc start angle of the Away terrace */
+  awayArcStart: number;
+  /** Oval bowls: arc end angle of the Away terrace */
+  awayArcEnd: number;
+}
+
 export interface StadiumSeatLayoutBuffers {
   count: number;
   scarfCount: number;
@@ -223,10 +257,29 @@ export interface StadiumSeatLayoutBuffers {
   seatToScarf: Int32Array;
   /** Single source of truth for the Home End safe-standing concrete terrace footprint shared with 3D geometry */
   homeStandingFootprint: HomeStandingTerraceFootprint;
+  /** Single source of truth for the Away Sector boundary & standing terrace footprint shared with 3D geometry */
+  awaySectionFootprint: AwaySectionFootprint;
   /** Extra shoulder-to-shoulder standing supporters active in HomeCurva when ultrasStandingSection is ON */
   standingExtra: StadiumStandingExtraBuffers;
   /** Extra shoulder-to-shoulder standing supporters active in AwayEnd when visiting club/country brings an organized Away Curva */
   awayStandingExtra: StadiumAwayStandingExtraBuffers;
+}
+
+/** Shared sideline column count between seat layout and Away Section divider snapping. */
+export function computeSidelineCols(dims: StadiumDimensions3D): number {
+  return dims.isAmateurGround
+    ? Math.max(24, Math.round(dims.standDepth * 7.8))
+    : Math.max(40, Math.min(68, Math.round(36 + dims.standDepth * 1.85)));
+}
+
+/** Shared sideline stair aisle predicate dividing sidelines into 5 architectural blocks. */
+export function isSidelineStandAisle(c: number, totalCols: number): boolean {
+  if (totalCols < 28) return false;
+  const a1 = Math.floor(totalCols * 0.2);
+  const a2 = Math.floor(totalCols * 0.4);
+  const a3 = Math.floor(totalCols * 0.6);
+  const a4 = Math.floor(totalCols * 0.8);
+  return c === a1 || c === a2 || c === a3 || c === a4;
 }
 
 /** Symmetric end-stand column count shared between seat layout and standing terrace boundary snapping. */
@@ -244,6 +297,109 @@ export function isEndStandAisle(c: number, totalCols: number): boolean {
     return c === a1 || c === totalCols - 1 - a1;
   }
   return c === Math.floor(totalCols * 0.5);
+}
+
+/**
+ * Computes the exact architectural footprint of the Away Sector (both segregation divider
+ * and permanent safe-standing concrete terrace in standing-culture nations) so 3D geometry,
+ * hidden bucket seats, and away standing fans share ONE exact boundary with zero overlap.
+ */
+export function computeAwaySectionFootprint(
+  dims: StadiumDimensions3D,
+  awayGeom: AwaySectionGeometryScale
+): AwaySectionFootprint {
+  if (!dims.hasTopStand) {
+    return {
+      enabled: false,
+      isOval: dims.isOvalTrackBowl,
+      isFullHeight: false,
+      maxRowFrac: 0,
+      sidelineStartCf: awayGeom.sidelineStartCf,
+      dividerX: 0,
+      awaySpanX: 0,
+      awayCenterX: 0,
+      ovalAwayCosMin: 0,
+      ovalAwayCosMax: 0,
+      ovalSinLimit: awayGeom.ovalSinLimit,
+      dividerTheta: 0,
+      awayArcStart: 0,
+      awayArcEnd: 0,
+    };
+  }
+
+  const isFullHeight = !dims.hasUpperRing || !awayGeom.isLowerTierOnly;
+  const maxRowFrac = isFullHeight ? 1.0 : 0.475;
+
+  const ovalAwayCosMin = Math.max(0.20, 0.57 - awayGeom.ovalHalfCos);
+  const ovalAwayCosMax = Math.min(0.90, 0.57 + awayGeom.ovalHalfCos);
+  const dividerTheta = Math.PI * 2 - Math.acos(ovalAwayCosMin);
+  const awayArcStart = dividerTheta + 0.012;
+  const awayArcEndByCos = Math.PI * 2 - Math.acos(ovalAwayCosMax);
+  const awayArcEndBySin =
+    Math.PI * 2 + Math.asin(Math.max(-0.99, Math.min(-0.05, awayGeom.ovalSinLimit)));
+  const awayArcEnd = Math.min(awayArcEndByCos, awayArcEndBySin) - 0.012;
+
+  if (dims.isOvalTrackBowl) {
+    return {
+      enabled: true,
+      isOval: true,
+      isFullHeight,
+      maxRowFrac,
+      sidelineStartCf: awayGeom.sidelineStartCf,
+      dividerX: 0,
+      awaySpanX: 0,
+      awayCenterX: 0,
+      ovalAwayCosMin,
+      ovalAwayCosMax,
+      ovalSinLimit: awayGeom.ovalSinLimit,
+      dividerTheta,
+      awayArcStart,
+      awayArcEnd,
+    };
+  }
+
+  const halfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
+  const colsSideline = computeSidelineCols(dims);
+  let lastHomeX = -halfSpan;
+  let firstAwayX = halfSpan;
+  let foundAway = false;
+  for (let c = 0; c < colsSideline; c++) {
+    if (isSidelineStandAisle(c, colsSideline)) continue;
+    const cf = c / Math.max(1, colsSideline - 1);
+    const x = -halfSpan + cf * halfSpan * 2;
+    if (cf > awayGeom.sidelineStartCf) {
+      if (!foundAway) {
+        firstAwayX = x;
+        foundAway = true;
+      }
+    } else {
+      lastHomeX = x;
+    }
+  }
+  const rawDividerX = -halfSpan + awayGeom.sidelineStartCf * halfSpan * 2;
+  const dividerX = foundAway
+    ? Math.max(lastHomeX + 0.24, (lastHomeX + firstAwayX) * 0.5)
+    : rawDividerX;
+  const rightEdgeX = halfSpan + 0.22;
+  const awaySpanX = Math.max(0, rightEdgeX - (dividerX + 0.06));
+  const awayCenterX = dividerX + 0.06 + awaySpanX * 0.5;
+
+  return {
+    enabled: true,
+    isOval: false,
+    isFullHeight,
+    maxRowFrac,
+    sidelineStartCf: awayGeom.sidelineStartCf,
+    dividerX,
+    awaySpanX,
+    awayCenterX,
+    ovalAwayCosMin,
+    ovalAwayCosMax,
+    ovalSinLimit: awayGeom.ovalSinLimit,
+    dividerTheta,
+    awayArcStart,
+    awayArcEnd,
+  };
 }
 
 /**
@@ -327,8 +483,8 @@ export function computeHomeStandingTerraceFootprint(
     posZ.sort((a, b) => a - b);
 
     const targetHalfZ = Math.max(
-      1.5,
-      Math.min(seatHalfSpan - 0.85, maxTerraceHalfZ * safeSpan)
+      1.35,
+      Math.min(seatHalfSpan - 0.55, maxTerraceHalfZ * safeSpan)
     );
 
     let bestDivZ = targetHalfZ;
@@ -337,17 +493,17 @@ export function computeHomeStandingTerraceFootprint(
       const zIn = posZ[i];
       const zOut = posZ[i + 1];
       const gap = zOut - zIn;
-      if (gap < 0.35 || zIn < 0.95) continue;
-      // Place divider cleanly between zIn (hidden inside terrace) and zOut (visible outside bucket seat).
-      // Ensure zOut - divZ >= 0.31 so a 0.12-wide concrete kerb + 0.44-wide bucket seat NEVER clip!
+      if (gap < 0.285 || zIn < 0.85) continue;
+      // Place divider cleanly between zIn (hidden inside concrete terrace) and zOut (first visible outside bucket seat).
+      // Because zIn is hidden (scale 0), only zOut needs >= 0.285 clearance from the 0.12-wide kerb + 0.44-wide seat!
       const divZ =
         gap * 0.5 >= 0.32
           ? (zIn + zOut) * 0.5
-          : Math.max(zIn + 0.14, zOut - 0.31);
-      if (divZ <= zIn + 0.05 || divZ >= zOut - 0.25) continue;
-      // Gently favor snapping flush into an existing stair aisle when nearby (authentic Stehplatz block edge)
-      const isAisleGap = gap >= 0.9;
-      const score = Math.abs(divZ - targetHalfZ) - (isAisleGap ? 0.55 : 0);
+          : Math.max(zIn + 0.004, zOut - Math.min(0.31, gap - 0.004));
+      if (divZ <= zIn + 0.002 || divZ >= zOut - 0.28) continue;
+      // Gently favor snapping flush into an existing stair aisle when closely aligned
+      const isAisleGap = gap >= 0.85;
+      const score = Math.abs(divZ - targetHalfZ) - (isAisleGap ? 0.18 : 0);
       if (score < bestScore) {
         bestScore = score;
         bestDivZ = divZ;
@@ -623,8 +779,9 @@ export function buildStadiumSeatLayout(
   );
   const homeStandingFootprint = computeHomeStandingTerraceFootprint(dims, ultrasTierProfile);
   const awayGeom = computeAwaySectionGeometryScale(worldCupActive ? 10 : awaySectionAllocationPct);
-  const ovalAwayCosMin = Math.max(0.20, 0.57 - awayGeom.ovalHalfCos);
-  const ovalAwayCosMax = Math.min(0.90, 0.57 + awayGeom.ovalHalfCos);
+  const awaySectionFootprint = computeAwaySectionFootprint(dims, awayGeom);
+  const ovalAwayCosMin = awaySectionFootprint.ovalAwayCosMin;
+  const ovalAwayCosMax = awaySectionFootprint.ovalAwayCosMax;
   const ovalAwayHalfCos = Math.max(0.08, (ovalAwayCosMax - ovalAwayCosMin) * 0.5);
   const ovalAwayCenterCos = (ovalAwayCosMin + ovalAwayCosMax) * 0.5;
 
@@ -858,21 +1015,12 @@ export function buildStadiumSeatLayout(
     ? 2
     : Math.max(8, Math.min(22, Math.round(dims.standDepth * 1.48)));
 
-  const colsSideline = dims.isAmateurGround
-    ? Math.max(24, Math.round(dims.standDepth * 7.8))
-    : Math.max(40, Math.min(68, Math.round(36 + dims.standDepth * 1.85)));
+  const colsSideline = computeSidelineCols(dims);
 
   const colsEnd = computeHomeEndCols(dims);
 
   // Crisp stair aisles dividing sidelines into neat architectural section blocks (like modern arenas)
-  const isSidelineAisle = (c: number, totalCols: number): boolean => {
-    if (totalCols < 28) return false;
-    const a1 = Math.floor(totalCols * 0.2);
-    const a2 = Math.floor(totalCols * 0.4);
-    const a3 = Math.floor(totalCols * 0.6);
-    const a4 = Math.floor(totalCols * 0.8);
-    return c === a1 || c === a2 || c === a3 || c === a4;
-  };
+  const isSidelineAisle = isSidelineStandAisle;
   const sidelineBlockIndex = (c: number, totalCols: number): number => {
     if (totalCols < 28) return 0;
     const cf = c / Math.max(1, totalCols - 1);
@@ -991,7 +1139,12 @@ export function buildStadiumSeatLayout(
             scarfProb = env.scarfProb;
             haloBoost = env.haloBoost;
           }
-        } else if (sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin && cosT < ovalAwayCosMax) {
+        } else if (
+          sinT < awayGeom.ovalSinLimit &&
+          cosT > ovalAwayCosMin &&
+          cosT < ovalAwayCosMax &&
+          rf <= awaySectionFootprint.maxRowFrac + 1e-4
+        ) {
           // Dedicated Away Sector on the far-right North sideline (scales 5%-15% by club away allocation)
           sec = CrowdSection.AwayEnd;
           scarfProb = 0.54;
@@ -1160,48 +1313,52 @@ export function buildStadiumSeatLayout(
       }
 
       // Pack dense standing-terrace supporters inside the oval Away Sector (dynamically gated per opponent!)
-      for (let s = 0; s < seatSteps; s++) {
-        if (s % aisleStride === 0) continue;
-        const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
-        if (!isAngleInSmallOvalStand(theta)) continue;
-        const cosT = Math.cos(theta);
-        const sinT = Math.sin(theta);
-        if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin && cosT < ovalAwayCosMax)) continue;
-        const localLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / ovalAwayHalfCos);
-        const jRad = (hashDeterministic(r * 67.3 + s * 23.1) - 0.5) * 0.045;
-        const jAng = (hashDeterministic(r * 43.9 + s * 17.7) - 0.5) * 0.003;
-        const tJ = theta + jAng;
-        const cx = Math.cos(tJ) * (rx + jRad);
-        const cz = Math.sin(tJ) * (rz + jRad);
-        const y = tierOffsetY(rf, dims.standHeight) + 0.02;
-        const rotY = Math.atan2(-cx, -cz);
-        pushAwayStandingExtra(cx, y, cz, rotY, rf, localLat, 0.54, Math.floor(s / aisleStride), false);
-      }
-      if (r < ovalRows - 1) {
-        const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
-        const dMid = tierOffsetDepth(rfMid);
-        const rxMid = dims.ovalInnerRx + dMid;
-        const rzMid = dims.ovalInnerRz + dMid;
-        const perimMid =
-          Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
-        const denseSteps = Math.max(160, Math.round(perimMid / 0.34));
-        const startTheta = Math.PI * 2 - Math.acos(ovalAwayCosMin) - 0.04;
-        const endTheta = Math.PI * 2 - Math.acos(ovalAwayCosMax) + 0.04;
-        const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
-        const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
-        for (let s = sMin; s <= sMax; s++) {
-          const theta = ((s + 0.25) / denseSteps) * Math.PI * 2;
+      if (rf <= awaySectionFootprint.maxRowFrac + 1e-4) {
+        for (let s = 0; s < seatSteps; s++) {
+          if (s % aisleStride === 0) continue;
+          const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
           if (!isAngleInSmallOvalStand(theta)) continue;
           const cosT = Math.cos(theta);
           const sinT = Math.sin(theta);
-          if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin + 0.01 && cosT < ovalAwayCosMax - 0.01)) continue;
-          const localLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / Math.max(0.08, ovalAwayHalfCos - 0.01));
-          const jRad = (hashDeterministic(r * 83.7 + s * 31.3) - 0.5) * 0.045;
-          const cx = Math.cos(theta) * (rxMid + jRad);
-          const cz = Math.sin(theta) * (rzMid + jRad);
-          const y = tierOffsetY(rfMid, dims.standHeight) + 0.02;
+          if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin && cosT < ovalAwayCosMax)) continue;
+          const localLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / ovalAwayHalfCos);
+          const jRad = (hashDeterministic(r * 67.3 + s * 23.1) - 0.5) * 0.045;
+          const jAng = (hashDeterministic(r * 43.9 + s * 17.7) - 0.5) * 0.003;
+          const tJ = theta + jAng;
+          const cx = Math.cos(tJ) * (rx + jRad);
+          const cz = Math.sin(tJ) * (rz + jRad);
+          const y = tierOffsetY(rf, dims.standHeight) + 0.02;
           const rotY = Math.atan2(-cx, -cz);
-          pushAwayStandingExtra(cx, y, cz, rotY, rfMid, localLat, 0.52, s & 1, true);
+          pushAwayStandingExtra(cx, y, cz, rotY, rf, localLat, 0.54, Math.floor(s / aisleStride), false);
+        }
+      }
+      if (r < ovalRows - 1) {
+        const rfMid = (r + 0.5) / Math.max(1, ovalRows - 1);
+        if (rfMid <= awaySectionFootprint.maxRowFrac + 1e-4) {
+          const dMid = tierOffsetDepth(rfMid);
+          const rxMid = dims.ovalInnerRx + dMid;
+          const rzMid = dims.ovalInnerRz + dMid;
+          const perimMid =
+            Math.PI * (3 * (rxMid + rzMid) - Math.sqrt((3 * rxMid + rzMid) * (rxMid + 3 * rzMid)));
+          const denseSteps = Math.max(160, Math.round(perimMid / 0.34));
+          const startTheta = Math.PI * 2 - Math.acos(ovalAwayCosMin) - 0.04;
+          const endTheta = Math.PI * 2 - Math.acos(ovalAwayCosMax) + 0.04;
+          const sMin = Math.floor((startTheta / (Math.PI * 2)) * denseSteps);
+          const sMax = Math.ceil((endTheta / (Math.PI * 2)) * denseSteps);
+          for (let s = sMin; s <= sMax; s++) {
+            const theta = ((s + 0.25) / denseSteps) * Math.PI * 2;
+            if (!isAngleInSmallOvalStand(theta)) continue;
+            const cosT = Math.cos(theta);
+            const sinT = Math.sin(theta);
+            if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin + 0.01 && cosT < ovalAwayCosMax - 0.01)) continue;
+            const localLat = Math.min(1, Math.abs(cosT - ovalAwayCenterCos) / Math.max(0.08, ovalAwayHalfCos - 0.01));
+            const jRad = (hashDeterministic(r * 83.7 + s * 31.3) - 0.5) * 0.045;
+            const cx = Math.cos(theta) * (rxMid + jRad);
+            const cz = Math.sin(theta) * (rzMid + jRad);
+            const y = tierOffsetY(rfMid, dims.standHeight) + 0.02;
+            const rotY = Math.atan2(-cx, -cz);
+            pushAwayStandingExtra(cx, y, cz, rotY, rfMid, localLat, 0.52, s & 1, true);
+          }
         }
       }
     }
@@ -1230,7 +1387,8 @@ export function buildStadiumSeatLayout(
         const awayStartCf = awayGeom.sidelineStartCf;
         const awayHalfCf = Math.max(0.05, (1.0 - awayStartCf) * 0.5);
         const awayCenterCf = awayStartCf + awayHalfCf;
-        const isAwaySidelineBlock = cf > awayStartCf;
+        const isAwaySidelineBlock =
+          cf > awayStartCf && rf <= awaySectionFootprint.maxRowFrac + 1e-4;
         const awayLocalLat = isAwaySidelineBlock
           ? Math.min(1, Math.abs(cf - awayCenterCf) / awayHalfCf)
           : 0;
@@ -1253,32 +1411,36 @@ export function buildStadiumSeatLayout(
 
       // Dense shoulder-to-shoulder Away Curva standing supporters inside far-right North sideline block
       // (Pre-allocated once; dynamically filtered per visiting club, country culture, tier & derby!)
-      const awayMinX = -halfSpan + Math.min(0.95, awayGeom.sidelineStartCf + 0.01) * halfSpan * 2;
+      const awayMinX = Math.min(halfSpan * 0.94, awaySectionFootprint.dividerX + 0.24);
       const awayMaxX = halfSpan * 0.985;
       const awayMidX = (awayMinX + awayMaxX) * 0.5;
       const awayHalfW = Math.max(0.5, (awayMaxX - awayMinX) * 0.5);
       const awayPitchX = dims.isAmateurGround ? 0.36 : 0.30;
-      const awaySteps = Math.max(4, Math.floor((awayMaxX - awayMinX) / awayPitchX));
-      for (let s = 0; s <= awaySteps; s++) {
-        const sf = s / Math.max(1, awaySteps);
-        const ax = awayMinX + sf * (awayMaxX - awayMinX);
-        const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
-        const jX = (hashDeterministic(r * 71.3 + s * 19.1) - 0.5) * 0.045;
-        const jZ = (hashDeterministic(r * 41.9 + s * 29.3) - 0.5) * 0.05;
-        pushAwayStandingExtra(ax + jX, y, z + jZ, 0, rf, localLat, 0.54, 4, false);
-      }
-      if (r < rowsSideline - 1) {
-        const rfMid = (r + 0.5) / Math.max(1, rowsSideline - 1);
-        const yMid = tierOffsetY(rfMid, dims.standHeight);
-        const zMid = -(dims.standInnerZ + tierOffsetDepth(rfMid));
-        const stagger = awayPitchX * 0.48;
-        for (let s = 0; s < awaySteps; s++) {
-          const ax = awayMinX + stagger + s * awayPitchX;
-          if (ax > awayMaxX) break;
+      const awaySteps = Math.max(3, Math.floor((awayMaxX - awayMinX) / awayPitchX));
+      if (rf <= awaySectionFootprint.maxRowFrac + 1e-4 && awayMaxX > awayMinX + 0.2) {
+        for (let s = 0; s <= awaySteps; s++) {
+          const sf = s / Math.max(1, awaySteps);
+          const ax = awayMinX + sf * (awayMaxX - awayMinX);
           const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
-          const jX = (hashDeterministic(r * 97.1 + s * 23.7) - 0.5) * 0.045;
-          const jZ = (hashDeterministic(r * 53.3 + s * 37.9) - 0.5) * 0.045;
-          pushAwayStandingExtra(ax + jX, yMid, zMid + jZ, 0, rfMid, localLat, 0.52, 4, true);
+          const jX = (hashDeterministic(r * 71.3 + s * 19.1) - 0.5) * 0.045;
+          const jZ = (hashDeterministic(r * 41.9 + s * 29.3) - 0.5) * 0.05;
+          pushAwayStandingExtra(ax + jX, y, z + jZ, 0, rf, localLat, 0.54, 4, false);
+        }
+      }
+      if (r < rowsSideline - 1 && awayMaxX > awayMinX + 0.2) {
+        const rfMid = (r + 0.5) / Math.max(1, rowsSideline - 1);
+        if (rfMid <= awaySectionFootprint.maxRowFrac + 1e-4) {
+          const yMid = tierOffsetY(rfMid, dims.standHeight);
+          const zMid = -(dims.standInnerZ + tierOffsetDepth(rfMid));
+          const stagger = awayPitchX * 0.48;
+          for (let s = 0; s < awaySteps; s++) {
+            const ax = awayMinX + stagger + s * awayPitchX;
+            if (ax > awayMaxX) break;
+            const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
+            const jX = (hashDeterministic(r * 97.1 + s * 23.7) - 0.5) * 0.045;
+            const jZ = (hashDeterministic(r * 53.3 + s * 37.9) - 0.5) * 0.045;
+            pushAwayStandingExtra(ax + jX, yMid, zMid + jZ, 0, rfMid, localLat, 0.52, 4, true);
+          }
         }
       }
     }
@@ -1741,6 +1903,7 @@ export function buildStadiumSeatLayout(
     scarfSeatIndex: Int32Array.from(scarfList),
     seatToScarf,
     homeStandingFootprint,
+    awaySectionFootprint,
     standingExtra: {
       count: stCount,
       scarfCount: stScarfList.length,
@@ -2834,32 +2997,70 @@ export function computeUltrasSectionTierScale(
     ...clubContext,
     tier: clubContext.tier ?? resolvedTier,
   });
+  const allocPolicy = getStadiumFanAllocationPolicy(clubContext.country);
   const allocScale = computeUltrasAllocationScaleMultiplier(
     clubContext.ultrasSectionAllocationPct,
     clubContext.country
   );
   const hasExplicitAlloc =
+    allocPolicy.ultrasAllocationAllowed &&
     typeof clubContext.ultrasSectionAllocationPct === 'number' &&
     Number.isFinite(clubContext.ultrasSectionAllocationPct);
 
   if (curvaScale.category === 'standard' && !hasExplicitAlloc) return profile;
 
-  const combinedSpanMult = curvaScale.spanMult * allocScale.spanMult;
-  const combinedDepthMult = curvaScale.depthMult * allocScale.depthMult;
   const combinedPropMult = curvaScale.propMult * allocScale.propMult;
 
-  const scaledSpan = Number(
-    Math.max(
-      0.14,
-      Math.min(1.0, allocScale.isMaxWall ? Math.max(profile.spanFrac * combinedSpanMult, 0.92 * curvaScale.spanMult) : profile.spanFrac * combinedSpanMult)
-    ).toFixed(2)
-  );
-  const scaledDepth = Number(
-    Math.max(
-      0.22,
-      Math.min(1.0, allocScale.isMaxWall ? Math.max(profile.depthFrac * combinedDepthMult, 0.94 * curvaScale.depthMult) : profile.depthFrac * combinedDepthMult)
-    ).toFixed(2)
-  );
+  let scaledSpan: number;
+  let scaledDepth: number;
+  if (hasExplicitAlloc) {
+    // Map explicit player Ultras Curva slider smoothly across the entire [min..max] range so
+    // Tier 1 & Tier 2 mega arenas never flatline at 1.00 before reaching Max ("Full Wall"):
+    //   - 5% (Compact Core): narrow centered lower-tier pocket behind the goal
+    //   - Default (e.g. 18% GER): wide lower-tier curva (~0.66-0.70 span, ~0.68-0.70 depth)
+    //   - Max (e.g. 30% GER): full-width AND full-height multi-tier standing wall (1.00 / 1.00)
+    const clampedPct = Math.max(
+      allocPolicy.ultrasMinPct,
+      Math.min(allocPolicy.ultrasMaxPct, clubContext.ultrasSectionAllocationPct as number)
+    );
+    const pctRange = Math.max(1, allocPolicy.ultrasMaxPct - allocPolicy.ultrasMinPct);
+    const norm = (clampedPct - allocPolicy.ultrasMinPct) / pctRange;
+    const defNorm = (allocPolicy.ultrasDefaultPct - allocPolicy.ultrasMinPct) / pctRange;
+
+    const baseCapSpan = Math.max(0.24, Math.min(1.0, profile.spanFrac * curvaScale.spanMult));
+    const baseCapDepth = Math.max(0.32, Math.min(1.0, profile.depthFrac * curvaScale.depthMult));
+
+    const minSpan = Math.max(0.18, Math.min(0.28, baseCapSpan * 0.28));
+    const midSpan = Math.max(minSpan + 0.14, Math.min(0.72, baseCapSpan * 0.70));
+    const maxSpan = Math.max(midSpan + 0.18, Math.min(1.0, 0.72 + baseCapSpan * 0.28));
+
+    const minDepth = Math.max(0.28, Math.min(0.42, baseCapDepth * 0.42));
+    const midDepth = Math.max(minDepth + 0.12, Math.min(0.72, baseCapDepth * 0.70));
+    const maxDepth = Math.max(midDepth + 0.18, Math.min(1.0, 0.70 + baseCapDepth * 0.30));
+
+    let rawSpan: number;
+    let rawDepth: number;
+    if (norm <= defNorm) {
+      const t = defNorm > 0 ? norm / defNorm : 1;
+      rawSpan = minSpan + (midSpan - minSpan) * t;
+      rawDepth = minDepth + (midDepth - minDepth) * t;
+    } else {
+      const t = 1 - defNorm > 0 ? (norm - defNorm) / (1 - defNorm) : 0;
+      rawSpan = midSpan + (maxSpan - midSpan) * t;
+      rawDepth = midDepth + (maxDepth - midDepth) * t;
+    }
+    scaledSpan = Number(Math.max(0.16, Math.min(1.0, rawSpan)).toFixed(2));
+    scaledDepth = Number(Math.max(0.24, Math.min(1.0, rawDepth)).toFixed(2));
+  } else {
+    const combinedSpanMult = curvaScale.spanMult * allocScale.spanMult;
+    const combinedDepthMult = curvaScale.depthMult * allocScale.depthMult;
+    scaledSpan = Number(
+      Math.max(0.14, Math.min(1.0, profile.spanFrac * combinedSpanMult)).toFixed(2)
+    );
+    scaledDepth = Number(
+      Math.max(0.22, Math.min(1.0, profile.depthFrac * combinedDepthMult)).toFixed(2)
+    );
+  }
 
   return {
     ...profile,

@@ -1,5 +1,4 @@
-import test from 'node:test';
-import assert from 'node:assert/strict';
+import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import {
   SEO_CANONICAL_ORIGIN,
@@ -8,125 +7,106 @@ import {
   resolveViewSeoMetadata,
 } from './seoMetadata';
 
-test('SEO metadata files remove outdated 198-club claims and reflect 1,206 clubs across 21 nations', () => {
-  const indexHtml = fs.readFileSync('index.html', 'utf-8');
-  const metadataJson = JSON.parse(fs.readFileSync('metadata.json', 'utf-8'));
-  const manifestJson = JSON.parse(fs.readFileSync('public/manifest.json', 'utf-8'));
-  const sitemapXml = fs.readFileSync('public/sitemap.xml', 'utf-8');
-  const robotsTxt = fs.readFileSync('public/robots.txt', 'utf-8');
+describe('SEO Metadata & Structured Data', () => {
+  it('removes outdated 198-club claims and reflects 1,206 clubs across 21 nations', () => {
+    const indexHtml = fs.readFileSync('index.html', 'utf-8');
+    const metadataJson = JSON.parse(fs.readFileSync('metadata.json', 'utf-8'));
+    const manifestJson = JSON.parse(fs.readFileSync('public/manifest.json', 'utf-8'));
+    const sitemapXml = fs.readFileSync('public/sitemap.xml', 'utf-8');
+    const robotsTxt = fs.readFileSync('public/robots.txt', 'utf-8');
 
-  for (const [label, content] of [
-    ['index.html', indexHtml],
-    ['metadata.json', JSON.stringify(metadataJson)],
-    ['public/manifest.json', JSON.stringify(manifestJson)],
-    ['public/sitemap.xml', sitemapXml],
-    ['public/robots.txt', robotsTxt],
-  ] as const) {
-    assert.equal(
-      /198[- ]club/i.test(content),
-      false,
-      `${label} must not reference outdated 198-club pyramid copy`
+    for (const [label, content] of [
+      ['index.html', indexHtml],
+      ['metadata.json', JSON.stringify(metadataJson)],
+      ['public/manifest.json', JSON.stringify(manifestJson)],
+      ['public/sitemap.xml', sitemapXml],
+      ['public/robots.txt', robotsTxt],
+    ] as const) {
+      expect(/198[- ]club/i.test(content), `${label} must not reference outdated 198-club copy`).toBe(false);
+    }
+
+    expect(SEO_DEFAULTS.title.length).toBeGreaterThanOrEqual(30);
+    expect(SEO_DEFAULTS.title.length).toBeLessThanOrEqual(60);
+    expect(SEO_DEFAULTS.description.length).toBeGreaterThanOrEqual(120);
+    expect(SEO_DEFAULTS.description.length).toBeLessThanOrEqual(160);
+
+    expect(metadataJson.name).toBe('Football Manager Sim');
+    expect(metadataJson.description).toBe(SEO_DEFAULTS.description);
+    expect(indexHtml).toContain(`<title>${SEO_DEFAULTS.title}</title>`);
+    expect(indexHtml).toContain('1,206 clubs across 21 nations');
+    expect(manifestJson.description).toContain('1,206 clubs across 21 nations');
+
+    const viewportMatch = indexHtml.match(/<meta\s+name="viewport"\s+content="([^"]+)"/i);
+    expect(viewportMatch).toBeTruthy();
+    expect(/user-scalable\s*=\s*no/i.test(viewportMatch![1])).toBe(false);
+    expect(/maximum-scale\s*=\s*1(\.0)?/i.test(viewportMatch![1])).toBe(false);
+
+    expect(/<header[^>]*display:\s*none/i.test(indexHtml)).toBe(false);
+
+    expect(sitemapXml).toContain(`${SEO_CANONICAL_ORIGIN}/`);
+    expect(sitemapXml).toContain(`${SEO_CANONICAL_ORIGIN}/assets/og-card.png`);
+    expect(robotsTxt).toContain(`Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`);
+  });
+
+  it('ships a valid 1200x630 OpenGraph PNG social card asset', () => {
+    const ogBuf = fs.readFileSync('public/assets/og-card.png');
+    expect(ogBuf.toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
+    expect(ogBuf.readUInt32BE(16)).toBe(1200);
+    expect(ogBuf.readUInt32BE(20)).toBe(630);
+  });
+
+  it('parses Schema.org JSON-LD graph cleanly with 1:1 parity to visible FAQ items', () => {
+    const indexHtml = fs.readFileSync('index.html', 'utf-8');
+    const ldMatch = indexHtml.match(
+      /<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/i
     );
-  }
+    expect(ldMatch).toBeTruthy();
+    const schema = JSON.parse(ldMatch![1]);
+    expect(schema['@context']).toBe('https://schema.org');
+    expect(Array.isArray(schema['@graph'])).toBe(true);
 
-  assert.ok(
-    SEO_DEFAULTS.title.length >= 30 && SEO_DEFAULTS.title.length <= 60,
-    `Title length (${SEO_DEFAULTS.title.length}) should stay within 30–60 chars`
-  );
-  assert.ok(
-    SEO_DEFAULTS.description.length >= 120 && SEO_DEFAULTS.description.length <= 160,
-    `Meta description length (${SEO_DEFAULTS.description.length}) should stay within 120–160 chars`
-  );
+    const gameNode = schema['@graph'].find(
+      (n: Record<string, unknown>) =>
+        Array.isArray(n['@type']) && (n['@type'] as string[]).includes('VideoGame')
+    );
+    expect(gameNode).toBeTruthy();
+    expect(gameNode.softwareVersion).toBe('3.5');
+    expect(gameNode.offers?.price).toBe('0');
+    expect(gameNode.description).toContain('1,206 clubs across 21 nations');
+    expect(gameNode.aggregateRating).toBeUndefined();
 
-  assert.equal(metadataJson.name, 'Football Manager Sim');
-  assert.equal(metadataJson.description, SEO_DEFAULTS.description);
-  assert.ok(indexHtml.includes(`<title>${SEO_DEFAULTS.title}</title>`));
-  assert.ok(indexHtml.includes('1,206 clubs across 21 nations'));
-  assert.ok(manifestJson.description.includes('1,206 clubs across 21 nations'));
+    const faqNode = schema['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'FAQPage');
+    expect(faqNode).toBeTruthy();
+    expect(faqNode.mainEntity.length).toBe(SEO_FAQ_ITEMS.length);
+    for (let i = 0; i < SEO_FAQ_ITEMS.length; i++) {
+      expect(faqNode.mainEntity[i].name).toBe(SEO_FAQ_ITEMS[i].question);
+      expect(faqNode.mainEntity[i].acceptedAnswer.text).toBe(SEO_FAQ_ITEMS[i].answer);
+    }
+  });
 
-  const viewportMatch = indexHtml.match(/<meta\s+name="viewport"\s+content="([^"]+)"/i);
-  assert.ok(viewportMatch, 'viewport meta tag must exist');
-  assert.equal(/user-scalable\s*=\s*no/i.test(viewportMatch[1]), false);
-  assert.equal(/maximum-scale\s*=\s*1(\.0)?/i.test(viewportMatch[1]), false);
+  it('returns tailored view titles within SERP limits', () => {
+    expect(resolveViewSeoMetadata('landing').title).toBe(SEO_DEFAULTS.title);
+    expect(resolveViewSeoMetadata('about').title).toBe('Guide & Features | Football Manager Sim');
+    expect(resolveViewSeoMetadata('leaderboard').title).toBe('Global Hall of Fame | Football Manager Sim');
+    expect(resolveViewSeoMetadata('game', { clubName: 'Arsenal FC', seasonYear: 2028 }).title).toBe(
+      'Arsenal FC (2028) | Football Manager Sim'
+    );
+  });
 
-  assert.equal(/<header[^>]*display:\s*none/i.test(indexHtml), false);
+  it('keeps Overview & FAQ on AboutPage (not homepage) alongside 2027 Roadmap and Reddit link', () => {
+    const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
+    const aboutSrc = fs.readFileSync('src/components/AboutPage.tsx', 'utf-8');
 
-  assert.ok(sitemapXml.includes(`${SEO_CANONICAL_ORIGIN}/`));
-  assert.ok(sitemapXml.includes(`${SEO_CANONICAL_ORIGIN}/assets/og-card.png`));
-  assert.ok(robotsTxt.includes(`Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`));
-});
+    expect(onboardingSrc).not.toContain('A Complete Free Browser Football Manager');
+    expect(onboardingSrc).not.toContain('SEO_FAQ_ITEMS');
 
-test('OpenGraph 1200x630 social card asset exists with exact PNG header dimensions', () => {
-  const ogBuf = fs.readFileSync('public/assets/og-card.png');
-  assert.equal(ogBuf.toString('hex', 0, 8), '89504e470d0a1a0a', 'og-card.png must be a valid PNG');
-  const width = ogBuf.readUInt32BE(16);
-  const height = ogBuf.readUInt32BE(20);
-  assert.equal(width, 1200, 'og-card.png width must be 1200px');
-  assert.equal(height, 630, 'og-card.png height must be 630px');
-});
-
-test('Schema.org JSON-LD graph parses cleanly and maintains 1:1 parity with visible FAQ items', () => {
-  const indexHtml = fs.readFileSync('index.html', 'utf-8');
-  const ldMatch = indexHtml.match(
-    /<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/i
-  );
-  assert.ok(ldMatch, 'JSON-LD script tag must exist in index.html');
-  const schema = JSON.parse(ldMatch[1]);
-  assert.equal(schema['@context'], 'https://schema.org');
-  assert.ok(Array.isArray(schema['@graph']), 'JSON-LD must contain @graph array');
-
-  const gameNode = schema['@graph'].find(
-    (n: Record<string, unknown>) => Array.isArray(n['@type']) && (n['@type'] as string[]).includes('VideoGame')
-  );
-  assert.ok(gameNode, 'VideoGame + WebApplication node must exist');
-  assert.equal(gameNode.softwareVersion, '3.5');
-  assert.equal(gameNode.offers?.price, '0');
-  assert.ok(gameNode.description.includes('1,206 clubs across 21 nations'));
-  assert.equal(gameNode.aggregateRating, undefined, 'Must not include unverified self-serving AggregateRating');
-
-  const faqNode = schema['@graph'].find((n: Record<string, unknown>) => n['@type'] === 'FAQPage');
-  assert.ok(faqNode, 'FAQPage node must exist');
-  assert.equal(faqNode.mainEntity.length, SEO_FAQ_ITEMS.length);
-  for (let i = 0; i < SEO_FAQ_ITEMS.length; i++) {
-    assert.equal(faqNode.mainEntity[i].name, SEO_FAQ_ITEMS[i].question);
-    assert.equal(faqNode.mainEntity[i].acceptedAnswer.text, SEO_FAQ_ITEMS[i].answer);
-  }
-});
-
-test('resolveViewSeoMetadata returns tailored titles within SERP limits', () => {
-  assert.equal(resolveViewSeoMetadata('landing').title, SEO_DEFAULTS.title);
-  assert.equal(resolveViewSeoMetadata('about').title, 'Guide & Features | Football Manager Sim');
-  assert.equal(
-    resolveViewSeoMetadata('leaderboard').title,
-    'Global Hall of Fame | Football Manager Sim'
-  );
-  assert.equal(
-    resolveViewSeoMetadata('game', { clubName: 'Arsenal FC', seasonYear: 2028 }).title,
-    'Arsenal FC (2028) | Football Manager Sim'
-  );
-});
-
-test('Overview & FAQ live on AboutPage (not homepage) alongside 2027 Roadmap and Reddit link', () => {
-  const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
-  const aboutSrc = fs.readFileSync('src/components/AboutPage.tsx', 'utf-8');
-
-  assert.equal(
-    onboardingSrc.includes('A Complete Free Browser Football Manager'),
-    false,
-    'Homepage must not render the long-form overview section'
-  );
-  assert.equal(
-    onboardingSrc.includes('SEO_FAQ_ITEMS'),
-    false,
-    'Homepage must not render the FAQ accordion'
-  );
-
-  assert.ok(aboutSrc.includes('A Complete Free Browser Football Manager'));
-  assert.ok(aboutSrc.includes('SEO_FAQ_ITEMS'));
-  assert.ok(aboutSrc.includes('Roadmap 2027'));
-  assert.ok(aboutSrc.includes('Morocco'));
-  assert.ok(aboutSrc.includes('Algeria'));
-  assert.ok(aboutSrc.includes('South Africa'));
-  assert.ok(aboutSrc.includes('African Champions League'));
-  assert.ok(aboutSrc.includes('https://www.reddit.com/r/FootballManagerSim/'));
+    expect(aboutSrc).toContain('A Complete Free Browser Football Manager');
+    expect(aboutSrc).toContain('SEO_FAQ_ITEMS');
+    expect(aboutSrc).toContain('Roadmap 2027');
+    expect(aboutSrc).toContain('Morocco');
+    expect(aboutSrc).toContain('Algeria');
+    expect(aboutSrc).toContain('South Africa');
+    expect(aboutSrc).toContain('African Champions League');
+    expect(aboutSrc).toContain('https://www.reddit.com/r/FootballManagerSim/');
+  });
 });

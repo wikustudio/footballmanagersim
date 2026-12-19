@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {
   getStadiumFanAllocationPolicy,
   resolveAwaySectionAllocationPct,
@@ -190,4 +191,73 @@ test('3D Home Curva ultras tier scale grows monotonically with ultrasSectionAllo
   });
   assert.equal(eng5.spanFrac, eng30.spanFrac);
   assert.equal(eng5.depthFrac, eng30.depthFrac);
+});
+
+test('Tier 1 mega-arena scales BOTH Home Curva (5%-18%-30%) and Away Section (5%-10%-15%) cleanly in 3D without flatlining', () => {
+  const megaArch = computeStadiumArchitecture(75024, 'continental_bowl');
+  const megaDims = computeStadiumDimensions3D(megaArch, false);
+  assert.equal(megaDims.hasUpperRing, true, '75k mega arena must be multi-tier');
+
+  const clubBase = { country: 'GER', tier: 1, stadium: 75024, effectiveCapacity: 75024 };
+  const layoutU5 = buildStadiumSeatLayout(megaDims, 1, false, 'balanced', { ...clubBase, ultrasSectionAllocationPct: 5 }, 5);
+  const layoutU18 = buildStadiumSeatLayout(megaDims, 1, false, 'balanced', { ...clubBase, ultrasSectionAllocationPct: 18 }, 10);
+  const layoutU30 = buildStadiumSeatLayout(megaDims, 1, false, 'balanced', { ...clubBase, ultrasSectionAllocationPct: 30 }, 15);
+
+  // Home Curva standing terrace grows monotonically from compact lower pocket -> wide lower curva -> full multi-tier wall
+  const h5 = layoutU5.homeStandingFootprint;
+  const h18 = layoutU18.homeStandingFootprint;
+  const h30 = layoutU30.homeStandingFootprint;
+  assert.equal(h5.isFullHeight, false, '5% Ultras on multi-tier arena should stay lower tier');
+  assert.equal(h18.isFullHeight, false, '18% default Ultras on multi-tier arena should leave upper tier headroom');
+  assert.equal(h30.isFullHeight, true, '30% Max Ultras on multi-tier arena must expand into full multi-tier wall');
+  assert.equal(h30.isFullWidth, true, '30% Max Ultras must span full Home End width');
+  assert.ok(
+    h30.standingSpan > h18.standingSpan && h18.standingSpan > h5.standingSpan,
+    `expected Home Curva span 30% (${h30.standingSpan.toFixed(2)}) > 18% (${h18.standingSpan.toFixed(2)}) > 5% (${h5.standingSpan.toFixed(2)})`
+  );
+
+  const hc5 = countSectionSeats(layoutU5.section, CrowdSection.HomeCurva);
+  const hc18 = countSectionSeats(layoutU18.section, CrowdSection.HomeCurva);
+  const hc30 = countSectionSeats(layoutU30.section, CrowdSection.HomeCurva);
+  assert.ok(
+    hc30 > hc18 && hc18 > hc5,
+    `expected Tier 1 HomeCurva seats 30% (${hc30}) > 18% (${hc18}) > 5% (${hc5})`
+  );
+
+  // Away Section grows monotonically from compact lower-tier cage (5%) -> full-height standard (10%) -> expanded end (15%)
+  const a5 = layoutU5.awaySectionFootprint;
+  const a10 = layoutU18.awaySectionFootprint;
+  const a15 = layoutU30.awaySectionFootprint;
+  assert.equal(a5.isFullHeight, false, '5% Away on multi-tier arena should occupy lower tier only');
+  assert.equal(a10.isFullHeight, true, '10% Away on multi-tier arena should expand to full height');
+  assert.equal(a15.isFullHeight, true, '15% Away on multi-tier arena should be full height');
+  assert.ok(
+    a15.awaySpanX > a10.awaySpanX && a10.awaySpanX > a5.awaySpanX,
+    `expected Away spanX 15% (${a15.awaySpanX.toFixed(2)}) > 10% (${a10.awaySpanX.toFixed(2)}) > 5% (${a5.awaySpanX.toFixed(2)})`
+  );
+  // Divider stays well clear of central North player entrance tunnel (halfWidthX = 1.75)
+  assert.ok(
+    a15.dividerX > 2.0,
+    `15% Away dividerX (${a15.dividerX.toFixed(2)}) must stay well clear of central player tunnel`
+  );
+
+  const away5 = countSectionSeats(layoutU5.section, CrowdSection.AwayEnd);
+  const away10 = countSectionSeats(layoutU18.section, CrowdSection.AwayEnd);
+  const away15 = countSectionSeats(layoutU30.section, CrowdSection.AwayEnd);
+  assert.ok(
+    away15 > away10 * 1.5 && away10 > away5 * 2.0,
+    `expected clear Away seat scaling: 5% (${away5}) << 10% (${away10}) << 15% (${away15})`
+  );
+});
+
+test('ArenaEvent3DModal forwards custom away and ultras section allocations to buildStadiumWebGLScene', () => {
+  const modalSrc = fs.readFileSync('src/components/ArenaEvent3DModal.tsx', 'utf-8');
+  assert.ok(
+    modalSrc.includes('awaySectionAllocationPct: state.awaySectionAllocationPct'),
+    'ArenaEvent3DModal must pass state.awaySectionAllocationPct into buildStadiumWebGLScene'
+  );
+  assert.ok(
+    modalSrc.includes('ultrasSectionAllocationPct: state.ultrasSectionAllocationPct'),
+    'ArenaEvent3DModal must pass state.ultrasSectionAllocationPct into buildStadiumWebGLScene'
+  );
 });

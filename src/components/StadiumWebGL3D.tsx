@@ -64,6 +64,10 @@ import {
   resolveLive3DGoalSide,
 } from '../engine/stadiumWebGLCrowd';
 import {
+  getStadiumFanAllocationPolicy,
+  resolveUltrasSectionAllocationPct,
+} from '../engine/clubCurvaScale';
+import {
   disposeSceneResources,
   probeWebGLSupport,
   safeDisposeWebGLRenderer,
@@ -1455,10 +1459,14 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           ? 'commercial'
           : 'classic'
       );
+      const allocPol = getStadiumFanAllocationPolicy(cur.club.country);
       const clubCurvaCtx = {
         ...cur.club,
         effectiveCapacity: cur.capacity,
-        ultrasSectionAllocationPct: cur.ultrasSectionAllocationPct,
+        ultrasSectionAllocationPct:
+          !cur.worldCupMode?.active && allocPol.ultrasAllocationAllowed
+            ? resolveUltrasSectionAllocationPct(cur.ultrasSectionAllocationPct, cur.club.country)
+            : undefined,
       };
       container.setAttribute(
         'data-ultras-scale',
@@ -1469,6 +1477,18 @@ export const StadiumWebGL3D = React.forwardRef<StadiumWebGL3DHandle, StadiumWebG
           clubCurvaCtx
         ).spanFrac.toFixed(2)
       );
+      const homeFp = rig.layout.homeStandingFootprint;
+      const awayFp = rig.layout.awaySectionFootprint;
+      container.setAttribute(
+        'data-home-terrace-span',
+        (homeFp.isOval ? homeFp.halfArcRad * 2 : homeFp.standingSpan).toFixed(2)
+      );
+      container.setAttribute('data-home-terrace-full-height', homeFp.isFullHeight ? 'true' : 'false');
+      container.setAttribute(
+        'data-away-footprint-span',
+        (awayFp.isOval ? Math.max(0, awayFp.awayArcEnd - awayFp.awayArcStart) : awayFp.awaySpanX).toFixed(2)
+      );
+      container.setAttribute('data-away-footprint-full-height', awayFp.isFullHeight ? 'true' : 'false');
       container.setAttribute(
         'data-curva-category',
         resolveClubCurvaScaleProfile(clubCurvaCtx).category

@@ -467,12 +467,12 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         )}
       </header>
 
-      {/* Clean 4-Tab Segmented Control */}
+      {/* Clean 4-Tab Segmented Control (2x2 on narrow mobile so all 4 tabs stay visible without clipping) */}
       <div className="flex justify-center mb-7 sm:mb-8">
         <div
           role="tablist"
           aria-label="About sections"
-          className="inline-flex items-center gap-1 p-1 bg-[#EAE7E0]/80 rounded-2xl overflow-x-auto max-w-full"
+          className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 bg-[#EAE7E0]/80 rounded-2xl w-full sm:w-auto max-w-full"
         >
           {tabs.map((tab) => (
             <button
@@ -481,7 +481,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               role="tab"
               aria-selected={activeTab === tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`px-3.5 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 transition cursor-pointer ${
+              className={`px-3 sm:px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition cursor-pointer text-center ${
                 activeTab === tab.id
                   ? 'bg-white text-[#18191F] shadow-2xs'
                   : 'text-[#52525B] hover:text-[#18191F]'

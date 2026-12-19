@@ -95,6 +95,10 @@ import {
   normalizeStadiumSeatPattern,
   resolveSeatPatternToneIndex,
 } from './stadiumSeatPatternEngine';
+import {
+  resolveAwaySectionAllocationPct,
+  resolveUltrasSectionAllocationPct,
+} from './clubCurvaScale';
 
 export interface CompetitionLedBoardConfig {
   title: string;
@@ -2493,17 +2497,19 @@ export function buildStadiumWebGLScene(
   const biomePal = getRegionalBiomePalette(regional?.biome);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
   const fanAllocPolicy = getStadiumFanAllocationPolicy(config.club.country);
-  const awayAllocGeom = computeAwaySectionGeometryScale(
+  const resolvedAwayAllocPct =
     config.worldCupMode?.active || !fanAllocPolicy.awaySectionAllowed
       ? 10
-      : config.awaySectionAllocationPct
-  );
+      : resolveAwaySectionAllocationPct(config.awaySectionAllocationPct, config.club.country);
+  const resolvedUltrasAllocPct =
+    !config.worldCupMode?.active && fanAllocPolicy.ultrasAllocationAllowed
+      ? resolveUltrasSectionAllocationPct(config.ultrasSectionAllocationPct, config.club.country)
+      : undefined;
+  const awayAllocGeom = computeAwaySectionGeometryScale(resolvedAwayAllocPct);
   const clubCurvaContext = {
     ...config.club,
     effectiveCapacity: config.capacity,
-    ultrasSectionAllocationPct: fanAllocPolicy.ultrasAllocationAllowed
-      ? config.ultrasSectionAllocationPct
-      : undefined,
+    ultrasSectionAllocationPct: resolvedUltrasAllocPct,
   };
   const ultrasTierProfile = computeUltrasSectionTierScale(
     config.club.tier,
@@ -2519,7 +2525,7 @@ export function buildStadiumWebGLScene(
     clubCurvaContext,
     config.worldCupMode?.active || !fanAllocPolicy.awaySectionAllowed
       ? undefined
-      : config.awaySectionAllocationPct
+      : resolvedAwayAllocPct
   );
 
   const resolveStadiumPalette = (rawPrimary?: string, rawSecondary?: string) => {
@@ -6252,10 +6258,153 @@ export function buildStadiumWebGLScene(
   ultrasStandingGroup.visible = Boolean(config.ultrasStandingSection) && dims.hasHomeEndStand;
 
   // =========================================================================
+  // 5C-1B. SEATED HOME CURVA ARCHITECTURAL BOUNDARY FRAME
+  // Visible when Ultras Safe-Standing is OFF in ultras-allocation countries so
+  // dragging the Ultras Curva scaler produces immediate, clear 3D visual feedback
+  // even on all-seater configurations (capo front rail + side/upper divider rails).
+  // =========================================================================
+  const ultrasSeatedFrameGroup = new THREE.Group();
+  if (
+    dims.hasHomeEndStand &&
+    standingFootprint.enabled &&
+    fanAllocPolicy.ultrasAllocationAllowed &&
+    !config.worldCupMode?.active
+  ) {
+    const seatedRailMat = makeToon('#E2E8F0');
+    const seatedKerbMat = makeToon('#475569');
+    const seatedPostMat = makeToon('#1E293B');
+    const seatedMaxRf = standingFootprint.isFullHeight ? 1.0 : 0.465;
+    const seatedStops = standingFootprint.isFullHeight
+      ? dims.hasUpperRing
+        ? dims.hasThirdTier
+          ? [0.0, 0.46, 0.5, 0.72, 0.76, 1.0]
+          : [0.0, 0.46, 0.5, 1.0]
+        : [0.0, 1.0]
+      : [0.0, seatedMaxRf];
+
+    if (dims.isOvalTrackBowl) {
+      const effArcStart = Math.PI - standingFootprint.halfArcRad;
+      const effArcEnd = Math.PI + standingFootprint.halfArcRad;
+      const segs = Math.max(4, standingFootprint.ovalSegs);
+      const dFront = 0.16;
+      for (let s = 0; s < segs; s++) {
+        const t0 = effArcStart + (s / segs) * (effArcEnd - effArcStart);
+        const t1 = effArcStart + ((s + 1) / segs) * (effArcEnd - effArcStart);
+        const tMid = (t0 + t1) * 0.5;
+        const localH =
+          dims.standHeight +
+          (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(tMid)) * 0.65;
+        const y0 = deckProfileY(0.0, localH) + 0.56;
+        const x0 = Math.cos(t0) * (dims.ovalInnerRx + dFront);
+        const z0 = Math.sin(t0) * (dims.ovalInnerRz + dFront);
+        const x1 = Math.cos(t1) * (dims.ovalInnerRx + dFront);
+        const z1 = Math.sin(t1) * (dims.ovalInnerRz + dFront);
+        const segLen = Math.hypot(x1 - x0, z1 - z0);
+        const rail = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.1, 0.1, segLen * 1.01)),
+          seatedRailMat
+        );
+        rail.position.set((x0 + x1) * 0.5, y0, (z0 + z1) * 0.5);
+        rail.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+        ultrasSeatedFrameGroup.add(rail);
+      }
+      if (!standingFootprint.isFullWidth) {
+        for (const edgeTheta of [effArcStart, effArcEnd]) {
+          const cosE = Math.cos(edgeTheta);
+          const sinE = Math.sin(edgeTheta);
+          const edgeH =
+            dims.standHeight +
+            (dims.southHeight - dims.standHeight) * Math.max(0, sinE) * 0.65;
+          for (let k = 0; k < seatedStops.length - 1; k++) {
+            const rfA = seatedStops[k];
+            const rfB = seatedStops[k + 1];
+            const dA = rfA === 0 ? 0.14 : deckProfileDepth(rfA);
+            const dB = deckProfileDepth(rfB) + (k + 1 === seatedStops.length - 1 ? 0.12 : 0);
+            const pA = new THREE.Vector3(
+              cosE * (dims.ovalInnerRx + dA),
+              deckProfileY(rfA, edgeH) + 0.54,
+              sinE * (dims.ovalInnerRz + dA)
+            );
+            const pB = new THREE.Vector3(
+              cosE * (dims.ovalInnerRx + dB),
+              deckProfileY(rfB, edgeH) + 0.54,
+              sinE * (dims.ovalInnerRz + dB)
+            );
+            ultrasSeatedFrameGroup.add(createStrutBetween(pA, pB, 0.08, seatedRailMat));
+          }
+        }
+      }
+    } else {
+      const homeEdgeX = dims.standInnerX;
+      const standingSpan = standingFootprint.standingSpan;
+      const yFront = deckProfileY(0.0, dims.standHeight);
+      const yBack = deckProfileY(seatedMaxRf, dims.standHeight);
+      const dFront = 0.12;
+      const dBack = standingFootprint.isFullHeight
+        ? deckProfileDepth(1.0) + 0.14
+        : deckProfileDepth(seatedMaxRf) + 0.12;
+
+      // Crisp front-fence capo rail spanning the exact Ultras Curva width
+      const frontBar = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.11, 0.11, standingSpan)),
+        seatedRailMat
+      );
+      frontBar.position.set(-(homeEdgeX + dFront), yFront + 0.56, 0);
+      ultrasSeatedFrameGroup.add(frontBar);
+
+      if (!standingFootprint.isFullWidth) {
+        const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.52, 0.09));
+        for (const sideSign of [-1, 1]) {
+          const fz = sideSign * standingFootprint.halfSpanZ;
+          for (let k = 0; k < seatedStops.length - 1; k++) {
+            const rfA = seatedStops[k];
+            const rfB = seatedStops[k + 1];
+            const dA = k === 0 ? dFront : deckProfileDepth(rfA);
+            const dB = k + 1 === seatedStops.length - 1 ? dBack : deckProfileDepth(rfB);
+            const pA = new THREE.Vector3(-(homeEdgeX + dA), deckProfileY(rfA, dims.standHeight) + 0.52, fz);
+            const pB = new THREE.Vector3(-(homeEdgeX + dB), deckProfileY(rfB, dims.standHeight) + 0.52, fz);
+            ultrasSeatedFrameGroup.add(createStrutBetween(pA, pB, 0.075, seatedRailMat));
+            const kA = pA.clone();
+            kA.y -= 0.30;
+            const kB = pB.clone();
+            kB.y -= 0.30;
+            ultrasSeatedFrameGroup.add(createStrutBetween(kA, kB, 0.10, seatedKerbMat));
+          }
+          const postCount = Math.max(3, Math.round(5 * seatedMaxRf));
+          for (let p = 0; p < postCount; p++) {
+            const rf = (p / Math.max(1, postCount - 1)) * seatedMaxRf;
+            const d = p === 0 ? dFront : deckProfileDepth(rf);
+            const post = new THREE.Mesh(postGeo, seatedPostMat);
+            post.position.set(-(homeEdgeX + d), deckProfileY(rf, dims.standHeight) + 0.28, fz);
+            ultrasSeatedFrameGroup.add(post);
+          }
+        }
+      }
+
+      if (!standingFootprint.isFullHeight) {
+        const upperRail = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.11, 0.11, standingSpan + 0.08)),
+          seatedRailMat
+        );
+        upperRail.position.set(-(homeEdgeX + dBack), yBack + 0.38, 0);
+        ultrasSeatedFrameGroup.add(upperRail);
+      }
+    }
+  }
+  scene.add(ultrasSeatedFrameGroup);
+  ultrasSeatedFrameGroup.visible =
+    !Boolean(config.ultrasStandingSection) &&
+    dims.hasHomeEndStand &&
+    fanAllocPolicy.ultrasAllocationAllowed &&
+    !config.worldCupMode?.active;
+
+  // =========================================================================
   // 5C-2. AWAY SECTOR SEGREGATION BARRIER & PERMANENT STANDING AWAY TERRACE
-  // Visibly scales with 5%-15% Away Allocation; in Germany & standing-culture
-  // nations, the Away Section is ALWAYS architectural concrete safe-standing
-  // terracing with galvanized steel crush barriers (no plastic bucket seats).
+  // Built from `layout.awaySectionFootprint` (single source of truth shared with
+  // AwayEnd seats & awayStandingExtra fans). Scales smoothly across 5%-15%
+  // (compact lower-tier cage at 5%-7% on multi-tier bowls -> full-height block
+  // expanding cleanly to 38% of North stand at 15%). In Germany & standing-culture
+  // nations, Away is ALWAYS architectural concrete safe-standing terracing.
   // =========================================================================
   const awaySectionAlwaysStanding =
     fanAllocPolicy.awaySectionAllowed &&
@@ -6263,82 +6412,158 @@ export function buildStadiumWebGLScene(
     !config.worldCupMode?.active &&
     dims.hasTopStand;
 
-  if (fanAllocPolicy.awaySectionAllowed && !config.worldCupMode?.active && dims.hasTopStand) {
+  const awayFp = layout.awaySectionFootprint;
+  if (fanAllocPolicy.awaySectionAllowed && !config.worldCupMode?.active && dims.hasTopStand && awayFp.enabled) {
     const awaySegGroup = new THREE.Group();
-    const segPostMat = makeToon('#475569');
+    const awayMaxRf = awayFp.isFullHeight ? 1.0 : 0.465;
+    const awayDeckStops = awayFp.isFullHeight
+      ? dims.hasUpperRing
+        ? dims.hasThirdTier
+          ? [0.0, 0.46, 0.5, 0.72, 0.76, 1.0]
+          : [0.0, 0.46, 0.5, 1.0]
+        : [0.0, 1.0]
+      : [0.0, awayMaxRf];
+
+    const segKerbMat = makeToon('#475569');
+    const segPostMat = makeToon('#1E293B');
     const segGlassMat = trackMat(
       new THREE.MeshBasicMaterial({
-        color: '#CBD5E1',
+        color: '#DBEAFE',
         transparent: true,
-        opacity: 0.42,
+        opacity: 0.56,
         side: THREE.DoubleSide,
       })
     );
-    const segTopRailMat = makeToon('#94A3B8');
+    const segTopRailMat = makeToon('#E2E8F0');
+    const segAccentTrimMat = makeToon('#38BDF8');
 
-    const segSteps = Math.max(4, Math.min(8, Math.round(dims.standDepth * 0.65)));
+    const segSteps = Math.max(3, Math.min(8, Math.round(dims.standDepth * 0.65 * awayMaxRf)));
     if (dims.isOvalTrackBowl) {
-      const ovalAwayCosMin = Math.max(0.20, 0.57 - awayAllocGeom.ovalHalfCos);
-      const ovalAwayCosMax = Math.min(0.92, 0.57 + awayAllocGeom.ovalHalfCos);
-      const dividerTheta = Math.PI * 2 - Math.acos(ovalAwayCosMin);
+      const dividerTheta = awayFp.dividerTheta;
       const cosD = Math.cos(dividerTheta);
       const sinD = Math.sin(dividerTheta);
+      const ovalSegPostGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
+
+      // Sloped concrete divider kerb + steel top handrail following true deckProfileY/Depth
+      for (let k = 0; k < awayDeckStops.length - 1; k++) {
+        const rfA = awayDeckStops[k];
+        const rfB = awayDeckStops[k + 1];
+        const dA = rfA === 0 ? 0.12 : deckProfileDepth(rfA);
+        const dB = deckProfileDepth(rfB) + (k + 1 === awayDeckStops.length - 1 ? 0.14 : 0);
+        const pA = new THREE.Vector3(
+          cosD * (dims.ovalInnerRx + dA),
+          deckProfileY(rfA, dims.standHeight) + 0.84,
+          sinD * (dims.ovalInnerRz + dA)
+        );
+        const pB = new THREE.Vector3(
+          cosD * (dims.ovalInnerRx + dB),
+          deckProfileY(rfB, dims.standHeight) + 0.84,
+          sinD * (dims.ovalInnerRz + dB)
+        );
+        awaySegGroup.add(createStrutBetween(pA, pB, 0.08, segTopRailMat));
+        const kA = pA.clone();
+        kA.y -= 0.60;
+        const kB = pB.clone();
+        kB.y -= 0.60;
+        awaySegGroup.add(createStrutBetween(kA, kB, 0.12, segKerbMat));
+      }
+
       for (let i = 0; i < segSteps; i++) {
-        const rf0 = i / segSteps;
-        const rf1 = (i + 1) / segSteps;
+        const rf0 = (i / segSteps) * awayMaxRf;
+        const rf1 = ((i + 1) / segSteps) * awayMaxRf;
         const rfMid = (rf0 + rf1) * 0.5;
-        const d0 = rf0 * dims.standDepth;
-        const d1 = rf1 * dims.standDepth;
-        const dMid = rfMid * dims.standDepth;
-        const yMid = Math.max(0.45, rfMid * dims.standHeight + 0.55);
-        const segLen = Math.max(0.4, d1 - d0);
+        const d0 = deckProfileDepth(rf0);
+        const d1 = deckProfileDepth(rf1);
+        const dMid = deckProfileDepth(rfMid);
+        const yMid = deckProfileY(rfMid, dims.standHeight) + 0.46;
+        const segLen = Math.max(0.35, d1 - d0);
         const px = cosD * (dims.ovalInnerRx + dMid);
         const pz = sinD * (dims.ovalInnerRz + dMid);
         const panel = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.06, 0.72, segLen)),
+          trackGeo(new THREE.BoxGeometry(0.065, 0.72, segLen * 0.98)),
           segGlassMat
         );
         panel.position.set(px, yMid, pz);
         panel.rotation.y = Math.atan2(cosD, sinD);
-        awaySegGroup.add(panel);
+        const post = new THREE.Mesh(ovalSegPostGeo, segPostMat);
+        post.position.set(
+          cosD * (dims.ovalInnerRx + d0),
+          deckProfileY(rf0, dims.standHeight) + 0.42,
+          sinD * (dims.ovalInnerRz + d0)
+        );
+        awaySegGroup.add(panel, post);
       }
 
-      // Permanent Safe-Standing Away Terrace for oval stadiums in standing-culture countries
-      if (awaySectionAlwaysStanding) {
-        const awayArcStart = dividerTheta + 0.012;
-        const awayArcEndByCos = Math.PI * 2 - Math.acos(ovalAwayCosMax);
-        const awayArcEndBySin =
-          Math.PI * 2 + Math.asin(Math.max(-0.99, Math.min(-0.05, awayAllocGeom.ovalSinLimit)));
-        const awayArcEnd = Math.min(awayArcEndByCos, awayArcEndBySin) - 0.012;
+      const awayArcStart = awayFp.awayArcStart;
+      const awayArcEnd = awayFp.awayArcEnd;
 
-        if (awayArcEnd > awayArcStart + 0.04) {
+      if (awayArcEnd > awayArcStart + 0.04) {
+        const arcSegs = Math.max(4, Math.min(12, Math.round((awayArcEnd - awayArcStart) * 14)));
+
+        // Front-row Away Sector perimeter rail & subtle sky-blue trim along pitchside coping
+        for (let s = 0; s < arcSegs; s++) {
+          const t0 = awayArcStart + (s / arcSegs) * (awayArcEnd - awayArcStart);
+          const t1 = awayArcStart + ((s + 1) / arcSegs) * (awayArcEnd - awayArcStart);
+          const dFront = 0.14;
+          const x0 = Math.cos(t0) * (dims.ovalInnerRx + dFront);
+          const z0 = Math.sin(t0) * (dims.ovalInnerRz + dFront);
+          const x1 = Math.cos(t1) * (dims.ovalInnerRx + dFront);
+          const z1 = Math.sin(t1) * (dims.ovalInnerRz + dFront);
+          const segLen = Math.hypot(x1 - x0, z1 - z0);
+          const trim = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.11, 0.11, segLen * 1.02)),
+            segAccentTrimMat
+          );
+          trim.position.set((x0 + x1) * 0.5, deckProfileY(0.0, dims.standHeight) + 0.52, (z0 + z1) * 0.5);
+          trim.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+          awaySegGroup.add(trim);
+        }
+
+        // Upper boundary rail when compact lower-tier away pocket sits below upper home seats
+        if (!awayFp.isFullHeight) {
+          const dTop = deckProfileDepth(awayMaxRf) + 0.14;
+          const yTop = deckProfileY(awayMaxRf, dims.standHeight);
+          for (let s = 0; s < arcSegs; s++) {
+            const t0 = awayArcStart + (s / arcSegs) * (awayArcEnd - awayArcStart);
+            const t1 = awayArcStart + ((s + 1) / arcSegs) * (awayArcEnd - awayArcStart);
+            const x0 = Math.cos(t0) * (dims.ovalInnerRx + dTop);
+            const z0 = Math.sin(t0) * (dims.ovalInnerRz + dTop);
+            const x1 = Math.cos(t1) * (dims.ovalInnerRx + dTop);
+            const z1 = Math.sin(t1) * (dims.ovalInnerRz + dTop);
+            const segLen = Math.hypot(x1 - x0, z1 - z0);
+            const bar = new THREE.Mesh(
+              trackGeo(new THREE.BoxGeometry(0.14, 0.22, segLen * 1.02)),
+              segKerbMat
+            );
+            bar.position.set((x0 + x1) * 0.5, yTop + 0.16, (z0 + z1) * 0.5);
+            bar.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+            awaySegGroup.add(bar);
+          }
+        }
+
+        // Permanent Safe-Standing Away Terrace for oval stadiums in standing-culture countries
+        if (awaySectionAlwaysStanding) {
           const awayConcreteMat = makeToon('#748194');
           const awayRiserMat = makeToon('#556072');
           const awayRailTopMat = makeToon('#E2E8F0');
           const awayRailMidMat = makeToon('#64748B');
           const awayPostMat = makeToon('#334155');
 
-          const deckStops = dims.hasUpperRing
-            ? dims.hasThirdTier
-              ? [0.0, 0.46, 0.5, 0.72, 0.76, 1.0]
-              : [0.0, 0.46, 0.5, 1.0]
-            : [0.0, 1.0];
-          const arcSegs = Math.max(4, Math.min(10, Math.round((awayArcEnd - awayArcStart) * 14)));
           const ringPositions: number[] = [];
           const ringIndices: number[] = [];
-          const ringStride = deckStops.length;
+          const ringStride = awayDeckStops.length;
 
           for (let s = 0; s <= arcSegs; s++) {
             const theta = awayArcStart + (s / arcSegs) * (awayArcEnd - awayArcStart);
             const cosT = Math.cos(theta);
             const sinT = Math.sin(theta);
-            for (let k = 0; k < deckStops.length; k++) {
-              const rf = deckStops[k];
+            for (let k = 0; k < awayDeckStops.length; k++) {
+              const rf = awayDeckStops[k];
               const d =
                 k === 0
                   ? 0.08
-                  : k === deckStops.length - 1
-                  ? deckProfileDepth(1.0) + 0.16
+                  : k === awayDeckStops.length - 1
+                  ? deckProfileDepth(awayMaxRf) + 0.16
                   : deckProfileDepth(rf);
               ringPositions.push(
                 cosT * (dims.ovalInnerRx + d),
@@ -6348,7 +6573,7 @@ export function buildStadiumWebGLScene(
             }
           }
           for (let s = 0; s < arcSegs; s++) {
-            for (let k = 0; k < deckStops.length - 1; k++) {
+            for (let k = 0; k < awayDeckStops.length - 1; k++) {
               const a = s * ringStride + k;
               const b = (s + 1) * ringStride + k;
               const c = (s + 1) * ringStride + (k + 1);
@@ -6365,9 +6590,9 @@ export function buildStadiumWebGLScene(
           awayOvalDeckGeo.computeVertexNormals();
           awaySegGroup.add(new THREE.Mesh(awayOvalDeckGeo, awayConcreteMat));
 
-          const awayStepCount = Math.max(5, Math.round(dims.standDepth * 1.25));
+          const awayStepCount = Math.max(4, Math.round(dims.standDepth * 1.25 * awayMaxRf));
           for (let sr = 0; sr < awayStepCount; sr++) {
-            const rf = sr / Math.max(1, awayStepCount - 1);
+            const rf = (sr / Math.max(1, awayStepCount - 1)) * awayMaxRf;
             const d = deckProfileDepth(rf);
             const baseY = deckProfileY(rf, dims.standHeight);
             for (let s = 0; s < arcSegs; s++) {
@@ -6388,10 +6613,13 @@ export function buildStadiumWebGLScene(
             }
           }
 
-          const awayBarrierRows = dims.isAmateurGround ? 3 : dims.isMegaArena ? 6 : 5;
+          const baseAwayBarriers = dims.isAmateurGround ? 3 : dims.isMegaArena ? 6 : 5;
+          const awayBarrierRows = Math.max(3, Math.round(baseAwayBarriers * awayMaxRf));
           const awayPostGeo = trackGeo(new THREE.BoxGeometry(0.075, 0.44, 0.075));
+          const awayRfStart = 0.09;
+          const awayRfEnd = Math.max(awayRfStart + 0.12, awayMaxRf - 0.07);
           for (let r = 0; r < awayBarrierRows; r++) {
-            const rf = 0.1 + (r / Math.max(1, awayBarrierRows - 1)) * 0.82;
+            const rf = awayRfStart + (r / Math.max(1, awayBarrierRows - 1)) * (awayRfEnd - awayRfStart);
             if (dims.hasUpperRing && Math.abs(rf - 0.48) < 0.045) continue;
             const d = deckProfileDepth(rf);
             const baseY = deckProfileY(rf, dims.standHeight);
@@ -6430,60 +6658,118 @@ export function buildStadiumWebGLScene(
         }
       }
     } else {
-      const halfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
-      const dividerX = -halfSpan + awayAllocGeom.sidelineStartCf * halfSpan * 2;
-      const segDepth = Math.max(2.0, dims.standDepth);
-      const stepLen = segDepth / segSteps;
-      const postGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.85, 0.08));
-      for (let i = 0; i < segSteps; i++) {
-        const rfMid = (i + 0.5) / segSteps;
-        const zMid = -(dims.standInnerZ + rfMid * segDepth);
-        const yMid = Math.max(0.45, rfMid * dims.standHeight + 0.52);
-        const panel = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.055, 0.72, stepLen * 0.96)),
-          segGlassMat
-        );
-        panel.position.set(dividerX, yMid, zMid);
-        const topRail = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.09, 0.07, stepLen * 0.98)),
-          segTopRailMat
-        );
-        topRail.position.set(dividerX, yMid + 0.37, zMid);
-        const post = new THREE.Mesh(postGeo, segPostMat);
-        post.position.set(dividerX, yMid - 0.04, zMid + stepLen * 0.46);
-        awaySegGroup.add(panel, topRail, post);
+      const dividerX = awayFp.dividerX;
+      const awaySpanX = awayFp.awaySpanX;
+      const awayCenterX = awayFp.awayCenterX;
+      const dFront = 0.08;
+      const dBack = awayFp.isFullHeight
+        ? deckProfileDepth(1.0) + 0.2
+        : deckProfileDepth(awayMaxRf) + 0.14;
+      const yFront = deckProfileY(0.0, dims.standHeight);
+      const yBack = deckProfileY(awayMaxRf, dims.standHeight);
+
+      // 1. Continuous sloped concrete divider kerb + steel stanchions + tinted safety-glass screen
+      //    at exact snapped `dividerX` following `deckProfileDepth`/`deckProfileY` (zero clipping!)
+      const kerbShape = new THREE.Shape();
+      kerbShape.moveTo(dFront, yFront - 0.02);
+      for (let k = 1; k < awayDeckStops.length; k++) {
+        const rf = awayDeckStops[k];
+        const dk = k === awayDeckStops.length - 1 ? dBack : deckProfileDepth(rf);
+        kerbShape.lineTo(dk, deckProfileY(rf, dims.standHeight) - 0.02);
+      }
+      kerbShape.lineTo(dBack, yBack + 0.30);
+      for (let k = awayDeckStops.length - 1; k >= 0; k--) {
+        const rf = awayDeckStops[k];
+        kerbShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, dims.standHeight) + 0.30);
+      }
+      kerbShape.lineTo(dFront, yFront + 0.30);
+      kerbShape.closePath();
+
+      const kerbGeo = trackGeo(
+        new THREE.ExtrudeGeometry(kerbShape, {
+          depth: 0.12,
+          bevelEnabled: false,
+        })
+      );
+      kerbGeo.translate(0, 0, -0.06);
+      const kerbMesh = new THREE.Mesh(kerbGeo, segKerbMat);
+      kerbMesh.position.set(dividerX, 0, -dims.standInnerZ);
+      kerbMesh.rotation.y = Math.PI / 2;
+      awaySegGroup.add(kerbMesh);
+
+      for (let k = 0; k < awayDeckStops.length - 1; k++) {
+        const rfA = awayDeckStops[k];
+        const rfB = awayDeckStops[k + 1];
+        const dA = k === 0 ? dFront + 0.04 : deckProfileDepth(rfA);
+        const dB = k + 1 === awayDeckStops.length - 1 ? dBack - 0.04 : deckProfileDepth(rfB);
+        const pA = new THREE.Vector3(dividerX, deckProfileY(rfA, dims.standHeight) + 0.88, -(dims.standInnerZ + dA));
+        const pB = new THREE.Vector3(dividerX, deckProfileY(rfB, dims.standHeight) + 0.88, -(dims.standInnerZ + dB));
+        awaySegGroup.add(createStrutBetween(pA, pB, 0.085, segTopRailMat));
       }
 
-      // Permanent Safe-Standing Away Terrace for rectangular/continental bowls in standing-culture countries
-      const awaySpanX = Math.max(0, halfSpan - dividerX - 0.08);
-      if (awaySectionAlwaysStanding && awaySpanX > 0.8) {
-        const awayCenterX = dividerX + 0.04 + awaySpanX * 0.5;
+      const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
+      for (let i = 0; i < segSteps; i++) {
+        const rf0 = (i / segSteps) * awayMaxRf;
+        const rf1 = ((i + 1) / segSteps) * awayMaxRf;
+        const rfMid = (rf0 + rf1) * 0.5;
+        const d0 = deckProfileDepth(rf0);
+        const d1 = deckProfileDepth(rf1);
+        const dMid = deckProfileDepth(rfMid);
+        const yMid = deckProfileY(rfMid, dims.standHeight) + 0.54;
+        const segLen = Math.max(0.32, d1 - d0);
+        const panel = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.06, 0.68, segLen * 0.96)),
+          segGlassMat
+        );
+        panel.position.set(dividerX, yMid, -(dims.standInnerZ + dMid));
+        const post = new THREE.Mesh(postGeo, segPostMat);
+        post.position.set(dividerX, deckProfileY(rf0, dims.standHeight) + 0.44, -(dims.standInnerZ + d0));
+        awaySegGroup.add(panel, post);
+      }
+
+      // 2. Front-row Away Sector pitchside trim & coping rail spanning exact `awaySpanX`
+      if (awaySpanX > 0.6) {
+        const frontTrim = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(awaySpanX, 0.12, 0.12)),
+          segAccentTrimMat
+        );
+        frontTrim.position.set(awayCenterX, yFront + 0.52, -(dims.standInnerZ + 0.12));
+        awaySegGroup.add(frontTrim);
+
+        // Horizontal upper parapet coping bar separating compact 5%-7% lower away pocket from upper seated home tier
+        if (!awayFp.isFullHeight) {
+          const topBeam = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(awaySpanX + 0.08, 0.24, 0.16)),
+            segKerbMat
+          );
+          topBeam.position.set(awayCenterX, yBack + 0.14, -(dims.standInnerZ + dBack));
+          const topRail = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(awaySpanX + 0.08, 0.08, 0.08)),
+            segTopRailMat
+          );
+          topRail.position.set(awayCenterX, yBack + 0.34, -(dims.standInnerZ + dBack));
+          awaySegGroup.add(topBeam, topRail);
+        }
+      }
+
+      // 3. Permanent Safe-Standing Away Terrace for rectangular/continental bowls in standing-culture countries
+      if (awaySectionAlwaysStanding && awaySpanX > 0.6) {
         const awayConcreteMat = makeToon('#748194');
         const awayRiserMat = makeToon('#556072');
         const awayRailTopMat = makeToon('#E2E8F0');
         const awayRailMidMat = makeToon('#64748B');
         const awayPostMat = makeToon('#334155');
 
-        const deckStops = dims.hasUpperRing
-          ? dims.hasThirdTier
-            ? [0.0, 0.46, 0.5, 0.72, 0.76, 1.0]
-            : [0.0, 0.46, 0.5, 1.0]
-          : [0.0, 1.0];
-        const dFront = 0.08;
-        const dBack = deckProfileDepth(1.0) + 0.2;
-        const yFront = deckProfileY(0.0, dims.standHeight);
-        const yBack = deckProfileY(1.0, dims.standHeight);
-
         const awayShape = new THREE.Shape();
         awayShape.moveTo(dFront, yFront - 0.1);
-        for (let k = 1; k < deckStops.length; k++) {
-          const rf = deckStops[k];
-          const dk = k === deckStops.length - 1 ? dBack : deckProfileDepth(rf);
+        for (let k = 1; k < awayDeckStops.length; k++) {
+          const rf = awayDeckStops[k];
+          const dk = k === awayDeckStops.length - 1 ? dBack : deckProfileDepth(rf);
           awayShape.lineTo(dk, deckProfileY(rf, dims.standHeight) - 0.12);
         }
         awayShape.lineTo(dBack, yBack + 0.035);
-        for (let k = deckStops.length - 1; k >= 0; k--) {
-          const rf = deckStops[k];
+        for (let k = awayDeckStops.length - 1; k >= 0; k--) {
+          const rf = awayDeckStops[k];
           awayShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, dims.standHeight) + 0.035);
         }
         awayShape.lineTo(dFront, yFront + 0.035);
@@ -6502,10 +6788,10 @@ export function buildStadiumWebGLScene(
         awaySegGroup.add(awayDeckMesh);
 
         // Stepped concrete terrace risers
-        const awayStepCount = Math.max(6, Math.round(dims.standDepth * 1.42));
-        const awayRiserGeo = trackGeo(new THREE.BoxGeometry(Math.max(0.7, awaySpanX - 0.08), 0.085, 0.18));
+        const awayStepCount = Math.max(5, Math.round(dims.standDepth * 1.42 * awayMaxRf));
+        const awayRiserGeo = trackGeo(new THREE.BoxGeometry(Math.max(0.55, awaySpanX - 0.08), 0.085, 0.18));
         for (let s = 0; s < awayStepCount; s++) {
-          const rf = s / Math.max(1, awayStepCount - 1);
+          const rf = (s / Math.max(1, awayStepCount - 1)) * awayMaxRf;
           const d = deckProfileDepth(rf);
           const baseY = deckProfileY(rf, dims.standHeight);
           const riser = new THREE.Mesh(
@@ -6517,13 +6803,16 @@ export function buildStadiumWebGLScene(
         }
 
         // Tiered galvanized steel safe-standing crush barrier rows
-        const awayBarrierRows = dims.isAmateurGround ? 3 : dims.isSemiProGround ? 5 : dims.isMegaArena ? 7 : 6;
-        const railSpanX = Math.max(0.65, awaySpanX - 0.34);
+        const baseAwayBarriers = dims.isAmateurGround ? 3 : dims.isSemiProGround ? 5 : dims.isMegaArena ? 7 : 6;
+        const awayBarrierRows = Math.max(3, Math.round(baseAwayBarriers * awayMaxRf));
+        const railSpanX = Math.max(0.55, awaySpanX - 0.34);
         const railPostGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.44, 0.08));
         const topBarGeo = trackGeo(new THREE.BoxGeometry(railSpanX, 0.085, 0.085));
         const midBarGeo = trackGeo(new THREE.BoxGeometry(railSpanX, 0.055, 0.06));
+        const awayRfStart = 0.09;
+        const awayRfEnd = Math.max(awayRfStart + 0.12, awayMaxRf - 0.07);
         for (let r = 0; r < awayBarrierRows; r++) {
-          const rf = 0.1 + (r / Math.max(1, awayBarrierRows - 1)) * 0.82;
+          const rf = awayRfStart + (r / Math.max(1, awayBarrierRows - 1)) * (awayRfEnd - awayRfStart);
           if (dims.hasUpperRing && Math.abs(rf - 0.48) < 0.045) continue;
           const d = deckProfileDepth(rf);
           const baseY = deckProfileY(rf, dims.standHeight);
@@ -8366,10 +8655,24 @@ export function buildStadiumWebGLScene(
 
     const resolvedPri = safeHex(primaryHex, bannerTheme.primary);
     const resolvedSec = safeHex(secondaryHex, bannerTheme.secondary);
+    const highlightSeatedAway =
+      !awaySectionAlwaysStanding &&
+      fanAllocPolicy.awaySectionAllowed &&
+      !config.worldCupMode?.active;
+    const awaySeatColA = new THREE.Color('#64748B');
+    const awaySeatColB = new THREE.Color('#475569');
+    const highlightSeatedUltras =
+      !currentUltrasStanding &&
+      fanAllocPolicy.ultrasAllocationAllowed &&
+      !config.worldCupMode?.active;
 
     if (currentSeatPattern === 'confetti') {
       for (let i = 0; i < layout.count; i++) {
         const sec = layout.section[i] as CrowdSection;
+        if (highlightSeatedAway && sec === CrowdSection.AwayEnd) {
+          seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? awaySeatColB : awaySeatColA);
+          continue;
+        }
         const idx = resolveSeatPatternToneIndex(
           'confetti',
           sec,
@@ -8392,6 +8695,10 @@ export function buildStadiumWebGLScene(
       }
       for (let i = 0; i < layout.count; i++) {
         const sec = layout.section[i] as CrowdSection;
+        if (highlightSeatedAway && sec === CrowdSection.AwayEnd) {
+          seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? awaySeatColB : awaySeatColA);
+          continue;
+        }
         const idx = resolveSeatPatternToneIndex(
           'pixelated',
           sec,
@@ -8422,11 +8729,17 @@ export function buildStadiumWebGLScene(
     } else {
       seatAltBlockColor.copy(primarySeatCol).lerp(seatShadeRef, 0.3);
     }
-    seatCurvaAccentColor.copy(primarySeatCol).lerp(seatShadeRef, 0.08);
+    seatCurvaAccentColor
+      .copy(primarySeatCol)
+      .lerp(seatShadeRef, highlightSeatedUltras ? 0.42 : 0.08);
 
     for (let i = 0; i < layout.count; i++) {
       const sec = layout.section[i] as CrowdSection;
-      if (sec === CrowdSection.HomeCurva) {
+      if (highlightSeatedAway && sec === CrowdSection.AwayEnd) {
+        seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? awaySeatColB : awaySeatColA);
+      } else if (highlightSeatedUltras && layout.inHomeStandingTerrace[i] === 1) {
+        seatMesh.setColorAt(i, seatCurvaAccentColor);
+      } else if (sec === CrowdSection.HomeCurva) {
         seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? seatBaseColor : seatCurvaAccentColor);
       } else {
         seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? seatAltBlockColor : seatBaseColor);
@@ -8446,6 +8759,11 @@ export function buildStadiumWebGLScene(
   const applySeatMatricesForStanding = (ultrasStanding: boolean) => {
     currentUltrasStanding = Boolean(ultrasStanding);
     ultrasStandingGroup.visible = currentUltrasStanding && dims.hasHomeEndStand;
+    ultrasSeatedFrameGroup.visible =
+      !currentUltrasStanding &&
+      dims.hasHomeEndStand &&
+      fanAllocPolicy.ultrasAllocationAllowed &&
+      !config.worldCupMode?.active;
     const policyRails = (policyGroups.ultras.userData as Record<string, unknown>).policyUltrasRails as
       | THREE.Group
       | undefined;
@@ -11405,8 +11723,8 @@ export function buildStadiumWebGLScene(
     const nextPattern = normalizeStadiumSeatPattern(pattern);
     const nextStanding = Boolean(ultrasStanding);
     const standingChanged = nextStanding !== currentUltrasStanding;
-    applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, nextPattern);
     applySeatMatricesForStanding(nextStanding);
+    applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, nextPattern);
     // When toggling Safe-Standing ON/OFF, immediately spawn or hide dense standing-terrace supporters in-place!
     if (standingChanged && lastCrowdState) {
       updateCrowdInPlace(lastCrowdState);
