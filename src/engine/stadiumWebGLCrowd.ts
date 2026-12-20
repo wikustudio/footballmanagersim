@@ -778,7 +778,14 @@ export function buildStadiumSeatLayout(
     clubContext
   );
   const homeStandingFootprint = computeHomeStandingTerraceFootprint(dims, ultrasTierProfile);
-  const awayGeom = computeAwaySectionGeometryScale(worldCupActive ? 10 : awaySectionAllocationPct);
+  const effectiveAwayPct = worldCupActive
+    ? 10
+    : awaySectionAllocationPct !== undefined
+    ? awaySectionAllocationPct
+    : clubContext?.country && !getStadiumFanAllocationPolicy(clubContext.country).awaySectionAllowed
+    ? getStadiumFanAllocationPolicy(clubContext.country).awayDefaultPct
+    : undefined;
+  const awayGeom = computeAwaySectionGeometryScale(effectiveAwayPct);
   const awaySectionFootprint = computeAwaySectionFootprint(dims, awayGeom);
   const ovalAwayCosMin = awaySectionFootprint.ovalAwayCosMin;
   const ovalAwayCosMax = awaySectionFootprint.ovalAwayCosMax;

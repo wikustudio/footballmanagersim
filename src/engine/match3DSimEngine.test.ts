@@ -549,6 +549,188 @@ test('realistic live goal sequence builds an assist into the box and finishes st
   );
 });
 
+test('defending teams maintain staggered multi-line shape and never collapse into a single flat line in their own box', () => {
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+  const dt = 0.033;
+
+  const scenarios: Array<{
+    name: string;
+    tactic: string;
+    homeStrength: number;
+    awayStrength: number;
+    homeRank: number;
+    awayRank: number;
+  }> = [
+    { name: 'Low Block heavy siege (Home pinned)', tactic: 'Low Block', homeStrength: 66, awayStrength: 94, homeRank: 18, awayRank: 1 },
+    { name: 'Tiki-Taka heavy siege (Away pinned)', tactic: 'Tiki-Taka', homeStrength: 94, awayStrength: 66, homeRank: 1, awayRank: 18 },
+    { name: 'Direct Counter deep defend', tactic: 'Direct Counter', homeStrength: 70, awayStrength: 90, homeRank: 16, awayRank: 2 },
+    { name: 'Gegenpressing balanced', tactic: 'Gegenpressing', homeStrength: 82, awayStrength: 84, homeRank: 7, awayRank: 5 },
+    { name: 'Total Football balanced', tactic: 'Total Football', homeStrength: 85, awayStrength: 83, homeRank: 3, awayRank: 6 },
+  ];
+
+  // Helper: largest cluster of outfield players inside their own penalty box whose X falls within 0.75m
+  const maxOwnBoxFlatLineCount = (players: Array<{ x: number; z: number }>, ownGoalSign: -1 | 1): number => {
+    const boxXs: number[] = [];
+    const boxThreshold = pitchHalfX * 0.68; // ~9.52m from midfield (penalty area)
+    for (let i = 1; i < 11; i++) {
+      if (players[i].x * ownGoalSign >= boxThreshold) {
+        boxXs.push(players[i].x);
+      }
+    }
+    if (boxXs.length < 2) return boxXs.length;
+    boxXs.sort((a, b) => a - b);
+    let best = 1;
+    let left = 0;
+    for (let right = 0; right < boxXs.length; right++) {
+      while (boxXs[right] - boxXs[left] > 0.75) left++;
+      if (right - left + 1 > best) best = right - left + 1;
+    }
+    return best;
+  };
+
+  for (const sc of scenarios) {
+    const sim = createMatch3DSimState();
+    let worstHomeFlat = 0;
+    let worstAwayFlat = 0;
+    let openPlaySamples = 0;
+    let homeDefMidGapSum = 0;
+    let homeMidFwdGapSum = 0;
+    let awayDefMidGapSum = 0;
+    let awayMidFwdGapSum = 0;
+
+    for (let step = 0; step < 900; step++) {
+      stepMatch3DSimulation(sim, {
+        dt,
+        elapsedSec: step * dt,
+        pitchHalfX,
+        pitchHalfZ,
+        tacticLabel: sc.tactic,
+        matchPhase: step % 260 > 235 ? 'shot' : 'buildup',
+        subTick: Math.floor(step / 14),
+        isLive: true,
+        homeStrength: sc.homeStrength,
+        awayStrength: sc.awayStrength,
+        homeRank: sc.homeRank,
+        awayRank: sc.awayRank,
+        leagueTeamCount: 18,
+      });
+
+      if (step < 80) continue; // allow kickoff settling
+      worstHomeFlat = Math.max(worstHomeFlat, maxOwnBoxFlatLineCount(sim.home, -1));
+      worstAwayFlat = Math.max(worstAwayFlat, maxOwnBoxFlatLineCount(sim.away, 1));
+
+      const isSetPiece =
+        sim.actionKind === 'corner_kick' ||
+        sim.actionKind === 'free_kick' ||
+        sim.actionKind === 'goal_kick' ||
+        sim.celebrationTimer > 0;
+      if (!isSetPiece && step % 4 === 0) {
+        // Progress along each team's attacking direction (+1 for home, -1 for away)
+        const hDef = (sim.home[1].x + sim.home[2].x + sim.home[3].x + sim.home[4].x) / 4;
+        const hMid = (sim.home[5].x + sim.home[6].x + sim.home[7].x) / 3;
+        const hFwd = (sim.home[8].x + sim.home[9].x + sim.home[10].x) / 3;
+        homeDefMidGapSum += hMid - hDef;
+        homeMidFwdGapSum += hFwd - hMid;
+
+        const aDef = -(sim.away[1].x + sim.away[2].x + sim.away[3].x + sim.away[4].x) / 4;
+        const aMid = -(sim.away[5].x + sim.away[6].x + sim.away[7].x) / 3;
+        const aFwd = -(sim.away[8].x + sim.away[9].x + sim.away[10].x) / 3;
+        awayDefMidGapSum += aMid - aDef;
+        awayMidFwdGapSum += aFwd - aMid;
+        openPlaySamples++;
+      }
+    }
+
+    assert.ok(
+      worstHomeFlat <= 4,
+      `${sc.name}: Home outfield players must never flatten into a 5+ player single line in own box (worst=${worstHomeFlat})`
+    );
+    assert.ok(
+      worstAwayFlat <= 4,
+      `${sc.name}: Away outfield players must never flatten into a 5+ player single line in own box (worst=${worstAwayFlat})`
+    );
+    assert.ok(openPlaySamples > 50, `${sc.name}: expected sufficient open-play samples`);
+    assert.ok(
+      homeDefMidGapSum / openPlaySamples > 1.4,
+      `${sc.name}: Home midfield line must stay cleanly ahead of back 4 (avgGap=${(homeDefMidGapSum / openPlaySamples).toFixed(2)}m)`
+    );
+    assert.ok(
+      homeMidFwdGapSum / openPlaySamples > 1.0,
+      `${sc.name}: Home forwards must stay ahead of midfield bank (avgGap=${(homeMidFwdGapSum / openPlaySamples).toFixed(2)}m)`
+    );
+    assert.ok(
+      awayDefMidGapSum / openPlaySamples > 1.4,
+      `${sc.name}: Away midfield line must stay cleanly ahead of back 4 (avgGap=${(awayDefMidGapSum / openPlaySamples).toFixed(2)}m)`
+    );
+    assert.ok(
+      awayMidFwdGapSum / openPlaySamples > 1.0,
+      `${sc.name}: Away forwards must stay ahead of midfield bank (avgGap=${(awayMidFwdGapSum / openPlaySamples).toFixed(2)}m)`
+    );
+  }
+});
+
+test('set pieces (corners and free kicks) spread defending outfield players across multiple depth tiers instead of a single wall', () => {
+  const sim = createMatch3DSimState();
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+  const dt = 0.033;
+
+  let setPieceSamples = 0;
+  let minDepthSpread = Infinity;
+  let worstOwnBoxLine = 0;
+
+  for (let step = 0; step < 2400; step++) {
+    stepMatch3DSimulation(sim, {
+      dt,
+      elapsedSec: step * dt,
+      pitchHalfX,
+      pitchHalfZ,
+      tacticLabel: step % 800 < 400 ? 'Low Block' : 'Tiki-Taka',
+      matchPhase: step % 180 > 150 ? 'shot' : 'buildup',
+      subTick: Math.floor(step / 12),
+      isLive: true,
+      homeStrength: 78,
+      awayStrength: 86,
+      homeRank: 12,
+      awayRank: 4,
+    });
+
+    if (sim.actionKind === 'corner_kick' || sim.actionKind === 'free_kick') {
+      const defTeam = sim.possessionSide === 'home' ? sim.away : sim.home;
+      const ownGoalSign = sim.possessionSide === 'home' ? 1 : -1;
+      let minX = Infinity;
+      let maxX = -Infinity;
+      const boxXs: number[] = [];
+      for (let i = 1; i < 11; i++) {
+        minX = Math.min(minX, defTeam[i].x);
+        maxX = Math.max(maxX, defTeam[i].x);
+        if (defTeam[i].x * ownGoalSign >= pitchHalfX * 0.68) {
+          boxXs.push(defTeam[i].x);
+        }
+      }
+      boxXs.sort((a, b) => a - b);
+      let left = 0;
+      for (let right = 0; right < boxXs.length; right++) {
+        while (boxXs[right] - boxXs[left] > 0.75) left++;
+        worstOwnBoxLine = Math.max(worstOwnBoxLine, right - left + 1);
+      }
+      minDepthSpread = Math.min(minDepthSpread, maxX - minX);
+      setPieceSamples++;
+    }
+  }
+
+  assert.ok(setPieceSamples > 0, 'Expected corner or free kick set-piece phases during extended match');
+  assert.ok(
+    minDepthSpread >= 3.0,
+    `Set-piece defending must span multiple depth layers (minDepthSpread=${minDepthSpread.toFixed(2)}m)`
+  );
+  assert.ok(
+    worstOwnBoxLine <= 5,
+    `Set-piece box marking must not collapse 6+ defenders onto one flat X line (worstOwnBoxLine=${worstOwnBoxLine})`
+  );
+});
+
 
 
 

@@ -431,6 +431,25 @@ function clampVal(v: number, lo: number, hi: number): number {
   return v < lo ? lo : v > hi ? hi : v;
 }
 
+/**
+ * Smooth asymptotic boundary compression: linear in the middle of [lo, hi],
+ * softly compressing toward lo/hi via tanh so multiple players pushed deep
+ * preserve their relative depth stagger instead of piling onto one identical flat line.
+ */
+function softBound(v: number, lo: number, hi: number, knee: number = 0.14): number {
+  if (hi <= lo) return lo;
+  const k = Math.min(knee, (hi - lo) * 0.45);
+  if (v < lo + k) {
+    const excess = lo + k - v;
+    return lo + k - k * Math.tanh(excess / Math.max(0.001, k));
+  }
+  if (v > hi - k) {
+    const excess = v - (hi - k);
+    return hi - k + k * Math.tanh(excess / Math.max(0.001, k));
+  }
+  return v;
+}
+
 function dampVal(cur: number, target: number, lambda: number, dt: number): number {
   const t = 1 - Math.exp(-lambda * dt);
   return cur + (target - cur) * t;
@@ -2374,74 +2393,151 @@ export function stepMatch3DSimulation(
           wantArmsUp = 0.85;
         }
       } else if (isCornerChoreo) {
-        // Authentic corner-kick box crowding!
+        // Authentic corner-kick choreography: staggered near-post, penalty-spot, far-post & edge-of-D roles (zero foosball lines!)
         const attDir = sim.possessionSide === 'home' ? 1 : -1;
+        const cSign = sim.setPieceCornerSign || 1;
+        const sway = Math.sin(params.elapsedSec * 1.45 + i * 1.3) * 0.24;
         if (hasBall) {
           if (i === sim.carrierIndex) {
             tx = sim.setPieceSpotX - attDir * 0.35;
-            tz = sim.setPieceSpotZ - sim.setPieceCornerSign * 0.25;
+            tz = sim.setPieceSpotZ - cSign * 0.25;
             dampLambda = 9.0;
           } else if (i === sim.receiverIndex && sim.ball.inFlight) {
             tx = sim.ball.flightToX;
             tz = sim.ball.flightToZ;
             ty = Math.sin(clampVal(sim.ball.flightProgress, 0, 1) * Math.PI) * 0.45;
             dampLambda = 8.4;
-          } else if (i === 10 || i === 2 || i === 3 || i === 8 || i === 9) {
-            const slot = i === 10 ? 0 : i === 2 ? -2.0 : i === 3 ? 2.0 : i === 8 ? -1.0 : 1.0;
-            tx = attDir * goalLineX * (0.76 + (i % 2) * 0.08);
-            tz = slot;
+          } else if (i === 10) {
+            // Central penalty-spot target attacker
+            tx = attDir * goalLineX * 0.77 + sway * 0.5;
+            tz = -cSign * 0.35 + sway;
             dampLambda = 6.8;
+          } else if (i === 2) {
+            // Near-post flick-on center-back
+            tx = attDir * goalLineX * 0.85;
+            tz = cSign * 1.75 + sway * 0.6;
+            dampLambda = 6.8;
+          } else if (i === 3) {
+            // Far-post aerial threat center-back
+            tx = attDir * goalLineX * 0.81;
+            tz = -cSign * 2.15 - sway * 0.6;
+            dampLambda = 6.8;
+          } else if (i === 8 || i === 9) {
+            // One decoy near the 6-yard corner, one lurking outside the D for second balls
+            const isNearDecoy = (i === 8 && cSign < 0) || (i === 9 && cSign > 0);
+            tx = attDir * goalLineX * (isNearDecoy ? 0.88 : 0.63);
+            tz = isNearDecoy ? cSign * 0.85 : -cSign * 1.35;
+            dampLambda = 6.5;
           } else if (i === 5 || i === 7) {
-            tx = attDir * goalLineX * 0.58;
-            tz = i === 5 ? -2.4 : 2.4;
+            // Edge-of-box rebound shooters / short-corner option
+            const isShortOpt = i === 5;
+            tx = attDir * goalLineX * (isShortOpt ? 0.68 : 0.55);
+            tz = isShortOpt ? cSign * 3.85 : -cSign * 2.15;
             dampLambda = 6.0;
+          } else if (i === 6) {
+            // Deep central screening midfielder at halfway
+            tx = attDir * goalLineX * 0.24;
+            tz = cSign * 0.75;
+            dampLambda = 5.4;
           } else {
-            tx = attDir * goalLineX * 0.05;
-            tz = i === 1 ? -3.0 : 3.0;
+            // Fullbacks holding rest-defense cover near halfway
+            tx = attDir * goalLineX * (i === 1 ? 0.04 : 0.14);
+            tz = i === 1 ? -2.85 : 2.85;
             dampLambda = 5.4;
           }
         } else {
+          // Mixed zonal + man-marking corner defense: near-post, 6-yard zone, penalty-spot markers, edge-of-D, and counter outlets
           if (i === 10) {
-            tx = attDir * goalLineX * 0.08;
-            tz = 0.8;
+            tx = attDir * goalLineX * 0.04;
+            tz = cSign * 0.9;
+          } else if (i === 9) {
+            tx = attDir * goalLineX * 0.24;
+            tz = -cSign * 2.55;
+          } else if (i === 1) {
+            // Near-post defender
+            tx = attDir * goalLineX * 0.91;
+            tz = cSign * 1.72;
+          } else if (i === 2) {
+            // Central 6-yard zonal header
+            tx = attDir * goalLineX * 0.86;
+            tz = cSign * 0.25;
+          } else if (i === 3) {
+            // Penalty-spot central marker
+            tx = attDir * goalLineX * 0.76;
+            tz = -cSign * 0.65 + sway * 0.5;
+          } else if (i === 4) {
+            // Far-post zonal cover
+            tx = attDir * goalLineX * 0.84;
+            tz = -cSign * 2.25;
+          } else if (i === 5) {
+            // Front-of-box marker
+            tx = attDir * goalLineX * 0.72;
+            tz = cSign * 1.55 - sway * 0.5;
+          } else if (i === 6) {
+            // Deep penalty-spot / near-zone screen
+            tx = attDir * goalLineX * 0.80;
+            tz = cSign * 1.05;
+          } else if (i === 7) {
+            // Short-corner / edge-of-box blocker
+            tx = attDir * goalLineX * 0.64;
+            tz = cSign * 3.35;
           } else {
-            const boxSpreadZ = ((i - 5) / 4) * 3.6;
-            tx = attDir * goalLineX * (0.80 + (i <= 4 ? 0.08 : -0.05));
-            tz = clampVal(boxSpreadZ, -3.8, 3.8);
+            // Edge-of-D second-ball sweeper
+            tx = attDir * goalLineX * 0.57;
+            tz = -cSign * 1.45;
           }
           dampLambda = 6.5;
         }
       } else if (isFreeKickChoreo) {
         const attDir = sim.possessionSide === 'home' ? 1 : -1;
+        const fSign = sim.setPieceCornerSign || 1;
         if (hasBall) {
           if (i === sim.carrierIndex) {
             tx = sim.setPieceSpotX - attDir * 0.65;
-            tz = sim.setPieceSpotZ - sim.setPieceCornerSign * 0.35;
+            tz = sim.setPieceSpotZ - fSign * 0.35;
             dampLambda = 9.0;
           } else if (i >= 8) {
-            tx = attDir * goalLineX * 0.74;
-            tz = (i - 9) * 2.2;
+            // Staggered attacking box line ready to attack the delivery
+            const fkDepth = i === 10 ? 0.74 : i === 8 ? 0.69 : 0.72;
+            const fkLat = i === 10 ? -fSign * 0.4 : i === 8 ? -2.35 : 2.25;
+            tx = attDir * goalLineX * fkDepth;
+            tz = fkLat;
             dampLambda = 6.4;
           } else {
-            tx = attDir * goalLineX * (0.34 + (i <= 4 ? -0.25 : 0.14));
+            tx = attDir * goalLineX * (i <= 4 ? 0.14 + (i % 2) * 0.08 : 0.44 + (i % 2) * 0.07);
             tz = az * pitchHalfZ * 0.72;
             dampLambda = 5.6;
           }
         } else {
           if (i === 5 || i === 6 || i === 7) {
+            // Angled 3-man wall positioned perpendicular to the ball-to-goal line
             const wallIdx = i - 6;
-            const wallX = sim.setPieceSpotX + attDir * 2.6;
-            const wallZ = sim.setPieceSpotZ * 0.68 + wallIdx * 0.58;
+            const toGoalX = attDir * goalLineX - sim.setPieceSpotX;
+            const toGoalZ = -sim.setPieceSpotZ;
+            const gLen = Math.max(1.0, Math.hypot(toGoalX, toGoalZ));
+            const ux = toGoalX / gLen;
+            const uz = toGoalZ / gLen;
+            const px = -uz;
+            const pz = ux;
+            const wallX = sim.setPieceSpotX + ux * 2.75 + px * wallIdx * 0.62;
+            const wallZ = sim.setPieceSpotZ + uz * 2.75 + pz * wallIdx * 0.62;
             tx = clampVal(wallX, -goalLineX * 0.88, goalLineX * 0.88);
-            tz = clampVal(wallZ, -pitchHalfZ * 0.7, pitchHalfZ * 0.7);
+            tz = clampVal(wallZ, -pitchHalfZ * 0.74, pitchHalfZ * 0.74);
             dampLambda = 8.2;
           } else if (i <= 4) {
-            tx = attDir * goalLineX * 0.78;
-            tz = (i - 2.5) * 2.0;
+            // Staggered defensive line across the edge of the box (not one flat X!)
+            const defDepth = i === 2 || i === 3 ? 0.75 + (i === 2 ? 0.03 : -0.02) : 0.71 + (i === 1 ? 0.03 : -0.01);
+            tx = attDir * goalLineX * defDepth;
+            tz = (i - 2.5) * 1.95;
             dampLambda = 6.4;
+          } else if (i === 10) {
+            // Counter-attack outlet near halfway
+            tx = attDir * goalLineX * 0.08;
+            tz = -fSign * 1.2;
+            dampLambda = 5.4;
           } else {
-            tx = attDir * goalLineX * 0.35;
-            tz = az * pitchHalfZ * 0.7;
+            tx = attDir * goalLineX * (0.38 + (i === 8 ? 0.10 : -0.06));
+            tz = az * pitchHalfZ * 0.72;
             dampLambda = 5.4;
           }
         }
@@ -2571,20 +2667,72 @@ export function stepMatch3DSimulation(
           isUser && userTactic.key === 'low_block' && i >= 1 && i <= 9
             ? ballNormZ * 0.16 * (1 - possFactor)
             : 0;
-        // Gentle, natural athletic breathing drift (no high-frequency back-and-forth vibration!)
-        const offBallRunX = Math.sin(params.elapsedSec * 0.46 + i * 1.1) * 0.038;
-        const offBallRunZ = Math.cos(params.elapsedSec * 0.40 + i * 0.9) * 0.042;
+        // Ball-side tactical curvature (defensive crescent & staggered cover shadow):
+        // Prevents robotic flat horizontal "foosball rod" lines by stepping the ball-side fullback/CB
+        // slightly forward to engage while tucking the far-side defender half a step deeper for cover.
+        const ballSideMatch = az * ballNormZ; // >0 when player is on the same flank as the ball
+        const isDefendingDeep = (1 - possFactor) * clampVal(-(ballNormX * attackDir) * 0.8 + 0.45, 0, 1);
+        let roleDepthStagger = 0;
+        if (i === 1 || i === 4) {
+          // Ball-side fullback steps forward to press the flank; weak-side fullback tucks deeper & inside
+          roleDepthStagger = (ballSideMatch >= 0 ? 0.075 : -0.045) * (0.45 + 0.55 * isDefendingDeep) * attackDir;
+        } else if (i === 2 || i === 3) {
+          // Near-ball CB steps half a yard ahead to contest; partner drops into cover shadow
+          roleDepthStagger = (ballSideMatch >= 0 ? 0.04 : -0.035) * attackDir;
+        } else if (i === 6) {
+          // Holding pivot anchors the pocket between back-4 and interiors
+          roleDepthStagger = -0.045 * attackDir;
+        } else if (i === 5 || i === 7) {
+          // Ball-side #8 engages higher while weak-side #8 balances the half-space
+          roleDepthStagger = (ballSideMatch >= 0 ? 0.055 : -0.025) * attackDir;
+        } else if (i === 8 || i === 9) {
+          // Far-side winger attacks back-post channel in possession or stays higher as counter outlet
+          roleDepthStagger = (ballSideMatch >= 0 ? -0.03 : 0.065) * attackDir;
+        } else if (i === 10) {
+          // Striker stays on the shoulder of the last defender / halfway outlet (never drops into own box)
+          roleDepthStagger = (0.045 + 0.06 * (1 - possFactor)) * attackDir;
+        }
 
-        const normX = clampVal(
-          ax + ballNormX * shiftWeightX + blendedPush + overlapBoost + falseNineShift + offBallRunX,
-          -0.86,
-          0.86
-        );
+        // Weak-side fullback tucks slightly narrower toward the back post when defending wide attacks
+        const weakSideTuckZ =
+          (i === 1 || i === 4) && ballSideMatch < 0
+            ? -Math.sign(az || 1) * 0.14 * (1 - possFactor)
+            : 0;
+
+        // Gentle, natural athletic breathing drift (no high-frequency back-and-forth vibration!)
+        const offBallRunX = Math.sin(params.elapsedSec * 0.46 + i * 1.1) * 0.042;
+        const offBallRunZ = Math.cos(params.elapsedSec * 0.40 + i * 0.9) * 0.046;
+
+        // Role-specific progress envelopes (in attackDir space: -1 = own goal line, +1 = opp goal line)
+        // Guarantees DEF, MID, and ATT NEVER flatten onto a single wall inside their own penalty box!
+        const isLowBlockSide = isUser && userTactic.key === 'low_block';
+        let minProg: number;
+        let maxProg: number;
+        if (isDef) {
+          minProg = i === 2 || i === 3 ? (isLowBlockSide ? -0.78 : -0.75) : (isLowBlockSide ? -0.75 : -0.71);
+          maxProg = i === 1 || i === 4 ? 0.60 : 0.36;
+        } else if (isMid) {
+          minProg = i === 6 ? (isLowBlockSide ? -0.61 : -0.57) : (isLowBlockSide ? -0.55 : -0.50);
+          maxProg = i === 6 ? 0.52 : 0.72;
+        } else if (i === 10) {
+          minProg = isLowBlockSide ? -0.26 : -0.18;
+          maxProg = 0.84;
+        } else {
+          minProg = isLowBlockSide ? -0.46 : -0.38;
+          maxProg = 0.82;
+        }
+
+        const rawNormX =
+          ax + ballNormX * shiftWeightX + blendedPush + overlapBoost + falseNineShift + roleDepthStagger + offBallRunX;
+        const rawProg = rawNormX * attackDir;
+        const smoothProg = softBound(rawProg, minProg, maxProg, 0.16);
+        const normX = clampVal(smoothProg * attackDir, -0.85, 0.85);
+
         const attWidth = isCounterPhase ? 1.12 : isUser ? userTactic.possessionWidth : 1.04;
         const defWidth = isUser ? userTactic.defendWidth : 0.82;
         const widthFactor = defWidth + (attWidth - defWidth) * possFactor;
         const normZ = clampVal(
-          az * widthFactor + wingPinch + totalFootSwap + ballNormZ * 0.32 + lowBlockBankSync + offBallRunZ,
+          az * widthFactor + wingPinch + totalFootSwap + weakSideTuckZ + ballNormZ * 0.32 + lowBlockBankSync + offBallRunZ,
           -0.88,
           0.88
         );
@@ -2601,6 +2749,57 @@ export function stepMatch3DSimulation(
       outLambda[i] = dampLambda;
       outArms[i] = wantArmsUp;
       outDive[i] = wantDive;
+    }
+
+    // Structural multi-line cohesion guard during open play:
+    // Guarantees Midfield bank stays cleanly ahead of the Back 4, and Forwards/Striker stay ahead of Midfield,
+    // completely eliminating the flat 8-man horizontal wall inside the defending team's penalty area!
+    if (!isCelebratingSide && !isCornerChoreo && !isFreeKickChoreo && !isThrowInChoreo && !isGoalKickChoreo) {
+      let defProgSum = 0;
+      let defCount = 0;
+      for (let d = 1; d <= 4; d++) {
+        if ((hasBall && (d === sim.carrierIndex || (sim.ball.inFlight && d === sim.receiverIndex))) ||
+            (!hasBall && (d === _presserIdx[0] || d === _presserIdx[1] || d === _presserIdx[2]))) {
+          continue;
+        }
+        defProgSum += (outX[d] * attackDir) / pitchHalfX;
+        defCount++;
+      }
+      if (defCount > 0) {
+        const defLineProg = defProgSum / defCount;
+        // 1. Keep non-active midfielders cleanly ahead of the defensive back line (~2.0m-2.7m screening gap)
+        let midProgSum = 0;
+        let midCount = 0;
+        for (let m = 5; m <= 7; m++) {
+          const isSpecial =
+            (hasBall && (m === sim.carrierIndex || m === sim.oneTwoOriginIndex || (sim.ball.inFlight && m === sim.receiverIndex))) ||
+            (!hasBall && (m === _presserIdx[0] || (activePressersCount >= 2 && m === _presserIdx[1]) || (activePressersCount >= 3 && m === _presserIdx[2])));
+          if (!isSpecial) {
+            const minGap = m === 6 ? 0.12 : 0.17;
+            const curProg = (outX[m] * attackDir) / pitchHalfX;
+            if (curProg < defLineProg + minGap) {
+              const liftedProg = Math.min(0.68, defLineProg + minGap + (m === 5 ? 0.02 : m === 7 ? 0.04 : 0));
+              outX[m] = liftedProg * attackDir * pitchHalfX;
+            }
+          }
+          midProgSum += (outX[m] * attackDir) / pitchHalfX;
+          midCount++;
+        }
+        const midLineProg = midCount > 0 ? midProgSum / midCount : defLineProg + 0.18;
+        // 2. Keep non-active wingers & #10 striker ahead of the midfield bank as genuine transition outlets
+        for (let a = 8; a <= 10; a++) {
+          const isSpecial =
+            (hasBall && (a === sim.carrierIndex || a === sim.oneTwoOriginIndex || (sim.ball.inFlight && a === sim.receiverIndex))) ||
+            (!hasBall && (a === _presserIdx[0] || (activePressersCount >= 2 && a === _presserIdx[1]) || (activePressersCount >= 3 && a === _presserIdx[2])));
+          if (isSpecial) continue;
+          const minAttGap = a === 10 ? 0.22 : 0.12;
+          const curProg = (outX[a] * attackDir) / pitchHalfX;
+          if (curProg < midLineProg + minAttGap) {
+            const liftedProg = Math.min(0.82, midLineProg + minAttGap + (a === 9 ? 0.03 : 0));
+            outX[a] = liftedProg * attackDir * pitchHalfX;
+          }
+        }
+      }
     }
   };
 
@@ -2663,15 +2862,19 @@ export function stepMatch3DSimulation(
     }
 
     for (let pass = 0; pass < 2; pass++) {
-      // Teammate spacing (Home)
+      // Teammate spacing (Home) — diagonal nudge when |dx| is tiny prevents lining teammates up on one flat X rod
       for (let i = 1; i < 11; i++) {
         for (let j = i + 1; j < 11; j++) {
           const dx = _targetHomeX[j] - _targetHomeX[i];
           const dz = _targetHomeZ[j] - _targetHomeZ[i];
           const d = Math.hypot(dx, dz);
           if (d < minTeammateSep) {
-            const nx = d > 0.01 ? dx / d : (j % 2 === 0 ? 1 : -1);
-            const nz = d > 0.01 ? dz / d : 0;
+            const rawNx = d > 0.01 ? dx / d : (j % 2 === 0 ? 1 : -1);
+            const rawNz = d > 0.01 ? dz / d : 0;
+            const diagBias = Math.abs(rawNx) < 0.25 ? (j > i ? 0.35 : -0.35) : 0;
+            const len = Math.hypot(rawNx + diagBias, rawNz) || 1;
+            const nx = (rawNx + diagBias) / len;
+            const nz = rawNz / len;
             const push = (minTeammateSep - d) * 0.54;
             _targetHomeX[i] = clampVal(_targetHomeX[i] - nx * push, -clampBoundX, clampBoundX);
             _targetHomeZ[i] = clampVal(_targetHomeZ[i] - nz * push, -clampBoundZ, clampBoundZ);
@@ -2687,8 +2890,12 @@ export function stepMatch3DSimulation(
           const dz = _targetAwayZ[j] - _targetAwayZ[i];
           const d = Math.hypot(dx, dz);
           if (d < minTeammateSep) {
-            const nx = d > 0.01 ? dx / d : (j % 2 === 0 ? 1 : -1);
-            const nz = d > 0.01 ? dz / d : 0;
+            const rawNx = d > 0.01 ? dx / d : (j % 2 === 0 ? 1 : -1);
+            const rawNz = d > 0.01 ? dz / d : 0;
+            const diagBias = Math.abs(rawNx) < 0.25 ? (j > i ? -0.35 : 0.35) : 0;
+            const len = Math.hypot(rawNx + diagBias, rawNz) || 1;
+            const nx = (rawNx + diagBias) / len;
+            const nz = rawNz / len;
             const push = (minTeammateSep - d) * 0.54;
             _targetAwayX[i] = clampVal(_targetAwayX[i] - nx * push, -clampBoundX, clampBoundX);
             _targetAwayZ[i] = clampVal(_targetAwayZ[i] - nz * push, -clampBoundZ, clampBoundZ);

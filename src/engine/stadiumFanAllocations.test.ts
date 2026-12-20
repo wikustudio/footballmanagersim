@@ -73,7 +73,10 @@ test('Clamping and effect labels respect bounds and zero-drift defaults', () => 
   assert.equal(resolveAwaySectionAllocationPct(2, 'GER'), 5);
   assert.equal(resolveAwaySectionAllocationPct(25, 'GER'), 15);
   assert.equal(resolveAwaySectionAllocationPct(12, 'ENG'), 12);
-  assert.equal(resolveAwaySectionAllocationPct(15, 'USA'), 10);
+  assert.equal(resolveAwaySectionAllocationPct(15, 'USA'), 3);
+  assert.equal(resolveAwaySectionAllocationPct(15, 'CAN'), 3);
+  assert.equal(resolveAwaySectionAllocationPct(15, 'AUS'), 3);
+  assert.equal(resolveAwaySectionAllocationPct(15, 'ARG'), 2);
 
   assert.equal(resolveUltrasSectionAllocationPct(undefined, 'GER'), 18);
   assert.equal(resolveUltrasSectionAllocationPct(1, 'GER'), 5);

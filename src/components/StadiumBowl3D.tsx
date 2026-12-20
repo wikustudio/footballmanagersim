@@ -1066,12 +1066,13 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       isNeutralFinalSplit,
       {
         tier: club.tier,
+        homeClub: club,
         awayClub: homeMatchAwayClub,
         hostCountry: club.country,
       }
     );
     return isDerbyFixture ? Math.max(0.96, base) : base;
-  }, [currentMatchday, liveSimSeed, effectiveOppName, isNeutralFinalSplit, club.tier, club.country, homeMatchAwayClub, isDerbyFixture]);
+  }, [currentMatchday, liveSimSeed, effectiveOppName, isNeutralFinalSplit, club, homeMatchAwayClub, isDerbyFixture]);
 
   const seatProfile = useMemo(
     () =>
@@ -1330,6 +1331,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       false,
       {
         tier: awayHostClub.tier,
+        homeClub: awayHostClub,
         awayClub: displayAwayClubContext,
         hostCountry: awayHostClub.country,
       }

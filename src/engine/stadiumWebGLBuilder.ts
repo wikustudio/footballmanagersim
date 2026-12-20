@@ -2642,10 +2642,9 @@ export function buildStadiumWebGLScene(
   const biomePal = getRegionalBiomePalette(regional?.biome);
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
   const fanAllocPolicy = getStadiumFanAllocationPolicy(config.club.country);
-  const resolvedAwayAllocPct =
-    config.worldCupMode?.active || !fanAllocPolicy.awaySectionAllowed
-      ? 10
-      : resolveAwaySectionAllocationPct(config.awaySectionAllocationPct, config.club.country);
+  const resolvedAwayAllocPct = config.worldCupMode?.active
+    ? 10
+    : resolveAwaySectionAllocationPct(config.awaySectionAllocationPct, config.club.country);
   const resolvedUltrasAllocPct =
     !config.worldCupMode?.active && fanAllocPolicy.ultrasAllocationAllowed
       ? resolveUltrasSectionAllocationPct(config.ultrasSectionAllocationPct, config.club.country)
@@ -2668,9 +2667,7 @@ export function buildStadiumWebGLScene(
     config.worldCupMode?.active,
     config.stadiumPolicy,
     clubCurvaContext,
-    config.worldCupMode?.active || !fanAllocPolicy.awaySectionAllowed
-      ? undefined
-      : resolvedAwayAllocPct
+    config.worldCupMode?.active ? undefined : resolvedAwayAllocPct
   );
 
   const resolveStadiumPalette = (rawPrimary?: string, rawSecondary?: string) => {
@@ -9266,9 +9263,10 @@ export function buildStadiumWebGLScene(
     currentWorldCupFinal = Boolean(state.worldCupMode?.isFinal || config.worldCupMode?.isFinal);
     currentAwayEndFill = state.seatProfile.awayEndFill;
 
-    // Resolve authentic country, tier, and visiting-club Away Curva profile for this matchday
+    // Resolve authentic country, tier, regional proximity, and visiting-club Away Curva profile for this matchday
     const baseAwayCurva = computeAwayCurvaProfile({
       hostCountry: config.club.country,
+      homeClub: config.club,
       awayClub: state.awayClub,
       tier: config.club.tier,
       awayStadiumPolicy: state.awayClub?.stadiumPolicy,
@@ -9277,7 +9275,7 @@ export function buildStadiumWebGLScene(
       awayEndFill: state.seatProfile.awayEndFill,
     });
     currentAwayCurvaProfile =
-      !isWC && fanAllocPolicy.awaySectionAllowed && config.awaySectionAllocationPct != null
+      !isWC && (!fanAllocPolicy.awaySectionAllowed || config.awaySectionAllocationPct != null)
         ? {
             ...baseAwayCurva,
             spanFrac: Number(Math.max(0.22, Math.min(1.0, baseAwayCurva.spanFrac * awayAllocGeom.spanMult)).toFixed(2)),

@@ -23,6 +23,7 @@ import {
   calculateClubFinancials,
   MANAGER_SKILLS,
 } from '../data/gameConstants';
+import { computeRegionalAwayProximity } from './awayTravelProximity';
 import {
   buildDeterministicDivisionTable,
   LiveStandingsRow,
@@ -981,6 +982,8 @@ export interface SeatOccupancyProfileOptions {
 export interface MatchdayAwayTurnoutOptions {
   /** Match league tier (1 = top flight, 2 = second tier, 3+ = lower divisions) */
   tier?: number;
+  /** Host club object used for geographic travel proximity (e.g. Toronto <-> Montreal / New York) */
+  homeClub?: Partial<Club> | null;
   /** Visiting club object used to resolve metropolitan city population scale */
   awayClub?: Partial<Club> | null;
   /** Host league country code (for domestic no-away-curva leagues like ARG/USA/CAN/AUS) */
@@ -1075,9 +1078,29 @@ export const computeMatchdayAwayTurnoutFactor = (
         : null
     );
 
+    const prox = computeRegionalAwayProximity(
+      options.homeClub
+        ? { ...options.homeClub, country: options.homeClub.country || hostCode }
+        : null,
+      options.awayClub
+        ? { ...options.awayClub, country: awayCode || options.awayClub.country }
+        : awayName
+        ? { name: awayName, country: awayCode || hostCode || undefined }
+        : null
+    );
+
     if (isDomesticNoAwayCurva) {
-      const domBase = hostCode === 'ARG' ? 0.14 : 0.28 + u2 * 0.14;
-      return Number(Math.max(0.12, Math.min(0.58, domBase * cityScale)).toFixed(3));
+      if (hostCode === 'ARG') {
+        return Number(Math.max(0.12, Math.min(0.24, 0.14 * cityScale)).toFixed(3));
+      }
+      if (prox.known) {
+        const variance = (u2 - 0.5) * 0.12;
+        const cityNudge = (cityScale - 0.94) * 0.22;
+        const val = prox.continentalTurnoutTarget + cityNudge + variance;
+        return Number(Math.max(0.28, Math.min(1.02, val)).toFixed(3));
+      }
+      const domBase = 0.34 + u2 * 0.14;
+      return Number(Math.max(0.24, Math.min(0.62, domBase * cityScale)).toFixed(3));
     }
 
     if (resolvedTier === 1) {
@@ -1091,14 +1114,15 @@ export const computeMatchdayAwayTurnoutFactor = (
     }
 
     if (resolvedTier === 2) {
-      // Tier 2: solid-to-packed away ends strongly lifted by city population
-      const baseT2 = 0.56 + u1 * 0.28 + u2 * 0.10 + (isBigTravelingClub ? 0.12 : 0);
+      // Tier 2: solid-to-packed away ends strongly lifted by city population and regional proximity
+      const baseT2 = (0.56 + u1 * 0.28 + u2 * 0.10 + (isBigTravelingClub ? 0.12 : 0)) * prox.regionalBoostMult;
       return Number(Math.max(0.36, Math.min(1.08, baseT2 * cityScale)).toFixed(3));
     }
 
-    // Tier 3+: authentic lower-league away spread where big-city clubs travel far heavier than tiny towns
+    // Tier 3+: authentic lower-league away spread where big-city clubs & regional neighbors travel far heavier than tiny towns
     const tierDecay = Math.max(0.68, 1.0 - (resolvedTier - 3) * 0.06);
-    const baseLower = (0.28 + u1 * 0.44 + u2 * 0.14 + (isBigTravelingClub ? 0.16 : 0)) * tierDecay;
+    const baseLower =
+      (0.28 + u1 * 0.44 + u2 * 0.14 + (isBigTravelingClub ? 0.16 : 0)) * tierDecay * prox.regionalBoostMult;
     return Number(Math.max(0.16, Math.min(1.04, baseLower * cityScale)).toFixed(3));
   }
 

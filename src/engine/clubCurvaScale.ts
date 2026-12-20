@@ -16,6 +16,7 @@
 export type ClubCurvaCategory = 'reserve' | 'micro' | 'small_town' | 'standard';
 
 import { getAwayCityTurnoutScale } from './catchmentEngine';
+import { computeRegionalAwayProximity } from './awayTravelProximity';
 
 export interface ClubCurvaScaleContext {
   id?: number;
@@ -309,6 +310,8 @@ export type AwayCurvaSizeTier = 'none' | 'tiny' | 'small' | 'medium' | 'big';
 export interface AwayCurvaProfileInput {
   /** Host stadium country ISO-3 code (e.g. 'GER', 'ENG', 'ITA', 'USA', 'ARG') */
   hostCountry?: string | null;
+  /** Optional host club context for regional travel proximity (e.g. Toronto <-> Montreal / New York) */
+  homeClub?: ClubCurvaScaleContext | null;
   /** Visiting club context (country, id, name, tier, stadium, isReserve, effectiveCapacity) */
   awayClub?: ClubCurvaScaleContext | null;
   /** Match league tier (1 = top flight .. 11 = grassroots amateur) */
@@ -485,22 +488,47 @@ export function computeAwayCurvaProfile(
   // 1. Countries without traditional domestic away curvas (ARG ban, USA/CAN/AUS continental travel)
   if (culture === 'no_away_curva') {
     const isArgDomestic = hostCode === 'ARG';
-    // Argentine domestic matches have virtually no away fans; MLS/A-League get a tiny seated pocket (modest on local derbies)
-    const derbyPocket = isDerby && !isArgDomestic;
+    // Argentine domestic matches have virtually no away fans; MLS/CAN/AUS use a compact corner guest pocket
+    // whose turnout scales authentically with regional closeness (e.g. Toronto<->Montreal, Toronto<->New York, Cascadia)
+    const prox = !isArgDomestic
+      ? computeRegionalAwayProximity(
+          input.homeClub
+            ? { ...input.homeClub, country: input.homeClub.country || hostCode }
+            : null,
+          input.awayClub
+            ? { ...input.awayClub, country: input.awayClub.country || awayCode || hostCode }
+            : null
+        )
+      : null;
+    const isRegionalLively = Boolean(
+      !isArgDomestic && (isDerby || prox?.isRegionalClose || prox?.isPassionateCorridor)
+    );
+    const turnoutScale = isArgDomestic
+      ? 0.10
+      : prox?.known
+      ? Number(
+          Math.max(
+            isDerby ? 0.88 : 0,
+            prox.curvaDensityScale
+          ).toFixed(2)
+        )
+      : isDerby
+      ? 0.72
+      : 0.42;
     return {
       culture,
-      sizeTier: derbyPocket ? 'small' : isArgDomestic ? 'none' : 'tiny',
+      sizeTier: isArgDomestic ? 'none' : isRegionalLively ? 'small' : 'tiny',
       hasAwayCurva: false,
       allowAwayStanding: false,
-      spanFrac: derbyPocket ? 0.50 : isArgDomestic ? 0.22 : 0.34,
-      depthFrac: derbyPocket ? 0.52 : isArgDomestic ? 0.26 : 0.36,
-      turnoutScale: derbyPocket ? 0.56 : isArgDomestic ? 0.10 : 0.26,
-      maxAwayFlags: derbyPocket ? 1 : 0,
+      spanFrac: isArgDomestic ? 0.22 : isRegionalLively ? 0.68 : 0.42,
+      depthFrac: isArgDomestic ? 0.26 : isRegionalLively ? 0.66 : 0.44,
+      turnoutScale,
+      maxAwayFlags: !isArgDomestic && (isDerby || prox?.isPassionateCorridor) ? 1 : 0,
       maxAwayTwoSticks: 0,
-      showFrontBanners: derbyPocket,
-      bannerWidthScale: derbyPocket ? 0.48 : 0.36,
+      showFrontBanners: isRegionalLively,
+      bannerWidthScale: isRegionalLively ? 0.54 : 0.38,
       maxAwayPyro: 0,
-      ultraChantIntensity: derbyPocket ? 0.52 : 0.24,
+      ultraChantIntensity: isArgDomestic ? 0.18 : isRegionalLively ? 0.56 : 0.28,
     };
   }
 
@@ -922,20 +950,23 @@ export function getStadiumFanAllocationPolicy(
 
   const awaySectionAllowed = !NO_AWAY_ALLOCATION_COUNTRIES.has(code);
   const awayAlwaysStanding = awaySectionAllowed && isAwaySectionAlwaysStanding(code);
-  const awayDefaultPct =
-    code === 'ESP' ||
-    code === 'POR' ||
-    code === 'BRA' ||
-    code === 'MEX' ||
-    code === 'COL' ||
-    code === 'CHI' ||
-    code === 'URU' ||
-    code === 'PER' ||
-    code === 'ECU' ||
-    code === 'JPN' ||
-    code === 'KOR'
-      ? 8
-      : 10;
+  const awayDefaultPct = !awaySectionAllowed
+    ? code === 'ARG'
+      ? 2
+      : 3
+    : code === 'ESP' ||
+      code === 'POR' ||
+      code === 'BRA' ||
+      code === 'MEX' ||
+      code === 'COL' ||
+      code === 'CHI' ||
+      code === 'URU' ||
+      code === 'PER' ||
+      code === 'ECU' ||
+      code === 'JPN' ||
+      code === 'KOR'
+    ? 8
+    : 10;
 
   let ultrasAllocationAllowed = false;
   let ultrasMaxPct = 20;
@@ -958,7 +989,7 @@ export function getStadiumFanAllocationPolicy(
   const awayCultureNote = !awaySectionAllowed
     ? code === 'ARG'
       ? 'Domestic away allocations are restricted in Argentina.'
-      : 'Continental league format does not use segregated 5%–15% away blocks.'
+      : 'Compact guest pocket for traveling supporters; home fans fill the rest of the stand.'
     : awayAlwaysStanding
     ? 'Safe-standing away terrace (5%–15% of bowl capacity).'
     : 'Dictate how much of the bowl goes to visiting supporters (5%–15%).';
@@ -1031,24 +1062,38 @@ export function computeAwaySectionGeometryScale(
 ): AwaySectionGeometryScale {
   const pct =
     typeof awayPct === 'number' && Number.isFinite(awayPct)
-      ? Math.max(5, Math.min(15, awayPct))
+      ? Math.max(1.5, Math.min(15, awayPct))
       : 10;
-  const norm = (pct - 5) / 10;
+  const norm = Math.max(0, Math.min(1, (pct - 5) / 10));
+  const compactT = pct < 5 ? Math.max(0, Math.min(1, (pct - 1.5) / 3.5)) : 1;
+
   const sidelineStartCf =
-    pct <= 10
+    pct < 5
+      ? 0.955 - compactT * 0.055
+      : pct <= 10
       ? 0.90 - ((pct - 5) / 5) * 0.10
       : 0.80 - ((pct - 10) / 5) * 0.18;
   const ovalHalfCos =
-    pct <= 10
+    pct < 5
+      ? 0.045 + compactT * 0.065
+      : pct <= 10
       ? 0.11 + ((pct - 5) / 5) * 0.10
       : 0.21 + ((pct - 10) / 5) * 0.11;
   const ovalSinLimit =
-    pct <= 10
+    pct < 5
+      ? -0.66 + compactT * 0.06
+      : pct <= 10
       ? -0.60 + ((pct - 5) / 5) * 0.10
       : -0.50 + ((pct - 10) / 5) * 0.18;
   const isLowerTierOnly = pct <= 7;
-  const bannerWidthMult = Number((0.72 + norm * 0.58).toFixed(3));
-  const spanMult = Number((0.78 + norm * 0.46).toFixed(3));
+  const bannerWidthMult =
+    pct < 5
+      ? Number((0.46 + compactT * 0.26).toFixed(3))
+      : Number((0.72 + norm * 0.58).toFixed(3));
+  const spanMult =
+    pct < 5
+      ? Number((0.48 + compactT * 0.30).toFixed(3))
+      : Number((0.78 + norm * 0.46).toFixed(3));
   return {
     norm,
     sidelineStartCf: Number(sidelineStartCf.toFixed(4)),
