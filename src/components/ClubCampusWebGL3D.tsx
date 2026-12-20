@@ -48,6 +48,7 @@ export interface ClubCampusWebGL3DProps {
   hasUltimatum?: boolean;
   camIdx: 0 | 1 | 2;
   isDaytime: boolean;
+  onWebGLUnavailable?: (reason: string) => void;
 }
 
 function getCampusCameraPreset(
@@ -154,6 +155,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
   liveRef.current = props;
 
   const [contextRestoreSeq, setContextRestoreSeq] = useState(0);
+  const contextRecoveryAttemptsRef = useRef(0);
   const [hasEnteredViewport, setHasEnteredViewport] = useState<boolean>(
     () => typeof IntersectionObserver === 'undefined'
   );
@@ -208,7 +210,10 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     if (!container) return;
 
     const probe = probeWebGLSupport();
-    if (!probe.supported) return;
+    if (!probe.supported) {
+      liveRef.current.onWebGLUnavailable?.('unsupported');
+      return;
+    }
     const isSoftwareGl = probe.isSoftwareGl;
 
     let bootCancelled = false;
@@ -227,6 +232,13 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
         stencil: false,
       });
     } catch {
+      liveRef.current.onWebGLUnavailable?.('renderer-init-failed');
+      return;
+    }
+    const initGl = renderer.getContext();
+    if (!initGl || initGl.isContextLost?.()) {
+      safeDisposeWebGLRenderer(renderer, { label: 'ClubCampusWebGL3D' });
+      liveRef.current.onWebGLUnavailable?.('context-lost-on-init');
       return;
     }
 
@@ -327,6 +339,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
+      liveRef.current.onWebGLUnavailable?.('scene-build-failed');
       return;
     }
     rigRef.current = rig;
@@ -394,8 +407,9 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
             if (disposed) return;
             const entry = entries[0];
             if (!entry) return;
-            const w = Math.max(1, Math.round(entry.contentRect.width));
-            const h = Math.max(1, Math.round(entry.contentRect.height));
+            if (entry.contentRect.width < 2 || entry.contentRect.height < 2) return;
+            const w = Math.max(2, Math.round(entry.contentRect.width));
+            const h = Math.max(2, Math.round(entry.contentRect.height));
             const a = w / h;
             try {
               if (!gl?.isContextLost?.()) {
@@ -564,12 +578,41 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       }
     });
 
+    let contextLostTimerId = 0;
+    const clearContextLostTimer = () => {
+      if (contextLostTimerId) {
+        window.clearTimeout(contextLostTimerId);
+        contextLostTimerId = 0;
+      }
+    };
+    const recoverOrFallback = (reason: string) => {
+      if (disposed) return;
+      stopLoop();
+      clearContextLostTimer();
+      if (contextRecoveryAttemptsRef.current < 1) {
+        contextRecoveryAttemptsRef.current += 1;
+        setContextRestoreSeq((s) => s + 1);
+      } else {
+        liveRef.current.onWebGLUnavailable?.(reason);
+      }
+    };
+
     const handleContextLost = (e: Event) => {
       e.preventDefault();
       stopLoop();
+      clearContextLostTimer();
+      contextLostTimerId = window.setTimeout(() => {
+        contextLostTimerId = 0;
+        if (!disposed && (!gl || gl.isContextLost?.())) {
+          recoverOrFallback('context-lost-timeout');
+        }
+      }, 1400);
     };
     const handleContextRestored = () => {
-      setContextRestoreSeq((s) => s + 1);
+      clearContextLostTimer();
+      if (!disposed) {
+        setContextRestoreSeq((s) => s + 1);
+      }
     };
     renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
     renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored, false);
@@ -586,6 +629,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       cleanupScene = () => {
         disposed = true;
         forceRenderRef.current = null;
+        clearContextLostTimer();
         stopLoop();
         unsubscribeModalPause();
         resizeObserver?.disconnect();

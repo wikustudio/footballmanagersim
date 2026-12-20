@@ -188,6 +188,47 @@ export function safeRenderWebGL(
 }
 
 /**
+ * Explicitly releases the underlying browser WebGL context slot and shrinks
+ * the canvas backing store to 0x0 so Chrome (16-context cap) and Safari/iOS
+ * (8-context cap) reclaim GPU contexts immediately across long multi-season
+ * sessions and tab/modal switches instead of evicting the active stadium.
+ */
+export function releaseWebGLContextSlot(
+  renderer:
+    | (Pick<THREE.WebGLRenderer, 'dispose'> & {
+        forceContextLoss?: () => void;
+        getContext?: () => WebGLRenderingContext | WebGL2RenderingContext | null;
+        domElement?: HTMLCanvasElement | null;
+      })
+    | null
+    | undefined
+): void {
+  if (!renderer) return;
+  try {
+    const gl = typeof renderer.getContext === 'function' ? renderer.getContext() : null;
+    const alreadyLost = Boolean(gl && typeof gl.isContextLost === 'function' && gl.isContextLost());
+    if (!alreadyLost) {
+      if (typeof renderer.forceContextLoss === 'function') {
+        renderer.forceContextLoss();
+      } else if (gl && typeof gl.getExtension === 'function') {
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
+    }
+  } catch {
+    // Ignore driver/mock errors when forcing context loss during unmount
+  }
+  try {
+    const canvas = renderer.domElement;
+    if (canvas && typeof canvas === 'object' && 'width' in canvas && 'height' in canvas) {
+      if (canvas.width !== 0) canvas.width = 0;
+      if (canvas.height !== 0) canvas.height = 0;
+    }
+  } catch {
+    // Ignore read-only/detached canvas objects
+  }
+}
+
+/**
  * Safely tears down Three.js controls, rigs, scene resources, and the
  * WebGLRenderer itself.
  *
@@ -197,14 +238,26 @@ export function safeRenderWebGL(
  * yields null (`TypeError: null is not an object (evaluating '_.index')`),
  * which would otherwise bubble out of React's useEffect cleanup and trigger
  * a full-app ErrorBoundary crash.
+ *
+ * Also explicitly frees the browser's WebGL context slot via `forceContextLoss()`
+ * and zeroes the canvas backing store so multi-season play never hits the
+ * browser WebGL context cap and leaves the stadium blank.
  */
 export function safeDisposeWebGLRenderer(
-  renderer: Pick<THREE.WebGLRenderer, 'dispose'> | null | undefined,
+  renderer:
+    | (Pick<THREE.WebGLRenderer, 'dispose'> & {
+        forceContextLoss?: () => void;
+        getContext?: () => WebGLRenderingContext | WebGL2RenderingContext | null;
+        domElement?: HTMLCanvasElement | null;
+      })
+    | null
+    | undefined,
   opts?: {
     scene?: THREE.Scene | null;
     rig?: DisposableLike | null;
     extraDisposables?: Array<DisposableLike | null | undefined>;
     label?: string;
+    skipForceContextLoss?: boolean;
   }
 ): void {
   const label = opts?.label || 'WebGL';
@@ -238,16 +291,29 @@ export function safeDisposeWebGLRenderer(
     } catch (err) {
       console.warn(`[${label}] WebGLRenderer.dispose() caught non-fatal cleanup error:`, err);
     }
+    if (!opts?.skipForceContextLoss) {
+      releaseWebGLContextSlot(renderer);
+    }
   }
 }
 
 /**
  * Defers heavy WebGL geometry/texture/renderer disposal until the next macrotask
  * after React finishes committing and painting a tab switch or modal close,
- * preventing synchronous GPU pipeline flushes from stalling UI responsiveness.
+ * preventing synchronous GPU pipeline flushes from stalling UI responsiveness,
+ * while synchronously releasing the WebGL context slot first so an immediately
+ * mounting replacement view (e.g. Overview <-> Venue) never overflows the
+ * browser's active WebGL context limit.
  */
 export function scheduleDeferredWebGLDisposal(
-  renderer: Pick<THREE.WebGLRenderer, 'dispose'> | null | undefined,
+  renderer:
+    | (Pick<THREE.WebGLRenderer, 'dispose'> & {
+        forceContextLoss?: () => void;
+        getContext?: () => WebGLRenderingContext | WebGL2RenderingContext | null;
+        domElement?: HTMLCanvasElement | null;
+      })
+    | null
+    | undefined,
   opts?: {
     scene?: THREE.Scene | null;
     rig?: DisposableLike | null;
@@ -255,7 +321,13 @@ export function scheduleDeferredWebGLDisposal(
     label?: string;
   }
 ): void {
-  const run = () => safeDisposeWebGLRenderer(renderer, opts);
+  // Reclaim the browser's WebGL context slot immediately before the next component mounts
+  releaseWebGLContextSlot(renderer);
+  const run = () =>
+    safeDisposeWebGLRenderer(renderer, {
+      ...opts,
+      skipForceContextLoss: true,
+    });
   if (typeof window !== 'undefined' && typeof window.setTimeout === 'function') {
     window.setTimeout(run, 0);
   } else {
@@ -267,6 +339,8 @@ export interface ModalOverlayNodeLike {
   contains?: (other: unknown) => boolean;
   classList?: { contains?: (cls: string) => boolean };
   getAttribute?: (name: string) => string | null;
+  style?: { display?: string; visibility?: string; opacity?: string };
+  hidden?: boolean;
 }
 
 /**
@@ -286,7 +360,14 @@ export function isCanvasCoveredByModalOverlay(
   for (const overlay of overlays) {
     if (!overlay || overlay === (container as unknown)) continue;
     if (typeof overlay.contains === 'function' && overlay.contains(container)) continue;
+    if (overlay.hidden) continue;
     if (overlay.classList?.contains?.('pointer-events-none')) continue;
+    if (overlay.classList?.contains?.('hidden')) continue;
+    if (overlay.classList?.contains?.('invisible')) continue;
+    if (overlay.classList?.contains?.('opacity-0')) continue;
+    if (overlay.style?.display === 'none' || overlay.style?.visibility === 'hidden' || overlay.style?.opacity === '0') {
+      continue;
+    }
     if (overlay.getAttribute?.('aria-hidden') === 'true') continue;
     return true;
   }
@@ -339,7 +420,12 @@ export function subscribeBackgroundWebGLPause(
   };
 
   const observer = new MutationObserver(scheduleEval);
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: true,
+    attributeFilter: ['class', 'style', 'aria-hidden', 'hidden'],
+  });
 
   return () => {
     observer.disconnect();

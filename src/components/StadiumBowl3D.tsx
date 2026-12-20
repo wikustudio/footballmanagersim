@@ -4067,6 +4067,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               showTacticalOverlay={showTacticalOverlay}
               matchdayWeather={matchdayWeather}
               onOrbitHudChange={handleWebGLOrbitHudChange}
+              onWebGLUnavailable={() => setWebglCrashed(true)}
             />
           </WebGLErrorBoundary>
         ) : (

@@ -165,6 +165,7 @@ export interface StadiumWebGL3DProps {
   showTacticalOverlay?: boolean;
   matchdayWeather?: MatchdayWeatherType;
   onOrbitHudChange?: (snapshot: StadiumWebGLOrbitHudSnapshot) => void;
+  onWebGLUnavailable?: (reason: string) => void;
 }
 
 function detectSoftwareWebGL(gl: WebGLRenderingContext | WebGL2RenderingContext): boolean {
@@ -248,6 +249,7 @@ export const StadiumWebGL3D = React.memo(
     const lastStructuralSwapCommitRef = useRef(-1);
     const commitSeq = ++renderCommitRef.current;
     const [contextRestoreSeq, setContextRestoreSeq] = useState(0);
+    const contextRecoveryAttemptsRef = useRef(0);
 
     // Live mutable state ref so requestAnimationFrame / fenceSync never triggers React re-renders or scene teardown
     const liveRef = useRef(props);
@@ -448,7 +450,10 @@ export const StadiumWebGL3D = React.memo(
 
       // Create WebGL2 renderer once with session-cached software-GL detection
       const probe = probeWebGLSupport();
-      if (!probe.supported) return;
+      if (!probe.supported) {
+        liveRef.current.onWebGLUnavailable?.('unsupported');
+        return;
+      }
       const isSoftwareGl = probe.isSoftwareGl;
 
       let renderer: THREE.WebGLRenderer;
@@ -461,6 +466,14 @@ export const StadiumWebGL3D = React.memo(
         });
       } catch (err) {
         console.warn('[StadiumWebGL3D] WebGLRenderer initialization failed:', err);
+        liveRef.current.onWebGLUnavailable?.('renderer-init-failed');
+        return;
+      }
+      const initialGl = renderer.getContext() as WebGL2RenderingContext | null;
+      if (!initialGl || initialGl.isContextLost?.()) {
+        console.warn('[StadiumWebGL3D] Acquired lost or null WebGL context on mount; falling back.');
+        safeDisposeWebGLRenderer(renderer, { label: 'StadiumWebGL3D' });
+        liveRef.current.onWebGLUnavailable?.('context-lost-on-init');
         return;
       }
       const isMobileTouch =
@@ -678,8 +691,10 @@ export const StadiumWebGL3D = React.memo(
               if (disposed) return;
               const entry = entries[0];
               if (!entry) return;
-              const w = Math.max(1, Math.round(entry.contentRect.width));
-              const h = Math.max(1, Math.round(entry.contentRect.height));
+              // Ignore transient 0x0 collapses (e.g., hidden tab/transition) so the WebGL buffer never shrinks to 1x1
+              if (entry.contentRect.width < 2 || entry.contentRect.height < 2) return;
+              const w = Math.max(2, Math.round(entry.contentRect.width));
+              const h = Math.max(2, Math.round(entry.contentRect.height));
               const asp = w / h;
               const fh = frustumHalfRef.current;
               orthoCam.left = -fh * asp;
@@ -793,11 +808,43 @@ export const StadiumWebGL3D = React.memo(
         }
       };
 
+      let contextLostTimerId = 0;
+      let consecutiveRenderFailures = 0;
+
+      const clearContextLostTimer = () => {
+        if (contextLostTimerId) {
+          window.clearTimeout(contextLostTimerId);
+          contextLostTimerId = 0;
+        }
+      };
+
+      const recoverOrFallbackFromContextLoss = (reason: string) => {
+        if (disposed) return;
+        stopLoop();
+        clearContextLostTimer();
+        if (contextRecoveryAttemptsRef.current < 1) {
+          contextRecoveryAttemptsRef.current += 1;
+          setContextRestoreSeq((n) => n + 1);
+        } else {
+          liveRef.current.onWebGLUnavailable?.(reason);
+        }
+      };
+
       const handleContextLost = (e: Event) => {
         e.preventDefault();
         stopLoop();
+        clearContextLostTimer();
+        // Give browser up to 1.4s to fire webglcontextrestored naturally; if evicted permanently
+        // (e.g., Chrome/Safari WebGL context cap), auto-remount once or fall back to 2D SVG stadium.
+        contextLostTimerId = window.setTimeout(() => {
+          contextLostTimerId = 0;
+          if (!disposed && (!gl || gl.isContextLost?.())) {
+            recoverOrFallbackFromContextLoss('context-lost-timeout');
+          }
+        }, 1400);
       };
       const handleContextRestored = () => {
+        clearContextLostTimer();
         if (!disposed) {
           setContextRestoreSeq((n) => n + 1);
         }
@@ -813,7 +860,11 @@ export const StadiumWebGL3D = React.memo(
                 if (visible === isInViewport) return;
                 isInViewport = visible;
                 if (isInViewport && isTabVisible && !isModalCovering) {
-                  scheduleLoop();
+                  if (gl?.isContextLost?.()) {
+                    recoverOrFallbackFromContextLoss('context-lost-on-viewport-resume');
+                  } else {
+                    scheduleLoop();
+                  }
                 } else {
                   stopLoop();
                 }
@@ -826,7 +877,11 @@ export const StadiumWebGL3D = React.memo(
       const handleVisibilityChange = () => {
         isTabVisible = !document.hidden;
         if (isTabVisible && isInViewport && !isModalCovering) {
-          scheduleLoop();
+          if (gl?.isContextLost?.()) {
+            recoverOrFallbackFromContextLoss('context-lost-on-tab-resume');
+          } else {
+            scheduleLoop();
+          }
         } else {
           stopLoop();
         }
@@ -1004,7 +1059,24 @@ export const StadiumWebGL3D = React.memo(
         // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee + Touchline Officials
         applyRigPitchActors(rig);
 
-        safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
+        const renderedOk = safeRenderWebGL(
+          renderer,
+          scene,
+          isEndzone ? perspCam : orthoCam,
+          'StadiumWebGL3D'
+        );
+        if (renderedOk) {
+          consecutiveRenderFailures = 0;
+          if (contextRecoveryAttemptsRef.current > 0 && frameIndex >= 6) {
+            contextRecoveryAttemptsRef.current = 0;
+          }
+        } else {
+          consecutiveRenderFailures += 1;
+          if (consecutiveRenderFailures >= 3) {
+            recoverOrFallbackFromContextLoss('consecutive-render-failures');
+            return;
+          }
+        }
         afterDraw(tick);
       };
 
@@ -1325,7 +1397,11 @@ export const StadiumWebGL3D = React.memo(
         if (isModalCovering) {
           stopLoop();
         } else if (isTabVisible && isInViewport) {
-          scheduleLoop();
+          if (gl?.isContextLost?.()) {
+            recoverOrFallbackFromContextLoss('context-lost-on-modal-close');
+          } else {
+            scheduleLoop();
+          }
         }
       });
 
@@ -1339,6 +1415,7 @@ export const StadiumWebGL3D = React.memo(
         disposed = true;
         forceRenderRef.current = null;
         syncRigActorsRef.current = null;
+        clearContextLostTimer();
         stopLoop();
         unsubscribeModalPause();
         resizeObserver?.disconnect();
@@ -1445,6 +1522,7 @@ export const StadiumWebGL3D = React.memo(
       } catch (err) {
         console.warn('[StadiumWebGL3D] In-place stadium scene swap failed:', err);
         disposeSceneResources(scene);
+        liveRef.current.onWebGLUnavailable?.('scene-build-failed');
         return;
       }
 

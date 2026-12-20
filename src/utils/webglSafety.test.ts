@@ -7,9 +7,15 @@ import {
   disposeSceneResources,
   isCanvasCoveredByModalOverlay,
   releaseCanvasTextureMemory,
+  releaseWebGLContextSlot,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
+  scheduleDeferredWebGLDisposal,
 } from './webglSafety';
+import {
+  captureNormalizedCameraPose,
+  resolveCameraPoseForStadiumSwap,
+} from '../engine/stadiumCameraState';
 import {
   applyFacilityUpgradeToBoardVision,
   applyYouthGraduationToBoardVision,
@@ -236,5 +242,116 @@ test('boardVisionEngine upgrade & graduation helpers handle missing or malformed
     applyYouthGraduationToBoardVision(undefined as unknown as never, 1);
     applyYouthGraduationToBoardVision({ objectives: null } as unknown as never, 2);
   });
+});
+
+test('releaseWebGLContextSlot & scheduleDeferredWebGLDisposal immediately reclaim GPU context slots and zero canvas backing store', () => {
+  let lost = false;
+  let forceLossCalls = 0;
+  let disposeCalls = 0;
+  const fakeCanvas = { width: 1280, height: 720 };
+  const fakeRenderer = {
+    domElement: fakeCanvas as unknown as HTMLCanvasElement,
+    getContext: () => ({ isContextLost: () => lost }) as unknown as WebGLRenderingContext,
+    forceContextLoss: () => {
+      forceLossCalls += 1;
+      lost = true;
+    },
+    dispose: () => {
+      disposeCalls += 1;
+    },
+  };
+
+  // Synchronous reclamation before deferred cleanup prevents tab/modal swaps from exceeding 8/16 WebGL context limits
+  scheduleDeferredWebGLDisposal(fakeRenderer, { label: 'StadiumWebGL3D' });
+  assert.equal(forceLossCalls, 1);
+  assert.equal(fakeCanvas.width, 0);
+  assert.equal(fakeCanvas.height, 0);
+  assert.equal(disposeCalls, 1);
+
+  // Calling releaseWebGLContextSlot again on an already-lost context is a safe no-op
+  releaseWebGLContextSlot(fakeRenderer);
+  assert.equal(forceLossCalls, 1);
+});
+
+test('isCanvasCoveredByModalOverlay ignores hidden, invisible, or opacity-0 overlays so stadium never stays stuck paused', () => {
+  const bgContainer = { closest: () => null };
+  const hiddenClassOverlay = {
+    contains: () => false,
+    classList: { contains: (cls: string) => cls === 'hidden' },
+    getAttribute: () => null,
+  };
+  const opacityZeroOverlay = {
+    contains: () => false,
+    classList: { contains: (cls: string) => cls === 'opacity-0' },
+    getAttribute: () => null,
+  };
+  const displayNoneOverlay = {
+    contains: () => false,
+    classList: { contains: () => false },
+    getAttribute: () => null,
+    style: { display: 'none' },
+  };
+
+  assert.equal(isCanvasCoveredByModalOverlay(bgContainer, [hiddenClassOverlay, opacityZeroOverlay, displayNoneOverlay]), false);
+});
+
+test('StadiumWebGL3D and ClubCampusWebGL3D wire automatic context-loss recovery and onWebGLUnavailable 2D fallback', () => {
+  const read = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), 'utf8');
+  const stadiumWebGL = read('src/components/StadiumWebGL3D.tsx');
+  const stadiumBowl = read('src/components/StadiumBowl3D.tsx');
+  const campusWebGL = read('src/components/ClubCampusWebGL3D.tsx');
+  const clubCampus = read('src/components/ClubCampus3D.tsx');
+
+  assert.match(stadiumWebGL, /onWebGLUnavailable\?\./);
+  assert.match(stadiumWebGL, /recoverOrFallbackFromContextLoss/);
+  assert.match(stadiumWebGL, /entry\.contentRect\.width < 2 \|\| entry\.contentRect\.height < 2/);
+  assert.match(stadiumBowl, /onWebGLUnavailable=\{\(\) => setWebglCrashed\(true\)\}/);
+
+  assert.match(campusWebGL, /onWebGLUnavailable\?\./);
+  assert.match(campusWebGL, /entry\.contentRect\.width < 2 \|\| entry\.contentRect\.height < 2/);
+  assert.match(clubCampus, /onWebGLUnavailable=\{\(\) => setWebglCrashed\(true\)\}/);
+});
+
+test('stadiumCameraState sanitizes NaN/Infinity camera poses so the 3D stadium never disappears off-screen', () => {
+  const orthoPreset = { pos: { x: -14, y: 39, z: 42 }, target: { x: 0, y: 1, z: 0 }, zoom: 0.96 };
+  const perspPreset = { pos: { x: -29, y: 11.5, z: 8.5 }, target: { x: 4, y: 1.4, z: 0 } };
+
+  const captured = captureNormalizedCameraPose({
+    orthoPos: { x: Number.NaN, y: 39, z: 42 },
+    orthoTarget: { x: 0, y: Number.POSITIVE_INFINITY, z: 0 },
+    orthoZoom: Number.NaN,
+    orthoPreset,
+    perspPos: { x: Number.NaN, y: 10, z: 8 },
+    perspTarget: perspPreset.target,
+    perspPreset,
+    frustumScale: Number.NaN,
+    autoSpin: false,
+    cameraAngle: 'isometric',
+    userModified: true,
+  });
+  assert.ok(Number.isFinite(captured.orthoZoomMultiplier));
+  assert.ok(Number.isFinite(captured.orthoNormDist));
+  assert.ok(Number.isFinite(captured.orthoDir.x) && Number.isFinite(captured.orthoDir.y) && Number.isFinite(captured.orthoDir.z));
+
+  const resolvedFromCorrupt = resolveCameraPoseForStadiumSwap({
+    savedPose: {
+      userModified: true,
+      orthoZoomMultiplier: Number.NaN,
+      orthoDir: { x: Number.NaN, y: 0.5, z: 0.5 },
+      orthoNormDist: Number.POSITIVE_INFINITY,
+      orthoTargetOffset: { x: 0, y: 0, z: 0 },
+      perspDir: { x: -1, y: 0, z: 0 },
+      perspDistMultiplier: 1,
+      autoSpin: false,
+      cameraAngle: 'isometric',
+    },
+    nextOrthoPreset: orthoPreset,
+    nextPerspPreset: perspPreset,
+    nextFrustumScale: 1.2,
+  });
+
+  assert.deepEqual(resolvedFromCorrupt.orthoPos, orthoPreset.pos);
+  assert.deepEqual(resolvedFromCorrupt.orthoTarget, orthoPreset.target);
+  assert.equal(resolvedFromCorrupt.orthoZoom, orthoPreset.zoom);
 });
 

@@ -631,6 +631,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
               hasUltimatum={hasUltimatum}
               camIdx={camIdx}
               isDaytime={isDaytime}
+              onWebGLUnavailable={() => setWebglCrashed(true)}
             />
           </WebGLErrorBoundary>
         </div>

@@ -90,7 +90,17 @@ export function clearAllPersistedStadiumCameraPoses(): void {
   persistedCameraByContext.clear();
 }
 
+function isFiniteVec3(v: Vec3Tuple | null | undefined): v is Vec3Tuple {
+  return Boolean(
+    v &&
+      Number.isFinite(v.x) &&
+      Number.isFinite(v.y) &&
+      Number.isFinite(v.z)
+  );
+}
+
 function clamp(v: number, min: number, max: number): number {
+  if (!Number.isFinite(v)) return min;
   return Math.max(min, Math.min(max, v));
 }
 
@@ -107,8 +117,9 @@ function addVec(a: Vec3Tuple, b: Vec3Tuple): Vec3Tuple {
 }
 
 function normalizeVec(v: Vec3Tuple, fallback: Vec3Tuple): Vec3Tuple {
+  if (!isFiniteVec3(v)) return { ...fallback };
   const len = vecLen(v);
-  if (len < 1e-5) return { ...fallback };
+  if (!Number.isFinite(len) || len < 1e-5) return { ...fallback };
   return { x: v.x / len, y: v.y / len, z: v.z / len };
 }
 
@@ -129,30 +140,42 @@ export function captureNormalizedCameraPose(params: {
   cameraAngle: CameraAngle;
   userModified: boolean;
 }): PersistedStadiumCameraPose {
-  const safeScale = Math.max(0.4, params.frustumScale);
-  const orthoOffset = subVec(params.orthoPos, params.orthoTarget);
+  const safeScale = Number.isFinite(params.frustumScale) ? Math.max(0.4, params.frustumScale) : 1;
+  const safeOrthoPos = isFiniteVec3(params.orthoPos) ? params.orthoPos : params.orthoPreset.pos;
+  const safeOrthoTarget = isFiniteVec3(params.orthoTarget) ? params.orthoTarget : params.orthoPreset.target;
+  const orthoOffset = subVec(safeOrthoPos, safeOrthoTarget);
   const orthoDefaultOffset = subVec(params.orthoPreset.pos, params.orthoPreset.target);
-  const orthoDist = Math.max(4, vecLen(orthoOffset));
+  const orthoDist = clamp(vecLen(orthoOffset), 4, 240);
   const orthoDir = normalizeVec(orthoOffset, normalizeVec(orthoDefaultOffset, { x: -0.25, y: 0.65, z: 0.71 }));
   const orthoZoomMultiplier = clamp(
-    params.orthoZoom / Math.max(0.2, params.orthoPreset.zoom),
+    (Number.isFinite(params.orthoZoom) ? params.orthoZoom : params.orthoPreset.zoom) /
+      Math.max(0.2, params.orthoPreset.zoom),
     0.3,
     3.5
   );
 
-  const perspOffset = subVec(params.perspPos, params.perspTarget);
+  const safePerspPos = isFiniteVec3(params.perspPos) ? params.perspPos : params.perspPreset.pos;
+  const safePerspTarget = isFiniteVec3(params.perspTarget) ? params.perspTarget : params.perspPreset.target;
+  const perspOffset = subVec(safePerspPos, safePerspTarget);
   const perspDefaultOffset = subVec(params.perspPreset.pos, params.perspPreset.target);
   const perspDefaultDist = Math.max(8, vecLen(perspDefaultOffset));
-  const perspDist = Math.max(8, vecLen(perspOffset));
+  const perspDist = clamp(vecLen(perspOffset), 8, 240);
   const perspDir = normalizeVec(perspOffset, normalizeVec(perspDefaultOffset, { x: -0.92, y: 0.3, z: 0.24 }));
   const perspDistMultiplier = clamp(perspDist / perspDefaultDist, 0.35, 3.0);
+
+  const rawTargetOffset = subVec(safeOrthoTarget, params.orthoPreset.target);
+  const orthoTargetOffset: Vec3Tuple = {
+    x: clamp(rawTargetOffset.x, -20, 20),
+    y: clamp(rawTargetOffset.y, -10, 10),
+    z: clamp(rawTargetOffset.z, -20, 20),
+  };
 
   return {
     userModified: params.userModified,
     orthoZoomMultiplier,
     orthoDir,
-    orthoNormDist: orthoDist / safeScale,
-    orthoTargetOffset: subVec(params.orthoTarget, params.orthoPreset.target),
+    orthoNormDist: clamp(orthoDist / safeScale, 12, 140),
+    orthoTargetOffset,
     perspDir,
     perspDistMultiplier,
     autoSpin: params.autoSpin,
@@ -184,24 +207,41 @@ export function resolveCameraPoseForStadiumSwap(params: {
   const maxDist = params.perspMaxDistance ?? 80;
   const { savedPose, nextOrthoPreset, nextPerspPreset } = params;
 
-  if (!savedPose || !savedPose.userModified) {
-    return {
-      orthoPos: { ...nextOrthoPreset.pos },
-      orthoTarget: { ...nextOrthoPreset.target },
-      orthoZoom: clamp(nextOrthoPreset.zoom, minZoom, maxZoom),
-      perspPos: { ...nextPerspPreset.pos },
-      perspTarget: { ...nextPerspPreset.target },
-      autoSpin: false,
-    };
+  const fallbackDefault = (): ResolvedCameraSwapPose => ({
+    orthoPos: { ...nextOrthoPreset.pos },
+    orthoTarget: { ...nextOrthoPreset.target },
+    orthoZoom: clamp(nextOrthoPreset.zoom, minZoom, maxZoom),
+    perspPos: { ...nextPerspPreset.pos },
+    perspTarget: { ...nextPerspPreset.target },
+    autoSpin: false,
+  });
+
+  if (
+    !savedPose ||
+    !savedPose.userModified ||
+    !isFiniteVec3(savedPose.orthoDir) ||
+    !isFiniteVec3(savedPose.orthoTargetOffset) ||
+    !isFiniteVec3(savedPose.perspDir) ||
+    !Number.isFinite(savedPose.orthoZoomMultiplier) ||
+    !Number.isFinite(savedPose.orthoNormDist) ||
+    !Number.isFinite(savedPose.perspDistMultiplier)
+  ) {
+    return fallbackDefault();
   }
 
-  const safeScale = Math.max(0.4, params.nextFrustumScale);
-  const orthoTarget = addVec(nextOrthoPreset.target, savedPose.orthoTargetOffset);
-  const orthoDist = Math.max(12, savedPose.orthoNormDist * safeScale);
+  const safeScale = Number.isFinite(params.nextFrustumScale) ? Math.max(0.4, params.nextFrustumScale) : 1;
+  const clampedOffset: Vec3Tuple = {
+    x: clamp(savedPose.orthoTargetOffset.x, -20, 20),
+    y: clamp(savedPose.orthoTargetOffset.y, -10, 10),
+    z: clamp(savedPose.orthoTargetOffset.z, -20, 20),
+  };
+  const orthoTarget = addVec(nextOrthoPreset.target, clampedOffset);
+  const safeOrthoDir = normalizeVec(savedPose.orthoDir, { x: -0.25, y: 0.65, z: 0.71 });
+  const orthoDist = clamp(savedPose.orthoNormDist * safeScale, 12, 180);
   const orthoPos: Vec3Tuple = {
-    x: orthoTarget.x + savedPose.orthoDir.x * orthoDist,
-    y: Math.max(2, orthoTarget.y + savedPose.orthoDir.y * orthoDist),
-    z: orthoTarget.z + savedPose.orthoDir.z * orthoDist,
+    x: orthoTarget.x + safeOrthoDir.x * orthoDist,
+    y: Math.max(2, orthoTarget.y + safeOrthoDir.y * orthoDist),
+    z: orthoTarget.z + safeOrthoDir.z * orthoDist,
   };
   const orthoZoom = clamp(nextOrthoPreset.zoom * savedPose.orthoZoomMultiplier, minZoom, maxZoom);
 
@@ -211,11 +251,16 @@ export function resolveCameraPoseForStadiumSwap(params: {
   );
   const perspDist = clamp(nextPerspDefaultDist * savedPose.perspDistMultiplier, minDist, maxDist);
   const perspTarget = { ...nextPerspPreset.target };
+  const safePerspDir = normalizeVec(savedPose.perspDir, { x: -0.92, y: 0.3, z: 0.24 });
   const perspPos: Vec3Tuple = {
-    x: perspTarget.x + savedPose.perspDir.x * perspDist,
-    y: Math.max(2.5, perspTarget.y + savedPose.perspDir.y * perspDist),
-    z: perspTarget.z + savedPose.perspDir.z * perspDist,
+    x: perspTarget.x + safePerspDir.x * perspDist,
+    y: Math.max(2.5, perspTarget.y + safePerspDir.y * perspDist),
+    z: perspTarget.z + safePerspDir.z * perspDist,
   };
+
+  if (!isFiniteVec3(orthoPos) || !isFiniteVec3(orthoTarget) || !isFiniteVec3(perspPos) || !Number.isFinite(orthoZoom)) {
+    return fallbackDefault();
+  }
 
   return {
     orthoPos,
