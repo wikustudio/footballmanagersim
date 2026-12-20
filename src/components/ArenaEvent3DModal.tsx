@@ -201,6 +201,7 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
             undefined,
           homeKit,
           awayKit: null,
+          isModActive,
         },
         maxAniso
       );

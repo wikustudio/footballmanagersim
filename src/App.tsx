@@ -209,6 +209,12 @@ import {
   isStadiumStyleOwned,
 } from './engine/campusAndBowlGeometry';
 import {
+  type FanCultureInvestmentLevel,
+  getFanCultureInvestmentCostK,
+  getFanCultureInvestmentProfile,
+  normalizeFanCultureInvestment,
+} from './engine/fanCultureInvestment';
+import {
   computeCupQfQualificationProb,
   computeMatchdayReadinessModifier,
   computeThreeWayOdds,
@@ -1073,6 +1079,7 @@ export const sanitizeGameState = (state: any): GameState | null => {
       : undefined,
     pitchDesign: state.pitchDesign || 'emerald_stripe',
     stadiumPolicy: sanitizeStadiumPolicy(state.stadiumPolicy),
+    fanCultureInvestment: normalizeFanCultureInvestment(state.fanCultureInvestment),
     stadiumStyle: state.stadiumStyle || undefined,
     stadiumBlueprintId:
       typeof state.stadiumBlueprintId === 'string' && state.stadiumBlueprintId.trim()
@@ -7149,6 +7156,45 @@ export default function App() {
     );
   };
 
+  const handleSelectFanCultureInvestment = (level: FanCultureInvestmentLevel) => {
+    const normalized = normalizeFanCultureInvestment(level);
+    const cur = latestGameStateRef.current || gameState;
+    if (!cur) return;
+    if (normalizeFanCultureInvestment(cur.fanCultureInvestment) === normalized) return;
+
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const next = {
+        ...prev,
+        fanCultureInvestment: normalized,
+      };
+      latestGameStateRef.current = next;
+      return next;
+    });
+
+    const profile = getFanCultureInvestmentProfile(normalized);
+    const annualCostK = getFanCultureInvestmentCostK(
+      normalized,
+      cur.club.tier || 5,
+      cur.club.country || 'GER',
+      isReserveClub(cur.club.name),
+      getCountryMult(cur.club.country || 'GER')
+    );
+    const costLabel =
+      annualCostK > 0
+        ? ` (${formatMoney(annualCostK, cur.club.country)}/yr)`
+        : ' (Baseline)';
+    trackEvent('fan_culture_investment_selected', {
+      level: normalized,
+      tier: cur.club.tier,
+      country: cur.club.country,
+    });
+    showToast(
+      `Fan Culture Investment: ${profile.label}${costLabel} — ${profile.summary}.`,
+      'success'
+    );
+  };
+
   const handleToggleVipHospitality = () => {
     const cur = latestGameStateRef.current || gameState;
     if (!cur) return;
@@ -7912,6 +7958,7 @@ export default function App() {
       updated.ultrasSectionAllocationPct = undefined;
       updated.vipHospitality = false;
       updated.stadiumPolicy = 'balanced';
+      updated.fanCultureInvestment = 'standard';
       updated.ultrasOvrBonusDelta = 0;
       updated.activeRareStadiumEvent = null;
       updated.lastRareStadiumEventYear = undefined;
@@ -9151,9 +9198,13 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     if (coachWeakness === 'Fan Alienation') coachPosModifier += 0.6; // Stifled attack leads to goalless stalemates
     const stadiumPolicyModifier =
       state.stadiumPolicy === 'ultras' && !shouldSuppressUltrasHomeEdge(state) ? -0.35 : 0;
+    const fanCultureProfile = getFanCultureInvestmentProfile(state.fanCultureInvestment);
+    const fanCulturePosModifier = !shouldSuppressUltrasHomeEdge(state)
+      ? fanCultureProfile.homePosBonus
+      : 0;
     const midExpectedPts = 25;
     const midMomentumPosShift = state.midSeasonPts ? (midExpectedPts - state.midSeasonPts) * 0.12 : 0;
-    let rawPos = 9.5 - ovrDiff * 0.46 + championTargetPenalty + stadiumPosImpact + variance + coachPosModifier + stadiumPolicyModifier + midMomentumPosShift;
+    let rawPos = 9.5 - ovrDiff * 0.46 + championTargetPenalty + stadiumPosImpact + variance + coachPosModifier + stadiumPolicyModifier + fanCulturePosModifier + midMomentumPosShift;
     if (tacticInfo.ovrBonusType === 'catenaccio' && rawPos > 12) {
       // Defensive Fortress: Relegation survival compression
       rawPos -= 1.5;
@@ -9717,6 +9768,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       year: state.year || 2024,
       ownership: state.ownership,
       stadiumPolicy: state.stadiumPolicy,
+      fanCultureInvestment: state.fanCultureInvestment,
       catchmentMod,
       activeRareStadiumEvent: state.activeRareStadiumEvent,
     });
@@ -10788,6 +10840,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     let netGrowthPct = posFactor + ovrFactor + trophyBonus + promoRelFactor;
     if (state.stadiumPolicy === 'family') {
       netGrowthPct += 0.08; // Grassroots & Family open-gate policy accelerates annual fan acquisition
+    }
+    const fanCultureGrowthMult = getFanCultureInvestmentProfile(state.fanCultureInvestment).fanGrowthMult;
+    if (fanCultureGrowthMult !== 1.0) {
+      if (netGrowthPct > 0) {
+        netGrowthPct *= fanCultureGrowthMult;
+      } else if (fanCultureGrowthMult > 1.0) {
+        netGrowthPct += (fanCultureGrowthMult - 1.0) * 0.12;
+      }
     }
     if (state.tactic === 'Total Football' && netGrowthPct > 0) {
       netGrowthPct *= 1.12; // Total Football +12% fanbase growth surge
@@ -17477,6 +17537,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onSelectAwaySectionAllocation={handleSelectAwaySectionAllocation}
               onSelectUltrasSectionAllocation={handleSelectUltrasSectionAllocation}
               onSelectStadiumPolicy={handleSelectStadiumPolicy}
+              onSelectFanCultureInvestment={handleSelectFanCultureInvestment}
               onToggleVipHospitality={handleToggleVipHospitality}
               onOpenNamingRights={() => setShowNamingRightsModal(true)}
               onOpenAttendanceAnalytics={() => setShowAttendanceModal(true)}

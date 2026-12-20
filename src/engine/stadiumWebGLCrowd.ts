@@ -2344,18 +2344,40 @@ export interface InstancedFanMotionSample {
  * 3. Sweeping overhead scarf wall ("Schalparade")
  * 4. Alternating front/back & wing call-and-response surges
  */
+const ULTRA_CHANT_ROUTINES: readonly UltraChantRoutine[] = [
+  'bounce',
+  'sway',
+  'scarf_wall',
+  'call_response',
+];
+
 export function resolveUltraChantPhase(
   tSec: number,
   isLive: boolean,
   isGoal: boolean,
-  cycleOffsetSec: number = 0
+  cycleOffsetSec: number = 0,
+  out?: UltraChantPhaseState,
+  overrideDrumPhase?: number
 ): UltraChantPhaseState {
-  const beatHz = isGoal ? 2.55 : isLive ? 2.15 : 1.75;
-  const drumPhase = tSec * beatHz * Math.PI * 2;
-  const beatFrac = ((tSec * beatHz) % 1 + 1) % 1;
+  const beatHz = isGoal ? 2.85 : isLive ? 2.35 : 1.95;
+  const drumPhase =
+    overrideDrumPhase !== undefined ? overrideDrumPhase : tSec * beatHz * Math.PI * 2;
+  const rawCycles =
+    overrideDrumPhase !== undefined ? overrideDrumPhase / (Math.PI * 2) : tSec * beatHz;
+  const beatFrac = ((rawCycles % 1) + 1) % 1;
   const drumBeatPulse = Math.exp(-beatFrac * 6.5);
 
   if (isGoal) {
+    if (out) {
+      out.routine = 'bounce';
+      out.bounceWeight = 1;
+      out.swayWeight = 0.25;
+      out.scarfWeight = 0.9;
+      out.callResponseWeight = 0;
+      out.drumBeatPulse = drumBeatPulse;
+      out.drumPhase = drumPhase;
+      return out;
+    }
     return {
       routine: 'bounce',
       bounceWeight: 1,
@@ -2376,39 +2398,158 @@ export function resolveUltraChantPhase(
   const slotIdx = Math.floor(local / slotLen) % 4;
   const inSlot = local - slotIdx * slotLen;
 
-  const weights = [0, 0, 0, 0];
+  let w0 = 0;
+  let w1 = 0;
+  let w2 = 0;
+  let w3 = 0;
   if (inSlot < fadeLen) {
     const u = inSlot / fadeLen;
     const smooth = u * u * (3 - 2 * u);
     const prevIdx = (slotIdx + 3) % 4;
-    weights[slotIdx] = smooth;
-    weights[prevIdx] = 1 - smooth;
+    if (slotIdx === 0) w0 = smooth;
+    else if (slotIdx === 1) w1 = smooth;
+    else if (slotIdx === 2) w2 = smooth;
+    else w3 = smooth;
+    const inv = 1 - smooth;
+    if (prevIdx === 0) w0 = inv;
+    else if (prevIdx === 1) w1 = inv;
+    else if (prevIdx === 2) w2 = inv;
+    else w3 = inv;
   } else {
-    weights[slotIdx] = 1;
+    if (slotIdx === 0) w0 = 1;
+    else if (slotIdx === 1) w1 = 1;
+    else if (slotIdx === 2) w2 = 1;
+    else w3 = 1;
   }
 
-  const routines: UltraChantRoutine[] = ['bounce', 'sway', 'scarf_wall', 'call_response'];
+  const routine = ULTRA_CHANT_ROUTINES[slotIdx];
+  if (out) {
+    out.routine = routine;
+    out.bounceWeight = w0;
+    out.swayWeight = w1;
+    out.scarfWeight = w2;
+    out.callResponseWeight = w3;
+    out.drumBeatPulse = drumBeatPulse;
+    out.drumPhase = drumPhase;
+    return out;
+  }
   return {
-    routine: routines[slotIdx],
-    bounceWeight: weights[0],
-    swayWeight: weights[1],
-    scarfWeight: weights[2],
-    callResponseWeight: weights[3],
+    routine,
+    bounceWeight: w0,
+    swayWeight: w1,
+    scarfWeight: w2,
+    callResponseWeight: w3,
     drumBeatPulse,
     drumPhase,
   };
 }
 
+const _fallbackChantScratch: UltraChantPhaseState = {
+  routine: 'bounce',
+  bounceWeight: 1,
+  swayWeight: 0,
+  scarfWeight: 0,
+  callResponseWeight: 0,
+  drumBeatPulse: 0,
+  drumPhase: 0,
+};
+
+const BOUNCE_CROSSOVER = -0.18;
+const BOUNCE_AIR_INV = 1 / (1 - BOUNCE_CROSSOVER);
+const BOUNCE_KNEE_INV = 1 / (1 + BOUNCE_CROSSOVER);
+
 /**
- * Grounded gravity jump curve: spends ~50% of each beat airborne with natural apex hang-time
- * and ~50% grounded on the terrace with knee-bend anticipation instead of robotic rubber-ball bouncing.
+ * C1-continuous buoyant jump arc from sin(theta) in [-1, 1]:
+ * Seamless crossover at sin = -0.18 eliminates flat dead-pauses between hops while
+ * preserving zero takeoff/landing velocity discontinuity and lush apex hang-time.
  */
-function evalGroundedJump(angle: number): { air: number; kneeLoad: number } {
-  const s = Math.sin(angle);
-  if (s > 0) {
-    return { air: Math.pow(s, 0.78), kneeLoad: 0 };
+function smoothBounceArc(sinVal: number): number {
+  if (sinVal <= BOUNCE_CROSSOVER) return 0;
+  const u = (sinVal - BOUNCE_CROSSOVER) * BOUNCE_AIR_INV;
+  return u * u * (2.15 - 1.15 * u);
+}
+
+/**
+ * Smooth elastic knee-compression curve meeting smoothBounceArc at sin = -0.18
+ * with zero derivative kink so landing flows straight into knee load and rebound.
+ */
+function smoothKneeLoad(sinVal: number): number {
+  if (sinVal >= BOUNCE_CROSSOVER) return 0;
+  const k = (BOUNCE_CROSSOVER - sinVal) * BOUNCE_KNEE_INV;
+  return k * k * (2.0 - k);
+}
+
+/**
+ * High-speed, zero-allocation column-major 4x4 TRS matrix writer matching
+ * Three.js Euler order 'YXZ' (R = Ry * Rx * Rz) directly into an InstancedMesh buffer.
+ * Eliminates per-fan Object3D/Euler/Quaternion/Matrix4.compose overhead for silky 60-120fps.
+ */
+export function writeYXZInstanceMatrix(
+  out: Float32Array | number[],
+  offset: number,
+  px: number,
+  py: number,
+  pz: number,
+  rx: number,
+  cosY: number,
+  sinY: number,
+  rz: number,
+  sx: number,
+  sy: number,
+  sz: number
+): void {
+  const cx = Math.cos(rx);
+  const sinX = Math.sin(rx);
+  const cz = Math.cos(rz);
+  const sinZ = Math.sin(rz);
+
+  const ce = cosY * cz;
+  const cf = cosY * sinZ;
+  const de = sinY * cz;
+  const df = sinY * sinZ;
+
+  out[offset] = (ce + df * sinX) * sx;
+  out[offset + 1] = cx * sinZ * sx;
+  out[offset + 2] = (cf * sinX - de) * sx;
+  out[offset + 3] = 0;
+
+  out[offset + 4] = (de * sinX - cf) * sy;
+  out[offset + 5] = cx * cz * sy;
+  out[offset + 6] = (df + ce * sinX) * sy;
+  out[offset + 7] = 0;
+
+  out[offset + 8] = cx * sinY * sz;
+  out[offset + 9] = -sinX * sz;
+  out[offset + 10] = cx * cosY * sz;
+  out[offset + 11] = 0;
+
+  out[offset + 12] = px;
+  out[offset + 13] = py;
+  out[offset + 14] = pz;
+  out[offset + 15] = 1;
+}
+
+function writeMotionSample(
+  out: InstancedFanMotionSample | undefined,
+  jumpY: number,
+  scarfLift: number,
+  scarfTilt: number,
+  bodySway: number,
+  pitchLean: number,
+  squashY: number,
+  headYaw: number
+): InstancedFanMotionSample {
+  if (out) {
+    out.jumpY = jumpY;
+    out.scarfLift = scarfLift;
+    out.scarfTilt = scarfTilt;
+    out.bodySway = bodySway;
+    out.pitchLean = pitchLean;
+    out.squashY = squashY;
+    out.headYaw = headYaw;
+    return out;
   }
-  return { air: 0, kneeLoad: -s };
+  return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
 }
 
 /**
@@ -2416,14 +2557,13 @@ function evalGroundedJump(angle: number): { air: number; kneeLoad: number } {
  *
  * Distinct, football-authentic crowd behavior by section:
  * - **Home Curva (Ultra Section)**: Capo & bass-drum synchronized choreography cycling smoothly
- *   through unified rhythmic bounce (musically harmonic 0.5x/1.0x/1.5x cadences + radial capo lag),
+ *   through unified elastic bounce (C1 parabolic arcs + radial capo wave lag),
  *   arm-in-arm lateral terrace sway, overhead scarf wall waves, and call-and-response surges.
- * - **Away End**: Independent traveling-supporter chant rhythm & gritty bounce/sway, exploding
+ * - **Away End**: Independent traveling-supporter chant rhythm & gritty elastic bounce/sway, exploding
  *   on away goals and falling silent on home goals.
- * - **General Seated Stands (North/South Main & Corners)**: Calmly seated majority with subtle
- *   breathing, casual posture/head shifts, forward anticipation lean when play enters danger zones,
- *   an organic sweeping stadium wave ("La Ola") during live play, localized enthusiastic pockets,
- *   and full stadium-wide eruptions on home goals.
+ * - **General Seated Stands (North/South Main & Corners)**: Flowing, coherent stadium-wide ripples
+ *   with buoyant elastic hops, sweeping "La Ola" waves, forward anticipation lean on attacking danger,
+ *   localized stand-up cheering pockets, and full-bowl standing eruptions on home goals.
  *
  * Goal celebrations are strictly side-aware: conceding stands immediately drop into stunned stillness.
  */
@@ -2440,11 +2580,18 @@ export function evaluateInstancedFanWave(
   goalSide?: GoalCelebrationSide,
   isAwayFanOverride?: boolean,
   ballDanger: number = 0,
-  awayChantIntensity: number = 1.0
+  awayChantIntensity: number = 1.0,
+  out?: InstancedFanMotionSample,
+  precomputedHomeChant?: UltraChantPhaseState,
+  precomputedAwayChant?: UltraChantPhaseState,
+  mainStandEnergyMult: number = 1.0,
+  scarfBalanceMult: number = 1.0
 ): InstancedFanMotionSample {
   const clampedRow = Math.max(0, Math.min(1, rowFrac));
   const clampedFreq = Math.max(0.55, Math.min(1.65, freq));
   const clampedDanger = Math.max(0, Math.min(1, ballDanger));
+  const mainEnergy = Math.max(0.45, Math.min(1.85, mainStandEnergyMult));
+  const scarfMult = Math.max(0.35, Math.min(1.65, scarfBalanceMult));
 
   const isAwayFan =
     typeof isAwayFanOverride === 'boolean'
@@ -2461,27 +2608,22 @@ export function evaluateInstancedFanWave(
   if (goalReaction === 'conceded') {
     const subtleBreath = Math.abs(Math.sin(tSec * 1.15 * clampedFreq + phase)) * 0.008;
     const slumpHeadYaw = Math.sin(phase * 1.9) * 0.06;
-    return {
-      jumpY: subtleBreath,
-      scarfLift: 0,
-      scarfTilt: 0,
-      bodySway: 0,
-      pitchLean: 0.075,
-      squashY: 0.96,
-      headYaw: slumpHeadYaw,
-    };
+    return writeMotionSample(out, subtleBreath, 0, 0, 0, 0.075, 0.96, slumpHeadYaw);
   }
 
   const celebratingGoal = goalReaction === 'celebrate';
 
-  // Deterministic individual enthusiasm personality (0..1)
+  // Deterministic individual enthusiasm personality (0..1) and independent scarf-preference seed (0..1)
   const personalitySeed = 0.5 + 0.5 * Math.sin(phase * 3.17 + clampedFreq * 7.43);
+  const scarfHolderBias = 0.5 + 0.5 * Math.cos(phase * 5.29 - clampedFreq * 4.13 + bowlAngle * 3.1);
 
   // =========================================================================
-  // 1. HOME CURVA (ULTRA SECTION) — CAPO-LED CHOREOGRAPHY & HARMONIC RHYTHM
+  // 1. HOME CURVA (ULTRA SECTION) — LIQUID CAPO-LED BOUNCE & BALANCED SCARVES
   // =========================================================================
   if (section === CrowdSection.HomeCurva) {
-    const chant = resolveUltraChantPhase(tSec, isLive, celebratingGoal, 0);
+    const chant =
+      precomputedHomeChant ??
+      resolveUltraChantPhase(tSec, isLive, celebratingGoal, 0, _fallbackChantScratch);
 
     // Musical harmonic locking to the Capo bass drum:
     // ~22% calmer upper/outer supporters bounce half-time (0.5x),
@@ -2490,53 +2632,53 @@ export function evaluateInstancedFanWave(
     const harmonicMult =
       clampedFreq < 0.86 ? 0.5 : clampedFreq > 1.2 ? 1.5 : 1.0;
 
-    // Slight radial propagation lag outward from the front-center capo podium + organic human timing jitter
-    const capoLag = Math.abs(bowlAngle) * 0.72 + clampedRow * 0.95 + phase * 0.28;
+    // Coherent radial wave lag from front-center capo podium + light organic human offset
+    const capoLag = Math.abs(bowlAngle) * 1.45 + clampedRow * 1.10 + phase * 0.22;
     const beatAngle = chant.drumPhase * harmonicMult - capoLag;
-    const { air: groundedAir, kneeLoad } = evalGroundedJump(beatAngle);
+    const beatSin = Math.sin(beatAngle);
+    const groundedAir = smoothBounceArc(beatSin);
+    const kneeLoad = smoothKneeLoad(beatSin);
 
     // Front/central ultras jump with highest energy; upper fringe tapers slightly for natural terrace silhouette
-    const terraceCoreBias = 1.08 - clampedRow * 0.16;
+    const terraceCoreBias = 1.1 - clampedRow * 0.15;
 
-    // Individual excitement tiers within the ultra block
+    // Individual excitement tiers within the ultra block (cohesive athletic wall, no sky-high outliers)
     let ampMult: number;
     if (personalitySeed < 0.18) {
-      ampMult = 0.42 + (personalitySeed / 0.18) * 0.18;
+      ampMult = 0.60 + (personalitySeed / 0.18) * 0.18;
     } else if (personalitySeed < 0.66) {
-      ampMult = 0.80 + ((personalitySeed - 0.18) / 0.48) * 0.34;
+      ampMult = 0.88 + ((personalitySeed - 0.18) / 0.48) * 0.20;
     } else {
-      ampMult = 1.24 + ((personalitySeed - 0.66) / 0.34) * 0.42;
+      ampMult = 1.08 + ((personalitySeed - 0.66) / 0.34) * 0.16;
     }
 
-    const energy = celebratingGoal ? 2.12 : isLive ? 1.44 : 1.0;
-    const policyMult = isUltrasPolicy ? 1.18 : 1.0;
+    const energy = celebratingGoal ? 2.85 : isLive ? 2.28 : 1.44;
+    const policyMult = (isUltrasPolicy ? 1.12 : 1.0) * (0.9 + mainEnergy * 0.1);
 
-    // Routine-specific vertical jump amplitude modulation
-    // - bounce: full terrace jumping (1.0)
-    // - sway: gentle knee-dip bounce synced with side-to-side sway (0.38)
-    // - scarf_wall: steady toe-bounce beneath raised scarf wall (0.52)
-    // - call_response: alternating front-to-back / wing-to-wing surge wave (0.30..1.08)
+    // Routine-specific vertical jump amplitude modulation:
+    // 'bounce' is pure hands-up terrace jumping with strongest elastic vertical pop;
+    // 'sway' is arm-in-arm lateral rhythm; 'scarf_wall' is proud overhead display; 'call_response' surges in waves
     const callMask =
-      0.30 +
+      0.32 +
       0.78 *
         (0.5 +
           0.5 *
-            Math.sin(chant.drumPhase * 0.25 - clampedRow * 3.2 - bowlAngle * 2.1));
+            Math.sin(chant.drumPhase * 0.25 - clampedRow * 3.0 - bowlAngle * 2.2));
     const routineJumpGain =
-      chant.bounceWeight * 1.02 +
-      chant.swayWeight * 0.38 +
-      chant.scarfWeight * 0.52 +
+      chant.bounceWeight * 1.14 +
+      chant.swayWeight * 0.52 +
+      chant.scarfWeight * 0.62 +
       chant.callResponseWeight * callMask;
 
-    // Subtle rolling terrace wave crest across the block
+    // Flowing terrace wave crest sweeping smoothly across the block
     const terraceWave =
-      0.78 +
-      0.36 *
-        (0.5 + 0.5 * Math.sin(tSec * (celebratingGoal ? 4.4 : isLive ? 2.8 : 2.0) - bowlAngle * 3.8 - clampedRow * 2.2));
+      0.86 +
+      0.28 *
+        (0.5 + 0.5 * Math.sin(tSec * (celebratingGoal ? 4.8 : isLive ? 3.2 : 2.2) - bowlAngle * 3.8 - clampedRow * 2.1));
 
     const jumpY =
       groundedAir *
-      0.22 *
+      0.28 *
       energy *
       policyMult *
       ampMult *
@@ -2547,34 +2689,40 @@ export function evaluateInstancedFanWave(
     // Arm-in-arm synchronized lateral terrace sway (prominent during 'sway', lively during goal limbs)
     const swayPhase =
       chant.drumPhase * 0.5 - bowlAngle * 0.85 - clampedRow * 0.35 + phase * 0.08;
+    const swaySin = Math.sin(swayPhase);
     const swayAmp = celebratingGoal
-      ? 0.17 + ampMult * 0.04
-      : chant.swayWeight * (0.21 + ampMult * 0.04) * policyMult +
-        chant.bounceWeight * 0.045 +
-        chant.scarfWeight * 0.075 +
-        chant.callResponseWeight * 0.065;
-    const bodySway = Math.sin(swayPhase) * swayAmp;
+      ? 0.23 + ampMult * 0.05
+      : chant.swayWeight * (0.25 + ampMult * 0.05) * policyMult +
+        chant.bounceWeight * 0.056 +
+        chant.scarfWeight * 0.085 +
+        chant.callResponseWeight * 0.078;
+    const bodySway = swaySin * swayAmp;
 
-    // Forward pitch lean: slight forward punch on drumbeats/call-response, proud chest-up during scarf wall, surge on goals
-    const beatLean = groundedAir * 0.055;
+    // Forward pitch lean: slight anticipatory dip on knee load + buoyant upright lift on apex
+    const beatLean = groundedAir * 0.065 - kneeLoad * 0.035;
     const pitchLean = celebratingGoal
-      ? 0.10 + groundedAir * 0.07
+      ? 0.11 + groundedAir * 0.09
       : chant.bounceWeight * (0.03 + beatLean) +
-        chant.swayWeight * (0.02 + Math.abs(Math.sin(swayPhase)) * 0.03) +
+        chant.swayWeight * (0.02 + Math.abs(swaySin) * 0.032) +
         chant.scarfWeight * -0.045 +
-        chant.callResponseWeight * (0.04 + callMask * 0.06);
+        chant.callResponseWeight * (0.04 + callMask * 0.065);
 
-    // Volume-preserving knee-bend squash on terrace contact + slight extension on takeoff
+    // Expressive volume-preserving knee-bend squash on contact + buoyant stretch on takeoff
     const squashY = celebratingGoal
-      ? 1 + groundedAir * 0.06 - kneeLoad * 0.08
-      : 1 + groundedAir * 0.045 * routineJumpGain - kneeLoad * 0.075 * routineJumpGain;
+      ? 1 + groundedAir * 0.13 - kneeLoad * 0.12
+      : 1 + groundedAir * 0.105 * routineJumpGain - kneeLoad * 0.115 * routineJumpGain;
 
     // Subtle capo-ward / neighbor head motion
     const headYaw =
-      Math.sin(swayPhase) * (0.06 + chant.swayWeight * 0.09) +
+      swaySin * (0.075 + chant.swayWeight * 0.105) +
       Math.sin(phase * 2.3) * 0.05;
 
-    // Scarf lift: dramatic sweeping overhead scarf wall during 'scarf_wall' and goals, rhythmic raises during other routines
+    // Balanced Scarves vs. Pure Jumping Without Scarves:
+    // - 'bounce': ~80% pure hands-up terrace jumping WITHOUT scarves, ~20% sporadic scarf accents (scaled by scarfMult)
+    // - 'sway': ~76% arm-in-arm swaying WITHOUT scarves, ~24% scarf accents
+    // - 'scarf_wall': sweeping ~85-95% overhead scarf display (scaled by scarfMult)
+    // - 'call_response': ~45% scarves / ~55% pure hands-up jumping
+    // - 'celebratingGoal': ~54% wild whirling scarves / ~46% pure wild jumping without scarves
     const radialScarfWave =
       0.5 +
       0.5 *
@@ -2584,24 +2732,53 @@ export function evaluateInstancedFanWave(
             clampedRow * 1.9 +
             phase * 0.25
         );
-    const wildScarfBoost = personalitySeed > 0.62 ? 0.28 : personalitySeed > 0.28 ? 0.12 : 0;
+    const bounceScarfCutoff = Math.max(0.55, Math.min(0.94, 0.80 - (scarfMult - 1) * 0.20));
+    const swayScarfCutoff = Math.max(0.50, Math.min(0.92, 0.76 - (scarfMult - 1) * 0.20));
+    const callScarfCutoff = Math.max(0.28, Math.min(0.84, 0.55 - (scarfMult - 1) * 0.22));
+    const goalScarfCutoff = Math.max(0.24, Math.min(0.82, 0.46 - (scarfMult - 1) * 0.22));
+    const wallScarfCutoff = Math.max(0.0, Math.min(0.52, (1 - scarfMult) * 0.65));
+
+    const bounceScarf =
+      scarfHolderBias > bounceScarfCutoff
+        ? 0.52 + groundedAir * 0.34 + radialScarfWave * 0.14
+        : 0;
+    const swayScarf =
+      scarfHolderBias > swayScarfCutoff
+        ? 0.46 + radialScarfWave * 0.36
+        : 0;
+    const wallScarf =
+      scarfHolderBias >= wallScarfCutoff
+        ? 0.82 + radialScarfWave * 0.18
+        : 0;
+    const callScarf =
+      scarfHolderBias > callScarfCutoff
+        ? callMask * 0.72 + groundedAir * 0.22
+        : 0;
+
     const routineScarfBase =
-      chant.scarfWeight * (0.76 + radialScarfWave * 0.24) +
-      chant.bounceWeight * (radialScarfWave * 0.58 + groundedAir * 0.28) +
-      chant.swayWeight * (0.42 + radialScarfWave * 0.36) +
-      chant.callResponseWeight * (callMask * 0.65 + groundedAir * 0.22);
+      chant.scarfWeight * wallScarf +
+      chant.bounceWeight * bounceScarf +
+      chant.swayWeight * swayScarf +
+      chant.callResponseWeight * callScarf;
+
+    const goalScarfLift =
+      scarfHolderBias > goalScarfCutoff
+        ? 0.74 + groundedAir * 0.20 + radialScarfWave * 0.10
+        : 0;
 
     const scarfLift = Math.min(
       1,
       celebratingGoal
-        ? 0.74 + groundedAir * 0.22 + radialScarfWave * 0.10
-        : routineScarfBase + wildScarfBoost * (isUltrasPolicy ? 1.15 : 0.95)
+        ? goalScarfLift
+        : routineScarfBase * (isUltrasPolicy ? 1.06 : 1.0)
     );
     const scarfTilt =
-      Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0) + phase * 0.15) *
-      (celebratingGoal ? 0.36 : chant.swayWeight * 0.32 + 0.18);
+      scarfLift > 0.14
+        ? Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0) + phase * 0.15) *
+          (celebratingGoal ? 0.38 : chant.swayWeight * 0.32 + 0.18)
+        : 0;
 
-    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+    return writeMotionSample(out, jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw);
   }
 
   // =========================================================================
@@ -2609,186 +2786,240 @@ export function evaluateInstancedFanWave(
   // =========================================================================
   if (section === CrowdSection.AwayEnd) {
     // Independent away chant timing (offset cycle & slightly distinct tempo so rivals never sync)
-    const awayChant = resolveUltraChantPhase(tSec * 0.94, isLive, celebratingGoal, 18.0);
+    const awayChant =
+      precomputedAwayChant ??
+      resolveUltraChantPhase(tSec * 0.94, isLive, celebratingGoal, 18.0, _fallbackChantScratch);
     const harmonicMult =
       clampedFreq < 0.85 ? 0.5 : clampedFreq > 1.22 ? 1.5 : 1.0;
-    const awayLag = Math.abs(bowlAngle) * 0.65 + clampedRow * 0.85 + phase * 0.34;
+    const awayLag = Math.abs(bowlAngle) * 1.05 + clampedRow * 0.80 + phase * 0.20;
     const beatAngle = awayChant.drumPhase * harmonicMult - awayLag;
-    const { air: groundedAir, kneeLoad } = evalGroundedJump(beatAngle);
+    const beatSin = Math.sin(beatAngle);
+    const groundedAir = smoothBounceArc(beatSin);
+    const kneeLoad = smoothKneeLoad(beatSin);
 
     let ampMult: number;
     if (personalitySeed < 0.22) {
-      ampMult = 0.38 + (personalitySeed / 0.22) * 0.18;
+      ampMult = 0.44 + (personalitySeed / 0.22) * 0.18;
     } else if (personalitySeed < 0.68) {
-      ampMult = 0.72 + ((personalitySeed - 0.22) / 0.46) * 0.36;
+      ampMult = 0.80 + ((personalitySeed - 0.22) / 0.46) * 0.36;
     } else {
-      ampMult = 1.18 + ((personalitySeed - 0.68) / 0.32) * 0.44;
+      ampMult = 1.24 + ((personalitySeed - 0.68) / 0.32) * 0.44;
     }
 
     const clampedAwayIntensity = Math.max(0.2, Math.min(1.0, awayChantIntensity));
     const energy = celebratingGoal
-      ? 2.28
-      : (isLive ? 1.32 : 0.78) * clampedAwayIntensity;
+      ? 2.82
+      : (isLive ? 1.72 : 1.02) * clampedAwayIntensity;
     const routineJumpGain =
-      awayChant.bounceWeight * 0.96 +
-      awayChant.swayWeight * 0.36 +
-      awayChant.scarfWeight * 0.48 +
-      awayChant.callResponseWeight * 0.74;
+      awayChant.bounceWeight * 1.15 +
+      awayChant.swayWeight * 0.42 +
+      awayChant.scarfWeight * 0.52 +
+      awayChant.callResponseWeight * 0.82;
 
-    const jumpY = groundedAir * 0.19 * energy * ampMult * routineJumpGain;
+    const jumpY = groundedAir * 0.28 * energy * ampMult * routineJumpGain;
 
     const swayPhase = awayChant.drumPhase * 0.5 - bowlAngle * 0.8 + phase * 0.12;
+    const swaySin = Math.sin(swayPhase);
     const swayAmp = celebratingGoal
-      ? 0.20
-      : (awayChant.swayWeight * 0.19 + 0.04) * clampedAwayIntensity;
-    const bodySway = Math.sin(swayPhase) * swayAmp;
+      ? 0.23
+      : (awayChant.swayWeight * 0.23 + 0.052) * clampedAwayIntensity;
+    const bodySway = swaySin * swayAmp;
     const pitchLean = celebratingGoal
-      ? 0.11 + groundedAir * 0.06
-      : 0.03 + clampedDanger * 0.05 + groundedAir * 0.04 * clampedAwayIntensity;
-    const squashY = 1 + groundedAir * 0.04 * clampedAwayIntensity - kneeLoad * 0.065 * clampedAwayIntensity;
-    const headYaw = Math.sin(swayPhase) * 0.08 + Math.sin(phase * 1.7) * 0.06;
+      ? 0.12 + groundedAir * 0.08
+      : 0.03 + clampedDanger * 0.05 + groundedAir * 0.055 * clampedAwayIntensity - kneeLoad * 0.03;
+    const squashY = 1 + groundedAir * 0.095 * clampedAwayIntensity - kneeLoad * 0.105 * clampedAwayIntensity;
+    const headYaw = swaySin * 0.085 + Math.sin(phase * 1.7) * 0.06;
 
+    // Away End also balances pure jumping & raised scarves naturally
     const awayScarfWave =
       0.5 + 0.5 * Math.sin(tSec * (celebratingGoal ? 4.0 : 1.7) - bowlAngle * 2.5 + phase * 0.3);
+    const awayRoutineScarf =
+      awayChant.scarfWeight * (0.76 + awayScarfWave * 0.22) +
+      awayChant.bounceWeight * (scarfHolderBias > 0.78 ? 0.48 + groundedAir * 0.34 : 0) +
+      awayChant.swayWeight * (scarfHolderBias > 0.74 ? 0.44 + awayScarfWave * 0.32 : 0) +
+      awayChant.callResponseWeight * (scarfHolderBias > 0.52 ? 0.52 + groundedAir * 0.26 : 0);
+
     const scarfLift = Math.min(
       1,
       celebratingGoal
-        ? 0.74 + groundedAir * 0.22
-        : (awayChant.scarfWeight * 0.72 + awayScarfWave * 0.36 + (personalitySeed > 0.68 ? 0.24 : 0)) *
-            (isLive ? 1.0 : 0.65) *
-            clampedAwayIntensity
+        ? scarfHolderBias > 0.42
+          ? 0.76 + groundedAir * 0.22
+          : 0
+        : awayRoutineScarf * (isLive ? 1.0 : 0.65) * clampedAwayIntensity
     );
     const scarfTilt =
-      Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0)) *
-      (celebratingGoal ? 0.36 : 0.22 * clampedAwayIntensity);
+      scarfLift > 0.14
+        ? Math.sin(swayPhase * (celebratingGoal ? 2.0 : 1.0)) *
+          (celebratingGoal ? 0.38 : 0.22 * clampedAwayIntensity)
+        : 0;
 
-    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+    return writeMotionSample(out, jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw);
   }
 
   // =========================================================================
   // 3. GENERAL SEATED STANDS (NORTH/SOUTH MAIN & CORNERS)
-  // Calm seated spectators watching the pitch, subtle breathing/clapping,
-  // leaning forward during attacking danger, smooth sweeping "La Ola" wave,
-  // and full stand-wide eruption on goals.
   // =========================================================================
 
-  // Goal eruption: seated general stands leap to their feet in unison waves!
+  // Goal eruption: entire seated stand LEAPS to its feet in huge fluid, elastic stadium-wide waves!
   if (celebratingGoal) {
-    const goalWaveLag = bowlAngle * 1.3 + clampedRow * 0.9 + phase * 0.45;
-    const goalBeat = tSec * (8.4 * (0.78 + clampedFreq * 0.26)) - goalWaveLag;
-    const { air: goalAir, kneeLoad: goalKnee } = evalGroundedJump(goalBeat);
-    // Everyone stands up (base stand-up lift ~0.10) + enthusiastic jumping on top
-    const standUpLift = 0.09 + personalitySeed * 0.06;
-    const goalAmp = 0.72 + personalitySeed * 0.85;
-    const jumpY = standUpLift + goalAir * 0.26 * goalAmp;
-    const bodySway = Math.sin(tSec * 5.2 * clampedFreq + phase) * (0.09 + personalitySeed * 0.07);
-    const pitchLean = 0.08 + goalAir * 0.07;
-    const squashY = 1 + goalAir * 0.05 - goalKnee * 0.06;
-    const headYaw = Math.sin(tSec * 3.2 + phase) * 0.14;
+    const goalWaveLag = bowlAngle * 2.2 + clampedRow * 1.15 + phase * 0.22;
+    const goalBeat = tSec * (10.6 * (0.94 + (clampedFreq - 1) * 0.09)) - goalWaveLag;
+    const goalSin = Math.sin(goalBeat);
+    const goalAir = smoothBounceArc(goalSin);
+    const goalKnee = smoothKneeLoad(goalSin);
+    // Everyone leaps cleanly out of their seat (0.34..0.50 lift) + big buoyant elastic hops!
+    const cultureGoalGain = 0.86 + mainEnergy * 0.20;
+    const standUpLift = (0.34 + personalitySeed * 0.16) * cultureGoalGain;
+    const goalAmp = (1.05 + personalitySeed * 0.85) * cultureGoalGain;
+    const jumpY = standUpLift + goalAir * 0.56 * goalAmp;
+    const bodySway =
+      Math.sin(tSec * 5.8 - bowlAngle * 1.6 + phase * 0.35) * (0.22 + personalitySeed * 0.14) * cultureGoalGain;
+    const pitchLean = 0.12 + goalAir * 0.11 - goalKnee * 0.05;
+    // Noticeable standing stretch + elastic bounce squash-and-stretch
+    const squashY = 1.15 + goalAir * 0.16 - goalKnee * 0.11;
+    const headYaw = Math.sin(tSec * 3.8 + phase) * 0.20;
     const scarfRipple =
       0.5 + 0.5 * Math.sin(tSec * 3.8 - bowlAngle * 2.2 - clampedRow * 1.2 + phase * 0.4);
-    const scarfLift = Math.min(1, 0.70 + goalAir * 0.20 + scarfRipple * 0.14);
-    const scarfTilt = Math.sin(tSec * 8.6 * clampedFreq + phase) * 0.34;
-    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+    const goalScarfCutoff = Math.max(0.24, Math.min(0.84, 0.48 - (scarfMult - 1) * 0.22));
+    const scarfLift =
+      scarfHolderBias > goalScarfCutoff
+        ? Math.min(1, 0.74 + goalAir * 0.18 + scarfRipple * 0.14)
+        : 0;
+    const scarfTilt = scarfLift > 0.14 ? Math.sin(tSec * 8.8 * clampedFreq + phase) * 0.38 : 0;
+    return writeMotionSample(out, jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw);
   }
 
-  // Idle / Pre-match general stands: genuinely calm seated atmosphere (chatting, subtle breathing, rare clap)
+  // Idle / Pre-match general stands: visibly lively, fluid stadium atmosphere with continuous
+  // coherent bounce ripples, clapping waves, and swaying fans (clearly active at broadcast scale,
+  // while HomeCurva ultras remain even livelier)
   if (!isLive) {
-    const breath = 0.5 + 0.5 * Math.sin(tSec * (1.25 * clampedFreq) + phase);
-    const casualShift = Math.sin(tSec * (0.65 * clampedFreq) + phase * 1.7);
-    // Only ~12% of pre-match general fans gently clap/bob or lift a scarf early
-    const earlyEnthusiast = personalitySeed > 0.88 ? (personalitySeed - 0.88) / 0.12 : 0;
-    const subtleClap = earlyEnthusiast > 0 ? evalGroundedJump(tSec * 3.2 * clampedFreq + phase).air * 0.055 * earlyEnthusiast : 0;
-    const jumpY = breath * 0.012 + subtleClap;
-    const bodySway = casualShift * 0.024;
-    const pitchLean = 0.01 + Math.sin(tSec * 0.45 + phase) * 0.02;
-    const squashY = 1.0 - breath * 0.015;
-    const headYaw = Math.sin(tSec * 0.55 + phase * 2.1) * 0.15;
-    const scarfLift = earlyEnthusiast > 0.45 ? Math.max(0, Math.sin(tSec * 0.9 + phase) * 0.55) : 0;
-    const scarfTilt = scarfLift > 0 ? Math.sin(tSec * 2.8 + phase) * 0.14 : 0;
-    return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+    const idleWaveHz = 1.85 * (0.95 + (clampedFreq - 1) * 0.08);
+    const idleWaveLag = bowlAngle * 3.0 + clampedRow * 1.45 + phase * 0.22;
+    const clapSin = Math.sin(tSec * idleWaveHz * Math.PI * 2 - idleWaveLag);
+    const clapAir = smoothBounceArc(clapSin);
+    const clapKnee = smoothKneeLoad(clapSin);
+
+    const waveCrest =
+      0.62 + 0.38 * (0.5 + 0.5 * Math.sin(tSec * 1.9 - bowlAngle * 2.1 - clampedRow * 0.95));
+    const casualShift = Math.sin(tSec * 1.65 - bowlAngle * 1.3 + phase * 0.35);
+    const earlyEnthusiast = personalitySeed > 0.48 ? (personalitySeed - 0.48) / 0.52 : 0;
+    const baseIdleAmp = 0.58 + personalitySeed * 0.72;
+
+    const idleBounce = clapAir * 0.24 * baseIdleAmp * waveCrest;
+    const enthusiastStand =
+      earlyEnthusiast * Math.max(0, Math.sin(tSec * 1.45 - bowlAngle * 2.4 - clampedRow * 1.0)) * 0.12;
+    const jumpY = (idleBounce + enthusiastStand) * mainEnergy;
+
+    const bodySway =
+      (casualShift * 0.21 +
+        Math.sin(tSec * 2.6 - bowlAngle * 1.4 + phase * 0.28) * (0.105 + earlyEnthusiast * 0.095)) *
+      mainEnergy;
+    const pitchLean =
+      0.025 +
+      clapAir * 0.045 * baseIdleAmp -
+      clapKnee * 0.03 * baseIdleAmp +
+      Math.sin(tSec * 1.35 - bowlAngle * 0.9 + phase * 0.35) * 0.055;
+    const squashY =
+      1.0 + (clapAir * 0.105 - clapKnee * 0.095) * (0.65 + earlyEnthusiast * 0.45) * mainEnergy;
+    const headYaw = Math.sin(tSec * (1.28 * clampedFreq) + phase * 2.1) * 0.28;
+    const idleScarfCutoff = Math.max(0.55, Math.min(0.96, 0.80 - (scarfMult - 1) * 0.16));
+    const scarfLift =
+      earlyEnthusiast > 0.36 && scarfHolderBias > idleScarfCutoff
+        ? Math.max(0, Math.sin(tSec * 1.3 - bowlAngle * 0.8 + phase) * 0.62)
+        : 0;
+    const scarfTilt = scarfLift > 0.14 ? Math.sin(tSec * 3.1 + phase) * 0.18 : 0;
+    return writeMotionSample(out, jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw);
   }
 
-  // Live Match General Stands:
-  // ~56% calm seated watchers (gentle breathing/clapping, leaning forward on danger, rising smoothly for La Ola)
-  // ~28% engaged supporters (reactive seated bobs, standing on attacking surges & La Ola)
-  // ~16% passionate sideline fans (active rhythmic cheering, standing & scarf waves)
-  const calmThreshold = 0.56;
-  const passionateThreshold = 0.84;
+  // Live Match General Stands: high-energy liquid arena-wave fluidity across all four stands!
+  // Neighboring fans share a harmonious bounce tempo with smooth spatial phase lag so elastic
+  // ripples, La Ola stand-up waves, cheering pockets, and sway unmistakably animate the whole bowl.
+  const calmThreshold = 0.32;
+  const passionateThreshold = 0.64;
 
-  // Smooth sweeping stadium wave ("La Ola"): a flowing crest glides around the bowl periodically
-  // Narrow Gaussian-like crest so only one ribbon of the stand rises cleanly at a time and sits back down
-  const olaPhase = tSec * 1.45 - bowlAngle * 2.1 - clampedRow * 0.85;
+  // Bold sweeping stadium wave ("La Ola") visibly rolling around the entire bowl
+  const olaPhase = tSec * 2.05 - bowlAngle * 2.4 - clampedRow * 0.95;
   const rawOla = Math.sin(olaPhase);
-  const laOlaCrest = rawOla > 0.25 ? Math.pow((rawOla - 0.25) / 0.75, 1.8) : 0;
+  const laOlaCrest = rawOla > 0.0 ? Math.pow(rawOla, 1.35) : 0;
 
-  // Periodic calm-vs-excited match pulse so general stands breathe naturally with the flow of play
-  const matchBreath = 0.65 + 0.35 * Math.sin(tSec * 0.55 - bowlAngle * 0.6) + clampedDanger * 0.45;
-
-  let baseAmp: number;
-  let speedBias: number;
-  if (personalitySeed < calmThreshold) {
-    // Calm seated supporter: tiny seated posture bob, rises gracefully only when La Ola or big danger sweeps through
-    const u = personalitySeed / calmThreshold;
-    baseAmp = 0.08 + u * 0.10;
-    speedBias = 0.72 + u * 0.14;
-  } else if (personalitySeed < passionateThreshold) {
-    // Engaged supporter: reactive clapping & half-rising on chances
-    const u = (personalitySeed - calmThreshold) / (passionateThreshold - calmThreshold);
-    baseAmp = 0.24 + u * 0.32;
-    speedBias = 0.92 + u * 0.16;
-  } else {
-    // Passionate sideline fan: stands up, cheers enthusiastically, waves scarf
-    const u = (personalitySeed - passionateThreshold) / (1 - passionateThreshold);
-    baseAmp = 0.68 + u * 0.48;
-    speedBias = 1.12 + u * 0.22;
-  }
-
-  const personalCadence = 5.4 * clampedFreq * speedBias;
-  const staggeredPhase = phase + bowlAngle * 2.2 + clampedRow * 1.3;
-  const { air: hopAir, kneeLoad } = evalGroundedJump(tSec * personalCadence + staggeredPhase);
-
-  // Calm seated fans barely bounce in place, while La Ola lifts them smoothly up and back down
-  const seatedBob = hopAir * 0.145 * baseAmp * Math.min(1.35, matchBreath);
-  const olaStandUp = laOlaCrest * (0.11 + baseAmp * 0.14);
-  const dangerRise = clampedDanger * (personalitySeed > 0.45 ? 0.055 * baseAmp : 0.015);
-  const jumpY = seatedBob + olaStandUp + dangerRise;
-
-  // Subtle natural upper-body sway (gentle seated lean; livelier only during La Ola or passionate cheering)
-  const bodySway =
-    Math.sin(tSec * 2.1 * clampedFreq + phase) *
-    (0.022 + baseAmp * 0.032 + laOlaCrest * 0.045);
-
-  // Forward anticipation lean toward the pitch when attacking danger builds or during seated engagement
-  const pitchLean =
-    0.02 +
-    clampedDanger * (0.08 + (1 - baseAmp * 0.3) * 0.05) +
-    laOlaCrest * 0.04 +
-    Math.sin(tSec * 1.1 + phase) * 0.015;
-
-  const squashY = 1 + hopAir * 0.025 * baseAmp - kneeLoad * 0.03 * baseAmp;
-
-  // Idle/ambient head yaw (blended with real ball-tracking yaw inside animateCrowdFrame)
-  const headYaw = Math.sin(tSec * 0.85 * clampedFreq + phase * 1.9) * 0.12;
-
-  // Scarves in general stands stay mostly tucked away except during La Ola crests & passionate sideline pockets
-  const scarfWave =
-    0.5 +
-    0.5 * Math.sin(tSec * 1.75 - bowlAngle * 2.3 - clampedRow * 1.3 + phase * 0.4);
-  const scarfLift = Math.min(
-    1,
-    personalitySeed >= passionateThreshold
-      ? laOlaCrest * 0.55 + scarfWave * 0.58 + (hopAir > 0.6 ? 0.22 : 0)
-      : personalitySeed >= calmThreshold
-      ? laOlaCrest * 0.72 + (clampedDanger > 0.6 ? scarfWave * 0.25 : 0)
-      : laOlaCrest * 0.55
-  );
-  const scarfTilt =
-    scarfLift > 0.14
-      ? Math.sin(tSec * 5.2 * clampedFreq + staggeredPhase) * (0.20 + laOlaCrest * 0.12)
+  // Localized stand-up cheering pockets rippling across the North/South main stands
+  const pocketWave = Math.max(0, Math.sin(tSec * 1.55 - bowlAngle * 3.1 - clampedRow * 1.15));
+  const pocketStandUp =
+    personalitySeed >= passionateThreshold && pocketWave > 0.24
+      ? ((pocketWave - 0.24) / 0.76) * (0.18 + (personalitySeed - passionateThreshold) * 0.36)
       : 0;
 
-  return { jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw };
+  // Periodic calm-vs-excited match pulse + reactive clapping ripples radiating from the Home Curva
+  const clapWave = Math.max(0, Math.sin(tSec * 1.25 - bowlAngle * 1.5));
+  const matchBreath =
+    0.92 + 0.30 * Math.sin(tSec * 0.85 - bowlAngle * 0.7) + clapWave * 0.24 + clampedDanger * 0.45;
+
+  let baseAmp: number;
+  if (personalitySeed < calmThreshold) {
+    const u = personalitySeed / calmThreshold;
+    baseAmp = 0.52 + u * 0.24;
+  } else if (personalitySeed < passionateThreshold) {
+    const u = (personalitySeed - calmThreshold) / (passionateThreshold - calmThreshold);
+    baseAmp = 0.78 + u * 0.36;
+  } else {
+    const u = (personalitySeed - passionateThreshold) / (1 - passionateThreshold);
+    baseAmp = 1.14 + u * 0.42;
+  }
+
+  // Coherent shared liquid bounce cadence (~2.15 Hz) with musical calm/core/hype tiers
+  // so neighboring core seats flow in tight liquid waves while wild fans visibly outpace calm ones
+  const mainHarmonic = clampedFreq < 0.80 ? 0.72 : clampedFreq > 1.28 ? 1.24 : 1.0;
+  const coherentWaveHz = 2.15 * mainHarmonic * (0.96 + (clampedFreq - 1) * 0.05);
+  const waveLag = bowlAngle * 3.4 + clampedRow * 1.65 + phase * 0.22;
+  const hopAngle = tSec * coherentWaveHz * Math.PI * 2 - waveLag;
+  const hopSin = Math.sin(hopAngle);
+  const hopAir = smoothBounceArc(hopSin);
+  const kneeLoad = smoothKneeLoad(hopSin);
+
+  const seatedBob = hopAir * 0.275 * baseAmp * Math.min(1.40, matchBreath);
+  const olaStandUp = laOlaCrest * (0.172 + baseAmp * 0.135);
+  const dangerRise = clampedDanger * (personalitySeed > 0.25 ? 0.145 * baseAmp : 0.06);
+  const jumpY = (seatedBob + olaStandUp + pocketStandUp * 0.85 + dangerRise) * mainEnergy;
+
+  const bodySway =
+    Math.sin(tSec * 3.15 - bowlAngle * 1.45 - clampedRow * 0.55 + phase * 0.26) *
+    (0.155 + baseAmp * 0.115 + laOlaCrest * 0.13) *
+    mainEnergy;
+
+  const pitchLean =
+    0.03 +
+    clampedDanger * (0.13 + (1 - baseAmp * 0.15) * 0.05) +
+    laOlaCrest * 0.082 * mainEnergy +
+    hopAir * 0.048 * baseAmp -
+    kneeLoad * 0.036 * baseAmp +
+    Math.sin(tSec * 1.65 - bowlAngle * 0.8 + phase * 0.3) * 0.032;
+
+  const standUpStretch = Math.min(0.20, (olaStandUp + pocketStandUp) * 0.42 * mainEnergy);
+  const squashY = 1 + standUpStretch + hopAir * 0.115 * baseAmp - kneeLoad * 0.105 * baseAmp;
+
+  const headYaw = Math.sin(tSec * 1.42 - bowlAngle * 0.7 + phase * 1.6) * 0.24;
+
+  // Balanced scarves on general stands: mostly clapping/waving hands-up without scarves,
+  // with scarves rising cleanly during La Ola crests & passionate pockets (scaled by scarfMult)
+  const scarfWave =
+    0.5 +
+    0.5 * Math.sin(tSec * 1.85 - bowlAngle * 2.3 - clampedRow * 1.3 + phase * 0.4);
+  const liveMainScarfCutoff = Math.max(0.28, Math.min(0.88, 0.62 - (scarfMult - 1) * 0.24));
+  const rawMainScarf =
+    scarfHolderBias > liveMainScarfCutoff
+      ? personalitySeed >= passionateThreshold
+        ? laOlaCrest * 0.62 + scarfWave * 0.58 + (hopAir > 0.45 ? 0.26 : 0)
+        : laOlaCrest * 0.78 + (clampedDanger > 0.5 ? scarfWave * 0.32 : clapWave * 0.14)
+      : laOlaCrest > 0.65 && scarfHolderBias > liveMainScarfCutoff - 0.16
+      ? laOlaCrest * 0.64
+      : 0;
+  const scarfLift = Math.min(1, rawMainScarf * Math.min(1.25, 0.78 + scarfMult * 0.22));
+  const scarfTilt =
+    scarfLift > 0.14
+      ? Math.sin(hopAngle * 0.5 + phase * 0.2) * (0.26 + laOlaCrest * 0.18)
+      : 0;
+
+  return writeMotionSample(out, jumpY, scarfLift, scarfTilt, bodySway, pitchLean, squashY, headYaw);
 }
 
 /**
@@ -2801,9 +3032,17 @@ export function computePyroBurstEnvelope(
   tSec: number,
   isGoal: boolean,
   isUltras: boolean,
-  phaseOffsetSec = 0
+  phaseOffsetSec = 0,
+  out?: { flareIntensity: number; smokeIntensity: number }
 ): { flareIntensity: number; smokeIntensity: number } {
-  if (isGoal) return { flareIntensity: 1, smokeIntensity: 1 };
+  if (isGoal) {
+    if (out) {
+      out.flareIntensity = 1;
+      out.smokeIntensity = 1;
+      return out;
+    }
+    return { flareIntensity: 1, smokeIntensity: 1 };
+  }
 
   const cycleLen = isUltras ? 16.0 : 22.0;
   const activeEnd = isUltras ? 6.0 : 4.2;
@@ -2831,6 +3070,11 @@ export function computePyroBurstEnvelope(
     smokeIntensity = 1 - (local - fadeOutEnd) / (smokeTailEnd - fadeOutEnd);
   }
 
+  if (out) {
+    out.flareIntensity = flareIntensity;
+    out.smokeIntensity = smokeIntensity;
+    return out;
+  }
   return { flareIntensity, smokeIntensity };
 }
 

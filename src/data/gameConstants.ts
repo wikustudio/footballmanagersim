@@ -5,6 +5,11 @@ import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getCatchmentAttendanceModifier } from '../engine/catchmentEngine';
 import { calculateOverdraftInterest, calculateTreasuryYieldK } from '../engine/financialHealthEngine';
 import { applyRareStadiumEventAttendance, getRareStadiumEventGateMultiplier } from '../engine/rareStadiumEventEngine';
+import {
+  type FanCultureInvestmentLevel,
+  getFanCultureInvestmentCostK,
+  getFanCultureInvestmentProfile,
+} from '../engine/fanCultureInvestment';
 
 export { getCountryCurrency, setGlobalCurrencyCountry, getGlobalCurrencyCountry, registerCustomModCurrencies };
 
@@ -2100,6 +2105,7 @@ export interface ExpectedAttendanceParams {
   year?: number;
   ownership?: string;
   stadiumPolicy?: string;
+  fanCultureInvestment?: FanCultureInvestmentLevel;
   catchmentMod?: number;
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
 }
@@ -2123,6 +2129,7 @@ export const calculateExpectedAttendance = ({
   year,
   ownership,
   stadiumPolicy,
+  fanCultureInvestment,
   catchmentMod,
   activeRareStadiumEvent,
 }: ExpectedAttendanceParams): number => {
@@ -2378,6 +2385,12 @@ export const calculateExpectedAttendance = ({
 
   if (stadiumPolicy === 'family') {
     turnstileDemand *= 1.06;
+  }
+  if (fanCultureInvestment) {
+    const cultureLift = getFanCultureInvestmentProfile(fanCultureInvestment).attendanceLiftPct;
+    if (cultureLift !== 0) {
+      turnstileDemand *= 1 + cultureLift / 100;
+    }
   }
 
   const baseExpectedAtt = Math.min(
@@ -2852,6 +2865,7 @@ export const calculateClubFinancials = (state: {
   archetype?: string;
   ownership?: string;
   stadiumPolicy?: string;
+  fanCultureInvestment?: FanCultureInvestmentLevel;
   vipHospitality?: boolean;
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   youthPipeline?: any[];
@@ -3035,6 +3049,7 @@ export const calculateClubFinancials = (state: {
     year: state.year || 2024,
     ownership: state.ownership,
     stadiumPolicy: state.stadiumPolicy,
+    fanCultureInvestment: state.fanCultureInvestment,
     activeRareStadiumEvent: state.activeRareStadiumEvent,
   });
 
@@ -3330,9 +3345,18 @@ export const calculateClubFinancials = (state: {
     (recLvl > 0 ? Math.max(5, Math.round(getLeagueScaledVal(tier, 600, country) * recLvl)) : 0) +
     (cmoLvl > 0 ? Math.max(5, Math.round(getLeagueScaledVal(tier, 500, country) * cmoLvl)) : 0);
 
+  const fanCultureCostK = getFanCultureInvestmentCostK(
+    state.fanCultureInvestment,
+    tier,
+    country,
+    isReserve,
+    cMult
+  );
+
   const operatingExpensesBeforeDividend =
     pureWages +
     stadiumOp +
+    fanCultureCostK +
     medicalOp +
     academyOp +
     cSuiteSalary +
@@ -3380,6 +3404,7 @@ export const calculateClubFinancials = (state: {
     wages: totalExpenses,
     pureWages,
     stadiumOp,
+    fanCultureCostK,
     medicalOp,
     academyOp,
     baseAcademyOp,

@@ -38,8 +38,11 @@ import {
   getRegionalBiomePalette,
 } from './regionalStadiums';
 import { resolveClubBannerTheme } from './fanSectionDesign';
-import { getInitials } from '../data/gameConstants';
-import { getCachedLogo, getClubLogoKey } from '../utils/logoCache';
+import {
+  getLogoTextColor,
+  paintClubCrestOnCanvasSlots,
+  type CrestClubLike,
+} from './clubCrestCanvas';
 import {
   ExteriorAmenityTier,
   buildStadiumExteriorPlan,
@@ -48,17 +51,28 @@ import {
 } from './stadiumExteriorAmenities';
 import { buildStadiumExterior3D } from './stadiumExterior3D';
 import {
+  buildStadiumStairWalkersPlan,
+  computeActiveStairWalkerCount,
+} from './stadiumStairWalkers';
+import { buildStadiumStairWalkers3D } from './stadiumStairWalkers3D';
+import {
+  type FanCultureInvestmentLevel,
+  getFanCultureInvestmentProfile,
+} from './fanCultureInvestment';
+import {
   ArenaMediaLevel,
   type AwayCurvaProfile,
   type ClubCurvaScaleContext,
   CrowdSection,
   FAN_3D_METRICS,
   GoalCelebrationSide,
+  type InstancedFanMotionSample,
   MAX_AWAY_SECURITY_STEWARDS,
   MAX_HOME_SECURITY_STEWARDS,
   PLAYER_3D_METRICS,
   StadiumDimensions3D,
   StadiumSeatLayoutBuffers,
+  type UltraChantPhaseState,
   type UltraSecurityDeployment,
   buildStadiumSeatLayout,
   computeAwayCurvaProfile,
@@ -78,6 +92,7 @@ import {
   resolveArenaMediaLevel,
   resolveClubCurvaScaleProfile,
   resolveUltraChantPhase,
+  writeYXZInstanceMatrix,
 } from './stadiumWebGLCrowd';
 import type {
   Player3DRuntimeKinematics,
@@ -143,6 +158,8 @@ export interface StadiumWebGLStructuralConfig {
   activeSponsorName?: string;
   homeKit?: ClubKitVariant | null;
   awayKit?: ClubKitVariant | null;
+  isModActive?: boolean;
+  onFanCrestTextureUpdated?: (side: 'home' | 'away', mode: 'real' | 'default') => void;
   worldCupMode?: WorldCupAtmosphereConfig;
 }
 
@@ -158,7 +175,7 @@ export interface StadiumWebGLLiveCrowdState {
   worldCupMode?: WorldCupAtmosphereConfig;
   rareStadiumEvent?: ActiveRareStadiumEvent | null;
   /** Visiting club context driving authentic country/tier/club-scaled Away Curva presence. */
-  awayClub?: (ClubCurvaScaleContext & { stadiumPolicy?: string }) | null;
+  awayClub?: (ClubCurvaScaleContext & CrestClubLike & { stadiumPolicy?: string }) | null;
   /** World-space X threshold behind which seats/standing spots stay empty (e.g., behind a concert stage). */
   excludeSeatsBehindX?: number;
   /** Non-matchday arena showcase mode: hides football ultra props/stewards/scarves and styles event crowd. */
@@ -314,7 +331,8 @@ export interface StadiumWebGLSceneRig {
     isGoal: boolean,
     isUltrasPolicy: boolean,
     goalSide?: GoalCelebrationSide,
-    ballState?: { x: number; z: number; active: boolean }
+    ballState?: { x: number; z: number; active: boolean },
+    fanCultureInvestment?: FanCultureInvestmentLevel
   ) => void;
   animateAtmosphereFrame: (
     tSec: number,
@@ -328,6 +346,7 @@ export interface StadiumWebGLSceneRig {
       goalSide?: GoalCelebrationSide;
       occPct: number;
       stadiumPolicy: string;
+      fanCultureInvestment?: FanCultureInvestmentLevel;
       allowPyro?: boolean;
       isDerby?: boolean;
       ballX?: number;
@@ -354,7 +373,7 @@ export interface StadiumWebGLSceneRig {
     emptyBowl: boolean;
   }) => void;
   updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
-  updateAwayTeamColors: (awayHex: string) => void;
+  updateAwayTeamColors: (awayHex: string, awayClub?: CrestClubLike | null) => void;
   updateHomeKit: (kit?: ClubKitVariant | null) => void;
   updateAwayKit: (kit?: ClubKitVariant | null, fallbackAwayHex?: string) => void;
   updateStadiumColors: (primary?: string, secondary?: string) => void;
@@ -362,8 +381,10 @@ export interface StadiumWebGLSceneRig {
   exteriorAmenityTier: ExteriorAmenityTier;
   exteriorAmenityCount: number;
   getActiveExteriorWalkerCount: () => number;
+  getActiveStairWalkerCount: () => number;
   getSecurityDeployment: () => UltraSecurityDeployment;
   getAwayCurvaProfile: () => AwayCurvaProfile;
+  getFanCrestStatus: () => { homeMode: 'real' | 'default'; awayMode: 'real' | 'default' };
   dispose: () => void;
 }
 
@@ -812,12 +833,20 @@ function createLedBoardTexture(
   return tex;
 }
 
+interface CurvaBannerCrestOptions {
+  club: CrestClubLike;
+  isModActive: boolean;
+  isDisposed: () => boolean;
+  onUpdated?: (mode: 'real' | 'default') => void;
+}
+
 function createCurvaBannerTexture(
   label: string,
   primaryHex: string,
   secondaryHex: string,
   textHex: string,
-  maxChars: number = 18
+  maxChars: number = 18,
+  crestOpts?: CurvaBannerCrestOptions
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -832,168 +861,73 @@ function createCurvaBannerTexture(
   ctx.fillStyle = primaryHex;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.fillStyle = secondaryHex;
-  ctx.fillRect(0, 0, canvas.width, 14);
-  ctx.fillRect(0, canvas.height - 14, canvas.width, 14);
+  ctx.fillRect(0, 0, canvas.width, 12);
+  ctx.fillRect(0, canvas.height - 12, canvas.width, 12);
 
-  // Diagonal supporter chevrons at edges
-  ctx.fillStyle = secondaryHex;
-  for (let i = 0; i < 3; i++) {
-    ctx.fillRect(14 + i * 16, 18, 8, canvas.height - 36);
-    ctx.fillRect(canvas.width - 22 - i * 16, 18, 8, canvas.height - 36);
+  if (!crestOpts) {
+    // Diagonal supporter chevrons at edges for non-crested event/zone banners
+    ctx.fillStyle = secondaryHex;
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(14 + i * 16, 18, 8, canvas.height - 36);
+      ctx.fillRect(canvas.width - 22 - i * 16, 18, 8, canvas.height - 36);
+    }
+  } else {
+    // Subtle vertical inner accent bars framing the twin club crests
+    ctx.fillStyle = secondaryHex;
+    ctx.fillRect(98, 16, 5, canvas.height - 32);
+    ctx.fillRect(canvas.width - 103, 16, 5, canvas.height - 32);
   }
 
   const displayText = label.toUpperCase().slice(0, maxChars);
-  const fontSize = displayText.length > 22 ? 26 : displayText.length > 16 ? 32 : 40;
+  const fontSize = crestOpts
+    ? displayText.length > 20
+      ? 24
+      : displayText.length > 14
+      ? 29
+      : 35
+    : displayText.length > 22
+    ? 26
+    : displayText.length > 16
+    ? 32
+    : 40;
   ctx.fillStyle = textHex;
   ctx.font = `900 ${fontSize}px Inter, system-ui, sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(displayText, canvas.width / 2, canvas.height / 2 + 1);
+  ctx.fillText(displayText, canvas.width / 2, canvas.height / 2 + 1, crestOpts ? 298 : undefined);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+
+  if (crestOpts) {
+    const mode = paintClubCrestOnCanvasSlots({
+      club: crestOpts.club,
+      isModActive: crestOpts.isModActive,
+      ctx,
+      slots: [
+        { cx: 52, cy: 48, radius: 33 },
+        { cx: canvas.width - 52, cy: 48, radius: 33 },
+      ],
+      primaryOverride: primaryHex,
+      isDisposed: crestOpts.isDisposed,
+      onUpdated: (nextMode) => {
+        tex.needsUpdate = true;
+        crestOpts.onUpdated?.(nextMode);
+      },
+    });
+    if (mode === 'real') {
+      crestOpts.onUpdated?.('real');
+    }
+  }
+
   tex.needsUpdate = true;
   return tex;
 }
 
 /**
- * Draws a crisp heraldic club crest shield with club monogram + crown star onto a 2D canvas.
- * Used as the instant zero-latency crest on shared club flags and Ultras two-stick banners.
- */
-function drawProceduralClubCrest(
-  ctx: CanvasRenderingContext2D,
-  clubName: string,
-  primaryHex: string,
-  secondaryHex: string,
-  cx: number,
-  cy: number,
-  radius: number
-): void {
-  const pri = safeHex(primaryHex, '#1D4ED8');
-  const sec = safeHex(secondaryHex, '#F8FAFC');
-  const initials = getInitials(clubName || 'FC').slice(0, 3).toUpperCase();
-
-  ctx.save();
-  // Soft dark outer backing halo so crest pops cleanly over stripes & sashes
-  ctx.beginPath();
-  ctx.moveTo(cx, cy - radius * 0.98);
-  ctx.lineTo(cx + radius * 0.86, cy - radius * 0.68);
-  ctx.lineTo(cx + radius * 0.82, cy + radius * 0.14);
-  ctx.quadraticCurveTo(cx + radius * 0.68, cy + radius * 0.72, cx, cy + radius * 1.02);
-  ctx.quadraticCurveTo(cx - radius * 0.68, cy + radius * 0.72, cx - radius * 0.82, cy + radius * 0.14);
-  ctx.lineTo(cx - radius * 0.86, cy - radius * 0.68);
-  ctx.closePath();
-
-  ctx.fillStyle = pri;
-  ctx.fill();
-
-  // Clip interior for bold diagonal heraldic sash
-  ctx.save();
-  ctx.clip();
-  ctx.fillStyle = sec;
-  ctx.beginPath();
-  ctx.moveTo(cx - radius, cy + radius * 0.55);
-  ctx.lineTo(cx + radius * 0.55, cy - radius);
-  ctx.lineTo(cx + radius, cy - radius * 0.55);
-  ctx.lineTo(cx - radius * 0.55, cy + radius);
-  ctx.closePath();
-  ctx.globalAlpha = 0.28;
-  ctx.fill();
-  ctx.restore();
-
-  // Double gold/white heraldic shield border
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = Math.max(3, radius * 0.14);
-  ctx.stroke();
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = Math.max(1.5, radius * 0.05);
-  ctx.stroke();
-
-  // Crisp monogram letters in the center of the shield
-  const priCol = new THREE.Color(pri);
-  const luma = priCol.r * 0.299 + priCol.g * 0.587 + priCol.b * 0.114;
-  ctx.fillStyle = luma > 0.65 ? '#0F172A' : '#FFFFFF';
-  ctx.font = `900 ${Math.round(radius * 0.72)}px Inter, system-ui, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(initials, cx, cy + radius * 0.06);
-
-  // Small golden star above shield crest
-  ctx.fillStyle = '#FACC15';
-  ctx.beginPath();
-  ctx.arc(cx, cy - radius * 0.52, Math.max(2.5, radius * 0.1), 0, Math.PI * 2);
-  ctx.fill();
-  ctx.restore();
-}
-
-/**
- * Attempts to asynchronously paint the club's real uploaded or CORS-cached logo onto a shared
- * flag/banner canvas texture. Skips Wikimedia URLs (no CORS headers) to avoid console errors;
- * falls back silently to the already-painted procedural club crest shield.
- */
-function tryOverlayClubLogoOnCanvas(
-  club: Club,
-  ctx: CanvasRenderingContext2D,
-  texture: THREE.CanvasTexture,
-  cx: number,
-  cy: number,
-  radius: number,
-  isDisposed: () => boolean
-): void {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') return;
-  const clubKey = getClubLogoKey(club.id, club.name);
-  const cached = getCachedLogo(clubKey);
-  const rawClubLogo = typeof club.logo === 'string' ? club.logo : undefined;
-  const candidate =
-    (rawClubLogo && rawClubLogo.startsWith('data:image/') ? rawClubLogo : undefined) ||
-    cached.dataUrl ||
-    (rawClubLogo &&
-    /^https?:\/\//i.test(rawClubLogo) &&
-    !/wikimedia\.org|wikipedia\.org/i.test(rawClubLogo)
-      ? rawClubLogo
-      : undefined);
-
-  if (!candidate) return;
-
-  try {
-    const img = new Image();
-    if (!candidate.startsWith('data:')) {
-      img.crossOrigin = 'anonymous';
-      img.referrerPolicy = 'no-referrer';
-    }
-    img.onload = () => {
-      if (isDisposed() || !img.naturalWidth || !img.naturalHeight) return;
-      try {
-        ctx.save();
-        // Clean circular badge backing disc so transparent crests pop against stripes
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius * 0.96, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(15,23,42,0.35)';
-        ctx.lineWidth = Math.max(2, radius * 0.08);
-        ctx.stroke();
-
-        const maxDim = radius * 1.56;
-        const scale = Math.min(maxDim / img.naturalWidth, maxDim / img.naturalHeight);
-        const dw = img.naturalWidth * scale;
-        const dh = img.naturalHeight * scale;
-        ctx.drawImage(img, cx - dw * 0.5, cy - dh * 0.5, dw, dh);
-        ctx.restore();
-        texture.needsUpdate = true;
-      } catch {
-        // Ignore tainted canvas security errors and keep procedural club crest
-      }
-    };
-    img.src = candidate;
-  } catch {
-    // Keep procedural club crest
-  }
-}
-
-/**
  * Generates a shared 256x160 club-crested waving flag texture (reused across all home flags
  * for zero extra draw calls or per-flag texture overhead).
+ * Displays the club's real crest when `isModActive` is true, and its exact default club logo when OFF.
  */
 function createClubFlagTexture(
   club: Club,
@@ -1001,7 +935,9 @@ function createClubFlagTexture(
   secondaryHex: string,
   variant: 'primary' | 'secondary',
   maxAnisotropy: number,
-  isDisposed: () => boolean
+  isDisposed: () => boolean,
+  isModActive: boolean = false,
+  onCrestUpdated?: (mode: 'real' | 'default') => void
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -1064,15 +1000,28 @@ function createClubFlagTexture(
   ctx.fillStyle = foldGrad;
   ctx.fillRect(0, 0, 256, 160);
 
-  // Centered oversized club crest shield (upgraded async with real logo when available)
-  drawProceduralClubCrest(ctx, club.name, pri, altSec, 134, 80, 50);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
 
-  tryOverlayClubLogoOnCanvas(club, ctx, tex, 134, 80, 50, isDisposed);
+  // Centered oversized club crest (real club logo when Mod ON, exact default logo when Mod OFF)
+  const mode = paintClubCrestOnCanvasSlots({
+    club,
+    isModActive,
+    ctx,
+    slots: [{ cx: 134, cy: 80, radius: 52 }],
+    primaryOverride: pri,
+    isDisposed,
+    onUpdated: (nextMode) => {
+      tex.needsUpdate = true;
+      onCrestUpdated?.(nextMode);
+    },
+  });
+  if (mode === 'real') {
+    onCrestUpdated?.('real');
+  }
+
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -1104,7 +1053,7 @@ function getShortCurvaName(clubName: string): string {
 
 /**
  * Generates a shared 256x192 European Ultras Two-Stick Banner ("Doppelhalter") texture.
- * Clean, high-contrast club heraldry without noisy visual static; 2 variants share 2 GPU draw calls.
+ * Displays the club's real crest when `isModActive` is true, and its exact default club logo when OFF.
  */
 function createTwoStickBannerTexture(
   club: Club,
@@ -1112,7 +1061,9 @@ function createTwoStickBannerTexture(
   secondaryHex: string,
   variant: 'stripes' | 'checks',
   maxAnisotropy: number,
-  isDisposed: () => boolean
+  isDisposed: () => boolean,
+  isModActive: boolean = false,
+  onCrestUpdated?: (mode: 'real' | 'default') => void
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 256;
@@ -1166,168 +1117,336 @@ function createTwoStickBannerTexture(
   ctx.lineWidth = 5;
   ctx.strokeRect(2.5, 2.5, 251, 187);
 
-  const crestY = 82;
-  drawProceduralClubCrest(ctx, club.name, pri, altSec, 128, crestY, 50);
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
 
-  tryOverlayClubLogoOnCanvas(club, ctx, tex, 128, crestY, 50, isDisposed);
+  const mode = paintClubCrestOnCanvasSlots({
+    club,
+    isModActive,
+    ctx,
+    slots: [{ cx: 128, cy: 80, radius: 52 }],
+    primaryOverride: pri,
+    isDisposed,
+    onUpdated: (nextMode) => {
+      tex.needsUpdate = true;
+      onCrestUpdated?.(nextMode);
+    },
+  });
+  if (mode === 'real') {
+    onCrestUpdated?.('real');
+  }
+
+  tex.needsUpdate = true;
   return tex;
 }
 
+function getAwayBannerContrastColors(awayHex: string): {
+  primary: string;
+  secondary: string;
+  text: string;
+} {
+  const primary = safeHex(awayHex, '#DC2626');
+  const text = getLogoTextColor(primary);
+  const secondary = text === '#000000' ? '#0F172A' : '#F8FAFC';
+  return { primary, secondary, text };
+}
+
+function paintAwayFlagCanvas(
+  canvas: HTMLCanvasElement,
+  awayHex: string,
+  awayClub: CrestClubLike | null | undefined,
+  isModActive: boolean,
+  tex: THREE.CanvasTexture,
+  isDisposed: () => boolean,
+  onCrestUpdated?: (mode: 'real' | 'default') => void
+): 'real' | 'default' {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 'default';
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!awayClub) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = 'rgba(15,23,42,0.22)';
+    ctx.beginPath();
+    ctx.moveTo(0, h * 0.76);
+    ctx.lineTo(w * 0.74, 0);
+    ctx.lineTo(w, 0);
+    ctx.lineTo(w, h * 0.24);
+    ctx.lineTo(w * 0.26, h);
+    ctx.lineTo(0, h);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(w * 0.53, h * 0.5, h * 0.23, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,0.4)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    tex.needsUpdate = true;
+    return 'default';
+  }
+
+  const { primary, secondary } = getAwayBannerContrastColors(awayHex);
+  ctx.fillStyle = primary;
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.fillStyle = secondary;
+  ctx.beginPath();
+  ctx.moveTo(0, h * 0.74);
+  ctx.lineTo(w * 0.75, 0);
+  ctx.lineTo(w, 0);
+  ctx.lineTo(w, h * 0.26);
+  ctx.lineTo(w * 0.25, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(15,23,42,0.22)';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+
+  const foldGrad = ctx.createLinearGradient(0, 0, w, 0);
+  foldGrad.addColorStop(0, 'rgba(0,0,0,0.14)');
+  foldGrad.addColorStop(0.35, 'rgba(255,255,255,0.08)');
+  foldGrad.addColorStop(0.7, 'rgba(0,0,0,0.08)');
+  foldGrad.addColorStop(1, 'rgba(255,255,255,0.05)');
+  ctx.fillStyle = foldGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  const mode = paintClubCrestOnCanvasSlots({
+    club: awayClub,
+    isModActive,
+    ctx,
+    slots: [{ cx: Math.round(w * 0.52), cy: Math.round(h * 0.5), radius: Math.round(h * 0.32) }],
+    primaryOverride: primary,
+    isDisposed,
+    onUpdated: (nextMode) => {
+      tex.needsUpdate = true;
+      onCrestUpdated?.(nextMode);
+    },
+  });
+  tex.needsUpdate = true;
+  if (mode === 'real') onCrestUpdated?.('real');
+  return mode;
+}
+
 /**
- * Generates a neutral white-base striped away flag texture that can be tinted instantly
- * via material.color in updateAwayTeamColors() without rebuilding textures.
+ * Generates a shared away-sector waving flag texture (repainted in-place with the visiting club's
+ * real or default club logo in updateAwayTeamColors without GPU texture reallocation).
  */
 function createAwayFlagTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 128;
-  canvas.height = 80;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAnisotropy;
-    return tex;
-  }
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, 128, 80);
-  // Subtle tonal diagonal stripe + diamond emblem that tint cleanly with awayHex
-  ctx.fillStyle = 'rgba(15,23,42,0.22)';
-  ctx.beginPath();
-  ctx.moveTo(0, 62);
-  ctx.lineTo(94, 0);
-  ctx.lineTo(128, 0);
-  ctx.lineTo(128, 18);
-  ctx.lineTo(34, 80);
-  ctx.lineTo(0, 80);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.beginPath();
-  ctx.arc(68, 40, 18, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(15,23,42,0.4)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
+  canvas.width = 256;
+  canvas.height = 160;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
+  paintAwayFlagCanvas(canvas, '#DC2626', null, false, tex, () => false);
   return tex;
 }
 
+function paintAwayBannerCanvas(
+  canvas: HTMLCanvasElement,
+  awayHex: string,
+  awayClub: CrestClubLike | null | undefined,
+  isModActive: boolean,
+  tex: THREE.CanvasTexture,
+  isDisposed: () => boolean,
+  onCrestUpdated?: (mode: 'real' | 'default') => void
+): 'real' | 'default' {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 'default';
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!awayClub) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = 'rgba(15,23,42,0.22)';
+    ctx.fillRect(0, 0, w, 14);
+    ctx.fillRect(0, h - 14, w, 14);
+
+    ctx.fillStyle = 'rgba(15,23,42,0.14)';
+    for (let x = -40; x < w + 28; x += 64) {
+      ctx.beginPath();
+      ctx.moveTo(x, h - 14);
+      ctx.lineTo(x + 24, 14);
+      ctx.lineTo(x + 42, 14);
+      ctx.lineTo(x + 18, h - 14);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillRect(0, 14, w, 4);
+    ctx.fillRect(0, h - 18, w, 4);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 22);
+    ctx.lineTo(w / 2 + 26, h / 2);
+    ctx.lineTo(w / 2, h - 22);
+    ctx.lineTo(w / 2 - 26, h / 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,0.35)';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    tex.needsUpdate = true;
+    return 'default';
+  }
+
+  const { primary, secondary, text } = getAwayBannerContrastColors(awayHex);
+  ctx.fillStyle = primary;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = secondary;
+  ctx.fillRect(0, 0, w, 12);
+  ctx.fillRect(0, h - 12, w, 12);
+  ctx.fillRect(98, 16, 5, h - 32);
+  ctx.fillRect(w - 103, 16, 5, h - 32);
+
+  const label = `${getShortCurvaName(awayClub.name || 'AWAY')} AWAY`.slice(0, 22);
+  const fontSize = label.length > 18 ? 24 : 30;
+  ctx.fillStyle = text;
+  ctx.font = `900 ${fontSize}px Inter, system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, w / 2, h / 2 + 1, 298);
+
+  const mode = paintClubCrestOnCanvasSlots({
+    club: awayClub,
+    isModActive,
+    ctx,
+    slots: [
+      { cx: 52, cy: 48, radius: 33 },
+      { cx: w - 52, cy: 48, radius: 33 },
+    ],
+    primaryOverride: primary,
+    isDisposed,
+    onUpdated: (nextMode) => {
+      tex.needsUpdate = true;
+      onCrestUpdated?.(nextMode);
+    },
+  });
+  tex.needsUpdate = true;
+  if (mode === 'real') onCrestUpdated?.('real');
+  return mode;
+}
+
 /**
- * Generates a crisp white-base horizontal away-sector front-rail banner texture
- * that tints instantly via material.color in updateAwayTeamColors() without texture rebuilds.
+ * Generates a crisp horizontal away-sector front-rail banner texture
+ * (repainted in-place with visiting club crests in updateAwayTeamColors without texture rebuilds).
  */
 function createAwayBannerTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 96;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAnisotropy;
-    return tex;
-  }
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, 512, 96);
-
-  // Tonal top/bottom trim bands and angled supporters stripes that tint cleanly with awayHex
-  ctx.fillStyle = 'rgba(15,23,42,0.22)';
-  ctx.fillRect(0, 0, 512, 14);
-  ctx.fillRect(0, 82, 512, 14);
-
-  ctx.fillStyle = 'rgba(15,23,42,0.14)';
-  for (let x = -40; x < 540; x += 64) {
-    ctx.beginPath();
-    ctx.moveTo(x, 82);
-    ctx.lineTo(x + 24, 14);
-    ctx.lineTo(x + 42, 14);
-    ctx.lineTo(x + 18, 82);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  // Bold crisp white border lines for stadium banner legibility
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillRect(0, 14, 512, 4);
-  ctx.fillRect(0, 78, 512, 4);
-
-  // Central supporters crest diamond
-  ctx.fillStyle = 'rgba(255,255,255,0.94)';
-  ctx.beginPath();
-  ctx.moveTo(256, 22);
-  ctx.lineTo(282, 48);
-  ctx.lineTo(256, 74);
-  ctx.lineTo(230, 48);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(15,23,42,0.35)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
+  paintAwayBannerCanvas(canvas, '#DC2626', null, false, tex, () => false);
   return tex;
 }
 
+function paintAwayTwoStickCanvas(
+  canvas: HTMLCanvasElement,
+  awayHex: string,
+  awayClub: CrestClubLike | null | undefined,
+  isModActive: boolean,
+  tex: THREE.CanvasTexture,
+  isDisposed: () => boolean,
+  onCrestUpdated?: (mode: 'real' | 'default') => void
+): 'real' | 'default' {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return 'default';
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (!awayClub) {
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fillRect(0, 0, w, h);
+
+    ctx.fillStyle = 'rgba(15,23,42,0.22)';
+    ctx.fillRect(0, 0, 36, h);
+    ctx.fillRect(w - 36, 0, 36, h);
+    ctx.fillStyle = 'rgba(15,23,42,0.58)';
+    ctx.fillRect(0, h - 36, w, 36);
+
+    ctx.strokeStyle = 'rgba(255,255,255,0.95)';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
+
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.beginPath();
+    ctx.moveTo(w / 2, 26);
+    ctx.lineTo(w / 2 + 46, 76);
+    ctx.lineTo(w / 2, 128);
+    ctx.lineTo(w / 2 - 46, 76);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15,23,42,0.42)';
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    tex.needsUpdate = true;
+    return 'default';
+  }
+
+  const { primary, secondary } = getAwayBannerContrastColors(awayHex);
+  ctx.fillStyle = primary;
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = secondary;
+  ctx.fillRect(0, 0, 36, h);
+  ctx.fillRect(w - 36, 0, 36, h);
+
+  ctx.fillStyle = 'rgba(15,23,42,0.86)';
+  ctx.fillRect(0, h - 34, w, 34);
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = '900 15px Inter, system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(getShortCurvaName(awayClub.name || 'AWAY'), w / 2, h - 17, w - 24);
+
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(2.5, 2.5, w - 5, h - 5);
+
+  const mode = paintClubCrestOnCanvasSlots({
+    club: awayClub,
+    isModActive,
+    ctx,
+    slots: [{ cx: Math.round(w / 2), cy: 78, radius: 50 }],
+    primaryOverride: primary,
+    isDisposed,
+    onUpdated: (nextMode) => {
+      tex.needsUpdate = true;
+      onCrestUpdated?.(nextMode);
+    },
+  });
+  tex.needsUpdate = true;
+  if (mode === 'real') onCrestUpdated?.('real');
+  return mode;
+}
+
 /**
- * Generates a white-base Away Curva Two-Stick Banner ("Doppelhalter") texture
- * that tints instantly via material.color in updateAwayTeamColors() without rebuilding textures.
+ * Generates an Away Curva Two-Stick Banner ("Doppelhalter") texture
+ * (repainted in-place with visiting club crests in updateAwayTeamColors without texture rebuilds).
  */
 function createAwayTwoStickTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = 192;
-  canvas.height = 144;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = maxAnisotropy;
-    return tex;
-  }
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, 192, 144);
-
-  // Clean vertical side bands + tonal dark Ultras footer bar
-  ctx.fillStyle = 'rgba(15,23,42,0.22)';
-  ctx.fillRect(0, 0, 28, 144);
-  ctx.fillRect(164, 0, 28, 144);
-  ctx.fillStyle = 'rgba(15,23,42,0.58)';
-  ctx.fillRect(0, 114, 192, 30);
-
-  // Crisp stitched white border
-  ctx.strokeStyle = 'rgba(255,255,255,0.95)';
-  ctx.lineWidth = 4;
-  ctx.strokeRect(2, 2, 188, 140);
-
-  // Central supporters crest shield outline
-  ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.beginPath();
-  ctx.moveTo(96, 20);
-  ctx.lineTo(132, 54);
-  ctx.lineTo(96, 94);
-  ctx.lineTo(60, 54);
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(15,23,42,0.42)';
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
+  canvas.width = 256;
+  canvas.height = 192;
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAnisotropy;
-  tex.needsUpdate = true;
+  paintAwayTwoStickCanvas(canvas, '#DC2626', null, false, tex, () => false);
   return tex;
 }
 
@@ -2450,7 +2569,33 @@ export function buildStadiumWebGLScene(
   const disposablesTex: THREE.Texture[] = [];
 
   let sceneDisposed = false;
+  let isBuildingScene = true;
   const isSceneDisposed = () => sceneDisposed;
+
+  const isModActive = Boolean(config.isModActive);
+  let homeCrestMode: 'real' | 'default' = 'default';
+  let awayCrestMode: 'real' | 'default' = 'default';
+  const handleHomeCrestUpdated = (mode: 'real' | 'default') => {
+    if (mode === 'real') homeCrestMode = 'real';
+    if (!isBuildingScene) {
+      config.onFanCrestTextureUpdated?.('home', homeCrestMode);
+    }
+  };
+  let isUpdatingAwayCrestsSync = false;
+  const handleAwayCrestUpdated = (mode: 'real' | 'default') => {
+    if (mode === 'real') awayCrestMode = 'real';
+    if (!isBuildingScene && !isUpdatingAwayCrestsSync) {
+      config.onFanCrestTextureUpdated?.('away', awayCrestMode);
+    }
+  };
+  const homeBannerCrestOpts: CurvaBannerCrestOptions | undefined = config.worldCupMode?.active
+    ? undefined
+    : {
+        club: config.club,
+        isModActive,
+        isDisposed: isSceneDisposed,
+        onUpdated: handleHomeCrestUpdated,
+      };
 
   const trackGeo = <T extends THREE.BufferGeometry>(g: T): T => {
     disposablesGeo.push(g);
@@ -2714,6 +2859,26 @@ export function buildStadiumWebGLScene(
     trackGeo,
     trackMat,
     nightGlowMaterials,
+  });
+
+  // Build GPU-instanced interior staircase & aisle walkers (3 draw calls, scaled by league/tier/capacity)
+  const stairWalkersPlan = buildStadiumStairWalkersPlan({
+    dims,
+    homeStandingFootprint: layout.homeStandingFootprint,
+    awaySectionFootprint: layout.awaySectionFootprint,
+    capacity: config.capacity,
+    tier: config.club.tier,
+    country: config.club.country,
+    isWorldCup: Boolean(config.worldCupMode?.active),
+  });
+  const stairWalkersRig = buildStadiumStairWalkers3D({
+    scene,
+    plan: stairWalkersPlan,
+    primaryHex: initialPalette.accentPrimary,
+    secondaryHex: initialPalette.accentSecondary,
+    awayPrimaryHex: '#DC2626',
+    makeToon,
+    trackGeo,
   });
 
   // Stylized regional campus trees framing the outer avenues (auto-cleared around exterior amenities)
@@ -3339,10 +3504,12 @@ export function buildStadiumWebGLScene(
   const capoDrumMeshes: THREE.Mesh[] = [];
   const defaultCurvaBannerTex = trackTex(
     createCurvaBannerTexture(
-      `${config.club.name.split(' ')[0]} CURVA`,
+      `${getShortCurvaName(config.club.name)} CURVA`,
       bannerTheme.primary,
       bannerTheme.secondary,
-      bannerTheme.bannerText
+      bannerTheme.bannerText,
+      18,
+      homeBannerCrestOpts
     )
   );
   defaultCurvaBannerTex.anisotropy = maxAnisotropy;
@@ -5264,10 +5431,12 @@ export function buildStadiumWebGLScene(
     const shortClubLabel = getShortCurvaName(config.club.name);
     const ultrasBannerTex = trackTex(
       createCurvaBannerTexture(
-        `${shortClubLabel} · ULTRAS FIRST`,
+        `${shortClubLabel} · ULTRAS`,
         bannerTheme.primary,
         bannerTheme.secondary,
-        bannerTheme.bannerText
+        bannerTheme.bannerText,
+        22,
+        homeBannerCrestOpts
       )
     );
     const ultraSpan = endSpan * ultrasTierProfile.spanFrac;
@@ -5458,7 +5627,9 @@ export function buildStadiumWebGLScene(
         bannerTheme.secondary,
         'primary',
         maxAnisotropy,
-        isSceneDisposed
+        isSceneDisposed,
+        isModActive,
+        handleHomeCrestUpdated
       )
     );
     const homeFlagSecTex = trackTex(
@@ -5468,7 +5639,9 @@ export function buildStadiumWebGLScene(
         bannerTheme.secondary,
         'secondary',
         maxAnisotropy,
-        isSceneDisposed
+        isSceneDisposed,
+        isModActive,
+        handleHomeCrestUpdated
       )
     );
     const sharedHomeFlagPriMat = trackMat(
@@ -5540,7 +5713,9 @@ export function buildStadiumWebGLScene(
         bannerTheme.secondary,
         'stripes',
         maxAnisotropy,
-        isSceneDisposed
+        isSceneDisposed,
+        isModActive,
+        handleHomeCrestUpdated
       )
     );
     const twoStickTexB = trackTex(
@@ -5550,7 +5725,9 @@ export function buildStadiumWebGLScene(
         bannerTheme.secondary,
         'checks',
         maxAnisotropy,
-        isSceneDisposed
+        isSceneDisposed,
+        isModActive,
+        handleHomeCrestUpdated
       )
     );
     const twoStickMatA = trackMat(
@@ -5714,7 +5891,14 @@ export function buildStadiumWebGLScene(
     );
     const familyBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: familyBannerTex }));
     const familyEndTex = trackTex(
-      createCurvaBannerTexture(`${config.club.name.split(' ')[0]} FANS`, '#0EA5E9', '#34D399', '#FFFFFF')
+      createCurvaBannerTexture(
+        `${getShortCurvaName(config.club.name)} FANS`,
+        '#0EA5E9',
+        '#34D399',
+        '#FFFFFF',
+        18,
+        homeBannerCrestOpts
+      )
     );
     const familyEndMat = trackMat(new THREE.MeshBasicMaterial({ map: familyEndTex }));
     if (dims.isOvalTrackBowl) {
@@ -8868,13 +9052,23 @@ export function buildStadiumWebGLScene(
     fanCosRot[awayExtraOffset + ae] = Math.cos(awayStandingExtra.rotY[ae]);
     fanSinRot[awayExtraOffset + ae] = Math.sin(awayStandingExtra.rotY[ae]);
   }
-  // Zero-allocation per-frame kinematics cache shared between torso/head and overhead scarf passes
+  // Zero-allocation per-frame smoothed kinematics cache shared between torso/head and overhead scarf passes
   const cachedHop = new Float32Array(totalFanSlots);
   const cachedSway = new Float32Array(totalFanSlots);
   const cachedLean = new Float32Array(totalFanSlots);
   const cachedSquash = new Float32Array(totalFanSlots);
+  cachedSquash.fill(1);
   const cachedScarfLift = new Float32Array(totalFanSlots);
   const cachedScarfTilt = new Float32Array(totalFanSlots);
+  const cachedHeadYaw = new Float32Array(totalFanSlots);
+  let crowdMotionPrimed = false;
+  let lastCrowdTSec = -1;
+  let smoothHomeBeatHz = 1.95;
+  let smoothAwayBeatHz = 1.95 * 0.94;
+  let integratedHomeDrumPhase = 0;
+  let integratedAwayDrumPhase = 0;
+  let smoothBallDanger = 0;
+  let smoothHomeBannerAmp = 0.16;
   const crowdDummy = new THREE.Object3D();
   crowdDummy.rotation.order = 'YXZ';
   let occupiedCount = 0;
@@ -9578,7 +9772,38 @@ export function buildStadiumWebGLScene(
     rig.occupiedCount = occupiedCount;
     rig.awayStandingCount = awayStandingOccupiedCount;
     rig.occupiedScarfCount = occupiedScarfCount;
+    crowdMotionPrimed = false;
   };
+
+  const fanMotionScratch: InstancedFanMotionSample = {
+    jumpY: 0,
+    scarfLift: 0,
+    scarfTilt: 0,
+    bodySway: 0,
+    pitchLean: 0,
+    squashY: 1,
+    headYaw: 0,
+  };
+  const crowdHomeChantScratch: UltraChantPhaseState = {
+    routine: 'bounce',
+    bounceWeight: 1,
+    swayWeight: 0,
+    scarfWeight: 0,
+    callResponseWeight: 0,
+    drumBeatPulse: 0,
+    drumPhase: 0,
+  };
+  const crowdAwayChantScratch: UltraChantPhaseState = {
+    routine: 'bounce',
+    bounceWeight: 1,
+    swayWeight: 0,
+    scarfWeight: 0,
+    callResponseWeight: 0,
+    drumBeatPulse: 0,
+    drumPhase: 0,
+  };
+  const standingMetricsConst = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
+  const seatedMetricsConst = computeStandingFanMetrics(CrowdSection.NorthMain, false);
 
   const animateCrowdFrame = (
     tSec: number,
@@ -9586,10 +9811,16 @@ export function buildStadiumWebGLScene(
     isGoal: boolean,
     isUltrasPolicy: boolean,
     goalSide?: GoalCelebrationSide,
-    ballState?: { x: number; z: number; active: boolean }
+    ballState?: { x: number; z: number; active: boolean },
+    fanCultureInvestment?: FanCultureInvestmentLevel
   ) => {
     if (occupiedCount === 0) return;
 
+    const rawDt = lastCrowdTSec >= 0 ? tSec - lastCrowdTSec : 0.016;
+    const dt = rawDt > 0.0005 && rawDt < 0.25 ? rawDt : 0.016;
+    lastCrowdTSec = tSec;
+
+    const cultureProfile = getFanCultureInvestmentProfile(fanCultureInvestment);
     const effectiveGoalSide: GoalCelebrationSide = isGoal
       ? goalSide === undefined
         ? 'home'
@@ -9599,13 +9830,62 @@ export function buildStadiumWebGLScene(
     const ballActive = Boolean(ballState?.active);
     const ballX = ballState?.x ?? 0;
     const ballZ = ballState?.z ?? 0;
-    const ballDanger =
+    const rawBallDanger =
       ballActive && isLive
         ? Math.max(0, Math.min(1, (Math.abs(ballX) / Math.max(1, dims.pitchHalfX) - 0.36) / 0.54))
         : 0;
 
-    const awayStandingMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
     const awayChantIntensity = currentAwayCurvaProfile.ultraChantIntensity;
+    const homeCelebrating = effectiveGoalSide === 'home';
+    const awayCelebrating = effectiveGoalSide === 'away';
+
+    // Continuous beat-frequency smoothing & phase integration so idle <-> live <-> goal
+    // transitions smoothly accelerate/decelerate the drumline with ZERO phase snaps
+    const targetHomeHz = homeCelebrating ? 2.85 : isLive ? 2.35 : 1.95;
+    const targetAwayHz = (awayCelebrating ? 2.85 : isLive ? 2.35 : 1.95) * 0.94;
+    if (!crowdMotionPrimed) {
+      smoothHomeBeatHz = targetHomeHz;
+      smoothAwayBeatHz = targetAwayHz;
+      integratedHomeDrumPhase = tSec * smoothHomeBeatHz * Math.PI * 2;
+      integratedAwayDrumPhase = tSec * smoothAwayBeatHz * Math.PI * 2;
+      smoothBallDanger = rawBallDanger;
+    } else {
+      const hzAlpha = 1 - Math.exp(-dt * 4.5);
+      smoothHomeBeatHz += (targetHomeHz - smoothHomeBeatHz) * hzAlpha;
+      smoothAwayBeatHz += (targetAwayHz - smoothAwayBeatHz) * hzAlpha;
+      integratedHomeDrumPhase += dt * smoothHomeBeatHz * Math.PI * 2;
+      integratedAwayDrumPhase += dt * smoothAwayBeatHz * Math.PI * 2;
+      smoothBallDanger += (rawBallDanger - smoothBallDanger) * (1 - Math.exp(-dt * 5.5));
+    }
+
+    resolveUltraChantPhase(
+      tSec,
+      isLive,
+      homeCelebrating,
+      0,
+      crowdHomeChantScratch,
+      integratedHomeDrumPhase
+    );
+    resolveUltraChantPhase(
+      tSec * 0.94,
+      isLive,
+      awayCelebrating,
+      18.0,
+      crowdAwayChantScratch,
+      integratedAwayDrumPhase
+    );
+
+    // Frame-rate-independent per-fan temporal damping for silky-smooth C-infinity transitions
+    const hopAlpha = crowdMotionPrimed ? 1 - Math.exp(-dt * 24) : 1;
+    const swayAlpha = crowdMotionPrimed ? 1 - Math.exp(-dt * 14) : 1;
+    const leanAlpha = crowdMotionPrimed ? 1 - Math.exp(-dt * 12) : 1;
+    const squashAlpha = crowdMotionPrimed ? 1 - Math.exp(-dt * 22) : 1;
+    const scarfAlpha = crowdMotionPrimed ? 1 - Math.exp(-dt * 9.5) : 1;
+    const headYawAlpha = crowdMotionPrimed ? 1 - Math.exp(-dt * 10) : 1;
+
+    const torsoArr = fanTorsoMesh.instanceMatrix.array as Float32Array;
+    const headArr = fanHeadMesh.instanceMatrix.array as Float32Array;
+    const scarfArr = scarfMesh.instanceMatrix.array as Float32Array;
 
     for (let k = 0; k < occupiedCount; k++) {
       const mIdx = occupiedIndices[k];
@@ -9675,60 +9955,30 @@ export function buildStadiumWebGLScene(
         rf,
         effectiveGoalSide,
         isAwayFan,
-        ballDanger,
-        awayChantIntensity
+        smoothBallDanger,
+        awayChantIntensity,
+        fanMotionScratch,
+        crowdHomeChantScratch,
+        crowdAwayChantScratch,
+        cultureProfile.mainStandEnergyMult,
+        cultureProfile.scarfBalanceMult
       );
-      const standMetrics =
+      const isStandingFan =
         (sec === CrowdSection.AwayEnd &&
           !currentWorldCupActive &&
           (isAwayExtra || awaySectionAlwaysStanding || currentAwayCurvaProfile.allowAwayStanding)) ||
         isHomeExtra ||
-        (!isAwayExtra && isBaseSeatOnStandingTerrace(idx, currentUltrasStanding))
-          ? awayStandingMetrics
-          : computeStandingFanMetrics(sec, false);
-      const hop = motion.jumpY * 0.92 * standMetrics.hopMultiplier;
+        (!isAwayExtra && isBaseSeatOnStandingTerrace(idx, currentUltrasStanding));
+      const standMetrics = isStandingFan ? standingMetricsConst : seatedMetricsConst;
+      const targetHop = motion.jumpY * (isStandingFan ? 0.92 * standMetrics.hopMultiplier : 1.08);
       const hJitter = isAwayExtra
         ? (((idx * 19) % 11) - 5) * 0.005
         : isHomeExtra
         ? (((idx * 17) % 11) - 5) * 0.005
         : 0;
 
-      cachedHop[mIdx] = hop;
-      cachedSway[mIdx] = motion.bodySway;
-      cachedLean[mIdx] = motion.pitchLean;
-      cachedSquash[mIdx] = motion.squashY;
-      cachedScarfLift[mIdx] = motion.scarfLift;
-      cachedScarfTilt[mIdx] = motion.scarfTilt;
-
-      const cosR = fanCosRot[mIdx];
-      const sinR = fanSinRot[mIdx];
-      // Arm-in-arm shoulder sway carries a gentle lateral hip shift along the stand tangent
-      const hipShift = -motion.bodySway * 0.085;
-      const torsoBaseY = by + standMetrics.torsoOffsetY + hJitter + hop;
-
-      crowdDummy.position.set(
-        bx + cosR * hipShift,
-        torsoBaseY,
-        bz - sinR * hipShift
-      );
-      crowdDummy.rotation.set(motion.pitchLean, rot, motion.bodySway);
-      const squashX = 1 + (1 - motion.squashY) * 0.36;
-      crowdDummy.scale.set(
-        standMetrics.torsoScaleX * squashX,
-        standMetrics.torsoScaleY * motion.squashY,
-        1
-      );
-      crowdDummy.updateMatrix();
-      fanTorsoMesh.setMatrixAt(mIdx, crowdDummy.matrix);
-
-      // Connected head transform: follows upper-body sway & forward pitch lean arc cleanly
-      const neckLen = (standMetrics.headOffsetY - standMetrics.torsoOffsetY) * motion.squashY;
-      const localRight = hipShift - Math.sin(motion.bodySway) * neckLen;
-      const localFwd = Math.sin(motion.pitchLean) * neckLen;
-      const headOffsetY = Math.cos(motion.bodySway) * Math.cos(motion.pitchLean) * neckLen;
-
-      // General seated fans subtly track the live match ball across the pitch with natural head yaw
-      let effectiveHeadYaw = motion.headYaw;
+      // General seated fans subtly track the live match ball across the pitch with smooth head yaw
+      let targetHeadYaw = motion.headYaw;
       if (
         ballActive &&
         isLive &&
@@ -9740,23 +9990,101 @@ export function buildStadiumWebGLScene(
         if (dYaw > Math.PI) dYaw -= Math.PI * 2;
         else if (dYaw < -Math.PI) dYaw += Math.PI * 2;
         const clampedBallYaw = Math.max(-0.38, Math.min(0.38, dYaw));
-        effectiveHeadYaw = clampedBallYaw * 0.68 + motion.headYaw * 0.32;
+        targetHeadYaw = clampedBallYaw * 0.68 + motion.headYaw * 0.32;
       }
 
-      crowdDummy.position.set(
+      // Smoothly damp every channel so routine changes, goal bursts, and ball shifts flow like liquid
+      const hop = crowdMotionPrimed
+        ? cachedHop[mIdx] + (targetHop - cachedHop[mIdx]) * hopAlpha
+        : targetHop;
+      const bodySway = crowdMotionPrimed
+        ? cachedSway[mIdx] + (motion.bodySway - cachedSway[mIdx]) * swayAlpha
+        : motion.bodySway;
+      const pitchLean = crowdMotionPrimed
+        ? cachedLean[mIdx] + (motion.pitchLean - cachedLean[mIdx]) * leanAlpha
+        : motion.pitchLean;
+      const squashY = crowdMotionPrimed
+        ? cachedSquash[mIdx] + (motion.squashY - cachedSquash[mIdx]) * squashAlpha
+        : motion.squashY;
+      const scarfLift = crowdMotionPrimed
+        ? cachedScarfLift[mIdx] + (motion.scarfLift - cachedScarfLift[mIdx]) * scarfAlpha
+        : motion.scarfLift;
+      const scarfTilt = crowdMotionPrimed
+        ? cachedScarfTilt[mIdx] + (motion.scarfTilt - cachedScarfTilt[mIdx]) * scarfAlpha
+        : motion.scarfTilt;
+      const effectiveHeadYaw = crowdMotionPrimed
+        ? cachedHeadYaw[mIdx] + (targetHeadYaw - cachedHeadYaw[mIdx]) * headYawAlpha
+        : targetHeadYaw;
+
+      cachedHop[mIdx] = hop;
+      cachedSway[mIdx] = bodySway;
+      cachedLean[mIdx] = pitchLean;
+      cachedSquash[mIdx] = squashY;
+      cachedScarfLift[mIdx] = scarfLift;
+      cachedScarfTilt[mIdx] = scarfTilt;
+      cachedHeadYaw[mIdx] = effectiveHeadYaw;
+
+      const cosR = fanCosRot[mIdx];
+      const sinR = fanSinRot[mIdx];
+      // Broadcast-readable lateral shoulder sway, smoothstep stand-up elongation, and elastic knee-dip cushion
+      const hipShift = -bodySway * 0.34;
+      const riseU = !isStandingFan ? Math.max(0, Math.min(1, (hop - 0.03) / 0.28)) : 0;
+      const seatedRiseScaleY = 1 + riseU * riseU * (3 - 2 * riseU) * 0.30;
+      const effectiveSquashY = squashY * seatedRiseScaleY;
+      const kneeDip = squashY < 1 ? (squashY - 1) * 0.26 : 0;
+      const torsoBaseY = by + standMetrics.torsoOffsetY + hJitter + hop + kneeDip;
+      const squashX = 1 + (1 - squashY) * 0.42;
+
+      // Direct inline 4x4 matrix write (3x-5x faster than Object3D/Euler/Quaternion.compose)
+      const matOff = mIdx * 16;
+      writeYXZInstanceMatrix(
+        torsoArr,
+        matOff,
+        bx + cosR * hipShift,
+        torsoBaseY,
+        bz - sinR * hipShift,
+        pitchLean,
+        cosR,
+        sinR,
+        bodySway,
+        standMetrics.torsoScaleX * squashX,
+        standMetrics.torsoScaleY * effectiveSquashY,
+        1
+      );
+
+      // Connected head transform with subtle buoyant apex follow-through for liquid jump feel
+      const neckLen = (standMetrics.headOffsetY - standMetrics.torsoOffsetY) * effectiveSquashY;
+      const headFollowLift = Math.min(0.048, hop * 0.13);
+      const sinSway = Math.sin(bodySway);
+      const cosSway = Math.cos(bodySway);
+      const sinLean = Math.sin(pitchLean);
+      const cosLean = Math.cos(pitchLean);
+      const localRight = hipShift - sinSway * neckLen;
+      const localFwd = sinLean * neckLen;
+      const headOffsetY = cosSway * cosLean * neckLen + headFollowLift;
+
+      // Combine rot + effectiveHeadYaw cleanly via angle-addition (avoids 2 extra trig lookups when yaw≈0)
+      const cosHY = Math.cos(effectiveHeadYaw);
+      const sinHY = Math.sin(effectiveHeadYaw);
+      const headCosY = cosR * cosHY - sinR * sinHY;
+      const headSinY = sinR * cosHY + cosR * sinHY;
+
+      writeYXZInstanceMatrix(
+        headArr,
+        matOff,
         bx + cosR * localRight + sinR * localFwd,
         torsoBaseY + headOffsetY,
-        bz - sinR * localRight + cosR * localFwd
+        bz - sinR * localRight + cosR * localFwd,
+        pitchLean * 0.72,
+        headCosY,
+        headSinY,
+        bodySway * 0.65,
+        1,
+        1,
+        1
       );
-      crowdDummy.rotation.set(
-        motion.pitchLean * 0.72,
-        rot + effectiveHeadYaw,
-        motion.bodySway * 0.65
-      );
-      crowdDummy.scale.set(1, 1, 1);
-      crowdDummy.updateMatrix();
-      fanHeadMesh.setMatrixAt(mIdx, crowdDummy.matrix);
     }
+    crowdMotionPrimed = true;
 
     for (let k = 0; k < occupiedScarfCount; k++) {
       const sGlobal = occupiedScarfIndices[k];
@@ -9792,11 +10120,6 @@ export function buildStadiumWebGLScene(
         : isHomeExtra
         ? standingExtra.z[idx]
         : layout.z[idx];
-      const rot = isAwayExtra
-        ? awayStandingExtra.rotY[idx]
-        : isHomeExtra
-        ? standingExtra.rotY[idx]
-        : layout.rotY[idx];
       const ph = isAwayExtra
         ? awayStandingExtra.phase[idx]
         : isHomeExtra
@@ -9813,11 +10136,11 @@ export function buildStadiumWebGLScene(
       const standMetrics =
         (sec === CrowdSection.AwayEnd &&
           !currentWorldCupActive &&
-          (isAwayExtra || currentAwayCurvaProfile.allowAwayStanding)) ||
+          (isAwayExtra || awaySectionAlwaysStanding || currentAwayCurvaProfile.allowAwayStanding)) ||
         isHomeExtra ||
         (!isAwayExtra && isBaseSeatOnStandingTerrace(idx, currentUltrasStanding))
-          ? awayStandingMetrics
-          : computeStandingFanMetrics(sec, false);
+          ? standingMetricsConst
+          : seatedMetricsConst;
       const hJitter = isAwayExtra
         ? (((idx * 19) % 11) - 5) * 0.005
         : isHomeExtra
@@ -9827,42 +10150,52 @@ export function buildStadiumWebGLScene(
       // Smooth scarf-raise curve so scarves glide cleanly overhead without abrupt pop-in
       const raiseNorm = Math.max(0, Math.min(1, (scarfLift - 0.14) / 0.86));
       const smoothRaise = raiseNorm * raiseNorm * (3 - 2 * raiseNorm);
+      const cosR = fanCosRot[mIdx];
+      const sinR = fanSinRot[mIdx];
+      const scarfOff = sGlobal * 16;
+
       if (smoothRaise <= 0.01) {
-        crowdDummy.position.set(bx, by + standMetrics.scarfOffsetY + hJitter, bz);
-        crowdDummy.rotation.set(0, rot, 0);
-        crowdDummy.scale.set(0, 0, 0);
+        scarfArr[scarfOff] = 0;
+        scarfArr[scarfOff + 1] = 0;
+        scarfArr[scarfOff + 2] = 0;
+        scarfArr[scarfOff + 3] = 0;
+        scarfArr[scarfOff + 4] = 0;
+        scarfArr[scarfOff + 5] = 0;
+        scarfArr[scarfOff + 6] = 0;
+        scarfArr[scarfOff + 7] = 0;
+        scarfArr[scarfOff + 8] = 0;
+        scarfArr[scarfOff + 9] = 0;
+        scarfArr[scarfOff + 10] = 0;
+        scarfArr[scarfOff + 11] = 0;
+        scarfArr[scarfOff + 12] = bx;
+        scarfArr[scarfOff + 13] = by + standMetrics.scarfOffsetY + hJitter;
+        scarfArr[scarfOff + 14] = bz;
+        scarfArr[scarfOff + 15] = 1;
       } else {
         const hop = cachedHop[mIdx];
         const bodySway = cachedSway[mIdx];
         const pitchLean = cachedLean[mIdx];
         const squashY = cachedSquash[mIdx];
-        const cosR = fanCosRot[mIdx];
-        const sinR = fanSinRot[mIdx];
         const armReach = (standMetrics.scarfOffsetY - standMetrics.torsoOffsetY) * squashY + smoothRaise * 0.22;
-        const localRight = -bodySway * 0.085 - Math.sin(bodySway) * armReach;
+        const localRight = -bodySway * 0.22 - Math.sin(bodySway) * armReach;
         const localFwd = Math.sin(pitchLean) * (armReach * 0.65);
-        const chantNod =
-          Math.sin(tSec * 4.6 * fq + ph) * 0.14 * smoothRaise;
+        const chantNod = Math.sin(tSec * 4.6 * fq + ph) * 0.14 * smoothRaise;
 
-        crowdDummy.position.set(
+        writeYXZInstanceMatrix(
+          scarfArr,
+          scarfOff,
           bx + cosR * localRight + sinR * localFwd,
           by + standMetrics.torsoOffsetY + hJitter + hop + Math.cos(bodySway) * armReach,
-          bz - sinR * localRight + cosR * localFwd
-        );
-        crowdDummy.rotation.set(
+          bz - sinR * localRight + cosR * localFwd,
           pitchLean * 0.5 + chantNod,
-          rot,
-          bodySway * 0.75 + scarfTilt * (0.65 + smoothRaise * 0.65)
-        );
-        // Stretch open horizontally as the spectator lifts the scarf taut between both hands
-        crowdDummy.scale.set(
+          cosR,
+          sinR,
+          bodySway * 0.75 + scarfTilt * (0.65 + smoothRaise * 0.65),
           0.45 + smoothRaise * 0.65,
           0.55 + smoothRaise * 0.55,
           0.8 + smoothRaise * 0.25
         );
       }
-      crowdDummy.updateMatrix();
-      scarfMesh.setMatrixAt(sGlobal, crowdDummy.matrix);
     }
 
     fanTorsoMesh.instanceMatrix.needsUpdate = true;
@@ -10524,6 +10857,34 @@ export function buildStadiumWebGLScene(
   let baseSunIntensity = 1.42;
   let baseAmbientIntensity = 0.68;
 
+  // Pre-allocated scratch structs & dirty-state caches for zero-GC atmosphere ticks
+  const atmHomeChantScratch: UltraChantPhaseState = {
+    routine: 'bounce',
+    bounceWeight: 1,
+    swayWeight: 0,
+    scarfWeight: 0,
+    callResponseWeight: 0,
+    drumBeatPulse: 0,
+    drumPhase: 0,
+  };
+  const atmAwayChantScratch: UltraChantPhaseState = {
+    routine: 'bounce',
+    bounceWeight: 1,
+    swayWeight: 0,
+    scarfWeight: 0,
+    callResponseWeight: 0,
+    drumBeatPulse: 0,
+    drumPhase: 0,
+  };
+  const pyroEnvScratch = { flareIntensity: 0, smokeIntensity: 0 };
+  const emitterSmokeCache = new Float32Array(Math.max(1, pyroEmitters.length));
+  let lastTallyPulseOn: boolean | null = null;
+  let lastPitchWeatherState = '';
+  let lastLampHex = '';
+  let lastLampIntensityStrobe = false;
+
+  const totalHomeFlagSlots = flags.reduce((acc, fl) => acc + (fl.section === 'home' ? 1 : 0), 0);
+
   const animateAtmosphereFrame = (
     tSec: number,
     dt: number,
@@ -10536,6 +10897,7 @@ export function buildStadiumWebGLScene(
       goalSide?: GoalCelebrationSide;
       occPct: number;
       stadiumPolicy: string;
+      fanCultureInvestment?: FanCultureInvestmentLevel;
       allowPyro?: boolean;
       isDerby?: boolean;
       ballX?: number;
@@ -10545,6 +10907,7 @@ export function buildStadiumWebGLScene(
       nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null;
     }
   ) => {
+    const cultureProfile = getFanCultureInvestmentProfile(opts.fanCultureInvestment);
     const isCommercialLightShow = isCommercializedGoalLightShowAllowed(
       config.club.tier,
       currentWorldCupActive
@@ -10577,6 +10940,27 @@ export function buildStadiumWebGLScene(
         ? 'home'
         : opts.goalSide
       : null;
+
+    // Interior staircase & aisle walkers: scale smoothly by league, tier, capacity, live attendance & fan culture investment
+    const baseActiveStairWalkers = computeActiveStairWalkerCount({
+      maxWalkers: stairWalkersRig.maxWalkers,
+      occPct: opts.occPct,
+      emptyBowl: opts.emptyBowl,
+      isMatchdayActive: opts.isMatchdayActive && !isNonMatchday,
+      isLive: opts.isLive,
+      isGoal: opts.isGoal,
+      isDerby: opts.isDerby,
+      isStadiumBan,
+      isUltraStrike,
+    });
+    const activeStairWalkers =
+      baseActiveStairWalkers > 0
+        ? Math.min(
+            stairWalkersRig.maxWalkers,
+            Math.max(1, Math.round(baseActiveStairWalkers * cultureProfile.stairWalkerMult))
+          )
+        : 0;
+    stairWalkersRig.animateWalkers(tSec, activeStairWalkers, opts.isGoal, effectiveGoalSide);
     const isHomeGoal = effectiveGoalSide === 'home';
     const isAwayGoal = effectiveGoalSide === 'away';
     const isUltrasPolicy = !isNonMatchday && opts.stadiumPolicy === 'ultras' && !isUltraStrike && !isStadiumBan;
@@ -10586,7 +10970,7 @@ export function buildStadiumWebGLScene(
       !isStadiumBan &&
       opts.isMatchdayActive &&
       (opts.occPct > 15 || isUltrasPolicy || isWC || isLegendMode);
-    const isUltras = isUltrasPolicy || isWC;
+    const isUltras = isUltrasPolicy || isWC || cultureProfile.level === 'fortress';
     const countryAllowsPyro = opts.allowPyro !== false;
     const pyroEnabled =
       showCrowdFx &&
@@ -10594,8 +10978,15 @@ export function buildStadiumWebGLScene(
       pyroEmitters.length > 0 &&
       (opts.isDerby || opts.isGoal || opts.isLive || isUltras || opts.occPct >= 55);
 
-    // 0. Ultras First Two-Stick Banners ("Doppelhalter") & Capo Bass Drums synchronized to ultra choreography
-    const ultraChant = resolveUltraChantPhase(tSec, opts.isLive, isHomeGoal, 0);
+    // 0. Ultras First Two-Stick Banners ("Doppelhalter") & Capo Bass Drums synchronized to continuous ultra phase
+    const ultraChant = resolveUltraChantPhase(
+      tSec,
+      opts.isLive,
+      isHomeGoal,
+      0,
+      atmHomeChantScratch,
+      crowdMotionPrimed ? integratedHomeDrumPhase : undefined
+    );
     const blueprintBackFlags = (policyGroups.ultras.userData as Record<string, unknown>)
       .blueprintBackFlags as THREE.Group | undefined;
     if (blueprintBackFlags) {
@@ -10606,8 +10997,8 @@ export function buildStadiumWebGLScene(
       | ((t: number, amp: number, drumPhase?: number, swayWeight?: number) => void)
       | undefined;
     if (isUltrasPolicy && animateTwoStickBanners) {
-      // Home curva banners surge only on home goals and fall still when conceding an away goal
-      const bounceAmp = showCrowdFx
+      // Home curva banners smoothly swell on home goals and settle gently when conceding an away goal
+      const targetBounceAmp = showCrowdFx
         ? isHomeGoal
           ? 0.45
           : isAwayGoal
@@ -10616,9 +11007,10 @@ export function buildStadiumWebGLScene(
           ? 0.28
           : 0.16
         : 0.06;
+      smoothHomeBannerAmp += (targetBounceAmp - smoothHomeBannerAmp) * (1 - Math.exp(-Math.max(0.001, dt) * 7.0));
       animateTwoStickBanners(
         tSec,
-        bounceAmp,
+        smoothHomeBannerAmp,
         ultraChant.drumPhase,
         isAwayGoal ? 0 : ultraChant.swayWeight
       );
@@ -10637,7 +11029,14 @@ export function buildStadiumWebGLScene(
     const effectiveAwayTurnout = currentWorldCupFinal
       ? 1.0
       : currentAwayEndFill * currentAwayCurvaProfile.turnoutScale;
-    const awayChant = resolveUltraChantPhase(tSec * 0.94 + 1.3, opts.isLive, isAwayGoal, 0);
+    const awayChant = resolveUltraChantPhase(
+      tSec * 0.94 + 1.3,
+      opts.isLive,
+      isAwayGoal,
+      0,
+      atmAwayChantScratch,
+      crowdMotionPrimed ? integratedAwayDrumPhase + 1.3 : undefined
+    );
     const awayDrumVisible =
       showCrowdFx &&
       !isWC &&
@@ -10732,12 +11131,34 @@ export function buildStadiumWebGLScene(
     const allowedAwayFlags = isSplitNeutral
       ? 99
       : Math.min(currentAwayCurvaProfile.maxAwayFlags, awayFlagTurnoutCap);
+    const allowedHomeFlags =
+      isSplitNeutral || isLegendMode
+        ? totalHomeFlagSlots
+        : Math.max(
+            1,
+            Math.min(
+              totalHomeFlagSlots,
+              Math.round(totalHomeFlagSlots * Math.min(1, cultureProfile.flagCountMult))
+            )
+          );
+    const allowedSidelineFlags =
+      isSplitNeutral || isLegendMode ? 99 : cultureProfile.sidelineFlagCount;
     let awayFlagSeen = 0;
+    let homeFlagSeen = 0;
+    let sidelineFlagSeen = 0;
     for (let f = 0; f < flags.length; f++) {
       const fl = flags[f];
       let visible = showCrowdFx;
       if (visible && isUltraStrike && fl.section === 'home') {
         visible = false;
+      }
+      if (visible && fl.section === 'home') {
+        homeFlagSeen += 1;
+        if (homeFlagSeen > allowedHomeFlags) visible = false;
+      }
+      if (visible && fl.section === 'sideline') {
+        sidelineFlagSeen += 1;
+        if (sidelineFlagSeen > allowedSidelineFlags) visible = false;
       }
       if (visible && fl.section === 'away') {
         awayFlagSeen += 1;
@@ -10748,8 +11169,15 @@ export function buildStadiumWebGLScene(
       const flagIsAway = fl.section === 'away';
       const flagCelebrating = (isHomeGoal && !flagIsAway) || (isAwayGoal && flagIsAway);
       const flagConceding = (isHomeGoal && flagIsAway) || (isAwayGoal && !flagIsAway);
-      // Subtle Home Curva club-logo flag presence boost under Ultras First or Legend Testimonial;
-      // Away flags scale equally on Neutral Finals, or with Away Curva size tier in league ties
+      // Scale home/sideline flags subtly with Fan Culture Investment (Minimal smaller, Fortress towering)
+      const cultureFlagScale =
+        cultureProfile.level === 'fortress'
+          ? 1.14
+          : cultureProfile.level === 'passionate'
+          ? 1.07
+          : cultureProfile.level === 'minimal'
+          ? 0.86
+          : 1.0;
       const flagScale = flagIsAway
         ? currentWorldCupFinal
           ? 1.08
@@ -10758,9 +11186,7 @@ export function buildStadiumWebGLScene(
           : currentAwayCurvaProfile.sizeTier === 'medium'
           ? 0.96
           : 0.84
-        : (isUltrasPolicy || isLegendMode) && fl.section === 'home'
-        ? 1.12
-        : 1.0;
+        : ((isUltrasPolicy || isLegendMode) && fl.section === 'home' ? 1.12 : 1.0) * cultureFlagScale;
       fl.group.scale.setScalar(flagScale);
       const swaySpeed = flagCelebrating
         ? 6.6
@@ -10800,179 +11226,215 @@ export function buildStadiumWebGLScene(
     }
 
     // 2. Intermittent On-and-Off Glowing Pyro Flares + Rising 3D Smoke Plumes
-    // (Side-aware & culture-aware: away pyro only fires when the away culture/tier permits it!)
-    const awayPyroAllowed =
-      isWC ||
-      (currentAwayCurvaProfile.maxAwayPyro > 0 &&
-        (isAwayGoal || (!isHomeGoal && effectiveAwayTurnout >= 0.46)));
-    for (let i = 0; i < pyroEmitters.length; i++) {
-      const em = pyroEmitters[i];
-      const emCelebrating = (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway);
-      const emStunned = (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway);
-      const awayOrdinalBlocked =
-        em.isAway &&
-        !isWC &&
-        typeof em.awayPyroOrdinal === 'number' &&
-        em.awayPyroOrdinal >= currentAwayCurvaProfile.maxAwayPyro;
-      const env = computePyroBurstEnvelope(tSec, emCelebrating, isUltras, (em.phase % 1.2) * 0.65);
-      if (
-        !pyroEnabled ||
-        emStunned ||
-        awayOrdinalBlocked ||
-        env.flareIntensity <= 0.02 ||
-        (isUltraStrike && !em.isAway) ||
-        (em.isAway && !awayPyroAllowed) ||
-        (em.isUltrasOnly && !isUltras)
-      ) {
-        dummy.scale.set(0, 0, 0);
+    // Skip dead matrix loops & GPU uploads completely when pyro is disabled (e.g. empty bowl / calm)
+    if (!pyroEnabled) {
+      pyroFlareMesh.visible = false;
+      smokeMesh.visible = false;
+    } else {
+      const awayPyroAllowed =
+        isWC ||
+        (currentAwayCurvaProfile.maxAwayPyro > 0 &&
+          (isAwayGoal || (!isHomeGoal && effectiveAwayTurnout >= 0.46)));
+      let anyFlareActive = false;
+      let anySmokeActive = false;
+      for (let i = 0; i < pyroEmitters.length; i++) {
+        const em = pyroEmitters[i];
+        const emCelebrating = (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway);
+        const emStunned = (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway);
+        const awayOrdinalBlocked =
+          em.isAway &&
+          !isWC &&
+          typeof em.awayPyroOrdinal === 'number' &&
+          em.awayPyroOrdinal >= currentAwayCurvaProfile.maxAwayPyro;
+        const emitterBlocked =
+          emStunned ||
+          awayOrdinalBlocked ||
+          (isUltraStrike && !em.isAway) ||
+          (em.isAway && !awayPyroAllowed) ||
+          (em.isUltrasOnly && !isUltras);
+        if (emitterBlocked) {
+          emitterSmokeCache[i] = 0;
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          pyroFlareMesh.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const env = computePyroBurstEnvelope(
+          tSec,
+          emCelebrating,
+          isUltras,
+          (em.phase % 1.2) * 0.65,
+          pyroEnvScratch
+        );
+        emitterSmokeCache[i] = env.smokeIntensity;
+        if (env.smokeIntensity > 0.02) anySmokeActive = true;
+        if (env.flareIntensity <= 0.02) {
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          pyroFlareMesh.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        anyFlareActive = true;
+        const pulse =
+          (0.78 +
+            Math.sin(tSec * 15 + em.phase) * 0.3 +
+            (emCelebrating || isUltras ? 0.38 : 0)) *
+          env.flareIntensity;
+        dummy.position.set(em.x, em.y + 0.36, em.z);
+        dummy.rotation.set(0, tSec * 3.4, 0);
+        dummy.scale.set(pulse, pulse, pulse);
         dummy.updateMatrix();
         pyroFlareMesh.setMatrixAt(i, dummy.matrix);
-        continue;
+        pyroFlareMesh.setColorAt(i, em.color);
       }
-      const pulse =
-        (0.78 +
-          Math.sin(tSec * 15 + em.phase) * 0.3 +
-          (emCelebrating || isUltras ? 0.38 : 0)) *
-        env.flareIntensity;
-      dummy.position.set(em.x, em.y + 0.36, em.z);
-      dummy.rotation.set(0, tSec * 3.4, 0);
-      dummy.scale.set(pulse, pulse, pulse);
-      dummy.updateMatrix();
-      pyroFlareMesh.setMatrixAt(i, dummy.matrix);
-      pyroFlareMesh.setColorAt(i, em.color);
-    }
-    pyroFlareMesh.instanceMatrix.needsUpdate = true;
-    if (pyroFlareMesh.instanceColor) pyroFlareMesh.instanceColor.needsUpdate = true;
-
-    for (let i = 0; i < SMOKE_COUNT; i++) {
-      const em = pyroEmitters.length > 0 ? pyroEmitters[i % pyroEmitters.length] : null;
-      const emCelebrating = em ? (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway) : false;
-      const emStunned = em ? (isHomeGoal && em.isAway) || (isAwayGoal && !em.isAway) : false;
-      const awayOrdinalBlocked =
-        em != null &&
-        em.isAway &&
-        !isWC &&
-        typeof em.awayPyroOrdinal === 'number' &&
-        em.awayPyroOrdinal >= currentAwayCurvaProfile.maxAwayPyro;
-      const env = em
-        ? computePyroBurstEnvelope(tSec, emCelebrating, isUltras, (em.phase % 1.2) * 0.65)
-        : { flareIntensity: 0, smokeIntensity: 0 };
-      if (
-        !pyroEnabled ||
-        !em ||
-        emStunned ||
-        awayOrdinalBlocked ||
-        env.smokeIntensity <= 0.02 ||
-        (isUltraStrike && !em.isAway) ||
-        (em.isAway && !awayPyroAllowed) ||
-        (em.isUltrasOnly && !isUltras)
-      ) {
-        dummy.scale.set(0, 0, 0);
-        dummy.updateMatrix();
-        smokeMesh.setMatrixAt(i, dummy.matrix);
-        continue;
+      pyroFlareMesh.visible = anyFlareActive;
+      if (anyFlareActive) {
+        pyroFlareMesh.instanceMatrix.needsUpdate = true;
+        if (pyroFlareMesh.instanceColor) pyroFlareMesh.instanceColor.needsUpdate = true;
       }
-      const life = ((tSec * (emCelebrating ? 0.48 : isUltras ? 0.36 : 0.3) + (i / SMOKE_COUNT) * 3.7 + em.phase) % 1);
-      const rise = life * (emCelebrating ? 6.8 : isUltras ? 5.4 : 4.5);
-      const driftX = (em.isAway ? -1 : 1) * life * 1.9 + Math.sin(tSec * 1.4 + i) * 0.4;
-      const driftZ = Math.cos(tSec * 1.1 + i * 0.7) * 0.58 * life;
-      const puffScale =
-        Math.sin(life * Math.PI) *
-        (0.66 + life * 1.44) *
-        (emCelebrating ? 1.28 : isUltras ? 1.18 : 0.85) *
-        env.smokeIntensity;
-      dummy.position.set(em.x + driftX, em.y + 0.52 + rise, em.z + driftZ);
-      dummy.rotation.set(life * 2, life * 1.5, i);
-      dummy.scale.set(puffScale, puffScale * 0.85, puffScale);
-      dummy.updateMatrix();
-      smokeMesh.setMatrixAt(i, dummy.matrix);
-      smokeMesh.setColorAt(i, em.color);
-    }
-    smokeMesh.instanceMatrix.needsUpdate = true;
-    if (smokeMesh.instanceColor) smokeMesh.instanceColor.needsUpdate = true;
 
-    // 3. Tumbling Club Confetti Ribbons (Home Curva confetti only celebrates Home goals; Neutral Finals celebrate both sides!)
-    const fullArenaConfetti = isSplitNeutral || isLegendMode;
+      smokeMesh.visible = anySmokeActive;
+      if (anySmokeActive) {
+        const emLen = pyroEmitters.length;
+        for (let i = 0; i < SMOKE_COUNT; i++) {
+          const emIdx = i % emLen;
+          const smokeInt = emitterSmokeCache[emIdx];
+          if (smokeInt <= 0.02) {
+            dummy.scale.set(0, 0, 0);
+            dummy.updateMatrix();
+            smokeMesh.setMatrixAt(i, dummy.matrix);
+            continue;
+          }
+          const em = pyroEmitters[emIdx];
+          const emCelebrating = (isHomeGoal && !em.isAway) || (isAwayGoal && em.isAway);
+          const life =
+            (tSec * (emCelebrating ? 0.48 : isUltras ? 0.36 : 0.3) +
+              (i / SMOKE_COUNT) * 3.7 +
+              em.phase) %
+            1;
+          const rise = life * (emCelebrating ? 6.8 : isUltras ? 5.4 : 4.5);
+          const driftX = (em.isAway ? -1 : 1) * life * 1.9 + Math.sin(tSec * 1.4 + i) * 0.4;
+          const driftZ = Math.cos(tSec * 1.1 + i * 0.7) * 0.58 * life;
+          const puffScale =
+            Math.sin(life * Math.PI) *
+            (0.66 + life * 1.44) *
+            (emCelebrating ? 1.28 : isUltras ? 1.18 : 0.85) *
+            smokeInt;
+          dummy.position.set(em.x + driftX, em.y + 0.52 + rise, em.z + driftZ);
+          dummy.rotation.set(life * 2, life * 1.5, i);
+          dummy.scale.set(puffScale, puffScale * 0.85, puffScale);
+          dummy.updateMatrix();
+          smokeMesh.setMatrixAt(i, dummy.matrix);
+          smokeMesh.setColorAt(i, em.color);
+        }
+        smokeMesh.instanceMatrix.needsUpdate = true;
+        if (smokeMesh.instanceColor) smokeMesh.instanceColor.needsUpdate = true;
+      }
+    }
+
+    // 3. Tumbling Club Confetti Ribbons (scaled cleanly by Fan Culture Investment; skip loop when hidden)
+    const fullArenaConfetti =
+      isSplitNeutral || isLegendMode || (isHomeGoal && cultureProfile.level === 'fortress');
     const homeGoalConfetti = isHomeGoal || (isSplitNeutral && isAwayGoal);
     const showConfetti =
       showCrowdFx &&
       !isUltraStrike &&
       (!isAwayGoal || isSplitNeutral) &&
-      (homeGoalConfetti || isUltras || opts.isLive || fullArenaConfetti);
-    for (let i = 0; i < CONFETTI_COUNT; i++) {
-      if (!showConfetti) {
-        dummy.scale.set(0, 0, 0);
+      (homeGoalConfetti ||
+        (cultureProfile.level !== 'minimal' && (isUltras || opts.isLive || fullArenaConfetti)));
+    confettiMesh.visible = showConfetti;
+    if (showConfetti) {
+      const confettiRate = homeGoalConfetti ? 0.58 : fullArenaConfetti ? 0.42 : 0.28;
+      const activeConfettiCount = Math.max(
+        18,
+        Math.min(
+          CONFETTI_COUNT,
+          Math.round(CONFETTI_COUNT * Math.min(1, homeGoalConfetti ? Math.max(0.55, cultureProfile.confettiIntensity) : cultureProfile.confettiIntensity * 0.72))
+        )
+      );
+      const confettiScale =
+        (homeGoalConfetti
+          ? 1.45
+          : currentWorldCupFinal || isLegendMode
+          ? 1.28
+          : isWC
+          ? 1.15
+          : 0.85) * Math.max(0.7, Math.min(1.32, 0.78 + cultureProfile.confettiIntensity * 0.26));
+      for (let i = 0; i < CONFETTI_COUNT; i++) {
+        if (i >= activeConfettiCount) {
+          dummy.scale.set(0, 0, 0);
+          dummy.updateMatrix();
+          confettiMesh.setMatrixAt(i, dummy.matrix);
+          continue;
+        }
+        const seed = i * 11.7;
+        const fall = (tSec * confettiRate + hashDeterministic(seed)) % 1;
+        const cx = fullArenaConfetti
+          ? (hashDeterministic(seed + 1) - 0.5) * (dims.standInnerX * 2.35)
+          : -(dims.standInnerX + 1.2) +
+            (hashDeterministic(seed + 1) - 0.35) * (homeGoalConfetti ? 12 : 6.5);
+        const cz = fullArenaConfetti
+          ? (hashDeterministic(seed + 2) - 0.5) * (dims.standInnerZ * 2.35)
+          : (hashDeterministic(seed + 2) - 0.5) * dims.straightHalfZ * 2.1;
+        const cy = 1.2 + (1 - fall) * (dims.standHeight + (fullArenaConfetti ? 6.5 : 4.2));
+        dummy.position.set(cx + Math.sin(tSec * 3.2 + i) * 0.65, cy, cz);
+        dummy.rotation.set(tSec * 4 + i, tSec * 3.1 + i * 0.7, tSec * 2.2);
+        dummy.scale.set(confettiScale, confettiScale, confettiScale);
         dummy.updateMatrix();
         confettiMesh.setMatrixAt(i, dummy.matrix);
-        continue;
       }
-      const seed = i * 11.7;
-      const fall = ((tSec * (homeGoalConfetti ? 0.58 : fullArenaConfetti ? 0.42 : 0.28) + hashDeterministic(seed)) % 1);
-      const cx = fullArenaConfetti
-        ? (hashDeterministic(seed + 1) - 0.5) * (dims.standInnerX * 2.35)
-        : -(dims.standInnerX + 1.2) +
-          (hashDeterministic(seed + 1) - 0.35) * (homeGoalConfetti ? 12 : 6.5);
-      const cz = fullArenaConfetti
-        ? (hashDeterministic(seed + 2) - 0.5) * (dims.standInnerZ * 2.35)
-        : (hashDeterministic(seed + 2) - 0.5) * dims.straightHalfZ * 2.1;
-      const cy = 1.2 + (1 - fall) * (dims.standHeight + (fullArenaConfetti ? 6.5 : 4.2));
-      dummy.position.set(cx + Math.sin(tSec * 3.2 + i) * 0.65, cy, cz);
-      dummy.rotation.set(tSec * 4 + i, tSec * 3.1 + i * 0.7, tSec * 2.2);
-      const s = homeGoalConfetti ? 1.45 : currentWorldCupFinal || isLegendMode ? 1.28 : isWC ? 1.15 : 0.85;
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      confettiMesh.setMatrixAt(i, dummy.matrix);
+      confettiMesh.instanceMatrix.needsUpdate = true;
     }
-    confettiMesh.instanceMatrix.needsUpdate = true;
 
-    // 4. Camera Flashes across stands (side-aware during goals: celebrating end flashes, conceding side dims)
-    for (let i = 0; i < FLASH_COUNT; i++) {
-      const sp = flashSpots[i];
-      if (!showCrowdFx) {
-        dummy.scale.set(0, 0, 0);
+    // 4. Camera Flashes across stands (skip loop & GPU upload completely when crowd FX are hidden)
+    flashMesh.visible = showCrowdFx;
+    if (showCrowdFx) {
+      for (let i = 0; i < FLASH_COUNT; i++) {
+        const sp = flashSpots[i];
+        const flashIsAway = isSplitNeutral ? sp.x > 0 : sp.x > dims.standInnerX * 0.82;
+        const flashCelebrating = (isHomeGoal && !flashIsAway) || (isAwayGoal && flashIsAway);
+        const flashConceding = (isHomeGoal && flashIsAway) || (isAwayGoal && !flashIsAway);
+        const v = Math.sin(tSec * sp.speed + sp.phase);
+        const threshold = flashCelebrating
+          ? 0.68
+          : flashConceding
+          ? 0.97
+          : isWC || isLegendMode
+          ? 0.76
+          : !opts.isDaytime
+          ? 0.84
+          : 0.92;
+        const active = v > threshold;
+        const s = active
+          ? ((v - threshold) / (1 - threshold)) *
+            (flashCelebrating
+              ? 1.55
+              : flashConceding
+              ? 0.45
+              : isWC || isLegendMode
+              ? 1.4
+              : !opts.isDaytime
+              ? 1.25
+              : 0.9)
+          : 0;
+        dummy.position.set(sp.x, sp.y, sp.z);
+        dummy.rotation.set(0, tSec * 4, 0);
+        dummy.scale.set(s, s, s);
         dummy.updateMatrix();
         flashMesh.setMatrixAt(i, dummy.matrix);
-        continue;
       }
-      const flashIsAway = isSplitNeutral ? sp.x > 0 : sp.x > dims.standInnerX * 0.82;
-      const flashCelebrating = (isHomeGoal && !flashIsAway) || (isAwayGoal && flashIsAway);
-      const flashConceding = (isHomeGoal && flashIsAway) || (isAwayGoal && !flashIsAway);
-      const v = Math.sin(tSec * sp.speed + sp.phase);
-      const threshold = flashCelebrating
-        ? 0.68
-        : flashConceding
-        ? 0.97
-        : isWC || isLegendMode
-        ? 0.76
-        : !opts.isDaytime
-        ? 0.84
-        : 0.92;
-      const active = v > threshold;
-      const s = active
-        ? ((v - threshold) / (1 - threshold)) *
-          (flashCelebrating
-            ? 1.55
-            : flashConceding
-            ? 0.45
-            : isWC || isLegendMode
-            ? 1.4
-            : !opts.isDaytime
-            ? 1.25
-            : 0.9)
-        : 0;
-      dummy.position.set(sp.x, sp.y, sp.z);
-      dummy.rotation.set(0, tSec * 4, 0);
-      dummy.scale.set(s, s, s);
-      dummy.updateMatrix();
-      flashMesh.setMatrixAt(i, dummy.matrix);
+      flashMesh.instanceMatrix.needsUpdate = true;
     }
-    flashMesh.instanceMatrix.needsUpdate = true;
 
     // 5. Tier 1 Broadcast Motion (Overhead 4-Cable Spidercam, Goal-End Jib Cranes & Uplink Tally Pulse)
     if (tallyLedMats.length > 0) {
       const pulseOn = Math.sin(tSec * (opts.isLive ? 7.5 : 3.2)) > -0.2;
-      for (let i = 0; i < tallyLedMats.length; i++) {
-        tallyLedMats[i].color.set(pulseOn ? '#EF4444' : '#7F1D1D');
+      if (pulseOn !== lastTallyPulseOn) {
+        lastTallyPulseOn = pulseOn;
+        const tallyHex = pulseOn ? '#EF4444' : '#7F1D1D';
+        for (let i = 0; i < tallyLedMats.length; i++) {
+          tallyLedMats[i].color.set(tallyHex);
+        }
       }
     }
     if (spidercamPod && spidercamCableGeo && spidercamAnchors.length === 4) {
@@ -11046,20 +11508,24 @@ export function buildStadiumWebGLScene(
       attr.needsUpdate = true;
     }
 
-    // Wet-turf sheen in rain / subtle frost highlight in snow
-    if (isRain) {
-      pitchWeatherSheen.visible = true;
-      pitchWeatherSheenMat.color.set(opts.isDaytime ? '#BAE6FD' : '#93C5FD');
-      pitchWeatherSheenMat.opacity = opts.isDaytime ? 0.09 : 0.13;
-      pitchMat.color.set('#DCEAE6');
-    } else if (isSnow) {
-      pitchWeatherSheen.visible = true;
-      pitchWeatherSheenMat.color.set('#F8FAFC');
-      pitchWeatherSheenMat.opacity = 0.15;
-      pitchMat.color.set('#EBF4FA');
-    } else {
-      pitchWeatherSheen.visible = false;
-      pitchMat.color.set('#FFFFFF');
+    // Wet-turf sheen in rain / subtle frost highlight in snow (only mutate material colors on state transition)
+    const pitchWeatherKey = isRain ? (opts.isDaytime ? 'rain-d' : 'rain-n') : isSnow ? 'snow' : 'clear';
+    if (pitchWeatherKey !== lastPitchWeatherState) {
+      lastPitchWeatherState = pitchWeatherKey;
+      if (isRain) {
+        pitchWeatherSheen.visible = true;
+        pitchWeatherSheenMat.color.set(opts.isDaytime ? '#BAE6FD' : '#93C5FD');
+        pitchWeatherSheenMat.opacity = opts.isDaytime ? 0.09 : 0.13;
+        pitchMat.color.set('#DCEAE6');
+      } else if (isSnow) {
+        pitchWeatherSheen.visible = true;
+        pitchWeatherSheenMat.color.set('#F8FAFC');
+        pitchWeatherSheenMat.opacity = 0.15;
+        pitchMat.color.set('#EBF4FA');
+      } else {
+        pitchWeatherSheen.visible = false;
+        pitchMat.color.set('#FFFFFF');
+      }
     }
 
     // Volumetric floodlight beams at night / haze / derby (home-stadium goal light-show triggers on Home goals, or any goal in neutral-venue World Cup)
@@ -11075,18 +11541,29 @@ export function buildStadiumWebGLScene(
 
     // 7. Commercialized Goal-Moment Floodlight Flicker / Strobe (strictly Tier 1-2 & World Cup only)
     if (goalLightShowActive) {
+      lastLampIntensityStrobe = true;
       const flash = 0.5 + 0.5 * Math.sin(tSec * 16);
       sunLight.intensity = baseSunIntensity + flash * 0.34;
       ambientLight.intensity = baseAmbientIntensity + flash * 0.14;
-      for (let i = 0; i < floodlightGlowMaterials.length; i++) {
-        floodlightGlowMaterials[i].color.set(flash > 0.55 ? '#FFFFFF' : '#FEF08A');
+      const lampHex = flash > 0.55 ? '#FFFFFF' : '#FEF08A';
+      if (lampHex !== lastLampHex) {
+        lastLampHex = lampHex;
+        for (let i = 0; i < floodlightGlowMaterials.length; i++) {
+          floodlightGlowMaterials[i].color.set(lampHex);
+        }
       }
     } else {
-      sunLight.intensity = baseSunIntensity;
-      ambientLight.intensity = baseAmbientIntensity;
+      if (lastLampIntensityStrobe) {
+        lastLampIntensityStrobe = false;
+        sunLight.intensity = baseSunIntensity;
+        ambientLight.intensity = baseAmbientIntensity;
+      }
       const steadyLampHex = opts.isDaytime ? '#E2E8F0' : '#FEF08A';
-      for (let i = 0; i < floodlightGlowMaterials.length; i++) {
-        floodlightGlowMaterials[i].color.set(steadyLampHex);
+      if (steadyLampHex !== lastLampHex) {
+        lastLampHex = steadyLampHex;
+        for (let i = 0; i < floodlightGlowMaterials.length; i++) {
+          floodlightGlowMaterials[i].color.set(steadyLampHex);
+        }
       }
     }
   };
@@ -11717,6 +12194,7 @@ export function buildStadiumWebGLScene(
     // 4. Instanced stadium bowl seating colors (in-place buffer update, < 0.3ms)
     applySeatColorsInPlace(pal.seatPrimaryHex, pal.seatSecondaryHex, currentSeatPattern);
     exteriorRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
+    stairWalkersRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
   };
 
   const updateSeatAppearance = (pattern: StadiumSeatPattern, ultrasStanding: boolean) => {
@@ -11757,15 +12235,92 @@ export function buildStadiumWebGLScene(
     }
   };
 
-  const updateAwayTeamColors = (awayHex: string) => {
+  let lastAwayCrestSig = '';
+  let awayCrestPaintEpoch = 0;
+  const scratchAwayCol = new THREE.Color();
+
+  const updateAwayTeamColors = (awayHex: string, awayClub?: CrestClubLike | null) => {
     const resolvedHex = safeHex(awayHex, '#DC2626');
-    const col = new THREE.Color(resolvedHex);
-    for (const m of awayFlagMaterials) {
-      m.color.copy(col);
+    const col = scratchAwayCol.set(resolvedHex);
+
+    const effectiveAwayClub = config.worldCupMode?.active ? null : awayClub ?? null;
+    const awayCrestSig = effectiveAwayClub
+      ? `club|${effectiveAwayClub.id ?? ''}|${effectiveAwayClub.name ?? ''}|${resolvedHex}|${isModActive ? '1' : '0'}`
+      : `plain|${resolvedHex}`;
+
+    if (awayCrestSig !== lastAwayCrestSig) {
+      lastAwayCrestSig = awayCrestSig;
+      awayCrestPaintEpoch += 1;
+      const myEpoch = awayCrestPaintEpoch;
+      const isStaleOrDisposed = () => isSceneDisposed() || myEpoch !== awayCrestPaintEpoch;
+
+      awayCrestMode = 'default';
+      const flagCanvas = awayFlagTex.image as HTMLCanvasElement | undefined;
+      const bannerCanvas = awayBannerTex.image as HTMLCanvasElement | undefined;
+      const twoStickCanvas = awayTwoStickTex.image as HTMLCanvasElement | undefined;
+
+      isUpdatingAwayCrestsSync = true;
+      try {
+        if (flagCanvas) {
+          const m = paintAwayFlagCanvas(
+            flagCanvas,
+            resolvedHex,
+            effectiveAwayClub,
+            isModActive,
+            awayFlagTex,
+            isStaleOrDisposed,
+            handleAwayCrestUpdated
+          );
+          if (m === 'real') awayCrestMode = 'real';
+        }
+        if (bannerCanvas) {
+          const m = paintAwayBannerCanvas(
+            bannerCanvas,
+            resolvedHex,
+            effectiveAwayClub,
+            isModActive,
+            awayBannerTex,
+            isStaleOrDisposed,
+            handleAwayCrestUpdated
+          );
+          if (m === 'real') awayCrestMode = 'real';
+        }
+        if (twoStickCanvas) {
+          const m = paintAwayTwoStickCanvas(
+            twoStickCanvas,
+            resolvedHex,
+            effectiveAwayClub,
+            isModActive,
+            awayTwoStickTex,
+            isStaleOrDisposed,
+            handleAwayCrestUpdated
+          );
+          if (m === 'real') awayCrestMode = 'real';
+        }
+      } finally {
+        isUpdatingAwayCrestsSync = false;
+      }
+      if (!isBuildingScene) {
+        config.onFanCrestTextureUpdated?.('away', awayCrestMode);
+      }
     }
-    for (const m of awayBannerMaterials) {
-      m.color.copy(col);
+
+    // When full-color away club crests are painted directly onto the away canvases, keep the
+    // cloth material white so real & default crests never get color-multiplied by awayHex!
+    if (effectiveAwayClub) {
+      sharedAwayFlagMat.color.set('#FFFFFF');
+      sharedAwayBannerMat.color.set('#FFFFFF');
+      sharedAwayTwoStickMat.color.set('#FFFFFF');
+      awayDrumShellMat.color.copy(col);
+    } else {
+      for (const m of awayFlagMaterials) {
+        m.color.copy(col);
+      }
+      for (const m of awayBannerMaterials) {
+        m.color.copy(col);
+      }
     }
+
     for (const em of pyroEmitters) {
       if (em.isAway) em.color.copy(col);
     }
@@ -11781,6 +12336,7 @@ export function buildStadiumWebGLScene(
       }
     }
     exteriorRig.updateAwayColor(resolvedHex);
+    stairWalkersRig.updateAwayColor(resolvedHex);
   };
 
   let homeKitCanvas: HTMLCanvasElement | null = null;
@@ -12092,10 +12648,13 @@ export function buildStadiumWebGLScene(
     exteriorAmenityTier: exteriorPlan.tier,
     exteriorAmenityCount: exteriorPlan.amenities.length,
     getActiveExteriorWalkerCount: exteriorRig.getActiveWalkerCount,
+    getActiveStairWalkerCount: stairWalkersRig.getActiveWalkerCount,
     getSecurityDeployment: () => currentSecurityDeployment,
     getAwayCurvaProfile: () => currentAwayCurvaProfile,
+    getFanCrestStatus: () => ({ homeMode: homeCrestMode, awayMode: awayCrestMode }),
     dispose,
   };
 
+  isBuildingScene = false;
   return rig;
 }

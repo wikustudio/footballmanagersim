@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 import {
   buildStadiumSeatLayout,
   computeAwayCurvaProfile,
@@ -21,7 +22,11 @@ import {
   resolveFanGoalReaction,
   resolveLive3DGoalSide,
   resolveUltraChantPhase,
+  writeYXZInstanceMatrix,
+  type InstancedFanMotionSample,
+  type UltraChantPhaseState,
 } from './stadiumWebGLCrowd';
+import { computeStandingFanMetrics } from './stadiumSeatPatternEngine';
 import {
   computeSeatOccupancyProfile,
   computeStadiumArchitecture,
@@ -564,7 +569,7 @@ test('Ultras First fan culture uses shared club-logo flag textures, GPU-instance
   assert.ok(tabsSrc.includes("title: 'Ultras First'"), 'WorkspaceTabs Fan Strategy must label ultras strategy Ultras First');
   assert.ok(modalSrc.includes("labelEn: 'Ultras First'"), 'StadiumModal must label ultras strategy Ultras First');
   assert.ok(builderSrc.includes('createClubFlagTexture'), 'stadiumWebGLBuilder must create shared club-crested flag textures');
-  assert.ok(builderSrc.includes('tryOverlayClubLogoOnCanvas'), 'stadiumWebGLBuilder must support async real club logo overlay on flags/banners');
+  assert.ok(builderSrc.includes('paintClubCrestOnCanvasSlots'), 'stadiumWebGLBuilder must support real and default club logo rendering on flags/banners');
   assert.ok(builderSrc.includes('createTwoStickBannerTexture'), 'stadiumWebGLBuilder must create shared two-stick banner (Doppelhalter) textures');
   assert.ok(builderSrc.includes('ultrasTwoStickPoleMesh'), 'Ultras First must render two-stick banner poles via InstancedMesh');
   assert.ok(builderSrc.includes('ultrasTwoStickClothA'), 'Ultras First must render two-stick banner cloths via InstancedMesh');
@@ -1272,6 +1277,7 @@ test('General seated fan section stays calm at rest, leans on attacking danger, 
     let jumpSum = 0;
     let scarfSum = 0;
     let leanSum = 0;
+    let swaySum = 0;
     let count = 0;
     for (let k = 0; k < 40; k++) {
       const angle = -1.2 + k * 0.06;
@@ -1297,6 +1303,7 @@ test('General seated fan section stays calm at rest, leans on attacking danger, 
         jumpSum += res.jumpY;
         scarfSum += res.scarfLift;
         leanSum += res.pitchLean;
+        swaySum += Math.abs(res.bodySway);
         count++;
       }
     }
@@ -1304,26 +1311,42 @@ test('General seated fan section stays calm at rest, leans on attacking danger, 
       avgJump: jumpSum / count,
       avgScarf: scarfSum / count,
       avgLean: leanSum / count,
+      avgAbsSway: swaySum / count,
     };
   };
 
-  // 1. Pre-match / Idle: general stands are calmly seated while HomeCurva ultras are lively
+  // 1. Pre-match / Idle: general stands visibly bounce & sway in waves while HomeCurva ultras remain livelier
   const idleGeneral = sampleSection(CrowdSection.NorthMain, false, false, 0);
   const idleUltra = sampleSection(CrowdSection.HomeCurva, false, false, 0);
-  assert.ok(idleGeneral.avgJump < 0.025, `Idle general stands must stay calmly seated (avgJump=${idleGeneral.avgJump.toFixed(4)})`);
-  assert.ok(idleGeneral.avgScarf < 0.08, `Idle general stands should keep scarves mostly lowered (avgScarf=${idleGeneral.avgScarf.toFixed(3)})`);
   assert.ok(
-    idleUltra.avgJump > idleGeneral.avgJump * 4.0,
-    `Idle HomeCurva ultras (${idleUltra.avgJump.toFixed(3)}) must be dramatically livelier than seated general stands (${idleGeneral.avgJump.toFixed(3)})`
+    idleGeneral.avgJump > 0.055 && idleGeneral.avgJump < 0.16,
+    `Idle general stands should visibly ripple & bounce (avgJump=${idleGeneral.avgJump.toFixed(4)})`
+  );
+  assert.ok(
+    idleGeneral.avgAbsSway > 0.09,
+    `Idle general stands should have broadcast-visible organic sway (avgAbsSway=${idleGeneral.avgAbsSway.toFixed(4)})`
+  );
+  assert.ok(idleGeneral.avgScarf < 0.12, `Idle general stands should keep scarves mostly lowered (avgScarf=${idleGeneral.avgScarf.toFixed(3)})`);
+  assert.ok(
+    idleUltra.avgJump > idleGeneral.avgJump * 1.45,
+    `Idle HomeCurva ultras (${idleUltra.avgJump.toFixed(3)}) must remain noticeably livelier than general stands (${idleGeneral.avgJump.toFixed(3)})`
   );
 
-  // 2. Live play: general stands stay calmer on average than ultras, and lean forward noticeably on attacking danger
+  // 2. Live play: general stands visibly bounce & ripple in waves, sway strongly, lean on danger, while ultras stay even higher energy
   const liveGeneralCalm = sampleSection(CrowdSection.NorthMain, true, false, 0);
   const liveGeneralDanger = sampleSection(CrowdSection.NorthMain, true, false, 0.95);
   const liveUltra = sampleSection(CrowdSection.HomeCurva, true, false, 0);
   assert.ok(
-    liveUltra.avgJump > liveGeneralCalm.avgJump * 1.45,
-    `Live HomeCurva ultras (${liveUltra.avgJump.toFixed(3)}) must stay noticeably more active than general seated stands (${liveGeneralCalm.avgJump.toFixed(3)})`
+    liveGeneralCalm.avgJump > 0.17,
+    `Live general stands must have unmistakably visible bouncing & wave movement (avgJump=${liveGeneralCalm.avgJump.toFixed(4)})`
+  );
+  assert.ok(
+    liveGeneralCalm.avgAbsSway > 0.12,
+    `Live general stands must sway visibly so main stands never look silent (avgAbsSway=${liveGeneralCalm.avgAbsSway.toFixed(4)})`
+  );
+  assert.ok(
+    liveUltra.avgJump > liveGeneralCalm.avgJump * 1.15,
+    `Live HomeCurva ultras (${liveUltra.avgJump.toFixed(3)}) must stay more active than general seated stands (${liveGeneralCalm.avgJump.toFixed(3)})`
   );
   assert.ok(
     liveGeneralDanger.avgLean > liveGeneralCalm.avgLean + 0.06,
@@ -1333,7 +1356,7 @@ test('General seated fan section stays calm at rest, leans on attacking danger, 
   // 3. Home Goal: general seated stands erupt onto their feet!
   const goalGeneral = sampleSection(CrowdSection.NorthMain, true, true, 1.0);
   assert.ok(
-    goalGeneral.avgJump > liveGeneralCalm.avgJump * 3.0,
+    goalGeneral.avgJump > liveGeneralCalm.avgJump * 2.1,
     `General stands must erupt onto their feet on goals (live=${liveGeneralCalm.avgJump.toFixed(3)}, goal=${goalGeneral.avgJump.toFixed(3)})`
   );
 
@@ -1770,5 +1793,360 @@ test('Neutral Club Finals enforce an exact 50/50 audience split with equal sello
   }
 });
 
+test('Zero-allocation scratch overloads in crowd kinematics and pyro envelope match allocating outputs bit-for-bit', () => {
+  const homeChantOut: UltraChantPhaseState = {
+    routine: 'bounce',
+    bounceWeight: 0,
+    swayWeight: 0,
+    scarfWeight: 0,
+    callResponseWeight: 0,
+    drumBeatPulse: 0,
+    drumPhase: 0,
+  };
+  const awayChantOut: UltraChantPhaseState = {
+    routine: 'bounce',
+    bounceWeight: 0,
+    swayWeight: 0,
+    scarfWeight: 0,
+    callResponseWeight: 0,
+    drumBeatPulse: 0,
+    drumPhase: 0,
+  };
+  const motionOut: InstancedFanMotionSample = {
+    jumpY: 0,
+    scarfLift: 0,
+    scarfTilt: 0,
+    bodySway: 0,
+    pitchLean: 0,
+    squashY: 1,
+    headYaw: 0,
+  };
+  const pyroOut = { flareIntensity: 0, smokeIntensity: 0 };
 
+  const sections = [CrowdSection.HomeCurva, CrowdSection.AwayEnd, CrowdSection.NorthMain];
+  const goalSides: Array<'home' | 'away' | null> = [null, 'home', 'away'];
+
+  for (const t of [0.42, 3.15, 11.8, 22.6]) {
+    for (const isLive of [false, true]) {
+      for (const goalSide of goalSides) {
+        const isGoal = goalSide !== null;
+        const homeCelebrating = goalSide === 'home';
+        const awayCelebrating = goalSide === 'away';
+        const expectedHomeChant = resolveUltraChantPhase(t, isLive, homeCelebrating, 0);
+        const actualHomeChant = resolveUltraChantPhase(t, isLive, homeCelebrating, 0, homeChantOut);
+        assert.strictEqual(actualHomeChant, homeChantOut);
+        assert.deepEqual(actualHomeChant, expectedHomeChant);
+
+        const expectedAwayChant = resolveUltraChantPhase(t * 0.94, isLive, awayCelebrating, 18.0);
+        const actualAwayChant = resolveUltraChantPhase(
+          t * 0.94,
+          isLive,
+          awayCelebrating,
+          18.0,
+          awayChantOut
+        );
+        assert.strictEqual(actualAwayChant, awayChantOut);
+        assert.deepEqual(actualAwayChant, expectedAwayChant);
+
+        for (const section of sections) {
+          const expectedMotion = evaluateInstancedFanWave(
+            0.37,
+            1.91,
+            1.14,
+            section,
+            t,
+            isLive,
+            isGoal,
+            true,
+            0.45,
+            goalSide,
+            section === CrowdSection.AwayEnd,
+            0.35,
+            0.9
+          );
+          const actualMotion = evaluateInstancedFanWave(
+            0.37,
+            1.91,
+            1.14,
+            section,
+            t,
+            isLive,
+            isGoal,
+            true,
+            0.45,
+            goalSide,
+            section === CrowdSection.AwayEnd,
+            0.35,
+            0.9,
+            motionOut,
+            actualHomeChant,
+            actualAwayChant
+          );
+          assert.strictEqual(actualMotion, motionOut);
+          assert.deepEqual(actualMotion, expectedMotion);
+        }
+      }
+    }
+
+    for (const isGoal of [false, true]) {
+      for (const isUltras of [false, true]) {
+        const expectedPyro = computePyroBurstEnvelope(t, isGoal, isUltras, 1.4);
+        const actualPyro = computePyroBurstEnvelope(t, isGoal, isUltras, 1.4, pyroOut);
+        assert.strictEqual(actualPyro, pyroOut);
+        assert.deepEqual(actualPyro, expectedPyro);
+      }
+    }
+  }
+
+  // computeStandingFanMetrics returns frozen cached objects without per-fan heap allocations
+  const standingA = computeStandingFanMetrics(CrowdSection.HomeCurva, true, false);
+  const standingB = computeStandingFanMetrics(CrowdSection.AwayEnd, false, true);
+  const seatedA = computeStandingFanMetrics(CrowdSection.NorthMain, true, false);
+  const seatedB = computeStandingFanMetrics(CrowdSection.AwayEnd, true, false);
+  assert.strictEqual(standingA, standingB);
+  assert.strictEqual(seatedA, seatedB);
+  assert.notStrictEqual(standingA, seatedA);
+});
+
+test('Scarves vs. pure jumping balance: bounce & sway keep most fans scarf-free while scarf_wall lifts dense overhead scarves and goals mix both', () => {
+  const measureScarfShare = (tStart: number, isGoal: boolean, scarfMult: number = 1.0) => {
+    let raised = 0;
+    let total = 0;
+    for (let k = 0; k < 50; k++) {
+      const angle = -0.6 + k * 0.025;
+      const phase = (k * 1.73) % (Math.PI * 2);
+      const freq = 0.72 + ((k * 7) % 13) * 0.06;
+      const rowFrac = (k % 5) / 4;
+      const res = evaluateInstancedFanWave(
+        angle,
+        phase,
+        freq,
+        CrowdSection.HomeCurva,
+        tStart,
+        true,
+        isGoal,
+        true,
+        rowFrac,
+        isGoal ? 'home' : null,
+        false,
+        0,
+        1.0,
+        undefined,
+        undefined,
+        undefined,
+        1.0,
+        scarfMult
+      );
+      if (res.scarfLift > 0.14) raised++;
+      total++;
+    }
+    return raised / total;
+  };
+
+  const bounceShare = measureScarfShare(4.0, false);
+  const swayShare = measureScarfShare(16.0, false);
+  const scarfWallShare = measureScarfShare(28.0, false);
+  const goalShare = measureScarfShare(4.0, true);
+
+  assert.ok(
+    bounceShare <= 0.35,
+    `Bounce routine should be predominantly pure jumping without scarves (got ${(bounceShare * 100).toFixed(0)}%)`
+  );
+  assert.ok(
+    swayShare <= 0.40,
+    `Sway routine should keep majority scarf-free arm-in-arm (got ${(swayShare * 100).toFixed(0)}%)`
+  );
+  assert.ok(
+    scarfWallShare >= 0.85,
+    `Scarf wall routine must raise a dense overhead scarf display (got ${(scarfWallShare * 100).toFixed(0)}%)`
+  );
+  assert.ok(
+    goalShare >= 0.35 && goalShare <= 0.72,
+    `Goal celebrations should balance raised scarves and pure wild jumping without scarves (got ${(goalShare * 100).toFixed(0)}%)`
+  );
+});
+
+test('Main stands erupt strongly on goals and scale energy & scarves cleanly with Fan Culture Investment (minimal vs fortress)', () => {
+  const sampleMain = (isGoal: boolean, mainEnergy: number, scarfMult: number) => {
+    let jumpSum = 0;
+    let scarfRaised = 0;
+    let count = 0;
+    for (let k = 0; k < 40; k++) {
+      const angle = -1.2 + k * 0.06;
+      const phase = (k * 1.91) % (Math.PI * 2);
+      const freq = 0.75 + ((k * 5) % 11) * 0.06;
+      const rowFrac = (k % 5) / 4;
+      for (let s = 0; s < 12; s++) {
+        const t = 2.0 + s * 0.2;
+        const res = evaluateInstancedFanWave(
+          angle,
+          phase,
+          freq,
+          CrowdSection.NorthMain,
+          t,
+          true,
+          isGoal,
+          false,
+          rowFrac,
+          isGoal ? 'home' : null,
+          false,
+          0.3,
+          1.0,
+          undefined,
+          undefined,
+          undefined,
+          mainEnergy,
+          scarfMult
+        );
+        jumpSum += res.jumpY;
+        if (res.scarfLift > 0.14) scarfRaised++;
+        count++;
+      }
+    }
+    return { avgJump: jumpSum / count, scarfShare: scarfRaised / count };
+  };
+
+  const minimalLive = sampleMain(false, 0.62, 0.45);
+  const standardLive = sampleMain(false, 1.0, 1.0);
+  const fortressLive = sampleMain(false, 1.62, 1.44);
+  const standardGoal = sampleMain(true, 1.0, 1.0);
+
+  assert.ok(
+    standardGoal.avgJump >= 0.36,
+    `Main stand goal eruption must be unmistakable at broadcast scale (got avgJump=${standardGoal.avgJump.toFixed(3)})`
+  );
+  assert.ok(
+    minimalLive.avgJump < standardLive.avgJump && standardLive.avgJump < fortressLive.avgJump,
+    `Main stand live energy must scale Minimal (${minimalLive.avgJump.toFixed(3)}) < Standard (${standardLive.avgJump.toFixed(3)}) < Fortress (${fortressLive.avgJump.toFixed(3)})`
+  );
+  assert.ok(
+    minimalLive.scarfShare < fortressLive.scarfShare,
+    `Fortress investment (${(fortressLive.scarfShare * 100).toFixed(0)}%) must lift more main-stand scarves than Minimal (${(minimalLive.scarfShare * 100).toFixed(0)}%)`
+  );
+});
+
+test('Crowd jumping uses C1-smooth elastic bounce arcs, coherent spatial wave ripples on main stands, and squash-and-stretch', () => {
+  // 1. C1-smooth takeoff, realistic athletic jump height ceiling, & expressive squash-and-stretch
+  let minSquash = 2;
+  let maxSquash = 0;
+  let maxJump = 0;
+  let maxTakeoffDelta = 0;
+  let prevJump = 0;
+  for (let i = 0; i <= 120; i++) {
+    const t = 2.0 + i * 0.008; // 125 Hz fine sampling
+    const s = evaluateInstancedFanWave(
+      0.1,
+      0.4,
+      1.0,
+      CrowdSection.HomeCurva,
+      t,
+      true,
+      false,
+      true,
+      0.35
+    );
+    minSquash = Math.min(minSquash, s.squashY);
+    maxSquash = Math.max(maxSquash, s.squashY);
+    maxJump = Math.max(maxJump, s.jumpY);
+    if (i > 0 && prevJump === 0 && s.jumpY > 0) {
+      maxTakeoffDelta = Math.max(maxTakeoffDelta, s.jumpY - prevJump);
+    }
+    prevJump = s.jumpY;
+  }
+  assert.ok(
+    minSquash < 0.94 && maxSquash > 1.08,
+    `Bounce should exhibit expressive knee-load squash (${minSquash.toFixed(3)}) and apex stretch (${maxSquash.toFixed(3)})`
+  );
+  assert.ok(
+    maxJump >= 0.45 && maxJump <= 1.15,
+    `Live HomeCurva peak jump must be broadcast-readable yet grounded & athletic (got ${maxJump.toFixed(3)})`
+  );
+  assert.ok(
+    maxTakeoffDelta < 0.025,
+    `C1-smooth takeoff must launch smoothly from grounded contact without an instantaneous snap (got ${maxTakeoffDelta.toFixed(4)})`
+  );
+
+  // 2. Neighboring seats in NorthMain move with coherent wave fluidity (positive correlation)
+  let sumA = 0;
+  let sumB = 0;
+  const samplesA: number[] = [];
+  const samplesB: number[] = [];
+  for (let i = 0; i < 60; i++) {
+    const t = 1.5 + i * 0.05;
+    const a = evaluateInstancedFanWave(0.10, 0.5, 1.0, CrowdSection.NorthMain, t, true, false, false, 0.4).jumpY;
+    const b = evaluateInstancedFanWave(0.16, 0.8, 1.05, CrowdSection.NorthMain, t, true, false, false, 0.4).jumpY;
+    samplesA.push(a);
+    samplesB.push(b);
+    sumA += a;
+    sumB += b;
+  }
+  const meanA = sumA / samplesA.length;
+  const meanB = sumB / samplesB.length;
+  let cov = 0;
+  let varA = 0;
+  let varB = 0;
+  for (let i = 0; i < samplesA.length; i++) {
+    const da = samplesA[i] - meanA;
+    const db = samplesB[i] - meanB;
+    cov += da * db;
+    varA += da * da;
+    varB += db * db;
+  }
+  const corr = cov / Math.sqrt(Math.max(1e-9, varA * varB));
+  assert.ok(
+    corr > 0.65,
+    `Adjacent main-stand seats should flow in coherent liquid waves rather than uncorrelated jitter (corr=${corr.toFixed(3)})`
+  );
+});
+
+test('writeYXZInstanceMatrix matches THREE.Object3D YXZ matrices exactly and overrideDrumPhase keeps goal transitions phase-continuous', () => {
+  const dummy = new THREE.Object3D();
+  dummy.rotation.order = 'YXZ';
+  const buf = new Float32Array(32);
+
+  const cases = [
+    { px: 12.5, py: 4.2, pz: -18.7, rx: 0.14, ry: 1.23, rz: -0.21, sx: 1.08, sy: 0.94, sz: 1.0 },
+    { px: -22.1, py: 8.6, pz: 9.4, rx: -0.09, ry: -2.41, rz: 0.32, sx: 0.85, sy: 1.24, sz: 0.95 },
+    { px: 0, py: 0.5, pz: 15.0, rx: 0.28, ry: Math.PI, rz: 0.18, sx: 1.1, sy: 1.05, sz: 1.02 },
+  ];
+  for (const c of cases) {
+    dummy.position.set(c.px, c.py, c.pz);
+    dummy.rotation.set(c.rx, c.ry, c.rz);
+    dummy.scale.set(c.sx, c.sy, c.sz);
+    dummy.updateMatrix();
+    writeYXZInstanceMatrix(
+      buf,
+      16,
+      c.px,
+      c.py,
+      c.pz,
+      c.rx,
+      Math.cos(c.ry),
+      Math.sin(c.ry),
+      c.rz,
+      c.sx,
+      c.sy,
+      c.sz
+    );
+    for (let i = 0; i < 16; i++) {
+      const diff = Math.abs(buf[16 + i] - dummy.matrix.elements[i]);
+      assert.ok(
+        diff < 1e-5,
+        `Matrix element [${i}] mismatch: fast=${buf[16 + i]} vs three=${dummy.matrix.elements[i]}`
+      );
+    }
+  }
+
+  // Integrated drum phase continuity across live -> goal toggle at t=35s (zero phase teleport!)
+  const dt = 1 / 60;
+  let phase = 35 * 2.35 * Math.PI * 2;
+  const before = resolveUltraChantPhase(35.0, true, false, 0, undefined, phase);
+  phase += dt * 2.42 * Math.PI * 2;
+  const after = resolveUltraChantPhase(35.0 + dt, true, true, 0, undefined, phase);
+  const deltaPhase = after.drumPhase - before.drumPhase;
+  assert.ok(
+    deltaPhase > 0 && deltaPhase < 0.35,
+    `Continuous drumPhase must step smoothly on goal trigger (got delta=${deltaPhase.toFixed(4)} rad)`
+  );
+});
 

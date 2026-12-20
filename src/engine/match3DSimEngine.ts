@@ -1624,7 +1624,7 @@ export function stepMatch3DSimulation(
           sim.goalNetRippleSide = sim.ball.flightToX > 0 ? 1 : -1;
           sim.goalNetRippleTimer = 1.1;
           sim.celebrationSide = sim.possessionSide;
-          sim.celebrationTimer = isLive ? 1.45 : 2.1;
+          sim.celebrationTimer = isLive ? 2.65 : 2.8;
           sim.actionKind = 'goal_celebration';
           sim.setPieceMode = 'none';
           sim.pendingGoalShot = false;

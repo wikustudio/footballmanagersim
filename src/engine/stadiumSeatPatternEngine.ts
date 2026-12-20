@@ -344,29 +344,32 @@ export interface StandingFanTransformAdjust {
   hopMultiplier: number;
 }
 
+const STANDING_FAN_METRICS: Readonly<StandingFanTransformAdjust> = Object.freeze({
+  isStanding: true,
+  torsoOffsetY: FAN_3D_METRICS.torsoOffsetY + ULTRAS_STANDING_METRICS.torsoOffsetDeltaY,
+  headOffsetY: FAN_3D_METRICS.headOffsetY + ULTRAS_STANDING_METRICS.headOffsetDeltaY,
+  scarfOffsetY: FAN_3D_METRICS.scarfOffsetY + ULTRAS_STANDING_METRICS.scarfOffsetDeltaY,
+  torsoScaleX: ULTRAS_STANDING_METRICS.torsoScaleX,
+  torsoScaleY: ULTRAS_STANDING_METRICS.torsoScaleY,
+  hopMultiplier: ULTRAS_STANDING_METRICS.hopMultiplier,
+});
+
+const SEATED_FAN_METRICS: Readonly<StandingFanTransformAdjust> = Object.freeze({
+  isStanding: false,
+  torsoOffsetY: FAN_3D_METRICS.torsoOffsetY,
+  headOffsetY: FAN_3D_METRICS.headOffsetY,
+  scarfOffsetY: FAN_3D_METRICS.scarfOffsetY,
+  torsoScaleX: 1,
+  torsoScaleY: 1,
+  hopMultiplier: 1,
+});
+
 export function computeStandingFanMetrics(
   section: CrowdSection,
   ultrasStandingSection: boolean,
   awayAlwaysStanding = false
 ): StandingFanTransformAdjust {
-  if (isStandingSectionSeat(section, ultrasStandingSection, awayAlwaysStanding)) {
-    return {
-      isStanding: true,
-      torsoOffsetY: FAN_3D_METRICS.torsoOffsetY + ULTRAS_STANDING_METRICS.torsoOffsetDeltaY,
-      headOffsetY: FAN_3D_METRICS.headOffsetY + ULTRAS_STANDING_METRICS.headOffsetDeltaY,
-      scarfOffsetY: FAN_3D_METRICS.scarfOffsetY + ULTRAS_STANDING_METRICS.scarfOffsetDeltaY,
-      torsoScaleX: ULTRAS_STANDING_METRICS.torsoScaleX,
-      torsoScaleY: ULTRAS_STANDING_METRICS.torsoScaleY,
-      hopMultiplier: ULTRAS_STANDING_METRICS.hopMultiplier,
-    };
-  }
-  return {
-    isStanding: false,
-    torsoOffsetY: FAN_3D_METRICS.torsoOffsetY,
-    headOffsetY: FAN_3D_METRICS.headOffsetY,
-    scarfOffsetY: FAN_3D_METRICS.scarfOffsetY,
-    torsoScaleX: 1,
-    torsoScaleY: 1,
-    hopMultiplier: 1,
-  };
+  return isStandingSectionSeat(section, ultrasStandingSection, awayAlwaysStanding)
+    ? STANDING_FAN_METRICS
+    : SEATED_FAN_METRICS;
 }

@@ -163,6 +163,7 @@ interface StadiumBowl3DProps {
   awaySectionAllocationPct?: number;
   ultrasSectionAllocationPct?: number;
   stadiumPolicy?: StadiumPolicy;
+  fanCultureInvestment?: 'minimal' | 'standard' | 'passionate' | 'fortress';
   vipHospitalityActive?: boolean;
   attendance: number;
   capacity: number;
@@ -246,6 +247,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   awaySectionAllocationPct,
   ultrasSectionAllocationPct,
   stadiumPolicy = 'balanced',
+  fanCultureInvestment = 'standard',
   vipHospitalityActive = false,
   attendance,
   capacity,
@@ -1227,6 +1229,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       return {
         id: club.id,
         name: club.name,
+        color: club.color,
+        logo: club.logo,
+        fallbackLogo: club.fallbackLogo,
         country: club.country,
         tier: club.tier,
         stadium: club.stadium,
@@ -1242,6 +1247,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           ? opponentClub.id
           : Number(opponentClub.id) || undefined,
       name: effectiveOppName,
+      color: opponentClub.color,
+      logo: opponentClub.logo,
+      fallbackLogo: opponentClub.fallbackLogo,
       country: opponentClub.country || club.country,
       tier: opponentClub.tier ?? club.tier,
       stadium: opponentClub.stadium,
@@ -3926,6 +3934,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       data-occ-pct={String(displayOccPct)}
       data-pitch-design={pitchDesignId || 'emerald_stripe'}
       data-stadium-policy={isViewingAwayStadium ? 'balanced' : stadiumPolicy}
+      data-fan-culture-investment={isViewingAwayStadium ? 'standard' : fanCultureInvestment}
       data-vip-hospitality={displayVipHospitality ? 'true' : 'false'}
       data-match-phase={matchPhase}
       data-play-pattern={choreo.playPattern}
@@ -4017,6 +4026,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               seatProfile={displayLiveSeatProfile}
               occPct={displayOccPct}
               stadiumPolicy={isViewingAwayStadium ? 'balanced' : stadiumPolicy}
+              fanCultureInvestment={isViewingAwayStadium ? 'standard' : fanCultureInvestment}
               emptyBowl={emptyBowl}
               isMatchdayActive={isMatchdayActive}
               isDaytime={isDaytime}

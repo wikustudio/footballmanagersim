@@ -63,6 +63,13 @@ import { getStadiumOptions } from './StadiumModal';
 import { CompetitionLogo } from './CompetitionLogo';
 import { getRegion } from '../utils/regionHelpers';
 import {
+  FAN_CULTURE_INVESTMENT_LEVELS,
+  FAN_CULTURE_INVESTMENT_PROFILES,
+  type FanCultureInvestmentLevel,
+  getFanCultureInvestmentCostK,
+  normalizeFanCultureInvestment,
+} from '../engine/fanCultureInvestment';
+import {
   buildSeasonSnapshotOptions,
   resolveSeasonSnapshotView,
   resolveStandingsForSeasonSnapshot,
@@ -163,6 +170,7 @@ interface WorkspaceTabsProps {
   onSelectAwaySectionAllocation?: (pct: number) => void;
   onSelectUltrasSectionAllocation?: (pct: number) => void;
   onSelectStadiumPolicy: (policy: StadiumPolicy) => void;
+  onSelectFanCultureInvestment?: (level: FanCultureInvestmentLevel) => void;
   onToggleVipHospitality?: () => void;
   onOpenNamingRights: () => void;
   onOpenAttendanceAnalytics: () => void;
@@ -241,6 +249,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onSelectAwaySectionAllocation,
   onSelectUltrasSectionAllocation,
   onSelectStadiumPolicy,
+  onSelectFanCultureInvestment,
   onToggleVipHospitality,
   onOpenNamingRights,
   onOpenAttendanceAnalytics,
@@ -569,6 +578,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       year: state.year,
       ownership: state.ownership,
       stadiumPolicy: state.stadiumPolicy,
+      fanCultureInvestment: state.fanCultureInvestment,
       activeRareStadiumEvent: state.activeRareStadiumEvent,
     });
   const maxLoanAmount = getClubMaxBankLoan(state.club, state.budget, state.reputation);
@@ -1274,6 +1284,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     awaySectionAllocationPct={state.awaySectionAllocationPct}
                     ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                     stadiumPolicy={state.stadiumPolicy || 'balanced'}
+                    fanCultureInvestment={normalizeFanCultureInvestment(state.fanCultureInvestment)}
                     vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
                     activeRareStadiumEvent={state.activeRareStadiumEvent}
                     attendance={displayedAttendance}
@@ -2771,6 +2782,97 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               })}
             </div>
 
+            {/* Fan Culture Investment — player-chosen matchday atmosphere budget (shapes main stand energy, scarves, flags & confetti) */}
+            {onSelectFanCultureInvestment && (
+              <div
+                className="border-t border-[#EAE7E0] pt-3 space-y-2"
+                data-testid="fan-culture-investment-section"
+              >
+                {(() => {
+                  const selectedCulture = normalizeFanCultureInvestment(state.fanCultureInvestment);
+                  const activeCultureProfile = FAN_CULTURE_INVESTMENT_PROFILES[selectedCulture];
+                  const isRes = isReserveClub(state.club.name);
+                  const cMult = getCountryMult(state.club.country || 'GER');
+                  const activeCostK = getFanCultureInvestmentCostK(
+                    selectedCulture,
+                    state.club.tier || 5,
+                    state.club.country || 'GER',
+                    isRes,
+                    cMult
+                  );
+                  return (
+                    <>
+                      <div className="flex items-center justify-between gap-2">
+                        <h4 className="text-xs font-extrabold text-[#18191F]">
+                          Fan Culture Investment
+                        </h4>
+                        <span
+                          className="text-[10px] font-extrabold text-[#18191F] tabular-nums shrink-0"
+                          data-testid="fan-culture-investment-active-cost"
+                        >
+                          {activeCostK > 0
+                            ? `${formatMoney(activeCostK, state.club.country)}/yr`
+                            : 'Included'}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+                        {FAN_CULTURE_INVESTMENT_LEVELS.map((lvl) => {
+                          const prof = FAN_CULTURE_INVESTMENT_PROFILES[lvl];
+                          const costK = getFanCultureInvestmentCostK(
+                            lvl,
+                            state.club.tier || 5,
+                            state.club.country || 'GER',
+                            isRes,
+                            cMult
+                          );
+                          const isActive = selectedCulture === lvl;
+                          const costText =
+                            costK > 0
+                              ? `${formatMoney(costK, state.club.country)}/yr`
+                              : lvl === 'minimal'
+                              ? 'Low-Key'
+                              : 'Baseline';
+                          return (
+                            <button
+                              key={lvl}
+                              type="button"
+                              data-testid={`fan-culture-investment-${lvl}`}
+                              aria-pressed={isActive}
+                              onClick={() => onSelectFanCultureInvestment(lvl)}
+                              className={`px-2.5 py-2 rounded-xl border text-left cursor-pointer ${
+                                isActive
+                                  ? 'bg-[#18191F] text-white border-[#18191F] shadow-xs'
+                                  : 'bg-[#F6F5F1] text-[#18191F] border-[#E6E3DC] hover:border-[#18191F]'
+                              }`}
+                            >
+                              <div className="text-[11px] font-extrabold leading-tight truncate">
+                                {prof.shortLabel}
+                              </div>
+                              <div
+                                className={`text-[10px] font-bold mt-0.5 tabular-nums truncate ${
+                                  isActive ? 'text-amber-300' : 'text-[#6B7280]'
+                                }`}
+                              >
+                                {costText}
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <p className="text-[10px] text-[#6B7280] leading-snug">
+                        {activeCultureProfile.summary}
+                        {activeCultureProfile.attendanceLiftPct > 0
+                          ? ` · +${activeCultureProfile.attendanceLiftPct}% demand & +${Math.round((activeCultureProfile.fanGrowthMult - 1) * 100)}% fan growth.`
+                          : activeCultureProfile.attendanceLiftPct < 0
+                          ? ` · ${activeCultureProfile.attendanceLiftPct}% demand.`
+                          : '.'}
+                      </p>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
             {/* Integrated Fan Section Scaling (Away 5%-15% & Country-Applicable Ultras Curva) */}
             {hasFanSectionScalers && (
               <div
@@ -3105,6 +3207,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 awaySectionAllocationPct={state.awaySectionAllocationPct}
                 ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                 stadiumPolicy={selectedPolicy}
+                fanCultureInvestment={normalizeFanCultureInvestment(state.fanCultureInvestment)}
                 vipHospitalityActive={vipSuitesShown}
                 attendance={0}
                 capacity={infraPreviewCap ?? maxAtt}

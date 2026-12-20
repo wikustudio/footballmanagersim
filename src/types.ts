@@ -435,6 +435,7 @@ export interface GameState {
   hasResolvedInsolvencyBefore?: boolean;
   careerScore?: number;
   stadiumPolicy?: StadiumPolicy;
+  fanCultureInvestment?: 'minimal' | 'standard' | 'passionate' | 'fortress';
   ultrasOvrBonusDelta?: number;
   vipHospitality?: boolean;
   stadiumBlueprintId?: string;

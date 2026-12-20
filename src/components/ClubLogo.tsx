@@ -11,6 +11,7 @@ import {
   setCachedWorkingUrl,
   cacheLogoBlob
 } from '../utils/logoCache';
+import { getDefaultClubLogoConfig } from '../engine/clubCrestCanvas';
 
 interface ClubLogoProps {
   name?: string;
@@ -81,169 +82,8 @@ const getPatternBackground = (pattern: string, p: string, s: string) => {
     }
 };
 
-const lookalikeConfigCache = new Map<string, any>();
-
-const getLookalikeConfig = (baseName: string, primaryFallback: string) => {
-    const cacheKey = `${baseName}|${primaryFallback}`;
-    const cached = lookalikeConfigCache.get(cacheKey);
-    if (cached) return cached;
-    const computed = computeLookalikeConfig(baseName, primaryFallback);
-    if (lookalikeConfigCache.size < 2500) lookalikeConfigCache.set(cacheKey, computed);
-    return computed;
-};
-
-const computeLookalikeConfig = (baseName: string, primaryFallback: string) => {
-    const lookalikes = [
-      { keys: ['Magdeburg'], shape: 'shield', pattern: 'halves-v', sColor: '#ffffff', inner: false, pColor: '#0054a6' },
-      { keys: ['São Paulo'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#ff0000' },
-      { keys: ['Flamengo', 'Rio Red-Black'], shape: 'shield', pattern: 'stripes-h', sColor: '#000000', inner: true, pColor: '#c9141d' },
-      { keys: ['Boca', 'Buenos Aires Blue-Gold'], shape: 'shield', pattern: 'center-stripe-h', sColor: '#ffb000', inner: true, pColor: '#004791' },
-      { keys: ['River', 'Buenos Aires Red-White'], shape: 'shield', pattern: 'sash-diag', sColor: '#ff0000', inner: true, pColor: '#ffffff' },
-      { keys: ['Celtic', 'Glasgow Green'], shape: 'circle', pattern: 'stripes-h', sColor: '#ffffff', inner: true, pColor: '#018749' },
-      { keys: ['Rangers', 'Glasgow Blue'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#1b458f' },
-      { keys: ['Legia', 'Warsaw White'], shape: 'shield', pattern: 'sash-diag', sColor: '#000000', inner: true, pColor: '#ffffff' },
-      { keys: ['Salzburg'], shape: 'circle', pattern: 'halves-v', sColor: '#ffffff', inner: true, pColor: '#de002a' },
-      { keys: ['Basel', 'Basel Red-Blue'], shape: 'shield', pattern: 'halves-v', sColor: '#003882', inner: true, pColor: '#db001b' },
-      { keys: ['Sydney'], shape: 'circle', pattern: 'solid', sColor: '#000080', inner: true, pColor: '#6cabdd' },
-      { keys: ['Melbourne City'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#6cabdd' },
-      { keys: ['Nacional', 'Medellin Green'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#006a36' },
-      { keys: ['America', 'Mexico City Yellow-Blue'], shape: 'circle', pattern: 'solid', sColor: '#00005a', inner: true, pColor: '#fbeb00' },
-      { keys: ['Cruz Azul', 'Mexico City Blue'], shape: 'cross', pattern: 'cross', sColor: '#ffffff', inner: true, pColor: '#003db3' },
-      { keys: ['Toronto'], shape: 'shield', pattern: 'halves-v', sColor: '#303e48', inner: true, pColor: '#e31837' },
-      { keys: ['Munich Red', 'Muenchen'], shape: 'circle', pattern: 'diamond-check', sColor: '#ffffff', inner: true, pColor: '#dc052d' },
-      { keys: ['Dortmund Yellow', 'Dortmund'], shape: 'circle', pattern: 'solid', sColor: '#000000', inner: true, pColor: '#fde100' },
-      { keys: ['Leverkusen Red-Black', 'Leverkusen'], shape: 'circle', pattern: 'halves-v', sColor: '#000000', inner: false, pColor: '#e32219' },
-      { keys: ['Leipzig Yellow'], shape: 'shield', pattern: 'stripes-v', sColor: '#0054a6', inner: true, pColor: '#eab308' },
-      { keys: ['Leipzig Green'], shape: 'shield', pattern: 'halves-v', sColor: '#ffffff', inner: true, pColor: '#15803d' },
-      { keys: ['Leipzig Rasen', 'Leipzig Red', 'Leipzig'], shape: 'shield', pattern: 'halves-v', sColor: '#dd011d', inner: true, pColor: '#ffffff' },
-      { keys: ['Stuttgart'], shape: 'shield', pattern: 'center-stripe-h', sColor: '#ffffff', inner: false, pColor: '#e32219' },
-      { keys: ['Gladbach'], shape: 'diamond', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#ffffff' },
-      { keys: ['Koln'], shape: 'circle', pattern: 'halves-v', sColor: '#ffffff', inner: true, pColor: '#ed1c24' },
-      { keys: ['Frankfurt Eagle', 'Frankfurt'], shape: 'shield', pattern: 'stripes-v', sColor: '#e1000f', inner: true, pColor: '#000000' },
-      { keys: ['Bremen'], shape: 'diamond', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#1d8438' },
-      { keys: ['Gelsenkirchen', 'Schalke'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#004d9d' },
-      { keys: ['Madrid White'], shape: 'circle', pattern: 'sash-diag', sColor: '#00529f', inner: true, pColor: '#ffffff' },
-      { keys: ['Madrid Red', 'Madrid Rojo y Blanco', 'Madrid Rojiblanco', 'Madrid Rojo', 'Atletico', 'Atlético'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#cb3524' },
-      { keys: ['Athletic Club', 'Athletic Bilbao', 'Bilbao'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#ee2523' },
-      { keys: ['Barcelona', 'Catalunya'], shape: 'shield', pattern: 'stripes-v', sColor: '#a50044', inner: true, pColor: '#004d98' },
-      { keys: ['Valencia'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#000000' },
-      { keys: ['Sevilla'], shape: 'shield', pattern: 'halves-v', sColor: '#d11515', inner: false, pColor: '#ffffff' },
-      { keys: ['Man Red'], shape: 'shield', pattern: 'halves-v', sColor: '#fbe122', inner: true, pColor: '#da291c' },
-      { keys: ['Man Blue'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#6cabdd' },
-      { keys: ['North London'], shape: 'shield', pattern: 'halves-v', sColor: '#ffffff', inner: true, pColor: '#ef0107' },
-      { keys: ['West London'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#034694' },
-      { keys: ['Merseyside Red'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#c8102E' },
-      { keys: ['Milan (R)', 'AC Milan', 'Milan'], shape: 'oval', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#fb090b' },
-      { keys: ['Milan (B)', 'Inter'], shape: 'circle', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#010E80' },
-      { keys: ['Juventus', 'Turin'], shape: 'oval', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#ffffff' },
-      { keys: ['Rome', 'Roma'], shape: 'shield', pattern: 'halves-v', sColor: '#f0bc42', inner: false, pColor: '#8e1f2f' },
-      { keys: ['Napoli', 'Naples'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#003cb2' },
-      { keys: ['Paris'], shape: 'circle', pattern: 'center-stripe-v', sColor: '#da291c', inner: true, pColor: '#004170' },
-      { keys: ['Marseille'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#2faee0' },
-      { keys: ['Lyon'], shape: 'shield', pattern: 'halves-v', sColor: '#da291c', inner: true, pColor: '#ffffff' },
-      { keys: ['Lisbon (B)', 'Benfica'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#ed1c24' },
-      { keys: ['Porto'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#00428c' },
-      { keys: ['Lisbon (S)', 'Sporting'], shape: 'circle', pattern: 'stripes-h', sColor: '#ffffff', inner: true, pColor: '#008040' },
-      { keys: ['Ajax', 'Amsterdam'], shape: 'shield', pattern: 'center-stripe-v', sColor: '#d2122b', inner: false, pColor: '#ffffff' },
-      { keys: ['Celtic'], shape: 'circle', pattern: 'stripes-h', sColor: '#ffffff', inner: true, pColor: '#018749' },
-      { keys: ['Belém OS', 'C.F. Os Belenenses', 'Os Belenenses', 'Belenenses', 'Belem'], shape: 'shield-round', pattern: 'cross', sColor: '#ffffff', inner: true, pColor: '#0054a6' },
-      { keys: ['Quito Oro', 'SD Aucas', 'S.D. Aucas', 'Aucas'], shape: 'shield', pattern: 'halves-v', sColor: '#dc2626', inner: true, pColor: '#eab308' },
-      { keys: ['FC Copenhagen', 'Copenhagen', 'København', 'Kobenhavn'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#004b93' },
-      { keys: ['Brøndby', 'Brondby'], shape: 'shield', pattern: 'halves-v', sColor: '#004b93', inner: true, pColor: '#facc15' },
-      { keys: ['Midtjylland'], shape: 'circle', pattern: 'stripes-h', sColor: '#000000', inner: true, pColor: '#dc2626' },
-      { keys: ['AGF', 'Aarhus'], shape: 'shield-round', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#1e3a8a' },
-      { keys: ['Aalborg', 'AaB'], shape: 'circle', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#dc2626' },
-      { keys: ['Malmö', 'Malmo'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#38bdf8' },
-      { keys: ['IFK Göteborg', 'Göteborg', 'Goteborg'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#1d4ed8' },
-      { keys: ['IFK Norrköping', 'Norrköping', 'Norrkoping'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Djurgården', 'Djurgarden'], shape: 'shield', pattern: 'stripes-v', sColor: '#1e3a8a', inner: true, pColor: '#0284c7' },
-      { keys: ['AIK'], shape: 'shield', pattern: 'solid', sColor: '#facc15', inner: true, pColor: '#0f172a' },
-      { keys: ['Rosenborg'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#0f172a' },
-      { keys: ['Bodø/Glimt', 'Bodo/Glimt', 'Bodø'], shape: 'circle', pattern: 'solid', sColor: '#0f172a', inner: true, pColor: '#facc15' },
-      { keys: ['Molde'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#0284c7' },
-      { keys: ['Viking'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#1e3a8a' },
-      { keys: ['Fredrikstad'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#dc2626' },
-      { keys: ['Olympiacos', 'Piraeus'], shape: 'circle', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#dc2626' },
-      { keys: ['Panathinaikos'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#15803d' },
-      { keys: ['AEK Athens', 'AEK'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#eab308' },
-      { keys: ['PAOK'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#0f172a' },
-      { keys: ['Dinamo Zagreb', 'Zagreb Blue'], shape: 'circle', pattern: 'halves-v', sColor: '#dc2626', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Hajduk Split', 'Hajduk'], shape: 'circle', pattern: 'checks', sColor: '#dc2626', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Rijeka'], shape: 'shield', pattern: 'cross', sColor: '#38bdf8', inner: true, pColor: '#0284c7' },
-      { keys: ['Colo-Colo', 'Colo Colo'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#0f172a' },
-      { keys: ['Universidad de Chile'], shape: 'circle', pattern: 'solid', sColor: '#dc2626', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Universidad Católica', 'Universidad Catolica'], shape: 'shield', pattern: 'center-stripe-h', sColor: '#1d4ed8', inner: true, pColor: '#0284c7' },
-      { keys: ['Universitario'], shape: 'circle', pattern: 'solid', sColor: '#fef3c7', inner: true, pColor: '#7f1d1d' },
-      { keys: ['Alianza Lima'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#1e3a8a' },
-      { keys: ['Sporting Cristal'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#0284c7' },
-      { keys: ['Club Olimpia', 'Olimpia'], shape: 'shield', pattern: 'center-stripe-h', sColor: '#ffffff', inner: true, pColor: '#0f172a' },
-      { keys: ['Cerro Porteño', 'Cerro Porteno'], shape: 'shield', pattern: 'stripes-v', sColor: '#1e3a8a', inner: true, pColor: '#dc2626' },
-      { keys: ['Libertad'], shape: 'shield', pattern: 'stripes-v', sColor: '#ffffff', inner: true, pColor: '#0f172a' },
-      { keys: ['Club Bolívar', 'Bolivar'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#0284c7' },
-      { keys: ['The Strongest'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#eab308' },
-      { keys: ['Wilstermann'], shape: 'shield', pattern: 'solid', sColor: '#1e3a8a', inner: true, pColor: '#dc2626' },
-      { keys: ['Slovan Bratislava', 'Slovan'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#0284c7' },
-      { keys: ['MŠK Žilina', 'Zilina'], shape: 'shield', pattern: 'halves-v', sColor: '#15803d', inner: true, pColor: '#eab308' },
-      { keys: ['Spartak Trnava', 'Trnava'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#dc2626' },
-      { keys: ['Jeonbuk'], shape: 'shield', pattern: 'solid', sColor: '#064e3b', inner: true, pColor: '#16a34a' },
-      { keys: ['Ulsan'], shape: 'shield', pattern: 'stripes-v', sColor: '#facc15', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Seongnam'], shape: 'shield', pattern: 'solid', sColor: '#eab308', inner: true, pColor: '#0f172a' },
-      { keys: ['FC Seoul', 'Seoul'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#b91c1c' },
-      { keys: ['Pohang'], shape: 'shield', pattern: 'stripes-h', sColor: '#000000', inner: true, pColor: '#dc2626' },
-      { keys: ['Suwon'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Persib'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#1d4ed8' },
-      { keys: ['Persija'], shape: 'shield', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#ea580c' },
-      { keys: ['Persipura'], shape: 'shield', pattern: 'stripes-v', sColor: '#000000', inner: true, pColor: '#dc2626' },
-      { keys: ['Mohun Bagan'], shape: 'circle', pattern: 'halves-v', sColor: '#15803d', inner: true, pColor: '#7f1d1d' },
-      { keys: ['East Bengal'], shape: 'circle', pattern: 'halves-v', sColor: '#eab308', inner: true, pColor: '#dc2626' },
-      { keys: ['Mumbai City'], shape: 'circle', pattern: 'solid', sColor: '#ffffff', inner: true, pColor: '#38bdf8' },
-      { keys: ['Bengaluru'], shape: 'shield', pattern: 'solid', sColor: '#dc2626', inner: true, pColor: '#1d4ed8' }
-    ];
-
-    const clean = (baseName || '').replace(/\s+\(?B\)?$/, '').trim();
-    for (const l of lookalikes) {
-       for (const key of l.keys) {
-          if (clean === key || (clean && clean.startsWith(key))) {
-             return { ...l, pColor: l.pColor || primaryFallback };
-          }
-       }
-    }
-
-    // Deterministic Generic Fallback
-    const h = hashCode(clean || 'FC');
-    const SHAPES = ['shield', 'shield-round', 'shield-modern', 'circle', 'rounded', 'rounded-sm', 'hexagon'];
-    const PATTERNS = ['solid', 'stripes-v', 'stripes-h', 'stripes-thin-v', 'stripes-thin-h', 'halves-v', 'halves-h', 'sash-diag', 'sash-diag-reverse', 'quarters', 'cross', 'diamond-check', 'center-stripe-h', 'center-stripe-v', 'checks'];
-    const getContrastSecondary = (hex: string = '#ffffff') => {
-       const rawHex = hex || '#ffffff';
-       const cleanHex = rawHex.startsWith('#') ? rawHex.substr(1) : rawHex;
-       const r = parseInt(cleanHex.substr(0, 2), 16) || 0;
-       const g = parseInt(cleanHex.substr(2, 2), 16) || 0;
-       const b = parseInt(cleanHex.substr(4, 2), 16) || 0;
-       const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-       return yiq >= 180 ? '#0f172a' : '#ffffff';
-    };
-
-    const rawHex = primaryFallback || '#ffffff';
-    const cleanHex = rawHex.startsWith('#') ? rawHex.substr(1) : rawHex;
-    const r = parseInt(cleanHex.substr(0, 2), 16) || 0;
-    const g = parseInt(cleanHex.substr(2, 2), 16) || 0;
-    const b = parseInt(cleanHex.substr(4, 2), 16) || 0;
-    const yiq = ((r * 299) + (g * 587) + (b * 114)) / 1000;
-    const isVeryLightPrimary = yiq >= 210;
-
-    const TEXT_STYLES = ['initials', 'initials', 'single', 'single', 'icon'];
-    const ICONS = ['fa-shield-halved', 'fa-futbol', 'fa-crown', 'fa-star', 'fa-bolt', 'fa-anchor', 'fa-leaf'];
-    
-    return {
-        shape: SHAPES[h % SHAPES.length],
-        pattern: PATTERNS[(h >> 2) % PATTERNS.length],
-        sColor: getContrastSecondary(primaryFallback),
-        pColor: primaryFallback,
-        inner: isVeryLightPrimary ? true : (h % 2) === 0,
-        textStyle: TEXT_STYLES[(h >> 3) % TEXT_STYLES.length],
-        icon: ICONS[(h >> 4) % ICONS.length]
-    };
-};
+const getLookalikeConfig = (baseName: string, primaryFallback: string) =>
+  getDefaultClubLogoConfig(baseName, primaryFallback);
 
 
 export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
@@ -342,7 +182,7 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
   const pBg = getPatternBackground(config.pattern, config.pColor, config.sColor);
 
   const outerStyle = getShapeStyle(config.shape);
-  const innerShapeStyle = getShapeStyle(config.shape === 'oval' || config.shape === 'flag' ? 'circle' : config.shape);
+  const innerShapeStyle = getShapeStyle(config.shape === 'oval' ? 'circle' : config.shape);
 
   const tStyle = (config as any).textStyle || 'initials';
   const cIcon = (config as any).icon || 'fa-shield-halved';

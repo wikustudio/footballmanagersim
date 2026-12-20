@@ -2,6 +2,7 @@ import React from 'react';
 import { motion } from 'motion/react';
 import { GameState } from '../types';
 import { getLeagueInfo, formatMoney, calculateClubFinancials, getCreditLimit, isReserveClub, getLuxuryTaxThresholds } from '../data/gameConstants';
+import { getFanCultureInvestmentProfile } from '../engine/fanCultureInvestment';
 import { evaluateClubFinancialHealth } from '../engine/financialHealthEngine';
 import { getRegion } from '../utils/regionHelpers';
 import { t as translate } from '../data/translations';
@@ -40,6 +41,8 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
   const pureWages = (fin as any).pureWages;
   const luxuryTax = (fin as any).luxuryTax;
   const stadiumTotal = (fin as any).stadiumOp;
+  const fanCultureCostK = (fin as any).fanCultureCostK || 0;
+  const fanCultureProfile = getFanCultureInvestmentProfile(state.fanCultureInvestment);
   const medicalTotal = (fin as any).medicalOp;
   const youthTotal = (fin as any).academyOp;
   const cSuiteSalary = (fin as any).cSuiteSalary || 0;
@@ -392,6 +395,15 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               <span className="text-[#18191F] tabular-nums font-semibold">-{fmt(stadiumTotal)}</span>
               {fin.venueRentFee > 0 && <div className="w-full text-[10px] text-amber-700 mt-0.5">{tr('Includes Venue Lease Deficit Fee', 'Enthaelt Stadion-Ausweichmiete')}</div>}
             </div>
+
+            {fanCultureCostK > 0 && (
+              <div className="flex justify-between text-xs mb-1.5">
+                <span className="text-[#4B5563]">
+                  {tr('Fan Culture Investment', 'Fankultur-Investment')} ({fanCultureProfile.label})
+                </span>
+                <span className="text-[#18191F] tabular-nums font-semibold">-{fmt(fanCultureCostK)}</span>
+              </div>
+            )}
             
             <div className="flex justify-between text-xs mb-1.5">
               <span className="text-[#4B5563]">{tr('Medical Staff', 'Medizin-Personal')}</span>
