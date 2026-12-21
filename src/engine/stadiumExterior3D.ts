@@ -27,6 +27,7 @@ export interface Exterior3DBuilderContext {
   makeToon: (colorHex: string) => THREE.MeshToonMaterial;
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T;
   trackMat: <T extends THREE.Material>(mat: T) => T;
+  trackTex?: <T extends THREE.Texture>(tex: T) => T;
   nightGlowMaterials: THREE.MeshBasicMaterial[];
 }
 
@@ -38,6 +39,7 @@ export interface StadiumExterior3DRig {
   animateWalkers: (tSec: number, activeCount: number) => void;
   updateClubColors: (primaryHex: string, secondaryHex: string) => void;
   updateAwayColor: (awayPrimaryHex: string) => void;
+  setNightLampPoolOpacity: (opacity: number) => void;
 }
 
 const SKIN_TONES = ['#F7D5B8', '#EDC3A1', '#D69E72', '#B57B52', '#8D5534', '#FCE0C6'] as const;
@@ -53,6 +55,7 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
     makeToon,
     trackGeo,
     trackMat,
+    trackTex,
     nightGlowMaterials,
   } = ctx;
 
@@ -83,6 +86,38 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
   const signGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: primaryHex }));
   nightGlowMaterials.push(warmGlowMat, lampGlowMat, signGlowMat);
 
+  // Soft radial warm ground light pool under plaza lamp posts (toggled by time-of-day)
+  let plazaLampPoolTex: THREE.CanvasTexture | null = null;
+  if (typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = 64;
+    c.height = 64;
+    const g2d = c.getContext('2d');
+    if (g2d) {
+      const grad = g2d.createRadialGradient(32, 32, 2, 32, 32, 32);
+      grad.addColorStop(0, 'rgba(255, 240, 178, 0.85)');
+      grad.addColorStop(0.45, 'rgba(253, 224, 130, 0.36)');
+      grad.addColorStop(1, 'rgba(253, 224, 130, 0)');
+      g2d.fillStyle = grad;
+      g2d.fillRect(0, 0, 64, 64);
+    }
+    plazaLampPoolTex = new THREE.CanvasTexture(c);
+    plazaLampPoolTex.colorSpace = THREE.SRGBColorSpace;
+    if (trackTex) trackTex(plazaLampPoolTex);
+  }
+  const plazaLampPoolMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#FDE68A',
+      map: plazaLampPoolTex ?? undefined,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    })
+  );
+  const plazaLampPoolGeo = trackGeo(new THREE.CircleGeometry(2.25, 14));
+  plazaLampPoolGeo.rotateX(-Math.PI / 2);
+
   const carMats = CAR_COLORS.map((hex) => makeToon(hex));
 
   const wheelGeo = trackGeo(new THREE.CylinderGeometry(0.28, 0.28, 0.22, 8));
@@ -93,17 +128,27 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
   const carCabinGeo = trackGeo(new THREE.BoxGeometry(0.82, 0.26, 0.96));
   const postSlimGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.06, 1.35, 6));
   const umbrellaPoleGeo = trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.12, 5));
-  const umbrellaTopGeo = trackGeo(new THREE.ConeGeometry(0.56, 0.24, 6));
-  const tableTopGeo = trackGeo(new THREE.CylinderGeometry(0.32, 0.32, 0.06, 7));
+  const umbrellaTopGeo = trackGeo(new THREE.ConeGeometry(0.58, 0.25, 8));
+  const tableTopGeo = trackGeo(new THREE.CylinderGeometry(0.34, 0.34, 0.06, 8));
+  const tableBaseGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.22, 0.05, 6));
+  const stoolGeo = trackGeo(new THREE.CylinderGeometry(0.11, 0.095, 0.28, 6));
 
   const addUmbrellaTable = (parent: THREE.Group, lx: number, lz: number, mat: THREE.Material) => {
+    const base = new THREE.Mesh(tableBaseGeo, darkMetalMat);
+    base.position.set(lx, 0.025, lz);
     const pole = new THREE.Mesh(umbrellaPoleGeo, darkMetalMat);
     pole.position.set(lx, 0.56, lz);
     const table = new THREE.Mesh(tableTopGeo, creamMat);
     table.position.set(lx, 0.48, lz);
     const canopy = new THREE.Mesh(umbrellaTopGeo, mat);
-    canopy.position.set(lx, 1.18, lz);
-    parent.add(pole, table, canopy);
+    canopy.position.set(lx, 1.2, lz);
+    parent.add(base, pole, table, canopy);
+    for (let s = 0; s < 3; s++) {
+      const ang = (s / 3) * Math.PI * 2 + 0.45;
+      const stool = new THREE.Mesh(stoolGeo, s % 2 === 0 ? mat : darkMetalMat);
+      stool.position.set(lx + Math.cos(ang) * 0.48, 0.14, lz + Math.sin(ang) * 0.48);
+      parent.add(stool);
+    }
   };
 
   // =========================================================================
@@ -315,16 +360,16 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
       }
 
       case 'food_kiosk': {
-        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 0.1, 2.5)), concreteMidMat);
+        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.1, 2.55)), concreteMidMat);
         pad.position.y = 0.05;
-        const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.7, 0.88, 1.6)), creamMat);
+        const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.74, 0.88, 1.62)), creamMat);
         counter.position.set(0, 0.54, -0.1);
-        const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.74, 0.24, 1.64)), clubPrimaryMat);
-        stripe.position.set(0, 0.68, -0.1);
-        const hatchBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.5, 0.72, 1.25)), darkMetalMat);
-        hatchBack.position.set(0, 1.32, -0.2);
-        const menuGlow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.9, 0.26, 0.08)), warmGlowMat);
-        menuGlow.position.set(0, 1.44, 0.45);
+        const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.78, 0.28, 1.66)), clubPrimaryMat);
+        stripe.position.set(0, 0.38, -0.1);
+        const hatchBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.54, 0.76, 1.28)), darkMetalMat);
+        hatchBack.position.set(0, 1.34, -0.2);
+        const menuGlow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.96, 0.28, 0.08)), warmGlowMat);
+        menuGlow.position.set(0, 1.44, 0.46);
         for (const px of [-1.25, 1.25]) {
           for (const pz of [-0.82, 0.62]) {
             const p = new THREE.Mesh(postSlimGeo, darkMetalMat);
@@ -332,18 +377,26 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
             g.add(p);
           }
         }
+        // Slanted striped club-color & cream awning
         for (let s = 0; s < 5; s++) {
           const aw = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(0.62, 0.12, 2.15)),
+            trackGeo(new THREE.BoxGeometry(0.62, 0.12, 2.2)),
             s % 2 === 0 ? clubPrimaryMat : creamMat
           );
-          aw.position.set(-1.24 + s * 0.62, 1.84, -0.02);
-          aw.rotation.x = 0.14;
+          aw.position.set(-1.24 + s * 0.62, 1.84, 0.04);
+          aw.rotation.x = 0.16;
           g.add(aw);
         }
-        g.add(pad, counter, stripe, hatchBack, menuGlow);
-        addUmbrellaTable(g, -1.45, 1.35, clubPrimaryMat);
-        addUmbrellaTable(g, 1.45, 1.35, clubSecondaryMat);
+        // Crisp overhead dark marquee signboard header with illuminated sign strip
+        const marqueeBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.44, 0.24)), darkMetalMat);
+        marqueeBox.position.set(0, 2.16, 0.48);
+        const marqueeRim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.66, 0.07, 0.28)), clubPrimaryMat);
+        marqueeRim.position.set(0, 2.38, 0.48);
+        const marqueeTextBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.14, 0.06)), warmGlowMat);
+        marqueeTextBar.position.set(0, 2.17, 0.61);
+        g.add(pad, counter, stripe, hatchBack, menuGlow, marqueeBox, marqueeRim, marqueeTextBar);
+        addUmbrellaTable(g, -1.5, 1.42, clubPrimaryMat);
+        addUmbrellaTable(g, 1.5, 1.42, clubSecondaryMat);
         break;
       }
 
@@ -600,7 +653,9 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
         arm.position.set(0, 2.86, 0.22);
         const globe = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.16, 7, 6)), lampGlowMat);
         globe.position.set(0, 2.78, 0.44);
-        g.add(base, pole, arm, globe);
+        const lightPool = new THREE.Mesh(plazaLampPoolGeo, plazaLampPoolMat);
+        lightPool.position.set(0, 0.03, 0.22);
+        g.add(base, pole, arm, globe, lightPool);
         break;
       }
 
@@ -775,6 +830,11 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
     paintWalkerColors();
   };
 
+  const setNightLampPoolOpacity = (opacity: number) => {
+    plazaLampPoolMat.opacity = Math.max(0, Math.min(1, opacity));
+    plazaLampPoolMat.visible = opacity > 0.01;
+  };
+
   return {
     group,
     walkersGroup,
@@ -783,5 +843,6 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
     animateWalkers,
     updateClubColors,
     updateAwayColor,
+    setNightLampPoolOpacity,
   };
 }

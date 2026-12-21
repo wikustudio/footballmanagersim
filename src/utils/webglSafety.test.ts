@@ -310,6 +310,12 @@ test('StadiumWebGL3D and ClubCampusWebGL3D wire automatic context-loss recovery 
   assert.match(campusWebGL, /onWebGLUnavailable\?\./);
   assert.match(campusWebGL, /entry\.contentRect\.width < 2 \|\| entry\.contentRect\.height < 2/);
   assert.match(clubCampus, /onWebGLUnavailable=\{\(\) => setWebglCrashed\(true\)\}/);
+
+  const arenaModal = read('src/components/ArenaEvent3DModal.tsx');
+  assert.match(arenaModal, /!glProbe\.supported/);
+  assert.match(arenaModal, /webglcontextlost/);
+  assert.match(arenaModal, /cleanupPartialResources\(\)/);
+  assert.match(arenaModal, /entry\.contentRect\.width < 2 \|\| entry\.contentRect\.height < 2/);
 });
 
 test('stadiumCameraState sanitizes NaN/Infinity camera poses so the 3D stadium never disappears off-screen', () => {

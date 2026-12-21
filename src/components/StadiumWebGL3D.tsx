@@ -17,12 +17,20 @@ import {
 } from '../types';
 import { resolveEffectiveHomeKitVariant } from '../engine/clubKitEngine';
 import {
+  MatchTimeOfDay,
   SeatOccupancyProfile,
   ShootoutChoreographyState,
   StadiumArchitectureProfile,
   getClubCampusColors,
   getMatchPhaseForOutcome,
 } from '../engine/liveSimVisualEngine';
+import {
+  cancelMicroCinematic,
+  createMicroCinematicState,
+  stepMicroCinematic,
+  triggerExpansionCinematic,
+  triggerGoalCinematic,
+} from '../engine/stadiumCinematics';
 import { IconicClubStadiumBlueprint } from '../engine/iconicClubStadiums';
 import type { RegionalStadiumArchetype } from '../engine/regionalStadiums';
 import {
@@ -138,6 +146,9 @@ export interface StadiumWebGL3DProps {
   emptyBowl: boolean;
   isMatchdayActive: boolean;
   isDaytime: boolean;
+  timeOfDay?: MatchTimeOfDay;
+  trophiesWon?: number;
+  isExpansionShowcase?: boolean;
   isLive: boolean;
   currentOutcome?: MatchdayOutcome;
   subTick: number;
@@ -290,6 +301,12 @@ export const StadiumWebGL3D = React.memo(
     const emitHudRef = useRef<(() => void) | null>(null);
     const forceRenderRef = useRef<(() => void) | null>(null);
     const syncRigActorsRef = useRef<((targetRig: StadiumWebGLSceneRig) => void) | null>(null);
+    const microCinematicRef = useRef(createMicroCinematicState());
+    const prevClubCapacityRef = useRef<{ clubKey: string; capacity: number }>({
+      clubKey: String(props.club.id ?? props.club.name),
+      capacity: props.capacity,
+    });
+    const recentExpansionUntilRef = useRef<number>(0);
 
     const persistLiveCameraPose = (
       markModified = false,
@@ -432,6 +449,7 @@ export const StadiumWebGL3D = React.memo(
       props.vipHospitalityActive ? 'vip' : 'std',
       props.activeSponsorName || '',
       props.isModActive ? 'mod' : 'std',
+      `trophies:${Math.min(8, Math.max(0, Math.floor(props.trophiesWon ?? 0)))}`,
       props.worldCupMode?.active
         ? `wc:${props.worldCupMode.year || 0}:${props.worldCupMode.isFinal ? 'final' : 'stage'}:${props.worldCupMode.stageLabel || ''}`
         : 'club',
@@ -615,6 +633,7 @@ export const StadiumWebGL3D = React.memo(
         userModifiedCameraRef.current = true;
         transitionRef.current.active = false;
         autoSpinRef.current = false;
+        cancelMicroCinematic(microCinematicRef.current);
         emitHud(true);
       };
       const handleControlEnd = () => {
@@ -891,6 +910,7 @@ export const StadiumWebGL3D = React.memo(
       const upAxis = new THREE.Vector3(0, 1, 0);
       const spinOffset = new THREE.Vector3();
       let lastGoalSideAttr = 'none';
+      let prevTickGoalActive = false;
 
       const tick = () => {
         rafId = 0;
@@ -938,6 +958,28 @@ export const StadiumWebGL3D = React.memo(
           spinOffset.copy(cam.position).sub(ctrl.target).applyAxisAngle(upAxis, dt * 0.42);
           cam.position.copy(ctrl.target).add(spinOffset);
           emitHud(false);
+        } else if (
+          !isEndzone &&
+          !transitionRef.current.active &&
+          !userInteracting &&
+          microCinematicRef.current.kind !== 'none'
+        ) {
+          // Skippable micro-cinematic zoom/pan pulse on goals or stadium expansions
+          const cine = stepMicroCinematic(microCinematicRef.current, dt);
+          orthoCam.zoom = THREE.MathUtils.clamp(
+            cine.zoom,
+            orthoControls.minZoom,
+            orthoControls.maxZoom
+          );
+          orthoCam.updateProjectionMatrix();
+          orthoControls.target.set(cine.targetX, cine.targetY, cine.targetZ);
+          if (cine.yawDeltaRad !== 0) {
+            spinOffset
+              .copy(orthoCam.position)
+              .sub(orthoControls.target)
+              .applyAxisAngle(upAxis, cine.yawDeltaRad);
+            orthoCam.position.copy(orthoControls.target).add(spinOffset);
+          }
         }
 
         if (isEndzone) {
@@ -1005,6 +1047,35 @@ export const StadiumWebGL3D = React.memo(
           lastGoalSideAttr = goalSideAttr;
           container.setAttribute('data-goal-side', goalSideAttr);
         }
+
+        // Trigger subtle, skippable goal celebration micro-cinematic push on fresh live goals
+        if (
+          isGoal &&
+          !prevTickGoalActive &&
+          cur.isLive &&
+          !cur.emptyBowl &&
+          !isEndzone &&
+          !userInteracting &&
+          !transitionRef.current.active &&
+          !autoSpinRef.current &&
+          microCinematicRef.current.kind === 'none'
+        ) {
+          const scoringGoalX =
+            goalSide === 'away' ? -rig.dims.pitchHalfX : rig.dims.pitchHalfX;
+          triggerGoalCinematic(microCinematicRef.current, {
+            baseZoom: orthoCam.zoom,
+            baseTargetX: orthoControls.target.x,
+            baseTargetY: orthoControls.target.y,
+            baseTargetZ: orthoControls.target.z,
+            scoringGoalX,
+          });
+        }
+        prevTickGoalActive = isGoal;
+
+        // Keep expansion construction crane visible during preview OR short post-expansion celebration window
+        const expansionActiveNow =
+          Boolean(cur.isExpansionShowcase) || now < recentExpansionUntilRef.current;
+        rig.setExpansionActive(expansionActiveNow);
 
         // 1. Smooth GPU-Instanced Crowd Wave Animation (full fluid refresh on all active matchdays)
         const shouldStepCrowd =
@@ -1516,6 +1587,9 @@ export const StadiumWebGL3D = React.memo(
               forceRenderRef.current?.();
             },
             worldCupMode: cur.worldCupMode,
+            trophiesWon: cur.trophiesWon ?? 0,
+            isExpansionShowcase:
+              Boolean(cur.isExpansionShowcase) || performance.now() < recentExpansionUntilRef.current,
           },
           maxAnisoRef.current
         );
@@ -1530,10 +1604,14 @@ export const StadiumWebGL3D = React.memo(
       lastStructuralSwapCommitRef.current = commitSeq;
       sceneSwapCountRef.current += 1;
       container.setAttribute('data-scene-swaps', String(sceneSwapCountRef.current));
+      container.setAttribute('data-trophy-banners', String(rig.trophyBannerCount));
 
-      // Re-apply lighting, opponent colors, crowd occupancy, and jumbotron immediately on the new stadium
-      rig.updateLightingForTimeOfDay(scene, cur.isDaytime);
-      container.setAttribute('data-time-of-day', cur.isDaytime ? 'day' : 'night');
+      // Re-apply lighting, weather landscape mood, opponent colors, crowd occupancy, and jumbotron immediately on the new stadium
+      const activeMode: MatchTimeOfDay = cur.timeOfDay ?? (cur.isDaytime ? 'day' : 'night');
+      const activeWeather: MatchdayWeatherType = cur.emptyBowl ? 'clear' : cur.matchdayWeather ?? 'clear';
+      rig.updateLightingForTimeOfDay(scene, activeMode, activeWeather);
+      container.setAttribute('data-time-of-day', activeMode);
+      container.setAttribute('data-weather', activeWeather);
       rig.updateAwayTeamColors(cur.opponentColor, cur.awayClub);
       if (!cur.awayKit) {
         rig.updateAwayKit(null, cur.opponentColor);
@@ -1860,18 +1938,50 @@ export const StadiumWebGL3D = React.memo(
       props.awayClub?.color,
     ]);
 
-    // 2. Day / Night Floodlight & Sky Toggle
+    // 2. Day / Dusk (Golden Hour) / Night & Weather Landscape Mood Toggle
     useEffect(() => {
       if (lastStructuralSwapCommitRef.current === commitSeq) return;
       const rig = rigRef.current;
       const scene = sceneRef.current;
       if (!rig || !scene) return;
-      rig.updateLightingForTimeOfDay(scene, props.isDaytime);
+      const activeMode: MatchTimeOfDay = props.timeOfDay ?? (props.isDaytime ? 'day' : 'night');
+      const activeWeather: MatchdayWeatherType = props.emptyBowl ? 'clear' : props.matchdayWeather ?? 'clear';
+      rig.updateLightingForTimeOfDay(scene, activeMode, activeWeather);
       if (mountRef.current) {
-        mountRef.current.setAttribute('data-time-of-day', props.isDaytime ? 'day' : 'night');
+        mountRef.current.setAttribute('data-time-of-day', activeMode);
+        mountRef.current.setAttribute('data-weather', activeWeather);
       }
       forceRenderRef.current?.();
-    }, [props.isDaytime]);
+    }, [props.isDaytime, props.timeOfDay, props.matchdayWeather, props.emptyBowl]);
+
+    // 2x. Stadium Expansion Construction Crane & Reveal Micro-Cinematic
+    useEffect(() => {
+      const clubKey = String(props.club.id ?? props.club.name);
+      const prev = prevClubCapacityRef.current;
+      const expandedSameClub = prev.clubKey === clubKey && props.capacity > prev.capacity;
+      prevClubCapacityRef.current = { clubKey, capacity: props.capacity };
+
+      if (expandedSameClub && props.emptyBowl) {
+        recentExpansionUntilRef.current = performance.now() + 9000;
+        const orthoCam = orthoCamRef.current;
+        const orthoControls = orthoControlsRef.current;
+        if (orthoCam && orthoControls && props.cameraAngle !== 'endzone') {
+          triggerExpansionCinematic(microCinematicRef.current, {
+            baseZoom: orthoCam.zoom,
+            baseTargetX: orthoControls.target.x,
+            baseTargetY: orthoControls.target.y,
+            baseTargetZ: orthoControls.target.z,
+          });
+        }
+      }
+      const rig = rigRef.current;
+      if (rig) {
+        rig.setExpansionActive(
+          Boolean(props.isExpansionShowcase) || performance.now() < recentExpansionUntilRef.current
+        );
+        forceRenderRef.current?.();
+      }
+    }, [props.club.id, props.club.name, props.capacity, props.emptyBowl, props.isExpansionShowcase, props.cameraAngle]);
 
     // 2a. Tactical Philosophy, Overlay & Weather Telemetry Sync
     useEffect(() => {

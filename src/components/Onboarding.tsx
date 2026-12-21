@@ -2200,7 +2200,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                             {coach.trophyPedigree ? (
                               <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">
                                 <i className="fa-solid fa-trophy text-[9px] text-amber-600"></i>
-                                <span>{coach.trophyPedigree} {isDe ? 'Titel' : 'Trophies'}</span>
+                                <span>{coach.trophyPedigree} {isDe ? 'Titel' : (coach.trophyPedigree === 1 ? 'Trophy' : 'Trophies')}</span>
                               </span>
                             ) : null}
                           </div>

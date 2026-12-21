@@ -1320,6 +1320,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     cameraAngle={cameraAngle}
                     onCameraChange={onCameraChange}
                     derbyBanner={liveDerbyBanner}
+                    trophiesWon={totalTrophiesCount}
                   />
                   {/* Live Matchday Progress Track (Overlay docked flush along inner bottom edge so Row 1 cards never shift height) */}
                   {(inlineSim.active || playedMatchdays > 0) && (
@@ -3217,6 +3218,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 activeSponsorName={effectiveSponsorName}
                 cameraAngle={cameraAngle}
                 onCameraChange={onCameraChange}
+                trophiesWon={totalTrophiesCount}
+                isExpansionShowcase={Boolean(infraPreviewCap && infraPreviewCap > maxAtt)}
               />
             </div>
 

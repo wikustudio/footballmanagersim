@@ -187,6 +187,8 @@ export interface HomeStandingTerraceFootprint {
   maxRowFrac: number;
   /** Rectangular stands: exact symmetric Z half-span (`|z| <= halfSpanZ`) snapped cleanly between seat columns */
   halfSpanZ: number;
+  /** Rectangular stands: centered gap coordinate (`(zIn + zOut) / 2`) for the sleek all-seater boundary rail so neither inner nor outer chairs are clipped */
+  seatedHalfSpanZ: number;
   /** Rectangular stands: total standing terrace width (`halfSpanZ * 2`) */
   standingSpan: number;
   /** Rectangular stands: true when wide enough for twin amber stair gangways & 3 barrier bays */
@@ -237,6 +239,8 @@ export interface StadiumSeatLayoutBuffers {
   y: Float32Array;
   z: Float32Array;
   rotY: Float32Array;
+  /** Non-overlapping per-seat horizontal width scale (0.24..1.0) guaranteeing crisp air gaps and zero adjacent-seat z-fighting */
+  seatScaleX: Float32Array;
   bowlAngle: Float32Array;
   phase: Float32Array;
   freq: Float32Array;
@@ -263,6 +267,16 @@ export interface StadiumSeatLayoutBuffers {
   standingExtra: StadiumStandingExtraBuffers;
   /** Extra shoulder-to-shoulder standing supporters active in AwayEnd when visiting club/country brings an organized Away Curva */
   awayStandingExtra: StadiumAwayStandingExtraBuffers;
+}
+
+/**
+ * Computes a clean per-seat horizontal width scale (`0.24..1.0`) from the row's
+ * center-to-center column pitch so adjacent molded stadium chairs always maintain
+ * a crisp separation gap and NEVER overlap coplanar faces (eliminating z-fighting).
+ */
+export function computeSeatWidthScale(colPitch: number): number {
+  if (!Number.isFinite(colPitch) || colPitch <= 0) return 1;
+  return Math.min(1.0, Math.max(0.24, (colPitch * 0.86) / FAN_3D_METRICS.seatWidth));
 }
 
 /** Shared sideline column count between seat layout and Away Section divider snapping. */
@@ -422,6 +436,7 @@ export function computeHomeStandingTerraceFootprint(
       isFullHeight: false,
       maxRowFrac: 0,
       halfSpanZ: 0,
+      seatedHalfSpanZ: 0,
       standingSpan: 0,
       hasMultiBay: false,
       gangwayZ: 0,
@@ -452,6 +467,7 @@ export function computeHomeStandingTerraceFootprint(
       isFullHeight,
       maxRowFrac,
       halfSpanZ: 0,
+      seatedHalfSpanZ: 0,
       standingSpan: 0,
       hasMultiBay: ovalSegs >= 8,
       gangwayZ: 0,
@@ -469,6 +485,7 @@ export function computeHomeStandingTerraceFootprint(
   );
 
   let halfSpanZ = maxTerraceHalfZ;
+  let seatedHalfSpanZ = maxTerraceHalfZ;
   if (!isFullWidth) {
     // Collect sorted positive seat column Z coordinates (mirror-symmetric across Z = 0)
     const posZ: number[] = [];
@@ -488,28 +505,31 @@ export function computeHomeStandingTerraceFootprint(
     );
 
     let bestDivZ = targetHalfZ;
+    let bestSeatedDivZ = targetHalfZ;
     let bestScore = Infinity;
     for (let i = 0; i < posZ.length - 1; i++) {
       const zIn = posZ[i];
       const zOut = posZ[i + 1];
       const gap = zOut - zIn;
       if (gap < 0.285 || zIn < 0.85) continue;
-      // Place divider cleanly between zIn (hidden inside concrete terrace) and zOut (first visible outside bucket seat).
-      // Because zIn is hidden (scale 0), only zOut needs >= 0.285 clearance from the 0.12-wide kerb + 0.44-wide seat!
+      // Place standing kerb divider cleanly between zIn (hidden inside concrete terrace) and zOut (first visible outside bucket seat).
       const divZ =
         gap * 0.5 >= 0.32
           ? (zIn + zOut) * 0.5
           : Math.max(zIn + 0.004, zOut - Math.min(0.31, gap - 0.004));
       if (divZ <= zIn + 0.002 || divZ >= zOut - 0.28) continue;
       // Gently favor snapping flush into an existing stair aisle when closely aligned
-      const isAisleGap = gap >= 0.85;
-      const score = Math.abs(divZ - targetHalfZ) - (isAisleGap ? 0.18 : 0);
+      const isAisleGap = gap >= 0.55;
+      const score = Math.abs(divZ - targetHalfZ) - (isAisleGap ? 0.22 : 0);
       if (score < bestScore) {
         bestScore = score;
         bestDivZ = divZ;
+        // For all-seater mode (where both zIn and zOut remain visible), always center the sleek rail cleanly in the gap!
+        bestSeatedDivZ = (zIn + zOut) * 0.5;
       }
     }
     halfSpanZ = bestDivZ;
+    seatedHalfSpanZ = bestSeatedDivZ;
   }
 
   const standingSpan = halfSpanZ * 2;
@@ -525,6 +545,7 @@ export function computeHomeStandingTerraceFootprint(
     isFullHeight,
     maxRowFrac,
     halfSpanZ,
+    seatedHalfSpanZ,
     standingSpan,
     hasMultiBay,
     gangwayZ,
@@ -797,6 +818,7 @@ export function buildStadiumSeatLayout(
     y: number;
     z: number;
     rotY: number;
+    seatScaleX: number;
     fillThreshold: number;
     section: CrowdSection;
     inHomeStandingTerrace: number;
@@ -832,7 +854,8 @@ export function buildStadiumSeatLayout(
     curvaRadialNorm?: number,
     haloBoost = 0,
     awayLocalLat = 0,
-    inHomeStandingTerrace = false
+    inHomeStandingTerrace = false,
+    seatScaleX = 1.0
   ) => {
     const r1 = hashDeterministic(seed * 13.7 + x * 0.71 + z * 0.53);
     const r2 = hashDeterministic(seed * 29.3 - x * 0.43 + z * 0.89);
@@ -886,6 +909,7 @@ export function buildStadiumSeatLayout(
       y,
       z,
       rotY,
+      seatScaleX,
       fillThreshold: naturalOrder,
       section,
       inHomeStandingTerrace: inHomeStandingTerrace ? 1 : 0,
@@ -947,6 +971,7 @@ export function buildStadiumSeatLayout(
       y,
       z,
       rotY,
+      seatScaleX: 1,
       fillThreshold: naturalOrder,
       section: CrowdSection.HomeCurva,
       inHomeStandingTerrace: 1,
@@ -998,6 +1023,7 @@ export function buildStadiumSeatLayout(
       y,
       z,
       rotY,
+      seatScaleX: 1,
       fillThreshold: naturalOrder,
       section: CrowdSection.AwayEnd,
       inHomeStandingTerrace: 0,
@@ -1084,6 +1110,7 @@ export function buildStadiumSeatLayout(
       const perim =
         Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz)));
       const seatSteps = Math.max(96, Math.round(perim / (dims.isSmallOvalVenue ? 0.68 : 0.62)));
+      const ovalSeatScaleX = computeSeatWidthScale(perim / seatSteps);
       const aisleStride = Math.max(8, Math.round(seatSteps / 16));
 
       for (let s = 0; s < seatSteps; s++) {
@@ -1177,7 +1204,8 @@ export function buildStadiumSeatLayout(
           curvaRadial,
           haloBoost,
           awayLocalLat,
-          inTerrace
+          inTerrace,
+          ovalSeatScaleX
         );
       }
 
@@ -1373,6 +1401,7 @@ export function buildStadiumSeatLayout(
   // 1. NORTH MAIN SIDELINE STAND (-Z, facing +Z -> rotY = 0)
   if (dims.hasTopStand) {
     const halfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
+    const northSeatScaleX = computeSeatWidthScale((halfSpan * 2) / Math.max(1, colsSideline - 1));
     for (let r = 0; r < rowsSideline; r++) {
       const rf = r / Math.max(1, rowsSideline - 1);
       const y = tierOffsetY(rf, dims.standHeight);
@@ -1412,7 +1441,9 @@ export function buildStadiumSeatLayout(
           blk,
           undefined,
           0,
-          awayLocalLat
+          awayLocalLat,
+          false,
+          northSeatScaleX
         );
       }
 
@@ -1456,6 +1487,7 @@ export function buildStadiumSeatLayout(
   // 2. SOUTH FOREGROUND SIDELINE STAND (+Z, facing -Z -> rotY = Math.PI)
   if (dims.hasBottomStand && !dims.isBomboneraLayout) {
     const halfSpan = dims.straightHalfX - 0.4;
+    const southSeatScaleX = computeSeatWidthScale((halfSpan * 2) / Math.max(1, colsSideline - 1));
     for (let r = 0; r < rowsSideline; r++) {
       const rf = r / Math.max(1, rowsSideline - 1);
       const y = tierOffsetY(rf, dims.southHeight);
@@ -1466,7 +1498,23 @@ export function buildStadiumSeatLayout(
         const x = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = sidelineBlockIndex(c, colsSideline) + 1;
-        pushSeat(x, y, z, Math.PI, rf, edgeDist, CrowdSection.SouthMain, edgeDist > 0.58, 0.28, blk);
+        pushSeat(
+          x,
+          y,
+          z,
+          Math.PI,
+          rf,
+          edgeDist,
+          CrowdSection.SouthMain,
+          edgeDist > 0.58,
+          0.28,
+          blk,
+          undefined,
+          0,
+          0,
+          false,
+          southSeatScaleX
+        );
       }
     }
   }
@@ -1477,6 +1525,7 @@ export function buildStadiumSeatLayout(
   // standing blocks from flanking red bucket-seat wings with zero overlap or divider clipping.
   if (dims.hasHomeEndStand) {
     const halfSpan = dims.isSemiProGround ? dims.straightHalfZ * 0.82 : dims.straightHalfZ - 0.4;
+    const homeEndSeatScaleX = computeSeatWidthScale((halfSpan * 2) / Math.max(1, colsEnd - 1));
     const hasMultiBayStanding = homeStandingFootprint.hasMultiBay;
     const gangwayZ = homeStandingFootprint.gangwayZ;
     const isStandingGangway = (zVal: number): boolean =>
@@ -1540,7 +1589,8 @@ export function buildStadiumSeatLayout(
             env.isFullStand ? undefined : env.radialNorm,
             0,
             0,
-            true
+            true,
+            homeEndSeatScaleX
           );
           baseUltraZ.push(z);
         } else {
@@ -1558,7 +1608,8 @@ export function buildStadiumSeatLayout(
             undefined,
             env.haloBoost,
             0,
-            inTerrace
+            inTerrace,
+            homeEndSeatScaleX
           );
           if (inTerrace) {
             baseUltraZ.push(z);
@@ -1693,6 +1744,7 @@ export function buildStadiumSeatLayout(
   // 4. EAST GOAL STAND (+X, facing -X -> rotY = -Math.PI / 2) — Home supporters behind the East goal
   if (dims.hasAwayEndStand) {
     const halfSpan = dims.straightHalfZ - 0.4;
+    const eastEndSeatScaleX = computeSeatWidthScale((halfSpan * 2) / Math.max(1, colsEnd - 1));
     for (let r = 0; r < rowsEnd; r++) {
       const rf = r / Math.max(1, rowsEnd - 1);
       const y = tierOffsetY(rf, dims.awayHeight);
@@ -1703,7 +1755,23 @@ export function buildStadiumSeatLayout(
         const z = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = endBlockIndex(c, colsEnd);
-        pushSeat(x, y, z, -Math.PI / 2, rf, edgeDist * 0.8, CrowdSection.CornerAway, true, 0.30, blk);
+        pushSeat(
+          x,
+          y,
+          z,
+          -Math.PI / 2,
+          rf,
+          edgeDist * 0.8,
+          CrowdSection.CornerAway,
+          true,
+          0.30,
+          blk,
+          undefined,
+          0,
+          0,
+          false,
+          eastEndSeatScaleX
+        );
       }
     }
   }
@@ -1728,6 +1796,7 @@ export function buildStadiumSeatLayout(
         // Compute angular seat count from true quarter-arc length so corners match straight stand density 1:1
         const arcLen = Math.PI * 0.5 * rad;
         const stepsThisRow = Math.max(12, Math.round(arcLen / 0.58));
+        const cornerSeatScaleX = computeSeatWidthScale(arcLen / stepsThisRow);
         const cornerAisle = stepsThisRow >= 14 ? Math.floor(stepsThisRow * 0.5) : -1;
         for (let a = 0; a < stepsThisRow; a++) {
           if (a === cornerAisle) continue;
@@ -1750,7 +1819,12 @@ export function buildStadiumSeatLayout(
             q.sec,
             true,
             q.sx === -1 ? 0.34 : 0.30,
-            blk
+            blk,
+            undefined,
+            0,
+            0,
+            false,
+            cornerSeatScaleX
           );
         }
       }
@@ -1763,6 +1837,7 @@ export function buildStadiumSeatLayout(
   const y = new Float32Array(count);
   const z = new Float32Array(count);
   const rotY = new Float32Array(count);
+  const seatScaleX = new Float32Array(count);
   const bowlAngle = new Float32Array(count);
   const phase = new Float32Array(count);
   const freq = new Float32Array(count);
@@ -1785,6 +1860,7 @@ export function buildStadiumSeatLayout(
     y[i] = s.y;
     z[i] = s.z;
     rotY[i] = s.rotY;
+    seatScaleX[i] = s.seatScaleX;
     bowlAngle[i] = Math.atan2(s.z, s.x);
     phase[i] = hashDeterministic(i * 19.7 + 3.1) * Math.PI * 2;
     freq[i] = 0.72 + hashDeterministic(i * 31.3 + 7.7) * 0.66;
@@ -1895,6 +1971,7 @@ export function buildStadiumSeatLayout(
     y,
     z,
     rotY,
+    seatScaleX,
     bowlAngle,
     phase,
     freq,

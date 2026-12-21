@@ -904,14 +904,23 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
 
   // Vite middleware for development (with automatic compiled dist/ fast path when dist is fresher than src/)
   if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        allowedHosts: true,
-        hmr: false,
-      },
-      appType: 'spa',
-    });
+    let viteServerPromise: Promise<Awaited<ReturnType<typeof createViteServer>>> | null = null;
+    const getViteServer = () => {
+      if (!viteServerPromise) {
+        viteServerPromise = createViteServer({
+          server: {
+            middlewareMode: true,
+            allowedHosts: true,
+            hmr: false,
+          },
+          appType: 'spa',
+        }).catch((err) => {
+          viteServerPromise = null;
+          throw err;
+        });
+      }
+      return viteServerPromise;
+    };
 
     app.use('/assets', (req, res, next) => {
       if (isFreshDistAvailable()) {
@@ -954,7 +963,24 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
       }
       next();
     });
-    app.use(vite.middlewares);
+
+    app.use(async (req, res, next) => {
+      try {
+        const vite = await getViteServer();
+        vite.middlewares(req, res, next);
+      } catch (err) {
+        next(err);
+      }
+    });
+
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on port ${PORT}`);
+      if (!isFreshDistAvailable()) {
+        void getViteServer().catch((err) => {
+          console.error('Background Vite initialization error:', err);
+        });
+      }
+    });
   } else {
     app.use('/assets', distAssetsMiddleware);
     app.use(distStaticMiddleware);
@@ -962,11 +988,14 @@ Walking out of the ${safeClub} facilities for the final time, the dressing room 
       res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
       res.sendFile(distIndexPath);
     });
-  }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`Server running on port ${PORT}`);
-  });
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`Server running on port ${PORT}`);
+    });
+  }
 }
 
-startServer();
+startServer().catch((err) => {
+  console.error('Failed to start server:', err);
+  process.exit(1);
+});

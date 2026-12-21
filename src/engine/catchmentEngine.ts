@@ -1078,7 +1078,88 @@ export const METRO_POPULATIONS: Record<string, { city: string; population: numbe
   'visé': { city: 'Visé', population: 18000, regionName: 'Lower Meuse' },
   'vise': { city: 'Visé', population: 18000, regionName: 'Lower Meuse' },
   'virton': { city: 'Virton', population: 12000, regionName: 'Gaume / Luxembourg' },
-  'dessel': { city: 'Dessel', population: 10000, regionName: 'Kempen' }
+  'dessel': { city: 'Dessel', population: 10000, regionName: 'Kempen' },
+
+  // ==========================================
+  // Disambiguated Multi-Word & Mod-Country Cities
+  // ==========================================
+  'independiente del valle': { city: 'Sangolquí / Quito', population: 2800000, regionName: 'Quito Metropolitan' },
+  'independiente santa fe': { city: 'Bogotá', population: 11300000, regionName: 'Bogotá Metropolitan' },
+  'tigres uanl': { city: 'Monterrey', population: 5350000, regionName: 'Monterrey Metropolitan' },
+
+  // Nordic Mod Leagues (DEN, NOR, SWE)
+  'brøndby': { city: 'Copenhagen (Brøndby)', population: 2100000, regionName: 'Greater Copenhagen' },
+  'brondby': { city: 'Copenhagen (Brøndby)', population: 2100000, regionName: 'Greater Copenhagen' },
+  'oslo': { city: 'Oslo', population: 1550000, regionName: 'Greater Oslo' },
+  'bergen': { city: 'Bergen', population: 430000, regionName: 'Bergen Coastal Region' },
+  'brann': { city: 'Bergen', population: 430000, regionName: 'Bergen Coastal Region' },
+  'bodø': { city: 'Bodø', population: 53000, regionName: 'Nordland Coast' },
+  'bodo': { city: 'Bodø', population: 53000, regionName: 'Nordland Coast' },
+  'molde': { city: 'Molde', population: 33000, regionName: 'Møre og Romsdal' },
+  'trondheim': { city: 'Trondheim', population: 290000, regionName: 'Trøndelag' },
+  'stockholm': { city: 'Stockholm', population: 2450000, regionName: 'Greater Stockholm' },
+  'solna': { city: 'Stockholm (Solna)', population: 2450000, regionName: 'Greater Stockholm' },
+  'djurgården': { city: 'Stockholm', population: 2450000, regionName: 'Greater Stockholm' },
+  'hammarby': { city: 'Stockholm', population: 2450000, regionName: 'Greater Stockholm' },
+  'malmö': { city: 'Malmö', population: 760000, regionName: 'Greater Malmö Coast' },
+  'malmo': { city: 'Malmö', population: 760000, regionName: 'Greater Malmö Coast' },
+  'gothenburg': { city: 'Gothenburg', population: 1080000, regionName: 'Greater Gothenburg Coast' },
+  'göteborg': { city: 'Gothenburg', population: 1080000, regionName: 'Greater Gothenburg Coast' },
+  'goteborg': { city: 'Gothenburg', population: 1080000, regionName: 'Greater Gothenburg Coast' },
+
+  // Central / Balkan / Med Mod Leagues (SVK, CRO, GRE)
+  'bratislava': { city: 'Bratislava', population: 670000, regionName: 'Bratislava Region' },
+  'slovan': { city: 'Bratislava', population: 670000, regionName: 'Bratislava Region' },
+  'trnava': { city: 'Trnava', population: 130000, regionName: 'Trnava District' },
+  'žilina': { city: 'Žilina', population: 155000, regionName: 'Žilina Highland' },
+  'zilina': { city: 'Žilina', population: 155000, regionName: 'Žilina Highland' },
+  'dinamo zagreb': { city: 'Zagreb', population: 1100000, regionName: 'Zagreb Metropolitan' },
+  'zagreb': { city: 'Zagreb', population: 1100000, regionName: 'Zagreb Metropolitan' },
+  'hajduk': { city: 'Split', population: 350000, regionName: 'Dalmatian Coast' },
+  'split': { city: 'Split', population: 350000, regionName: 'Dalmatian Coast' },
+  'rijeka': { city: 'Rijeka', population: 215000, regionName: 'Kvarner Bay Coast' },
+  'olympiacos': { city: 'Piraeus / Athens', population: 3600000, regionName: 'Attica Coastal' },
+  'piraeus': { city: 'Piraeus / Athens', population: 3600000, regionName: 'Attica Coastal' },
+  'panathinaikos': { city: 'Athens', population: 3600000, regionName: 'Attica Metropolitan' },
+  'athens': { city: 'Athens', population: 3600000, regionName: 'Attica Metropolitan' },
+  'thessaloniki': { city: 'Thessaloniki', population: 1100000, regionName: 'Thermaic Gulf Coast' },
+
+  // South American Mod Leagues (PER, BOL, PAR, CHI)
+  'alianza lima': { city: 'Lima', population: 11200000, regionName: 'Lima Coastal Metropolitan' },
+  'universitario': { city: 'Lima', population: 11200000, regionName: 'Lima Coastal Metropolitan' },
+  'sporting cristal': { city: 'Lima', population: 11200000, regionName: 'Lima Coastal Metropolitan' },
+  'lima': { city: 'Lima', population: 11200000, regionName: 'Lima Coastal Metropolitan' },
+  'la paz': { city: 'La Paz', population: 2100000, regionName: 'Andean Altiplano' },
+  'bolívar': { city: 'La Paz', population: 2100000, regionName: 'Andean Altiplano' },
+  'bolivar': { city: 'La Paz', population: 2100000, regionName: 'Andean Altiplano' },
+  'asunción': { city: 'Asunción', population: 2350000, regionName: 'Greater Asunción' },
+  'asuncion': { city: 'Asunción', population: 2350000, regionName: 'Greater Asunción' },
+  'olimpia': { city: 'Asunción', population: 2350000, regionName: 'Greater Asunción' },
+  'cerro porteño': { city: 'Asunción', population: 2350000, regionName: 'Greater Asunción' },
+  'santiago': { city: 'Santiago', population: 7100000, regionName: 'Santiago Metropolitan' },
+  'colo-colo': { city: 'Santiago', population: 7100000, regionName: 'Santiago Metropolitan' },
+
+  // Asia / Tropical APAC Mod Leagues (KOR, IDN, IND)
+  'seoul': { city: 'Seoul', population: 26000000, regionName: 'Seoul Capital Area' },
+  'ulsan': { city: 'Ulsan', population: 1120000, regionName: 'Ulsan Coastal Industrial' },
+  'busan': { city: 'Busan', population: 3400000, regionName: 'Busan Harbor Metropolitan' },
+  'incheon': { city: 'Incheon', population: 3000000, regionName: 'Incheon Coastal Metropolitan' },
+  'jeonju': { city: 'Jeonju', population: 660000, regionName: 'North Jeolla' },
+  'jakarta': { city: 'Jakarta', population: 31600000, regionName: 'Jabodetabek Metropolitan' },
+  'persija': { city: 'Jakarta', population: 31600000, regionName: 'Jabodetabek Metropolitan' },
+  'bandung': { city: 'Bandung', population: 8500000, regionName: 'Bandung Basin' },
+  'persib': { city: 'Bandung', population: 8500000, regionName: 'Bandung Basin' },
+  'surabaya': { city: 'Surabaya', population: 9900000, regionName: 'Surabaya Coastal Metro' },
+  'bali': { city: 'Gianyar / Bali', population: 520000, regionName: 'Bali Coastal Island' },
+  'mumbai': { city: 'Mumbai', population: 21300000, regionName: 'Mumbai Coastal Metropolitan' },
+  'mohun bagan': { city: 'Kolkata', population: 15300000, regionName: 'Kolkata Metropolitan' },
+  'kolkata': { city: 'Kolkata', population: 15300000, regionName: 'Kolkata Metropolitan' },
+  'kerala': { city: 'Kochi', population: 2100000, regionName: 'Malabar Coast' },
+  'kochi': { city: 'Kochi', population: 2100000, regionName: 'Malabar Coast' },
+  'chennai': { city: 'Chennai', population: 11900000, regionName: 'Coromandel Coast' },
+  'bengaluru': { city: 'Bengaluru', population: 13600000, regionName: 'Bengaluru Metropolitan' },
+  'goa': { city: 'Margao / Goa', population: 450000, regionName: 'Goa Coast' },
+  'delhi': { city: 'New Delhi', population: 32900000, regionName: 'Delhi NCR' },
 };
 
 export interface CatchmentAnalysis {
@@ -1129,7 +1210,17 @@ export function getClubCatchment(club: Partial<Club>): { city: string; populatio
   const cached = clubCatchmentCache.get(cacheKey);
   if (cached) return cached;
 
-  // Fast O(1) word-token lookup first (matches ~90% of real & modded club names)
+  // Check specific multi-word entries first so disambiguated clubs (e.g. 'barcelona sc', 'tigres uanl',
+  // 'independiente del valle', 'london ontario', 'newcastle jets') never collide with single-word European cities
+  for (let i = 0; i < METRO_MULTIWORD_ENTRIES.length; i++) {
+    const [key, data] = METRO_MULTIWORD_ENTRIES[i];
+    if (name.includes(key)) {
+      clubCatchmentCache.set(cacheKey, data);
+      return data;
+    }
+  }
+
+  // Fast O(1) word-token lookup (matches ~90% of real & modded club names)
   const words = name.split(/[\s\-./()]+/);
   for (let w = 0; w < words.length; w++) {
     const word = words[w];
@@ -1138,15 +1229,6 @@ export function getClubCatchment(club: Partial<Club>): { city: string; populatio
     if (hit) {
       clubCatchmentCache.set(cacheKey, hit);
       return hit;
-    }
-  }
-
-  // Fast multi-word check (~40 entries)
-  for (let i = 0; i < METRO_MULTIWORD_ENTRIES.length; i++) {
-    const [key, data] = METRO_MULTIWORD_ENTRIES[i];
-    if (name.includes(key)) {
-      clubCatchmentCache.set(cacheKey, data);
-      return data;
     }
   }
 

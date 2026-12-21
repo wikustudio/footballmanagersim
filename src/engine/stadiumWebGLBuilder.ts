@@ -23,12 +23,19 @@ import {
 import { renderKitPatternToCanvas, sanitizeKitHex } from './clubKitEngine';
 import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 import {
+  MatchTimeOfDay,
   PitchDesignConfig,
   SeatOccupancyProfile,
   StadiumArchitectureProfile,
   getClubCampusColors,
   getPitchDesign,
 } from './liveSimVisualEngine';
+import {
+  buildStadiumSurroundings3D,
+  isRectOverlappingRoadNetwork,
+  resolveLightingMoodProfile,
+} from './stadiumSurroundings3D';
+import { buildStadiumAtmosphereUpgrades3D } from './stadiumAtmosphereUpgrades';
 import { IconicClubStadiumBlueprint } from './iconicClubStadiums';
 import { buildEllipticalArcRibbonData } from './campusAndBowlGeometry';
 import {
@@ -36,6 +43,7 @@ import {
   RegionalRoofLandmark,
   RegionalStadiumArchetype,
   getRegionalBiomePalette,
+  resolveCountryBiomeId,
 } from './regionalStadiums';
 import { resolveClubBannerTheme } from './fanSectionDesign';
 import {
@@ -161,6 +169,8 @@ export interface StadiumWebGLStructuralConfig {
   isModActive?: boolean;
   onFanCrestTextureUpdated?: (side: 'home' | 'away', mode: 'real' | 'default') => void;
   worldCupMode?: WorldCupAtmosphereConfig;
+  trophiesWon?: number;
+  isExpansionShowcase?: boolean;
 }
 
 export interface StadiumWebGLLiveCrowdState {
@@ -372,7 +382,13 @@ export interface StadiumWebGLSceneRig {
     isGoal: boolean;
     emptyBowl: boolean;
   }) => void;
-  updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
+  updateLightingForTimeOfDay: (
+    scene: THREE.Scene,
+    timeOrIsDay: boolean | MatchTimeOfDay,
+    weather?: MatchdayWeatherType
+  ) => void;
+  setExpansionActive: (active: boolean) => void;
+  trophyBannerCount: number;
   updateAwayTeamColors: (awayHex: string, awayClub?: CrestClubLike | null) => void;
   updateHomeKit: (kit?: ClubKitVariant | null) => void;
   updateAwayKit: (kit?: ClubKitVariant | null, fallbackAwayHex?: string) => void;
@@ -2639,7 +2655,9 @@ export function buildStadiumWebGLScene(
   const isBaseballConversion = Boolean(
     iconic?.isBaseballConversion || (!iconic && regional?.isBaseballConversion)
   );
-  const biomePal = getRegionalBiomePalette(regional?.biome);
+  const biomePal = getRegionalBiomePalette(
+    resolveCountryBiomeId(config.club.country, regional?.biome)
+  );
   const dims = computeStadiumDimensions3D(config.arch, isBombonera);
   const fanAllocPolicy = getStadiumFanAllocationPolicy(config.club.country);
   const resolvedAwayAllocPct = config.worldCupMode?.active
@@ -2752,6 +2770,8 @@ export function buildStadiumWebGLScene(
   let currentAccentPrimary = initialPalette.accentPrimary;
   let currentNightGlowHex = initialPalette.nightGlowHex;
   let lastIsDaytime = true;
+  let currentLightingMode: MatchTimeOfDay = 'day';
+  let currentWeather: MatchdayWeatherType = 'clear';
 
   const accentPrimary = initialPalette.accentPrimary;
   const accentSecondary = initialPalette.accentSecondary;
@@ -2855,7 +2875,31 @@ export function buildStadiumWebGLScene(
     makeToon,
     trackGeo,
     trackMat,
+    trackTex,
     nightGlowMaterials,
+  });
+
+  // Build GPU-instanced surrounding regional district, continuous perimeter ring boulevards,
+  // animated neighborhood traffic & sidewalk pedestrians, streetlights, and soft shade strips
+  const surroundingsRig = buildStadiumSurroundings3D(scene, {
+    dims,
+    club: config.club,
+    biomePal,
+    capacity: config.capacity,
+    clubTier: config.club.tier,
+    country: config.club.country,
+    clubSeed: `${config.club.id ?? config.club.name}:${config.stadiumName}`,
+    hasRoof: effectiveHasRoof,
+    outerRx: exteriorPlan.footprint.shellRx,
+    outerRz: exteriorPlan.footprint.shellRz,
+    plazaRx: exteriorPlan.footprint.plazaRx,
+    plazaRz: exteriorPlan.footprint.plazaRz,
+    primaryHex: initialPalette.accentPrimary,
+    secondaryHex: initialPalette.accentSecondary,
+    toonGrad,
+    trackGeo,
+    trackMat,
+    trackTex,
   });
 
   // Build GPU-instanced interior staircase & aisle walkers (3 draw calls, scaled by league/tier/capacity)
@@ -2878,21 +2922,38 @@ export function buildStadiumWebGLScene(
     trackGeo,
   });
 
-  // Stylized regional campus trees framing the outer avenues (auto-cleared around exterior amenities)
+  // Stylized regional campus trees framing the outer boulevard verge (strictly clear of all roads, amenities & waterfront)
   const treeCount = dims.isAmateurGround ? 30 : 26;
-  const treeRingX = exteriorPlan.footprint.plazaRx + 3.1;
-  const treeRingZ = exteriorPlan.footprint.plazaRz + 3.1;
+  const distPlan = surroundingsRig.plan;
+  const treeRingX = distPlan.ringRoadX + distPlan.roadHalfWidth + 2.4;
+  const treeRingZ = distPlan.ringRoadZ + distPlan.roadHalfWidth + 2.4;
   const resolveClearTreeCoord = (a: number, jitter: number): [number, number] => {
     let tx = Math.cos(a) * treeRingX * jitter;
     let tz = Math.sin(a) * treeRingZ * jitter;
-    if (isPointBlockedByExteriorAmenities(tx, tz, exteriorPlan.amenities, 1.4)) {
-      tx += Math.cos(a) * 4.2;
-      tz += Math.sin(a) * 4.2;
+    // Keep strictly outside perimeter road rectangle & all outer grid road segments
+    if (Math.abs(tx) < treeRingX - 0.6 && Math.abs(tz) < treeRingZ - 0.6) {
+      if (Math.abs(Math.cos(a)) >= Math.abs(Math.sin(a))) {
+        tx = Math.sign(tx || 1) * (treeRingX + 0.6);
+      } else {
+        tz = Math.sign(tz || 1) * (treeRingZ + 0.6);
+      }
+    }
+    for (let step = 0; step < 5; step++) {
+      const blockedAmenity = isPointBlockedByExteriorAmenities(tx, tz, exteriorPlan.amenities, 1.5);
+      const blockedRoad = isRectOverlappingRoadNetwork(tx, tz, 1.2, 1.2, distPlan.roadSegments, 0.9);
+      if (!blockedAmenity && !blockedRoad) break;
+      tx += Math.cos(a) * 3.8;
+      tz += Math.sin(a) * 3.8;
+    }
+    // Never place trees in coastal waterfront sea (-Z beyond seawall)
+    if (distPlan.hasWaterfront && tz < -(distPlan.ringRoadZ + distPlan.roadHalfWidth + 1.8)) {
+      tz = distPlan.ringRoadZ + distPlan.roadHalfWidth + 3.2 + Math.abs(Math.sin(a)) * 6.0;
     }
     return [tx, tz];
   };
   const trunkMat = makeToon(biomePal.trunkHex);
   const canopyMat = makeToon(biomePal.canopyHex);
+  let campusCanopyAccentMat: THREE.MeshToonMaterial | null = null;
   const dummy = new THREE.Object3D();
 
   if (biomePal.foliageType === 'pine') {
@@ -2901,9 +2962,10 @@ export function buildStadiumWebGLScene(
     const pineUpperGeo = trackGeo(new THREE.ConeGeometry(0.62, 1.55, 6));
     const trunkInst = new THREE.InstancedMesh(pineTrunkGeo, trunkMat, treeCount);
     const lowerInst = new THREE.InstancedMesh(pineConeGeo, canopyMat, treeCount);
+    campusCanopyAccentMat = makeToon(biomePal.canopyAccentHex || biomePal.canopyHex);
     const upperInst = new THREE.InstancedMesh(
       pineUpperGeo,
-      makeToon(biomePal.canopyAccentHex || biomePal.canopyHex),
+      campusCanopyAccentMat,
       treeCount
     );
     for (let i = 0; i < treeCount; i++) {
@@ -2994,6 +3056,7 @@ export function buildStadiumWebGLScene(
     const trunkGeo = trackGeo(new THREE.CylinderGeometry(0.16, 0.23, 1.15, 5));
     const crownGeo = trackGeo(new THREE.DodecahedronGeometry(0.92, 0));
     const accentMat = makeToon(biomePal.canopyAccentHex || '#F3A8BC');
+    campusCanopyAccentMat = accentMat;
     const accentCount = Math.floor(treeCount / 2);
     const primaryCount = treeCount - accentCount;
     const trunkInst = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCount);
@@ -4347,22 +4410,22 @@ export function buildStadiumWebGLScene(
     frontWall.position.set(0.04, 0.23, 0);
     standGroup.add(frontWall);
 
-    // Crisp thin tier fascia strips (2nd tier & 3rd-tier colossus)
+    // Crisp thin tier fascia strips aligned dead-center on the concrete concourse step risers
     if (includeUpperFascia && dims.hasUpperRing) {
-      const midD = depth * 0.48;
-      const midY = 0.42 + height * 0.48;
+      const midD = (deckProfileDepth(0.46) + deckProfileDepth(0.5)) * 0.5;
+      const midY = (deckProfileY(0.46, height) + deckProfileY(0.5, height)) * 0.5 + 0.06;
       const band = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.18, 0.32, length - 0.2)),
+        trackGeo(new THREE.BoxGeometry(0.18, 0.3, length - 0.2)),
         fasciaSecondaryMat
       );
       band.position.set(midD, midY, 0);
       standGroup.add(band);
 
       if (dims.hasThirdTier) {
-        const thirdD = depth * 0.74;
-        const thirdY = 0.42 + height * 0.74 + 0.42;
+        const thirdD = (deckProfileDepth(0.72) + deckProfileDepth(0.76)) * 0.5;
+        const thirdY = (deckProfileY(0.72, height) + deckProfileY(0.76, height)) * 0.5 + 0.06;
         const thirdBand = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.18, 0.3, length - 0.2)),
+          trackGeo(new THREE.BoxGeometry(0.18, 0.28, length - 0.2)),
           fasciaPrimaryMat
         );
         thirdBand.position.set(thirdD, thirdY, 0);
@@ -4417,38 +4480,44 @@ export function buildStadiumWebGLScene(
     const len = dims.isSemiProGround ? dims.straightHalfZ * 1.7 : dims.straightHalfZ * 2;
     buildStandWedge(len, dims.standDepth, dims.standHeight, -dims.standInnerX, 0, Math.PI, true);
 
-    // Home Curva Bold Crested Banner & Capo Drum Platform (scaled by league tier!)
+    // Home Curva Bold Crested Banner & Capo Drum Platform (cleanly above pitchside LED hoarding!)
     const curvaBannerMat = trackMat(new THREE.MeshBasicMaterial({ map: defaultCurvaBannerTex }));
     curvaBannerMaterials.push(curvaBannerMat);
     const rectBannerW = Math.max(3.0, len * 0.72 * ultrasTierProfile.spanFrac);
-    const rectBannerH = 0.78 + 0.27 * ultrasTierProfile.spanFrac;
+    const rectBannerH = 0.56 + 0.18 * ultrasTierProfile.spanFrac;
     const curvaBanner = new THREE.Mesh(
       trackGeo(new THREE.PlaneGeometry(rectBannerW, rectBannerH)),
       curvaBannerMat
     );
     curvaBanner.rotation.y = Math.PI / 2;
-    curvaBanner.position.set(-(dims.standInnerX - 0.16), rectBannerH * 0.5 + 0.22, 0);
+    const bannerBaseY = dims.isAmateurGround ? 0.24 : 0.64;
+    curvaBanner.position.set(-(dims.standInnerX - 0.06), bannerBaseY + rectBannerH * 0.5, 0);
     scene.add(curvaBanner);
     footballPitchProps.push(curvaBanner);
 
-    // Capo stand + bass drum(s) right in front of the Home Curva (single drum in lower amateur tiers)
+    // Capo stand + bass drum(s) tucked cleanly on the Home Curva front parapet BEHIND the LED hoarding
+    // (never sitting on the pitch apron behind the goal net!)
     const drumMat = makeToon(bannerTheme.secondary);
     const rectDrumOffsets = ultrasTierProfile.hasDualDrums
-      ? [-1.2 * ultrasTierProfile.capoScale, 1.2 * ultrasTierProfile.capoScale]
+      ? [-1.45 * ultrasTierProfile.capoScale, 1.45 * ultrasTierProfile.capoScale]
       : [0];
     for (const dz of rectDrumOffsets) {
       const drum = new THREE.Mesh(
         trackGeo(
           new THREE.CylinderGeometry(
-            0.32 * ultrasTierProfile.capoScale,
-            0.32 * ultrasTierProfile.capoScale,
-            0.45 * ultrasTierProfile.capoScale,
+            0.21 * ultrasTierProfile.capoScale,
+            0.21 * ultrasTierProfile.capoScale,
+            0.34 * ultrasTierProfile.capoScale,
             8
           )
         ),
         drumMat
       );
-      drum.position.set(-(dims.standInnerX - 0.55), 0.35 * ultrasTierProfile.capoScale, dz);
+      drum.position.set(
+        -(dims.standInnerX + 0.12),
+        (dims.isAmateurGround ? 0.32 : 0.64) + 0.17 * ultrasTierProfile.capoScale,
+        dz
+      );
       capoDrumMeshes.push(drum);
       scene.add(drum);
     }
@@ -5471,7 +5540,8 @@ export function buildStadiumWebGLScene(
         ultrasBannerMat
       );
       ultrasBanner.rotation.y = Math.PI / 2;
-      ultrasBanner.position.set(-(homeEdgeX - 0.14), ultrasBannerHeight * 0.5 + 0.36, 0);
+      const uBannerBaseY = dims.isAmateurGround ? 0.36 : 0.64;
+      ultrasBanner.position.set(-(homeEdgeX - 0.09), uBannerBaseY + ultrasBannerHeight * 0.5, 0);
       policyGroups.ultras.add(ultrasBanner);
     }
 
@@ -6240,9 +6310,9 @@ export function buildStadiumWebGLScene(
       const dFront = 0.08;
       const dBack = standingFootprint.isFullHeight
         ? deckProfileDepth(1.0) + 0.22
-        : deckProfileDepth(maxRf) + 0.14;
+        : deckProfileDepth(0.46) + 0.06;
       const yFront = deckProfileY(0.0, dims.standHeight);
-      const yBack = deckProfileY(maxRf, dims.standHeight);
+      const yBack = deckProfileY(standingFootprint.isFullHeight ? 1.0 : 0.46, dims.standHeight);
 
       const terraceShape = new THREE.Shape();
       terraceShape.moveTo(dFront, yFront - 0.1);
@@ -6442,7 +6512,8 @@ export function buildStadiumWebGLScene(
   // 5C-1B. SEATED HOME CURVA ARCHITECTURAL BOUNDARY FRAME
   // Visible when Ultras Safe-Standing is OFF in ultras-allocation countries so
   // dragging the Ultras Curva scaler produces immediate, clear 3D visual feedback
-  // even on all-seater configurations (capo front rail + side/upper divider rails).
+  // even on all-seater configurations (sleek balustrade centered strictly in seat
+  // gaps with flush mitered corners and zero fascia/chair clipping).
   // =========================================================================
   const ultrasSeatedFrameGroup = new THREE.Group();
   if (
@@ -6453,8 +6524,8 @@ export function buildStadiumWebGLScene(
   ) {
     const seatedRailMat = makeToon('#E2E8F0');
     const seatedKerbMat = makeToon('#475569');
-    const seatedPostMat = makeToon('#1E293B');
-    const seatedMaxRf = standingFootprint.isFullHeight ? 1.0 : 0.465;
+    const seatedPostMat = makeToon('#334155');
+    const seatedMaxRf = standingFootprint.isFullHeight ? 1.0 : 0.46;
     const seatedStops = standingFootprint.isFullHeight
       ? dims.hasUpperRing
         ? dims.hasThirdTier
@@ -6462,12 +6533,14 @@ export function buildStadiumWebGLScene(
           : [0.0, 0.46, 0.5, 1.0]
         : [0.0, 1.0]
       : [0.0, seatedMaxRf];
+    const railH = 0.36;
+    const lowerRailH = 0.16;
 
     if (dims.isOvalTrackBowl) {
       const effArcStart = Math.PI - standingFootprint.halfArcRad;
       const effArcEnd = Math.PI + standingFootprint.halfArcRad;
       const segs = Math.max(4, standingFootprint.ovalSegs);
-      const dFront = 0.16;
+      const dFront = 0.24;
       for (let s = 0; s < segs; s++) {
         const t0 = effArcStart + (s / segs) * (effArcEnd - effArcStart);
         const t1 = effArcStart + ((s + 1) / segs) * (effArcEnd - effArcStart);
@@ -6475,14 +6548,14 @@ export function buildStadiumWebGLScene(
         const localH =
           dims.standHeight +
           (dims.southHeight - dims.standHeight) * Math.max(0, Math.sin(tMid)) * 0.65;
-        const y0 = deckProfileY(0.0, localH) + 0.56;
+        const y0 = deckProfileY(0.0, localH) + railH;
         const x0 = Math.cos(t0) * (dims.ovalInnerRx + dFront);
         const z0 = Math.sin(t0) * (dims.ovalInnerRz + dFront);
         const x1 = Math.cos(t1) * (dims.ovalInnerRx + dFront);
         const z1 = Math.sin(t1) * (dims.ovalInnerRz + dFront);
         const segLen = Math.hypot(x1 - x0, z1 - z0);
         const rail = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.1, 0.1, segLen * 1.01)),
+          trackGeo(new THREE.BoxGeometry(0.055, 0.055, segLen * 1.01)),
           seatedRailMat
         );
         rail.position.set((x0 + x1) * 0.5, y0, (z0 + z1) * 0.5);
@@ -6499,64 +6572,66 @@ export function buildStadiumWebGLScene(
           for (let k = 0; k < seatedStops.length - 1; k++) {
             const rfA = seatedStops[k];
             const rfB = seatedStops[k + 1];
-            const dA = rfA === 0 ? 0.14 : deckProfileDepth(rfA);
-            const dB = deckProfileDepth(rfB) + (k + 1 === seatedStops.length - 1 ? 0.12 : 0);
+            const dA = rfA === 0 ? dFront : deckProfileDepth(rfA);
+            const dB = deckProfileDepth(rfB) + (k + 1 === seatedStops.length - 1 ? 0.02 : 0);
             const pA = new THREE.Vector3(
               cosE * (dims.ovalInnerRx + dA),
-              deckProfileY(rfA, edgeH) + 0.54,
+              deckProfileY(rfA, edgeH) + railH,
               sinE * (dims.ovalInnerRz + dA)
             );
             const pB = new THREE.Vector3(
               cosE * (dims.ovalInnerRx + dB),
-              deckProfileY(rfB, edgeH) + 0.54,
+              deckProfileY(rfB, edgeH) + railH,
               sinE * (dims.ovalInnerRz + dB)
             );
-            ultrasSeatedFrameGroup.add(createStrutBetween(pA, pB, 0.08, seatedRailMat));
+            ultrasSeatedFrameGroup.add(createStrutBetween(pA, pB, 0.03, seatedRailMat));
           }
         }
       }
     } else {
       const homeEdgeX = dims.standInnerX;
-      const standingSpan = standingFootprint.standingSpan;
+      // Centered strictly in the empty gap between inner and outer seat columns so ZERO chairs are impaled
+      const seatedHalfZ = standingFootprint.isFullWidth
+        ? standingFootprint.halfSpanZ
+        : standingFootprint.seatedHalfSpanZ;
+      const seatedSpan = seatedHalfZ * 2;
       const yFront = deckProfileY(0.0, dims.standHeight);
       const yBack = deckProfileY(seatedMaxRf, dims.standHeight);
-      const dFront = 0.12;
+      const dFront = 0.24;
       const dBack = standingFootprint.isFullHeight
-        ? deckProfileDepth(1.0) + 0.14
-        : deckProfileDepth(seatedMaxRf) + 0.12;
+        ? deckProfileDepth(1.0) + 0.06
+        : deckProfileDepth(seatedMaxRf) + 0.02;
 
-      // Crisp front-fence capo rail spanning the exact Ultras Curva width
+      // Sleek front-fence capo rail spanning the exact seated frame width (flush corner join at ±seatedHalfZ)
       const frontBar = new THREE.Mesh(
-        trackGeo(new THREE.BoxGeometry(0.11, 0.11, standingSpan)),
+        trackGeo(new THREE.BoxGeometry(0.052, 0.052, seatedSpan + 0.052)),
         seatedRailMat
       );
-      frontBar.position.set(-(homeEdgeX + dFront), yFront + 0.56, 0);
+      frontBar.position.set(-(homeEdgeX + dFront), yFront + railH, 0);
       ultrasSeatedFrameGroup.add(frontBar);
 
       if (!standingFootprint.isFullWidth) {
-        const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.52, 0.09));
+        const postGeo = trackGeo(new THREE.BoxGeometry(0.042, railH - 0.02, 0.042));
         for (const sideSign of [-1, 1]) {
-          const fz = sideSign * standingFootprint.halfSpanZ;
+          const fz = sideSign * seatedHalfZ;
           for (let k = 0; k < seatedStops.length - 1; k++) {
             const rfA = seatedStops[k];
             const rfB = seatedStops[k + 1];
             const dA = k === 0 ? dFront : deckProfileDepth(rfA);
             const dB = k + 1 === seatedStops.length - 1 ? dBack : deckProfileDepth(rfB);
-            const pA = new THREE.Vector3(-(homeEdgeX + dA), deckProfileY(rfA, dims.standHeight) + 0.52, fz);
-            const pB = new THREE.Vector3(-(homeEdgeX + dB), deckProfileY(rfB, dims.standHeight) + 0.52, fz);
-            ultrasSeatedFrameGroup.add(createStrutBetween(pA, pB, 0.075, seatedRailMat));
-            const kA = pA.clone();
-            kA.y -= 0.30;
-            const kB = pB.clone();
-            kB.y -= 0.30;
-            ultrasSeatedFrameGroup.add(createStrutBetween(kA, kB, 0.10, seatedKerbMat));
+            const pA = new THREE.Vector3(-(homeEdgeX + dA), deckProfileY(rfA, dims.standHeight) + railH, fz);
+            const pB = new THREE.Vector3(-(homeEdgeX + dB), deckProfileY(rfB, dims.standHeight) + railH, fz);
+            ultrasSeatedFrameGroup.add(createStrutBetween(pA, pB, 0.026, seatedRailMat));
+            const kA = new THREE.Vector3(-(homeEdgeX + dA), deckProfileY(rfA, dims.standHeight) + lowerRailH, fz);
+            const kB = new THREE.Vector3(-(homeEdgeX + dB), deckProfileY(rfB, dims.standHeight) + lowerRailH, fz);
+            ultrasSeatedFrameGroup.add(createStrutBetween(kA, kB, 0.022, seatedKerbMat));
           }
           const postCount = Math.max(3, Math.round(5 * seatedMaxRf));
           for (let p = 0; p < postCount; p++) {
             const rf = (p / Math.max(1, postCount - 1)) * seatedMaxRf;
-            const d = p === 0 ? dFront : deckProfileDepth(rf);
+            const d = p === 0 ? dFront : p === postCount - 1 ? dBack : deckProfileDepth(rf);
             const post = new THREE.Mesh(postGeo, seatedPostMat);
-            post.position.set(-(homeEdgeX + d), deckProfileY(rf, dims.standHeight) + 0.28, fz);
+            post.position.set(-(homeEdgeX + d), deckProfileY(rf, dims.standHeight) + railH * 0.5, fz);
             ultrasSeatedFrameGroup.add(post);
           }
         }
@@ -6564,17 +6639,17 @@ export function buildStadiumWebGLScene(
 
       if (!standingFootprint.isFullHeight) {
         const upperRail = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.11, 0.11, standingSpan + 0.08)),
+          trackGeo(new THREE.BoxGeometry(0.052, 0.052, seatedSpan + 0.052)),
           seatedRailMat
         );
-        upperRail.position.set(-(homeEdgeX + dBack), yBack + 0.38, 0);
+        upperRail.position.set(-(homeEdgeX + dBack), yBack + railH, 0);
         ultrasSeatedFrameGroup.add(upperRail);
       }
     }
   }
   scene.add(ultrasSeatedFrameGroup);
   ultrasSeatedFrameGroup.visible =
-    !Boolean(config.ultrasStandingSection) &&
+    !config.ultrasStandingSection &&
     dims.hasHomeEndStand &&
     fanAllocPolicy.ultrasAllocationAllowed &&
     !config.worldCupMode?.active;
@@ -6845,9 +6920,9 @@ export function buildStadiumWebGLScene(
       const dFront = 0.08;
       const dBack = awayFp.isFullHeight
         ? deckProfileDepth(1.0) + 0.2
-        : deckProfileDepth(awayMaxRf) + 0.14;
+        : deckProfileDepth(0.46) + 0.06;
       const yFront = deckProfileY(0.0, dims.standHeight);
-      const yBack = deckProfileY(awayMaxRf, dims.standHeight);
+      const yBack = deckProfileY(awayFp.isFullHeight ? 1.0 : 0.46, dims.standHeight);
 
       // 1. Continuous sloped concrete divider kerb + steel stanchions + tinted safety-glass screen
       //    at exact snapped `dividerX` following `deckProfileDepth`/`deckProfileY` (zero clipping!)
@@ -8959,7 +9034,7 @@ export function buildStadiumWebGLScene(
       } else {
         dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.seatOffsetY, layout.z[i]);
         dummy.rotation.set(0, layout.rotY[i], 0);
-        dummy.scale.set(1, 1, 1);
+        dummy.scale.set(layout.seatScaleX[i], 1, 1);
       }
       dummy.updateMatrix();
       seatMesh.setMatrixAt(i, dummy.matrix);
@@ -10752,12 +10827,12 @@ export function buildStadiumWebGLScene(
   // =========================================================================
   // 8B. DYNAMIC MATCHDAY WEATHER (RAIN, SNOW, VOLUMETRIC FLOODLIGHT BEAMS)
   // =========================================================================
-  const weatherSpanX = dims.pitchHalfX * 2.55;
-  const weatherSpanZ = dims.pitchHalfZ * 2.65;
-  const weatherMaxY = dims.standHeight + 13;
+  const weatherSpanX = Math.max(dims.pitchHalfX * 5.2, 118);
+  const weatherSpanZ = Math.max(dims.pitchHalfZ * 5.8, 102);
+  const weatherMaxY = dims.standHeight + 16;
 
-  // Lightweight falling rain streaks (pre-allocated LineSegments buffer, zero GC per frame)
-  const RAIN_COUNT = 220;
+  // Lightweight falling rain streaks across stadium + neighborhood (pre-allocated LineSegments buffer, zero GC per frame)
+  const RAIN_COUNT = 340;
   const rainPositions = new Float32Array(RAIN_COUNT * 2 * 3);
   const rainSeedX = new Float32Array(RAIN_COUNT);
   const rainSeedY = new Float32Array(RAIN_COUNT);
@@ -10775,7 +10850,7 @@ export function buildStadiumWebGLScene(
     new THREE.LineBasicMaterial({
       color: '#BAE6FD',
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.48,
       depthWrite: false,
     })
   );
@@ -10784,8 +10859,8 @@ export function buildStadiumWebGLScene(
   rainLines.visible = false;
   scene.add(rainLines);
 
-  // Winter snow flurries (pre-allocated Points buffer, zero GC per frame)
-  const SNOW_COUNT = 200;
+  // Winter snow flurries across stadium + neighborhood (pre-allocated Points buffer, zero GC per frame)
+  const SNOW_COUNT = 320;
   const snowPositions = new Float32Array(SNOW_COUNT * 3);
   const snowSeedX = new Float32Array(SNOW_COUNT);
   const snowSeedY = new Float32Array(SNOW_COUNT);
@@ -10802,9 +10877,9 @@ export function buildStadiumWebGLScene(
   const snowMat = trackMat(
     new THREE.PointsMaterial({
       color: '#F8FAFC',
-      size: 0.34,
+      size: 0.42,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.88,
       depthWrite: false,
     })
   );
@@ -10883,6 +10958,27 @@ export function buildStadiumWebGLScene(
 
   const totalHomeFlagSlots = flags.reduce((acc, fl) => acc + (fl.section === 'home' ? 1 : 0), 0);
 
+  // Build reactive matchday drama (goal LED burst, rising home tifo) & career legacy (trophy banners, expansion crane)
+  const atmosphereUpgrades = buildStadiumAtmosphereUpgrades3D(scene, {
+    dims,
+    clubName: config.club.name,
+    primaryHex: initialPalette.accentPrimary,
+    secondaryHex: initialPalette.accentSecondary,
+    trophiesWon: config.trophiesWon ?? 0,
+    hasRoof: effectiveHasRoof,
+    outerRx: exteriorPlan.footprint.shellRx,
+    outerRz: exteriorPlan.footprint.shellRz,
+    ledMat,
+    baseLedTexture: ledTexture,
+    etfeShellMat,
+    nightGlowMaterials,
+    toonGrad,
+    trackGeo,
+    trackMat,
+    trackTex,
+  });
+  atmosphereUpgrades.setExpansionActive(Boolean(config.isExpansionShowcase));
+
   const animateAtmosphereFrame = (
     tSec: number,
     dt: number,
@@ -10931,6 +11027,19 @@ export function buildStadiumWebGLScene(
       isUltraStrike,
     });
     exteriorRig.animateWalkers(tSec, activeWalkers);
+    surroundingsRig.animate(tSec, { emptyBowl: opts.emptyBowl });
+
+    atmosphereUpgrades.animate(tSec, dt, {
+      emptyBowl: opts.emptyBowl,
+      isMatchdayActive: opts.isMatchdayActive && !isNonMatchday,
+      occPct: opts.occPct,
+      isLive: opts.isLive,
+      isGoal: opts.isGoal,
+      goalSide: opts.goalSide,
+      isDerby: opts.isDerby,
+      isStadiumBan,
+      isUltraStrike,
+    });
 
     const isWC = currentWorldCupActive;
     const effectiveGoalSide: GoalCelebrationSide = opts.isGoal
@@ -11469,6 +11578,9 @@ export function buildStadiumWebGLScene(
 
     // 6. Dynamic Matchday Weather (Rain streaks + wet-turf sheen, Winter snow, Volumetric Floodlight Beams)
     const activeWeather: MatchdayWeatherType = opts.emptyBowl ? 'clear' : opts.weather ?? 'clear';
+    if (activeWeather !== currentWeather) {
+      updateLightingForTimeOfDay(scene, currentLightingMode, activeWeather);
+    }
     const isRain = activeWeather === 'rain';
     const isSnow = activeWeather === 'snow';
     const isHaze = activeWeather === 'floodlight_haze';
@@ -11486,7 +11598,7 @@ export function buildStadiumWebGLScene(
         arr[idx + 1] = y;
         arr[idx + 2] = z;
         arr[idx + 3] = x + 0.16;
-        arr[idx + 4] = y - 1.35;
+        arr[idx + 4] = y - 1.45;
         arr[idx + 5] = z;
       }
       attr.needsUpdate = true;
@@ -11506,35 +11618,48 @@ export function buildStadiumWebGLScene(
       attr.needsUpdate = true;
     }
 
-    // Wet-turf sheen in rain / subtle frost highlight in snow (only mutate material colors on state transition)
+    // Wet-turf sheen in rain / frosty snow dusting in winter (only mutate material colors on state transition)
     const pitchWeatherKey = isRain ? (opts.isDaytime ? 'rain-d' : 'rain-n') : isSnow ? 'snow' : 'clear';
     if (pitchWeatherKey !== lastPitchWeatherState) {
       lastPitchWeatherState = pitchWeatherKey;
       if (isRain) {
         pitchWeatherSheen.visible = true;
-        pitchWeatherSheenMat.color.set(opts.isDaytime ? '#BAE6FD' : '#93C5FD');
-        pitchWeatherSheenMat.opacity = opts.isDaytime ? 0.09 : 0.13;
-        pitchMat.color.set('#DCEAE6');
+        pitchWeatherSheenMat.color.set(opts.isDaytime ? '#94C5E0' : '#7BAFD4');
+        pitchWeatherSheenMat.opacity = opts.isDaytime ? 0.12 : 0.16;
+        pitchMat.color.set('#C8DDD8');
       } else if (isSnow) {
         pitchWeatherSheen.visible = true;
-        pitchWeatherSheenMat.color.set('#F8FAFC');
-        pitchWeatherSheenMat.opacity = 0.15;
-        pitchMat.color.set('#EBF4FA');
+        pitchWeatherSheenMat.color.set('#F1F5F9');
+        pitchWeatherSheenMat.opacity = 0.24;
+        pitchMat.color.set('#E2EEF6');
       } else {
         pitchWeatherSheen.visible = false;
         pitchMat.color.set('#FFFFFF');
       }
     }
 
-    // Volumetric floodlight beams at night / haze / derby (home-stadium goal light-show triggers on Home goals, or any goal in neutral-venue World Cup)
+    // Volumetric floodlight beams in haze (any time of day), night rain, night derby, or goal light show
     const goalAllowed =
       (isHomeGoal || (isAwayGoal && isWC)) && !isStadiumBan && !isUltraStrike && !opts.emptyBowl;
     const goalLightShowActive = goalAllowed && isCommercialLightShow;
-    const showBeams = !opts.isDaytime && !opts.emptyBowl && (isHaze || opts.isDerby || goalLightShowActive);
+    const showBeams =
+      !opts.emptyBowl &&
+      (isHaze ||
+        (!opts.isDaytime && (isRain || opts.isDerby || goalLightShowActive)) ||
+        (currentLightingMode === 'dusk' && (isRain || opts.isDerby)));
     floodlightBeamGroup.visible = showBeams;
     if (showBeams) {
       const beamPulse = goalLightShowActive ? 0.055 * (0.5 + 0.5 * Math.sin(tSec * 14)) : 0;
-      floodlightBeamMat.opacity = (isHaze ? 0.085 : 0.055) + beamPulse;
+      const baseBeamOpacity = isHaze
+        ? currentLightingMode === 'night'
+          ? 0.105
+          : currentLightingMode === 'dusk'
+          ? 0.078
+          : 0.048
+        : isRain
+        ? 0.045
+        : 0.055;
+      floodlightBeamMat.opacity = baseBeamOpacity + beamPulse;
     }
 
     // 7. Commercialized Goal-Moment Floodlight Flicker / Strobe (strictly Tier 1-2 & World Cup only)
@@ -11556,7 +11681,8 @@ export function buildStadiumWebGLScene(
         sunLight.intensity = baseSunIntensity;
         ambientLight.intensity = baseAmbientIntensity;
       }
-      const steadyLampHex = opts.isDaytime ? '#E2E8F0' : '#FEF08A';
+      const floodlightsLit = currentLightingMode !== 'day' || isRain || isSnow || isHaze;
+      const steadyLampHex = floodlightsLit ? '#FEF08A' : '#E2E8F0';
       if (steadyLampHex !== lastLampHex) {
         lastLampHex = steadyLampHex;
         for (let i = 0; i < floodlightGlowMaterials.length; i++) {
@@ -12082,53 +12208,84 @@ export function buildStadiumWebGLScene(
   // =========================================================================
   // 10. DAY/NIGHT & OPPONENT COLOR ZERO-TEARDOWN UPDATERS
   // =========================================================================
-  const updateLightingForTimeOfDay = (targetScene: THREE.Scene, isDaytime: boolean) => {
-    lastIsDaytime = isDaytime;
-    targetScene.background = isDaytime ? dayBgColor : nightBgColor;
-    targetScene.fog = new THREE.Fog(isDaytime ? dayFogColor : nightFogColor, 95, 220);
+  const updateLightingForTimeOfDay = (
+    targetScene: THREE.Scene,
+    timeOrIsDay: boolean | MatchTimeOfDay,
+    weather?: MatchdayWeatherType
+  ) => {
+    const mode: MatchTimeOfDay =
+      typeof timeOrIsDay === 'boolean' ? (timeOrIsDay ? 'day' : 'night') : timeOrIsDay;
+    const activeWeather: MatchdayWeatherType = weather ?? currentWeather;
+    currentLightingMode = mode;
+    currentWeather = activeWeather;
+    lastIsDaytime = mode !== 'night';
 
     const isWcLight = Boolean(currentWorldCupActive || config.worldCupMode?.active);
-    baseAmbientIntensity = isDaytime ? 0.68 : (isWcLight ? 0.36 : 0.26);
+    const mood = resolveLightingMoodProfile(mode, isWcLight, activeWeather);
+    const isClearDay = mode === 'day' && activeWeather === 'clear';
+
+    if (isClearDay) {
+      targetScene.background = dayBgColor;
+      targetScene.fog = new THREE.Fog(dayFogColor, mood.fogNear, mood.fogFar);
+    } else if (mode === 'night' && activeWeather === 'clear') {
+      targetScene.background = nightBgColor;
+      targetScene.fog = new THREE.Fog(nightFogColor, mood.fogNear, mood.fogFar);
+    } else {
+      targetScene.background = new THREE.Color(mood.bgHex);
+      targetScene.fog = new THREE.Fog(new THREE.Color(mood.fogHex), mood.fogNear, mood.fogFar);
+    }
+
+    baseAmbientIntensity = mood.ambientIntensity;
     ambientLight.intensity = baseAmbientIntensity;
-    ambientLight.color.set(isDaytime ? '#FFFFFF' : (isWcLight ? '#DBEAFE' : '#93C5FD'));
-    hemiLight.intensity = isDaytime ? 0.56 : (isWcLight ? 0.30 : 0.22);
-    hemiLight.color.set(isDaytime ? '#E0F2FE' : '#60A5FA');
-    hemiLight.groundColor.set(isDaytime ? '#3B5E48' : '#0F172A');
-    baseSunIntensity = isDaytime ? 1.42 : (isWcLight ? 0.96 : 0.78);
+    ambientLight.color.set(mood.ambientHex);
+    hemiLight.intensity = mood.hemiIntensity;
+    hemiLight.color.set(mood.hemiSkyHex);
+    hemiLight.groundColor.set(mood.hemiGroundHex);
+    baseSunIntensity = mood.sunIntensity;
     sunLight.intensity = baseSunIntensity;
-    sunLight.color.set(isDaytime ? '#FFF7E6' : '#E0F2FE');
-    rimLight.intensity = isDaytime ? 0.46 : 0.48;
-    groundMat.color.set(
-      dims.isAmateurGround
-        ? isDaytime
-          ? '#4E885D'
-          : '#162A24'
-        : isDaytime
-        ? '#4C7A63'
-        : '#121E30'
-    );
-    plazaMat.color.set(
-      dims.isAmateurGround
-        ? isDaytime
-          ? '#669B70'
-          : '#1F362E'
-        : isDaytime
-        ? '#CBD5E1'
-        : '#334155'
-    );
-    concreteStepMat.color.set(isDaytime ? '#B4C0CE' : '#526074');
-    rimSilverMat.color.set(isDaytime ? '#E8EEF5' : '#94A3B8');
-    canopyMat.color.set(isDaytime ? '#3B7A57' : '#1B3B2E');
+    sunLight.color.set(mood.sunHex);
+    sunLight.position.set(mood.sunPosition[0], mood.sunPosition[1], mood.sunPosition[2]);
+    rimLight.intensity = mood.rimIntensity;
+    rimLight.color.set(mood.rimHex);
+
+    if (isClearDay) {
+      groundMat.color.set(dims.isAmateurGround ? biomePal.amateurGroundHex : biomePal.groundHex);
+      plazaMat.color.set(dims.isAmateurGround ? biomePal.amateurPlazaHex : biomePal.plazaHex);
+      canopyMat.color.set(biomePal.canopyHex);
+      if (campusCanopyAccentMat) {
+        campusCanopyAccentMat.color.set(biomePal.canopyAccentHex || biomePal.canopyHex);
+      }
+    } else {
+      groundMat.color.set(dims.isAmateurGround ? mood.groundAmateurHex : mood.groundHex);
+      plazaMat.color.set(dims.isAmateurGround ? mood.plazaAmateurHex : mood.plazaHex);
+      canopyMat.color.set(mood.canopyHex);
+      if (campusCanopyAccentMat) {
+        campusCanopyAccentMat.color.set(
+          activeWeather === 'snow'
+            ? mode === 'night'
+              ? '#8CA6C2'
+              : mode === 'dusk'
+              ? '#CBD8E8'
+              : '#EBF4FC'
+            : mood.canopyHex
+        );
+      }
+    }
+
+    concreteStepMat.color.set(mood.concreteHex);
+    rimSilverMat.color.set(mood.rimSilverHex);
 
     if (etfeShellMat) {
-      etfeShellMat.emissiveIntensity = isDaytime ? 0.14 : 0.88;
+      etfeShellMat.emissiveIntensity = mood.etfeEmissiveIntensity;
     }
     for (const m of floodlightGlowMaterials) {
-      m.color.set(isDaytime ? '#E2E8F0' : '#FEF08A');
+      m.color.set(mood.floodlightGlowHex);
     }
     for (const m of nightGlowMaterials) {
-      m.color.set(isDaytime ? currentAccentPrimary : currentNightGlowHex);
+      m.color.set(mood.useNightGlowColor ? currentNightGlowHex : currentAccentPrimary);
     }
+    surroundingsRig.updateTimeOfDay(mode, isWcLight, activeWeather);
+    exteriorRig.setNightLampPoolOpacity(mood.lampPoolOpacity);
   };
 
   const updateStadiumColors = (primary?: string, secondary?: string) => {
@@ -12192,6 +12349,7 @@ export function buildStadiumWebGLScene(
     // 4. Instanced stadium bowl seating colors (in-place buffer update, < 0.3ms)
     applySeatColorsInPlace(pal.seatPrimaryHex, pal.seatSecondaryHex, currentSeatPattern);
     exteriorRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
+    surroundingsRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
     stairWalkersRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
   };
 
@@ -12638,6 +12796,8 @@ export function buildStadiumWebGLScene(
     updateTacticalOverlay,
     updateJumbotron,
     updateLightingForTimeOfDay,
+    setExpansionActive: atmosphereUpgrades.setExpansionActive,
+    trophyBannerCount: atmosphereUpgrades.trophyBannerCount,
     updateAwayTeamColors,
     updateHomeKit,
     updateAwayKit,

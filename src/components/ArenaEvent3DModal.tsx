@@ -93,12 +93,56 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
     let rig: StadiumWebGLSceneRig | null = null;
     let overlay: ArenaEvent3DOverlayHandle | null = null;
 
+    let handleContextLost: ((e: Event) => void) | null = null;
+    let consecutiveRenderFailures = 0;
+
+    const cleanupPartialResources = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (renderer && handleContextLost) {
+        try {
+          renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
+        } catch {
+          // ignore
+        }
+      }
+      try {
+        overlay?.dispose();
+      } catch {
+        // ignore
+      }
+      try {
+        envTarget?.dispose();
+        pmrem?.dispose();
+      } catch {
+        // ignore
+      }
+      if (renderer) {
+        safeDisposeWebGLRenderer(renderer, {
+          scene,
+          rig,
+          extraDisposables: [controls],
+          label: 'ArenaEvent3DModal',
+        });
+        if (renderer.domElement.parentNode === container) {
+          container.removeChild(renderer.domElement);
+        }
+      }
+    };
+
     try {
       const width = Math.max(300, container.clientWidth || 720);
       const height = Math.max(240, container.clientHeight || 420);
 
       // Use session-cached software WebGL probe (SwiftShader / llvmpipe) to keep rendering crisp and responsive
-      const isSoftwareGl = probeWebGLSupport().isSoftwareGl;
+      const glProbe = probeWebGLSupport();
+      if (!glProbe.supported) {
+        setWebglFallback(true);
+        return undefined;
+      }
+      const isSoftwareGl = glProbe.isSoftwareGl;
 
       renderer = new THREE.WebGLRenderer({
         antialias: !isSoftwareGl,
@@ -106,6 +150,11 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
         powerPreference: 'high-performance',
         preserveDrawingBuffer: false,
       });
+      if (renderer.getContext()?.isContextLost?.()) {
+        cleanupPartialResources();
+        setWebglFallback(true);
+        return undefined;
+      }
       renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
       renderer.setSize(width, height, false);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -116,6 +165,18 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       renderer.domElement.style.display = 'block';
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
+
+      handleContextLost = (e: Event) => {
+        e.preventDefault();
+        if (disposed) return;
+        disposed = true;
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        setWebglFallback(true);
+      };
+      renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
       scene = new THREE.Scene();
 
@@ -315,7 +376,16 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
           nonMatchdayEvent: offer.id,
         });
 
-        safeRenderWebGL(renderer, scene, camera, 'ArenaEvent3DModal');
+        if (safeRenderWebGL(renderer, scene, camera, 'ArenaEvent3DModal')) {
+          consecutiveRenderFailures = 0;
+        } else {
+          consecutiveRenderFailures += 1;
+          if (consecutiveRenderFailures >= 3) {
+            disposed = true;
+            setWebglFallback(true);
+            return;
+          }
+        }
         afterDraw(tick);
       };
 
@@ -339,6 +409,7 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       const ro = new ResizeObserver((entries) => {
         if (disposed || !renderer) return;
         for (const entry of entries) {
+          if (entry.contentRect.width < 2 || entry.contentRect.height < 2) continue;
           const w = Math.max(280, Math.floor(entry.contentRect.width));
           const h = Math.max(220, Math.floor(entry.contentRect.height));
           camera.aspect = w / h;
@@ -350,33 +421,17 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
 
       return () => {
         disposed = true;
-        if (rafId) window.cancelAnimationFrame(rafId);
         ro.disconnect();
         cameraRef.current = null;
         controlsRef.current = null;
-        try {
-          overlay?.dispose();
-        } catch {
-          // ignore
-        }
-        try {
-          envTarget?.dispose();
-          pmrem?.dispose();
-        } catch {
-          // ignore
-        }
-        safeDisposeWebGLRenderer(renderer, {
-          scene,
-          rig,
-          extraDisposables: [controls],
-          label: 'ArenaEvent3DModal',
-        });
-        if (renderer && renderer.domElement.parentNode === container) {
-          container.removeChild(renderer.domElement);
-        }
+        cleanupPartialResources();
       };
     } catch (err) {
       console.warn('[ArenaEvent3DModal] Failed to initialize 3D venue showcase:', err);
+      disposed = true;
+      cameraRef.current = null;
+      controlsRef.current = null;
+      cleanupPartialResources();
       setWebglFallback(true);
       return undefined;
     }

@@ -2020,10 +2020,46 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     colossus: ['eu_etfe_cushion_cathedral'],
   },
   POL: {
-    small: ['eu_nordic_forest_track', 'eu_wallanlage_terrace', 'eu_iberian_municipal_campo'],
-    medium: ['eu_german_kurve_arena', 'eu_italian_comunale_oval', 'eu_central_steel_bowl'],
-    large: ['eu_bundesliga_glass_arena', 'eu_mediterranean_terracotta_bowl'],
+    small: ['eu_nordic_forest_track', 'eu_wallanlage_terrace'],
+    medium: ['eu_german_kurve_arena', 'eu_central_steel_bowl', 'eu_lowlands_glass_box'],
+    large: ['eu_bundesliga_glass_arena', 'eu_french_cable_stayed_arena'],
     colossus: ['eu_euro_sky_arch_national', 'eu_etfe_cushion_cathedral'],
+  },
+  SVK: {
+    small: ['eu_wallanlage_terrace', 'eu_alpine_timber_park'],
+    medium: ['eu_central_steel_bowl', 'eu_german_kurve_arena', 'eu_lowlands_glass_box'],
+    large: ['eu_bundesliga_glass_arena', 'eu_french_cable_stayed_arena'],
+    colossus: ['eu_euro_sky_arch_national'],
+  },
+  CZE: {
+    small: ['eu_wallanlage_terrace', 'eu_alpine_timber_park'],
+    medium: ['eu_central_steel_bowl', 'eu_german_kurve_arena'],
+    large: ['eu_bundesliga_glass_arena'],
+    colossus: ['eu_euro_sky_arch_national'],
+  },
+  HUN: {
+    small: ['eu_wallanlage_terrace', 'eu_nordic_forest_track'],
+    medium: ['eu_central_steel_bowl', 'eu_german_kurve_arena'],
+    large: ['eu_bundesliga_glass_arena'],
+    colossus: ['eu_euro_sky_arch_national'],
+  },
+  CRO: {
+    small: ['eu_iberian_municipal_campo', 'eu_nordic_forest_track'],
+    medium: ['eu_italian_comunale_oval', 'eu_central_steel_bowl'],
+    large: ['eu_mediterranean_terracotta_bowl', 'eu_turkish_stepped_cauldron'],
+    colossus: ['eu_iberian_quad_arch_bowl', 'eu_heritage_olympic_colonnade'],
+  },
+  GRE: {
+    small: ['eu_iberian_municipal_campo'],
+    medium: ['eu_italian_comunale_oval', 'eu_central_steel_bowl'],
+    large: ['eu_mediterranean_terracotta_bowl', 'eu_turkish_stepped_cauldron'],
+    colossus: ['eu_heritage_olympic_colonnade', 'eu_iberian_quad_arch_bowl'],
+  },
+  SRB: {
+    small: ['eu_iberian_municipal_campo', 'eu_wallanlage_terrace'],
+    medium: ['eu_italian_comunale_oval', 'eu_central_steel_bowl'],
+    large: ['eu_turkish_stepped_cauldron', 'eu_mediterranean_terracotta_bowl'],
+    colossus: ['eu_heritage_olympic_colonnade'],
   },
   ITA: {
     small: ['eu_nordic_forest_track', 'eu_iberian_municipal_campo'],
@@ -2085,6 +2121,18 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     large: ['eu_bundesliga_glass_arena'],
     colossus: ['eu_euro_sky_arch_national'],
   },
+  FIN: {
+    small: ['eu_nordic_forest_track', 'eu_alpine_timber_park'],
+    medium: ['eu_central_steel_bowl', 'eu_lowlands_glass_box'],
+    large: ['eu_bundesliga_glass_arena'],
+    colossus: ['eu_euro_sky_arch_national'],
+  },
+  IRL: {
+    small: ['eu_english_parish_ground'],
+    medium: ['eu_victorian_brick_box'],
+    large: ['eu_british_cantilever_fortress'],
+    colossus: ['eu_euro_sky_arch_national'],
+  },
   // --- AMERICAS ---
   USA: {
     small: ['am_usl_modular_bleachers', 'am_collegiate_turf_oval'],
@@ -2115,6 +2163,30 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     medium: ['am_argentine_cancha_box'],
     large: ['am_sudamericano_vip_balcony', 'am_libertadores_open_cauldron'],
     colossus: ['am_monumental_plate_oval'],
+  },
+  PAR: {
+    small: ['am_barrio_concrete_terrace', 'am_hacienda_clay_ground'],
+    medium: ['am_argentine_cancha_box', 'am_brazilian_municipal_bowl'],
+    large: ['am_sudamericano_vip_balcony', 'am_libertadores_open_cauldron'],
+    colossus: ['am_monumental_plate_oval', 'am_maracana_spoke_colossus'],
+  },
+  CHI: {
+    small: ['am_andean_highland_ground', 'am_barrio_concrete_terrace'],
+    medium: ['am_colombian_mountain_oval', 'am_argentine_cancha_box'],
+    large: ['am_sudamericano_vip_balcony', 'am_libertadores_open_cauldron'],
+    colossus: ['am_monumental_plate_oval'],
+  },
+  PER: {
+    small: ['am_andean_highland_ground', 'am_barrio_concrete_terrace'],
+    medium: ['am_colombian_mountain_oval', 'am_brazilian_municipal_bowl'],
+    large: ['am_libertadores_open_cauldron', 'am_sudamericano_vip_balcony'],
+    colossus: ['am_monumental_plate_oval', 'am_maracana_spoke_colossus'],
+  },
+  BOL: {
+    small: ['am_andean_highland_ground'],
+    medium: ['am_colombian_mountain_oval'],
+    large: ['am_mexican_volcano_bowl', 'am_libertadores_open_cauldron'],
+    colossus: ['am_aztec_steep_crater', 'am_monumental_plate_oval'],
   },
   MEX: {
     small: ['am_hacienda_clay_ground', 'am_andean_highland_ground'],
@@ -2147,6 +2219,12 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     large: ['ap_australian_rectangular_cauldron'],
     colossus: ['ap_melbourne_great_colosseum', 'ap_pacific_sky_arch_dome'],
   },
+  NZL: {
+    small: ['ap_australian_coastal_oval'],
+    medium: ['ap_aleague_rectangular_park', 'ap_harbour_glass_box'],
+    large: ['ap_australian_rectangular_cauldron'],
+    colossus: ['ap_pacific_sky_arch_dome'],
+  },
   KOR: {
     small: ['ap_civic_athletics_park', 'ap_suburban_jpark_ground', 'ap_pacific_timber_pavilion'],
     medium: ['ap_kleague_wave_bowl', 'ap_tropical_monsoon_oval', 'ap_harbour_glass_box'],
@@ -2165,6 +2243,30 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     large: ['ap_monsoon_dual_wing_stadium'],
     colossus: ['ap_pacific_sky_arch_dome'],
   },
+  IND: {
+    small: ['ap_asean_palm_ground', 'ap_civic_athletics_park'],
+    medium: ['ap_tropical_monsoon_oval', 'ap_kleague_wave_bowl'],
+    large: ['ap_monsoon_dual_wing_stadium'],
+    colossus: ['ap_pacific_sky_arch_dome', 'ap_lotus_petal_mega_arena'],
+  },
+  THA: {
+    small: ['ap_asean_palm_ground'],
+    medium: ['ap_tropical_monsoon_oval'],
+    large: ['ap_monsoon_dual_wing_stadium'],
+    colossus: ['ap_pacific_sky_arch_dome'],
+  },
+  KSA: {
+    small: ['ap_civic_athletics_park'],
+    medium: ['ap_harbour_glass_box'],
+    large: ['ap_east_asian_floating_halo', 'ap_monsoon_dual_wing_stadium'],
+    colossus: ['ap_pacific_sky_arch_dome', 'ap_lotus_petal_mega_arena'],
+  },
+  QAT: {
+    small: ['ap_civic_athletics_park'],
+    medium: ['ap_harbour_glass_box'],
+    large: ['ap_east_asian_floating_halo'],
+    colossus: ['ap_lotus_petal_mega_arena', 'ap_pacific_sky_arch_dome'],
+  },
   // --- AFRICA ---
   MAR: {
     small: ['af_maghreb_whitewashed_ground'],
@@ -2173,6 +2275,18 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     colossus: ['af_cairo_open_mega_cauldron'],
   },
   EGY: {
+    small: ['af_maghreb_whitewashed_ground'],
+    medium: ['af_atlas_terracotta_box'],
+    large: ['af_casablanca_steep_cauldron'],
+    colossus: ['af_cairo_open_mega_cauldron'],
+  },
+  TUN: {
+    small: ['af_maghreb_whitewashed_ground'],
+    medium: ['af_atlas_terracotta_box'],
+    large: ['af_moroccan_sculpted_arena'],
+    colossus: ['af_cairo_open_mega_cauldron'],
+  },
+  ALG: {
     small: ['af_maghreb_whitewashed_ground'],
     medium: ['af_atlas_terracotta_box'],
     large: ['af_casablanca_steep_cauldron'],
@@ -2194,6 +2308,24 @@ export const COUNTRY_AUTHENTIC_ARCHETYPES: Record<
     small: ['af_red_earth_community_pitch'],
     medium: ['af_west_african_concrete_bowl'],
     large: ['af_dakar_cable_ring_arena'],
+    colossus: ['af_abidjan_golden_arcade_giant'],
+  },
+  GHA: {
+    small: ['af_red_earth_community_pitch'],
+    medium: ['af_west_african_concrete_bowl'],
+    large: ['af_lagos_national_track'],
+    colossus: ['af_abidjan_golden_arcade_giant'],
+  },
+  CIV: {
+    small: ['af_red_earth_community_pitch'],
+    medium: ['af_west_african_concrete_bowl'],
+    large: ['af_dakar_cable_ring_arena'],
+    colossus: ['af_abidjan_golden_arcade_giant'],
+  },
+  CMR: {
+    small: ['af_red_earth_community_pitch'],
+    medium: ['af_west_african_concrete_bowl'],
+    large: ['af_lagos_national_track'],
     colossus: ['af_abidjan_golden_arcade_giant'],
   },
 };
@@ -2223,8 +2355,10 @@ export function resolveClubRegionalStadium(
   const catalog = REGIONAL_BY_REGION[region];
   const cap = Math.max(500, Math.round(effectiveCapacity ?? club.stadium ?? 12000));
   const sizeBand = resolveStadiumSizeBand(cap);
-  const bandPool = catalog.filter((item) => item.sizeBand === sizeBand);
   const country = String(club.country || '').toUpperCase();
+  const bandPool = catalog.filter(
+    (item) => item.sizeBand === sizeBand && (!item.isBaseballConversion || country === 'USA')
+  );
   const seed = hashClubRegionalSeed(club);
 
   // 1. Prefer real-life country-accurate authentic stadium archetypes for this capacity band
@@ -2269,7 +2403,9 @@ export function resolveClubRegionalStadium(
   // 2. Match explicit legacy baseStyle across region if no same-band match existed
   let pool = bandPool;
   if (desiredBase) {
-    const styleInRegion = catalog.filter((item) => item.baseStyle === desiredBase);
+    const styleInRegion = catalog.filter(
+      (item) => item.baseStyle === desiredBase && (!item.isBaseballConversion || country === 'USA')
+    );
     if (styleInRegion.length > 0) {
       pool = styleInRegion;
     }
@@ -2329,6 +2465,129 @@ export function getCuratedRegionalRemodelOptions(
   }
 
   return result;
+}
+
+/**
+ * Resolves the authentic geographic biome for any country (all 36 base + mod nations
+ * and World Cup / custom mod countries) so clubs never inherit another nation's sky,
+ * terrain, or foliage from a shared stadium blueprint (e.g., Benfica/Galatasaray
+ * never get British grey brick skies, and Indian/Indonesian clubs never get Japanese sakura).
+ */
+export function resolveCountryBiomeId(
+  country?: string | null,
+  fallbackBiome?: RegionalBiomeId | null
+): RegionalBiomeId {
+  const code = String(country || '').trim().toUpperCase();
+  if (!code) return fallbackBiome ?? 'european_park';
+
+  // British Isles
+  if (code === 'ENG' || code === 'SCO' || code === 'WAL' || code === 'IRL' || code === 'NIR') {
+    return 'british_brick_town';
+  }
+  // Nordic & Alpine Pine
+  if (
+    code === 'NOR' ||
+    code === 'SWE' ||
+    code === 'FIN' ||
+    code === 'ISL' ||
+    code === 'AUT' ||
+    code === 'SUI'
+  ) {
+    return 'alpine_pine';
+  }
+  // Mediterranean & Adriatic / Aegean
+  if (
+    code === 'ESP' ||
+    code === 'ITA' ||
+    code === 'POR' ||
+    code === 'GRE' ||
+    code === 'CRO' ||
+    code === 'TUR' ||
+    code === 'CYP' ||
+    code === 'MLT' ||
+    code === 'MNE' ||
+    code === 'ALB'
+  ) {
+    return 'mediterranean_stone';
+  }
+  // Central / Western / Eastern / Benelux / Danish European Park
+  if (EUROPE_COUNTRY_CODES.has(code)) {
+    return 'european_park';
+  }
+  // North America
+  if (code === 'USA' || code === 'CAN') {
+    return fallbackBiome === 'alpine_pine' ? 'alpine_pine' : 'americas_urban';
+  }
+  // Andean & Mexican Highlands
+  if (code === 'COL' || code === 'ECU' || code === 'BOL' || code === 'MEX' || code === 'CHI') {
+    return 'andean_highland';
+  }
+  // Tropical South & Central America / Caribbean
+  if (code === 'BRA' || code === 'PAR' || code === 'PER' || code === 'VEN' || code === 'CRC' || code === 'PAN' || code === 'JAM' || code === 'HON') {
+    return 'latin_tropical';
+  }
+  // Rioplatense (Argentina / Uruguay)
+  if (code === 'ARG' || code === 'URU') {
+    return 'americas_urban';
+  }
+  // East Asia (Japan, Korea, China)
+  if (code === 'JPN' || code === 'KOR' || code === 'CHN' || code === 'TPE' || code === 'HKG' || code === 'PRK') {
+    return 'apac_zen_park';
+  }
+  // Tropical South & Southeast Asia (Indonesia, India, Thailand, Vietnam, Malaysia, Singapore, Philippines)
+  if (code === 'IDN' || code === 'IND' || code === 'THA' || code === 'VIE' || code === 'MAS' || code === 'SGP' || code === 'PHI') {
+    return 'latin_tropical';
+  }
+  // Oceania
+  if (code === 'AUS' || code === 'NZL' || code === 'FIJ' || code === 'PNG' || code === 'NCL') {
+    return 'pacific_coastal';
+  }
+  // Middle East & North Africa (Maghreb / Gulf sandstone + palms)
+  if (
+    code === 'MAR' ||
+    code === 'EGY' ||
+    code === 'ALG' ||
+    code === 'TUN' ||
+    code === 'LBY' ||
+    code === 'KSA' ||
+    code === 'QAT' ||
+    code === 'UAE' ||
+    code === 'IRN' ||
+    code === 'IRQ' ||
+    code === 'JOR' ||
+    code === 'OMA' ||
+    code === 'BHR' ||
+    code === 'KUW' ||
+    code === 'SYR' ||
+    code === 'LBN' ||
+    code === 'PLE' ||
+    code === 'UZB'
+  ) {
+    return 'maghreb_terracotta';
+  }
+  // Southern & Eastern African Savanna (acacia)
+  if (
+    code === 'RSA' ||
+    code === 'KEN' ||
+    code === 'TAN' ||
+    code === 'ZAM' ||
+    code === 'ZIM' ||
+    code === 'BOT' ||
+    code === 'NAM' ||
+    code === 'RWA' ||
+    code === 'ETH' ||
+    code === 'UGA' ||
+    code === 'MOZ' ||
+    code === 'MWI'
+  ) {
+    return 'african_savanna';
+  }
+  // West & Central African Red Earth
+  if (AFRICA_COUNTRY_CODES.has(code)) {
+    return 'african_red_earth';
+  }
+
+  return fallbackBiome ?? 'european_park';
 }
 
 export function getRegionalBiomePalette(biome?: RegionalBiomeId | null): RegionalBiomePalette {

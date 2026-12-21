@@ -85,7 +85,7 @@ function normalizeText(text: string): string {
     .trim();
 
   // De-obfuscate spaced or dotted single characters: "f.u.c.k" or "g u n s" -> "fuck", "guns"
-  const deobfuscated = substituted.replace(/(\b[a-z0-9])[\s._\-]+(?=[a-z0-9](\b|[\s._\-]))/gi, '$1');
+  const deobfuscated = substituted.replace(/(\b[a-z0-9])[\s._-]+(?=[a-z0-9](\b|[\s._-]))/gi, '$1');
 
   return `${substituted} ${deobfuscated}`;
 }

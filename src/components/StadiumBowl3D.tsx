@@ -30,6 +30,7 @@ import {
   getClubCampusColors,
   getEffectiveStadiumName,
   getMatchPhaseForOutcome,
+  getNextMatchTimeOfDay,
   getPitchDesign,
   resolveActiveStadiumVenueView,
   resolveClubStadiumStyle,
@@ -214,6 +215,8 @@ interface StadiumBowl3DProps {
   worldCupMode?: WorldCupAtmosphereConfig;
   derbyBanner?: LiveDerbyBannerInfo | null;
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
+  trophiesWon?: number;
+  isExpansionShowcase?: boolean;
   containerClassName?: string;
 }
 
@@ -296,6 +299,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   worldCupMode,
   derbyBanner = null,
   activeRareStadiumEvent = null,
+  trophiesWon = 0,
+  isExpansionShowcase = false,
   containerClassName,
 }) => {
   const [internalCam, setInternalCam] = useState<CameraAngle>('isometric');
@@ -307,7 +312,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const canToggleAwayVenue =
     !emptyBowl &&
     !compactMode &&
-    !Boolean(worldCupMode?.active) &&
+    !worldCupMode?.active &&
     Boolean(opponentClub && opponentClub.name && opponentClub.name.trim().length > 0);
   const resolvedVenueView = resolveActiveStadiumVenueView({
     venueMode,
@@ -4033,6 +4038,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               isMatchdayActive={isMatchdayActive}
               isDaytime={isDaytime}
               isLive={isLive}
+              timeOfDay={timeOfDay}
+              trophiesWon={isViewingAwayStadium ? 0 : trophiesWon}
+              isExpansionShowcase={emptyBowl && Boolean(isExpansionShowcase)}
               currentOutcome={displayOutcome}
               subTick={subTick}
               forcedMatchPhase={forcedMatchPhase}
@@ -8070,17 +8078,35 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           <button
             type="button"
             data-testid="stadium-time-toggle"
-            onClick={() => setForcedTimeOfDay(isDaytime ? 'night' : 'day')}
-            aria-label={isDaytime ? 'Switch to Night Lighting' : 'Switch to Daytime Lighting'}
-            title="Switch between Daytime and Floodlit Night"
+            onClick={() => setForcedTimeOfDay(getNextMatchTimeOfDay(timeOfDay))}
+            aria-label={
+              timeOfDay === 'day'
+                ? 'Switch to Golden Hour Dusk Lighting'
+                : timeOfDay === 'dusk'
+                ? 'Switch to Night Lighting'
+                : 'Switch to Daytime Lighting'
+            }
+            title="Cycle Daytime, Golden Hour Dusk, and Floodlit Night"
             className={`shrink-0 whitespace-nowrap px-1.5 @[440px]:px-2 py-1 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
-              isDaytime
+              timeOfDay === 'day'
                 ? 'bg-amber-50 text-amber-900 border border-amber-200/80 hover:bg-amber-100'
+                : timeOfDay === 'dusk'
+                ? 'bg-orange-100 text-orange-950 border border-orange-300/90 hover:bg-orange-200'
                 : 'bg-[#18191F] text-white hover:bg-[#2A2C35]'
             }`}
           >
-            <i className={`fa-solid ${isDaytime ? 'fa-sun text-amber-500' : 'fa-moon text-amber-300'} text-[10px] shrink-0`} />
-            <span className="hidden @[560px]:inline">{isDaytime ? 'Day' : 'Night'}</span>
+            <i
+              className={`fa-solid ${
+                timeOfDay === 'day'
+                  ? 'fa-sun text-amber-500'
+                  : timeOfDay === 'dusk'
+                  ? 'fa-cloud-sun text-orange-500'
+                  : 'fa-moon text-amber-300'
+              } text-[10px] shrink-0`}
+            />
+            <span className="hidden @[560px]:inline">
+              {timeOfDay === 'day' ? 'Day' : timeOfDay === 'dusk' ? 'Dusk' : 'Night'}
+            </span>
           </button>
           {!emptyBowl && (
             <>

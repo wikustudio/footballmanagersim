@@ -16,6 +16,7 @@ import {
   computeStadiumDimensions3D,
   computeUltrasSectionTierScale,
   CrowdSection,
+  FAN_3D_METRICS,
 } from './stadiumWebGLCrowd';
 
 function countSectionSeats(sectionBuf: Uint8Array, target: CrowdSection): number {
@@ -264,3 +265,91 @@ test('ArenaEvent3DModal forwards custom away and ultras section allocations to b
     'ArenaEvent3DModal must pass state.ultrasSectionAllocationPct into buildStadiumWebGLScene'
   );
 });
+
+test('Adjacent molded chairs never overlap along any straight stand row (zero coplanar z-fighting across 1k-150k)', () => {
+  const configs: Array<{ cap: number; style: 'english_box' | 'continental_bowl' | 'olympic_track' }> = [
+    { cap: 3500, style: 'english_box' },
+    { cap: 15000, style: 'english_box' },
+    { cap: 45000, style: 'continental_bowl' },
+    { cap: 81044, style: 'continental_bowl' },
+    { cap: 150000, style: 'continental_bowl' },
+    { cap: 74000, style: 'olympic_track' },
+  ];
+
+  for (const cfg of configs) {
+    const arch = computeStadiumArchitecture(cfg.cap, cfg.style);
+    const dims = computeStadiumDimensions3D(arch, false);
+    const layout = buildStadiumSeatLayout(dims, 1, false, 'balanced', {
+      country: 'ESP',
+      tier: 1,
+      stadium: cfg.cap,
+      effectiveCapacity: cfg.cap,
+    });
+
+    // Group straight Home End seats by rowFrac and verify every adjacent pair has strictly positive air gap
+    const byRow = new Map<string, Array<{ z: number; halfW: number }>>();
+    for (let i = 0; i < layout.count; i++) {
+      if (Math.abs(layout.rotY[i] - Math.PI / 2) > 1e-3) continue;
+      if (layout.x[i] > -dims.standInnerX + 0.1) continue;
+      const key = layout.rowFrac[i].toFixed(4);
+      const list = byRow.get(key) ?? [];
+      list.push({ z: layout.z[i], halfW: FAN_3D_METRICS.seatWidth * layout.seatScaleX[i] * 0.5 });
+      byRow.set(key, list);
+    }
+
+    for (const [rowKey, seats] of byRow.entries()) {
+      seats.sort((a, b) => a.z - b.z);
+      for (let k = 0; k < seats.length - 1; k++) {
+        const pitch = seats[k + 1].z - seats[k].z;
+        const combinedHalfW = seats[k].halfW + seats[k + 1].halfW;
+        assert.ok(
+          pitch > combinedHalfW + 0.01,
+          `[${cfg.cap} ${cfg.style} row=${rowKey}] adjacent seats overlap: pitch=${pitch.toFixed(4)} <= width=${combinedHalfW.toFixed(4)}`
+        );
+      }
+    }
+  }
+});
+
+test('Seated Home Curva boundary frame centers cleanly in the seat gap with zero impaled chairs and clears 2nd-tier fascia & LED boards', () => {
+  // Real Madrid / Bernabeu-style 81k multi-tier continental bowl (all-seater ESP club)
+  const arch = computeStadiumArchitecture(81044, 'continental_bowl');
+  const dims = computeStadiumDimensions3D(arch, false);
+  for (const pct of [5, 10, 12]) {
+    const layout = buildStadiumSeatLayout(dims, 1, false, 'balanced', {
+      country: 'ESP',
+      tier: 1,
+      stadium: 81044,
+      effectiveCapacity: 81044,
+      ultrasSectionAllocationPct: pct,
+    });
+
+    const fp = layout.homeStandingFootprint;
+    assert.equal(fp.enabled, true);
+    assert.equal(fp.isFullWidth, false);
+    assert.equal(fp.isFullHeight, false);
+    assert.ok(fp.seatedHalfSpanZ > 1.0, `seatedHalfSpanZ must be positive at ${pct}%, got ${fp.seatedHalfSpanZ}`);
+
+    // Verify seatedHalfSpanZ clears EVERY Home End seat (both inner and outer!) by at least the rail half-width
+    let minClearanceToChairEdge = Infinity;
+    for (let i = 0; i < layout.count; i++) {
+      if (Math.abs(layout.rotY[i] - Math.PI / 2) > 1e-3) continue;
+      if (layout.x[i] > -dims.standInnerX + 0.1) continue;
+      const chairHalfW = FAN_3D_METRICS.seatWidth * layout.seatScaleX[i] * 0.5;
+      const edgeDist = Math.abs(Math.abs(layout.z[i]) - fp.seatedHalfSpanZ) - chairHalfW;
+      minClearanceToChairEdge = Math.min(minClearanceToChairEdge, edgeDist);
+    }
+    assert.ok(
+      minClearanceToChairEdge >= 0.018,
+      `[${pct}%] Seated frame rail at ±${fp.seatedHalfSpanZ.toFixed(3)} clips a chair (min edge clearance=${minClearanceToChairEdge.toFixed(4)})`
+    );
+  }
+
+  // Verify builder wires seatScaleX, seatedHalfSpanZ, elevated curva banner, and parapet-behind-LED capo drums
+  const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
+  assert.ok(builderSrc.includes('dummy.scale.set(layout.seatScaleX[i], 1, 1);'));
+  assert.ok(builderSrc.includes('standingFootprint.seatedHalfSpanZ'));
+  assert.ok(builderSrc.includes('const bannerBaseY = dims.isAmateurGround ? 0.24 : 0.64;'));
+  assert.ok(builderSrc.includes('-(dims.standInnerX + 0.12)'));
+});
+

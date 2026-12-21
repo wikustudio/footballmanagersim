@@ -1478,7 +1478,7 @@ export default function App() {
           if (!customMod) {
             const lsMod = localStorage.getItem('fms_custom_mod_json');
             if (lsMod && lsMod !== 'true') {
-              try { customMod = JSON.parse(lsMod); } catch {}
+              try { customMod = JSON.parse(lsMod); } catch { /* ignore invalid legacy JSON */ }
             }
           }
 
@@ -1990,7 +1990,7 @@ export default function App() {
           return [parsed.pendingForcedEvent];
         }
       }
-    } catch {}
+    } catch { /* ignore corrupted storage */ }
     return [];
   });
   const pendingEvent = eventQueue[0] || null;
@@ -2288,7 +2288,7 @@ export default function App() {
       const nextFast = !prev.isFastMode;
       try {
         sessionStorage.setItem('fms_sim_fast', nextFast ? '1' : '0');
-      } catch {}
+      } catch { /* ignore storage restrictions */ }
       return { ...prev, isFastMode: nextFast };
     });
   };
@@ -3546,7 +3546,7 @@ export default function App() {
       careerScore: 0,
       immunityShields: 2,
       facilitiesUpgradedThisSeason: 0,
-      lastOvr: selectedClub.baseOvr, mode: "standard" as "standard",
+      lastOvr: selectedClub.baseOvr, mode: "standard" as const,
       ovrHistory:
         params.coach && (initialClubOvr - selectedClub.baseOvr) !== 0
           ? [{ year: startYear, delta: initialClubOvr - selectedClub.baseOvr, reason: `Appointed Head Coach: ${params.coach.name}` }]

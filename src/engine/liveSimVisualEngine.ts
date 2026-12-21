@@ -1637,7 +1637,14 @@ export interface TacticalPitchLink {
   kind: 'pass' | 'press' | 'run';
 }
 
-export type MatchTimeOfDay = 'day' | 'night';
+export type MatchTimeOfDay = 'day' | 'dusk' | 'night';
+
+/** Cycles user lighting preset smoothly: Day -> Golden Hour (Dusk) -> Floodlit Night -> Day */
+export const getNextMatchTimeOfDay = (current: MatchTimeOfDay): MatchTimeOfDay => {
+  if (current === 'day') return 'dusk';
+  if (current === 'dusk') return 'night';
+  return 'day';
+};
 
 /**
  * Deterministically assigns 70% Daytime ('day') and 30% Nighttime ('night')

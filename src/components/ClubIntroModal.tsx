@@ -178,7 +178,12 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                       </span>
                     </div>
                     <span className="text-[10px] tabular-nums font-semibold text-amber-800 shrink-0 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 whitespace-nowrap self-start sm:self-auto">
-                      {t('Target:', 'Ziel:')} {obj.targetValue} {obj.unit || ''}
+                      {t('Target:', 'Ziel:')} {obj.targetValue}{' '}
+                      {obj.unit
+                        ? obj.targetValue === 1 && obj.unit.endsWith('s') && !obj.unit.endsWith('ss')
+                          ? obj.unit.slice(0, -1)
+                          : obj.unit
+                        : ''}
                     </span>
                   </div>
                 ))}
