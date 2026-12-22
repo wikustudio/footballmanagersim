@@ -309,6 +309,27 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const [showTacticalOverlay, setShowTacticalOverlay] = useState<boolean>(false);
   const [forcedWeather, setForcedWeather] = useState<MatchdayWeatherType | 'auto'>('auto');
   const [venueMode, setVenueMode] = useState<StadiumVenueMode>('auto');
+  const [mobileViewMenuOpen, setMobileViewMenuOpen] = useState<boolean>(false);
+  const mobileViewMenuRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!mobileViewMenuOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (mobileViewMenuRef.current && !mobileViewMenuRef.current.contains(e.target as Node)) {
+        setMobileViewMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMobileViewMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('touchstart', handlePointerDown, { passive: true });
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('touchstart', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [mobileViewMenuOpen]);
   const canToggleAwayVenue =
     !emptyBowl &&
     !compactMode &&
@@ -3921,7 +3942,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           ? containerClassName
           : `rounded-[26px] border ${
               isDaytime ? 'border-[#4A6587]/80' : 'border-[#2C3B52]'
-            } shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22)] ${compactMode ? 'h-[310px] sm:h-[360px]' : 'h-[375px] sm:h-[470px] lg:h-full lg:min-h-[470px]'}`
+            } shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22)] ${compactMode ? 'h-[300px] sm:h-[360px]' : 'h-[340px] sm:h-[470px] lg:h-full lg:min-h-[470px]'}`
       }`}
       style={{
         contain: 'layout style paint',
@@ -7557,7 +7578,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         data-stadium-hud="true"
         data-testid="stadium-orbit-controls"
         className={`pointer-events-auto absolute right-2 sm:right-3 ${
-          compactMode && isInteractiveMatchMode ? 'top-[58%]' : 'top-[54%] sm:top-1/2'
+          compactMode && isInteractiveMatchMode ? 'top-[58%]' : 'top-[56%] @[440px]:top-1/2'
         } -translate-y-1/2 bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl p-1 shadow-[0_8px_24px_rgba(15,23,42,0.16)] flex flex-col items-center gap-1`}
       >
         <button
@@ -7567,7 +7588,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           aria-label={orbitUi.isAutoSpinning ? 'Stop 360 degree stadium spin' : 'Start 360 degree stadium zoom and spin'}
           aria-pressed={orbitUi.isAutoSpinning}
           title={orbitUi.isAutoSpinning ? 'Stop 360° Spin' : '360° Zoom & Spin Around Stadium'}
-          className={`w-7 h-7 sm:w-8 sm:h-8 rounded-xl text-[10px] font-black transition active:scale-95 cursor-pointer flex items-center justify-center ${
+          className={`hidden @[440px]:flex w-8 h-8 rounded-xl text-[10px] font-black transition active:scale-95 cursor-pointer items-center justify-center ${
             orbitUi.isAutoSpinning || orbitUi.mode === 'aerial360'
               ? 'bg-[#18191F] text-white shadow-xs'
               : 'bg-[#F6F5F1] text-[#374151] hover:bg-[#EAE7E0] hover:text-[#18191F]'
@@ -7581,7 +7602,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           />
         </button>
 
-        <div className="w-4 h-[1px] bg-[#E6E3DC]" />
+        <div className="hidden @[440px]:block w-4 h-[1px] bg-[#E6E3DC]" />
 
         <button
           type="button"
@@ -7590,7 +7611,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           disabled={orbitUi.atMaxZoom}
           aria-label="Zoom in stadium"
           title="Zoom In (Pinch / Double-Click)"
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer flex items-center justify-center"
+          className="w-8 h-8 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer flex items-center justify-center"
         >
           <i className="fa-solid fa-plus text-[10px]" />
         </button>
@@ -7602,7 +7623,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           disabled={orbitUi.atMinZoom}
           aria-label="Zoom out stadium"
           title="Zoom Out"
-          className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer flex items-center justify-center"
+          className="w-8 h-8 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer flex items-center justify-center"
         >
           <i className="fa-solid fa-minus text-[10px]" />
         </button>
@@ -7616,7 +7637,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               onClick={handleResetOrbit}
               aria-label="Reset stadium zoom and rotation"
               title="Reset View"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/90 active:scale-95 text-amber-900 transition cursor-pointer flex items-center justify-center"
+              className="w-8 h-8 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200/90 active:scale-95 text-amber-900 transition cursor-pointer flex items-center justify-center"
             >
               <i className="fa-solid fa-compress text-[10px]" />
             </button>
@@ -8017,14 +8038,230 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         </div>
       )}
 
-      {/* BOTTOM HUD ROW: Calm Compact Controls | Quiet Single-Line Attendance Readout */}
+      {/* BOTTOM HUD ROW: Calm Compact Controls (Mobile View Popover <440px | Full Inline Bar >=440px) */}
       <div
+        ref={mobileViewMenuRef}
         data-stadium-hud="true"
-        className="pointer-events-none absolute inset-x-2 bottom-2 @[440px]:inset-x-3 @[440px]:bottom-3 flex flex-wrap items-end justify-between gap-1 @[440px]:gap-2"
+        className="pointer-events-none absolute inset-x-2 bottom-2 @[440px]:inset-x-3 @[440px]:bottom-3 z-20 flex flex-nowrap @[440px]:flex-wrap items-end justify-between gap-1.5 @[440px]:gap-2"
       >
+        {/* NARROW MOBILE (<440px): Clean Labeled "View" Trigger + Floating Control Sheet */}
+        <div className="pointer-events-auto relative @[440px]:hidden flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            data-testid="stadium-mobile-view-btn"
+            aria-expanded={mobileViewMenuOpen}
+            aria-label="Open stadium camera, lighting, and weather controls"
+            onClick={() => setMobileViewMenuOpen((prev) => !prev)}
+            className={`min-h-[38px] px-3 py-1.5 rounded-2xl border shadow-[0_8px_24px_rgba(15,23,42,0.16)] flex items-center gap-1.5 text-[11px] font-extrabold transition active:scale-95 cursor-pointer whitespace-nowrap ${
+              mobileViewMenuOpen
+                ? 'bg-[#18191F] text-white border-[#18191F]'
+                : 'bg-white/95 text-[#18191F] border-white/85 ring-1 ring-black/[0.04]'
+            }`}
+          >
+            <i
+              className={`fa-solid ${
+                mobileViewMenuOpen ? 'fa-xmark' : 'fa-sliders'
+              } text-[11px] shrink-0`}
+            />
+            <span>View</span>
+            <span className="text-[10px] opacity-65">·</span>
+            <i
+              className={`fa-solid ${
+                timeOfDay === 'day'
+                  ? 'fa-sun text-amber-500'
+                  : timeOfDay === 'dusk'
+                  ? 'fa-cloud-sun text-orange-500'
+                  : 'fa-moon text-amber-300'
+              } text-[10px] shrink-0`}
+            />
+            {!emptyBowl && matchdayWeather !== 'clear' && (
+              <i className={`fa-solid ${weatherMeta.iconClass} text-sky-600 text-[10px] shrink-0`} />
+            )}
+          </button>
+
+          {mobileViewMenuOpen && (
+            <div
+              data-testid="stadium-mobile-view-popover"
+              className="absolute bottom-[44px] left-0 w-[min(338px,calc(100vw-32px))] max-h-[268px] overflow-y-auto overscroll-contain bg-white border border-[#E6E3DC] rounded-2xl p-2.5 shadow-[0_18px_40px_rgba(15,23,42,0.28)] space-y-1.5 z-30"
+            >
+              {/* Venue Home/Away Switch */}
+              {!emptyBowl && canToggleAwayVenue && (
+                <div className="flex items-center gap-1.5">
+                  <span className="w-[46px] text-[9px] font-bold uppercase tracking-wider text-[#6B7280] shrink-0">
+                    Venue
+                  </span>
+                  <div className="grid grid-cols-2 gap-1.5 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => setVenueMode('home')}
+                      className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                        !isViewingAwayStadium
+                          ? 'bg-[#18191F] text-white'
+                          : 'bg-[#F6F5F1] text-[#374151]'
+                      }`}
+                    >
+                      <i className="fa-solid fa-house text-[10px]" />
+                      <span>Home</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setVenueMode('away')}
+                      className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                        isViewingAwayStadium
+                          ? 'bg-[#18191F] text-white'
+                          : 'bg-[#F6F5F1] text-[#374151]'
+                      }`}
+                    >
+                      <i className="fa-solid fa-plane-departure text-[10px]" />
+                      <span>Away</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Camera Angle */}
+              <div className="flex items-center gap-1.5">
+                <span className="w-[46px] text-[9px] font-bold uppercase tracking-wider text-[#6B7280] shrink-0">
+                  Camera
+                </span>
+                <div className="grid grid-cols-4 gap-1 flex-1">
+                  {CAMERA_OPTIONS.map((opt) => {
+                    const active = camera === opt.id;
+                    const shortLabel =
+                      opt.id === 'isometric'
+                        ? 'TV'
+                        : opt.id === 'topdown'
+                        ? 'Top'
+                        : opt.id === 'endzone'
+                        ? 'End'
+                        : 'Inspect';
+                    return (
+                      <button
+                        key={`mob-cam-${opt.id}`}
+                        type="button"
+                        aria-label={opt.label}
+                        title={opt.label}
+                        onClick={() => setCamera(opt.id)}
+                        className={`min-h-[38px] px-1 py-1 rounded-xl text-[10px] font-bold flex flex-col items-center justify-center gap-0.5 cursor-pointer transition ${
+                          active
+                            ? 'bg-[#18191F] text-white'
+                            : 'bg-[#F6F5F1] text-[#374151]'
+                        }`}
+                      >
+                        {renderCameraIcon(opt.id)}
+                        <span className="leading-none">{shortLabel}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Lighting */}
+              <div className="flex items-center gap-1.5">
+                <span className="w-[46px] text-[9px] font-bold uppercase tracking-wider text-[#6B7280] shrink-0">
+                  Light
+                </span>
+                <div className="grid grid-cols-3 gap-1 flex-1">
+                  {(
+                    [
+                      { id: 'day', label: 'Day', icon: 'fa-sun text-amber-500' },
+                      { id: 'dusk', label: 'Dusk', icon: 'fa-cloud-sun text-orange-500' },
+                      { id: 'night', label: 'Night', icon: 'fa-moon text-amber-300' },
+                    ] as const
+                  ).map((l) => (
+                    <button
+                      key={`mob-light-${l.id}`}
+                      type="button"
+                      onClick={() => setForcedTimeOfDay(l.id)}
+                      className={`min-h-[34px] px-1.5 py-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer transition ${
+                        timeOfDay === l.id
+                          ? 'bg-[#18191F] text-white'
+                          : 'bg-[#F6F5F1] text-[#374151]'
+                      }`}
+                    >
+                      <i className={`fa-solid ${l.icon} text-[10px]`} />
+                      <span>{l.label}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Weather */}
+              {!emptyBowl && (
+                <div className="flex items-center gap-1.5">
+                  <span className="w-[46px] text-[9px] font-bold uppercase tracking-wider text-[#6B7280] shrink-0">
+                    Sky
+                  </span>
+                  <div className="grid grid-cols-4 gap-1 flex-1">
+                    {WEATHER_CYCLE_ORDER.map((w) => {
+                      const meta = getWeatherMeta(w);
+                      const shortLbl =
+                        w === 'clear' ? 'Clear' : w === 'rain' ? 'Rain' : w === 'snow' ? 'Snow' : 'Haze';
+                      const active = matchdayWeather === w;
+                      return (
+                        <button
+                          key={`mob-weather-${w}`}
+                          type="button"
+                          onClick={() => {
+                            setForcedWeather(w);
+                            if (w === 'floodlight_haze' && isDaytime) {
+                              setForcedTimeOfDay('night');
+                            }
+                          }}
+                          className={`min-h-[34px] px-1 py-1 rounded-xl text-[10px] font-bold flex items-center justify-center gap-1 cursor-pointer transition ${
+                            active
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-[#F6F5F1] text-[#374151]'
+                          }`}
+                        >
+                          <i className={`fa-solid ${meta.iconClass} text-[10px]`} />
+                          <span>{shortLbl}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Quick 3D Toggles: Tactics Overlay + 360° Spin */}
+              <div className="grid grid-cols-2 gap-1.5 pt-1.5 border-t border-[#EAE7E0]">
+                {!emptyBowl && (
+                  <button
+                    type="button"
+                    onClick={() => setShowTacticalOverlay((prev) => !prev)}
+                    className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                      showTacticalOverlay
+                        ? 'bg-emerald-600 text-white'
+                        : 'bg-[#F6F5F1] text-[#374151]'
+                    }`}
+                  >
+                    <i className="fa-solid fa-diagram-project text-[10px]" />
+                    <span>3D Tactics</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleToggleSpin360}
+                  className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
+                    emptyBowl ? 'col-span-2' : ''
+                  } ${
+                    orbitUi.isAutoSpinning
+                      ? 'bg-[#18191F] text-white'
+                      : 'bg-[#F6F5F1] text-[#374151]'
+                  }`}
+                >
+                  <i className="fa-solid fa-rotate text-[10px]" />
+                  <span>{orbitUi.isAutoSpinning ? 'Stop Spin' : '360° Spin'}</span>
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* TABLET & DESKTOP (>=440px): Full Single-Row Inline Camera, Lighting & Weather Bar */}
         <div
           data-testid="stadium-camera-pill"
-          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-1.5 py-1 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-0.5 @[440px]:gap-1 shrink-0 max-w-full overflow-hidden"
+          className="hidden @[440px]:flex pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-1.5 py-1 shadow-[0_8px_24px_rgba(15,23,42,0.14)] items-center gap-1 shrink-0 max-w-full overflow-hidden"
         >
           {!emptyBowl && canToggleAwayVenue && (
             <>
@@ -8152,7 +8389,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
         <div
           data-testid="stadium-attendance-pill"
-          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2 @[540px]:px-2.5 py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-1 @[540px]:gap-1.5 text-[10px] @[540px]:text-[11px] font-mono font-bold text-[#18191F] tabular-nums shrink-0 max-w-full whitespace-nowrap"
+          className="pointer-events-auto bg-white/95 border border-white/85 ring-1 ring-black/[0.04] rounded-2xl px-2.5 py-2 @[440px]:py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-1 @[540px]:gap-1.5 text-[10px] @[540px]:text-[11px] font-mono font-bold text-[#18191F] tabular-nums shrink-0 whitespace-nowrap"
         >
           {emptyBowl ? (
             <>

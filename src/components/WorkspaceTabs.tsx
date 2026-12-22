@@ -106,6 +106,13 @@ import {
   getNonMatchdayArenaEvents,
 } from '../engine/macroRealismEngine';
 import { ExecutiveRoleId } from '../types';
+import {
+  MOBILE_SUBTABS_BY_WORKSPACE,
+  MobileCardGroup,
+  getDefaultMobileSubTab,
+  isMobileCardVisible,
+  normalizeMobileSubTab,
+} from '../utils/mobileWorkspaceTabs';
 
 export interface InlineSimState {
   active: boolean;
@@ -519,6 +526,55 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     [viewportDims.width, viewportDims.height]
   );
 
+  // Mobile-only (<lg) sub-section switcher so phones see 1 focused panel at a time without scrolling past 6 stacked desktop cards
+  const [mobileSubTab, setMobileSubTab] = useState<string>(() =>
+    getDefaultMobileSubTab(activeTab)
+  );
+  useEffect(() => {
+    setMobileSubTab(getDefaultMobileSubTab(activeTab));
+  }, [activeTab]);
+  const activeMobileSubTab = normalizeMobileSubTab(activeTab, mobileSubTab);
+  const showMobileGroup = (group: MobileCardGroup) =>
+    isMobileCardVisible(activeTab, activeMobileSubTab, group);
+  const renderMobileSubTabBar = (extraClassName = '') => {
+    const options = MOBILE_SUBTABS_BY_WORKSPACE[activeTab] || [];
+    if (options.length <= 1) return null;
+    return (
+      <div
+        role="tablist"
+        aria-label={`${activeTab} sections`}
+        data-testid="mobile-subtab-bar"
+        className={`lg:hidden flex items-center gap-1 p-1 rounded-2xl bg-[#EFECE4] border border-[#E6E3DC] ${extraClassName}`}
+      >
+        {options.map((opt) => {
+          const active = activeMobileSubTab === opt.id;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              data-testid={`mobile-subtab-${opt.id}`}
+              onClick={() => setMobileSubTab(opt.id)}
+              className={`flex-1 min-h-[40px] px-2.5 py-2 rounded-xl text-[11px] font-extrabold transition flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer ${
+                active
+                  ? 'bg-white text-[#18191F] shadow-xs border border-[#E6E3DC]/80'
+                  : 'text-[#52525B] hover:text-[#18191F]'
+              }`}
+            >
+              <i
+                className={`fa-solid ${opt.icon} text-[10px] ${
+                  active ? 'text-[#18191F]' : 'text-[#6B7280]'
+                }`}
+              />
+              <span className="truncate">{opt.label}</span>
+            </button>
+          );
+        })}
+      </div>
+    );
+  };
+
   // Standings card stays 100% synchronized with the selected live or archived season (league, year, emblem, and rows)
   const standingsCardData = useMemo(
     () =>
@@ -762,7 +818,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="overview-3col-grid">
         {/* ROW 1 · LEFT (Season Snapshot + Treasury — pairs 2-up on portrait tablet, aligns Row 1 bottom flush on desktop) */}
         <div
-          className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-4 items-stretch h-full"
+          className={`${showMobileGroup('overview_match') ? 'grid' : 'hidden'} order-4 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-4 items-stretch h-full`}
           data-testid="overview-col-left-top"
         >
           {/* Season Snapshot */}
@@ -1058,7 +1114,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
         {/* ROW 2 · LEFT (Standings — stretches flush with Row 2 bottom edge) */}
         <div
-          className="order-4 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 flex flex-col h-full"
+          className={`${showMobileGroup('overview_match') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}
           data-testid="overview-col-left"
         >
           <div
@@ -1343,9 +1399,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             })()}
         </div>
 
+        {renderMobileSubTabBar('order-2')}
+
         {/* ROW 2 · CENTER (Season & Club History Archive — stretches flush to exact Row 2 bottom edge) */}
         <div
-          className="order-2 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 flex flex-col h-full"
+          className={`${showMobileGroup('overview_history') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 lg:flex flex-col h-full`}
           data-testid="overview-col-center"
         >
           <SeasonHistoryTable
@@ -1362,7 +1420,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
         {/* ROW 1 · RIGHT (Tactical Outcome — stretches flush with Row 1 Stadium & Treasury) */}
         <div
-          className="order-5 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 flex flex-col h-full"
+          className={`${showMobileGroup('overview_tactics') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}
           data-testid="overview-col-right-top"
         >
           <ShotEfficiencyCard
@@ -1380,7 +1438,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
         {/* ROW 2 · RIGHT (Club Health + Tactics & Squad — pairs 2-up on portrait tablet, aligns Row 2 bottom flush on desktop) */}
         <div
-          className="order-6 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-4 items-stretch h-full"
+          className={`${showMobileGroup('overview_tactics') ? 'grid' : 'hidden'} order-4 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 grid-cols-1 md:grid-cols-2 lg:flex lg:flex-col gap-4 items-stretch h-full`}
           data-testid="overview-col-right"
         >
           {/* Club Health */}
@@ -1632,13 +1690,14 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     const sponsorOffers = calculateSponsorDealOffers(state);
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="commercial-3col-grid">
+        {renderMobileSubTabBar('order-first')}
         {/* ROW 1 · LEFT (Treasury) */}
-        <div className="order-1 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col h-full">
+        <div className={`${showMobileGroup('commercial_treasury') ? 'flex' : 'hidden'} order-2 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
           {renderTreasuryCard(false, 'flex-1 h-full')}
         </div>
 
         {/* ROW 2 · LEFT (Loans — aligns top & bottom flush with Row 2) */}
-        <div className="order-6 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 flex flex-col h-full">
+        <div className={`${showMobileGroup('commercial_capital') ? 'flex' : 'hidden'} order-2 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}>
           <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between">
@@ -1685,7 +1744,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 1 · CENTER (3D Commercial HQ) */}
-        <div className="order-4 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 flex flex-col h-full">
+        <div className={`${showMobileGroup('commercial_hq') ? 'flex' : 'hidden'} order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 lg:flex flex-col h-full`}>
           <ClubCampus3D
             scene="hq"
             club={state.club}
@@ -1707,9 +1766,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · CENTER (Sponsorship Deals + Strategic Capital Desk) */}
-        <div className="contents lg:flex lg:col-start-4 lg:col-span-6 lg:row-start-2 lg:flex-col lg:gap-4 lg:h-full">
+        <div className={`${showMobileGroup('commercial_revenue') ? 'contents' : 'hidden'} lg:flex lg:col-start-4 lg:col-span-6 lg:row-start-2 lg:flex-col lg:gap-4 lg:h-full`}>
           {/* Sponsorship Deals w/ Direct-Linked Cards (Stretches to align bottom edge flush) */}
-          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-2 lg:order-none">
+          <div className="editorial-card p-4 sm:p-5 flex-1 flex flex-col justify-between order-3 lg:order-none">
             {(() => {
               const pitchedCount = Math.min(3, state.sponsorsPitchedThisSeason || 0);
               const quotaExhausted = pitchLeft <= 0;
@@ -2040,7 +2099,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 1 · RIGHT (Marketing & PR — aligns flush with HQ 3D & Treasury) */}
-        <div className="order-5 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 flex flex-col h-full">
+        <div className={`${showMobileGroup('commercial_capital') ? 'flex' : 'hidden'} order-1 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
           <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between">
@@ -2089,7 +2148,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · RIGHT (Go Public / IPO — aligns top & bottom flush with Row 2) */}
-        <div className="order-7 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 flex flex-col h-full">
+        <div className={`${showMobileGroup('commercial_capital') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}>
           <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between">
@@ -2143,8 +2202,9 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     ).length;
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="squad-3col-grid">
+        {renderMobileSubTabBar('order-first')}
         {/* ROW 1 · LEFT (Squad Overview) */}
-        <div className="order-1 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col h-full">
+        <div className={`${showMobileGroup('squad_overview') ? 'flex' : 'hidden'} order-2 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
           <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between gap-2">
@@ -2252,7 +2312,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · LEFT (Youth Tournament — aligns flush with Row 2) */}
-        <div className="order-6 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 flex flex-col h-full">
+        <div className={`${showMobileGroup('squad_youth') ? 'flex' : 'hidden'} order-2 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}>
           {(() => {
             const youthCohortOvr = calculateYouthCohortOvr(state);
             const entryCheck = evaluateYouthChampionshipEntry(state);
@@ -2305,7 +2365,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 1 · CENTER (3D Training Pitch) */}
-        <div className="order-4 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 flex flex-col h-full">
+        <div className={`${showMobileGroup('squad_pitch') ? 'flex' : 'hidden'} order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 lg:flex flex-col h-full`}>
           <ClubCampus3D
             scene="training"
             club={state.club}
@@ -2334,7 +2394,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · CENTER (Transfer Market + Coach Card — aligns flush with Row 2) */}
-        <div className="order-2 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full">
+        <div className={`${showMobileGroup('squad_transfers') ? 'grid' : 'hidden'} order-3 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 lg:grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full`}>
             {/* Transfer Market Card */}
             <div className="editorial-card p-4 sm:p-5 flex flex-col justify-between h-full">
               <div>
@@ -2499,7 +2559,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 1 · RIGHT (Youth Academy — aligns flush with Training Pitch & Squad Overview) */}
-        <div className="order-3 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 flex flex-col h-full">
+        <div className={`${showMobileGroup('squad_youth') ? 'flex' : 'hidden'} order-1 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
           <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between">
@@ -2538,7 +2598,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · RIGHT (Team Retreat — aligns top & bottom flush with Row 2) */}
-        <div className="order-5 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 flex flex-col h-full">
+        <div className={`${showMobileGroup('squad_youth') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}>
           <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
             <div>
               <div className="flex items-center justify-between">
@@ -2624,10 +2684,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="infrastructure-grid">
+        {renderMobileSubTabBar('order-2')}
         {/* ROW 1 · LEFT (5 cols on desktop; dissolves on <lg so 3D Stadium Studio leads on mobile/tablet) */}
-        <div className="contents lg:flex lg:col-start-1 lg:col-span-5 lg:row-start-1 lg:flex-col lg:gap-4 lg:h-full">
+        <div className={`${showMobileGroup('infra_design') ? 'contents' : 'hidden'} lg:flex lg:col-start-1 lg:col-span-5 lg:row-start-1 lg:flex-col lg:gap-4 lg:h-full`}>
           {/* Stadium & Matchday Venue + Pitch Design Picker */}
-          <div className="editorial-card p-4 sm:p-5 order-2 lg:order-none">
+          <div className="editorial-card p-4 sm:p-5 order-3 lg:order-none">
             <div className="flex items-start justify-between gap-2 mb-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <ClubLogo club={state.club} size={32} isModActive={isModActive} className="w-8 h-8 shrink-0" />
@@ -2705,7 +2766,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
           {/* Fan Strategy & Country-Authentic Fan Section Scaling */}
           <div
-            className="editorial-card p-4 sm:p-5 order-3 lg:order-none lg:flex-1 flex flex-col gap-3.5"
+            className="editorial-card p-4 sm:p-5 order-4 lg:order-none lg:flex-1 flex flex-col gap-3.5"
             data-testid="fan-strategy-card"
           >
             <div>
@@ -3063,7 +3124,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · LEFT (Club Facilities — aligns top & bottom flush with Increase Stadium Size & New Stadium) */}
-        <div className="order-5 lg:order-none lg:col-start-1 lg:col-span-5 lg:row-start-2 flex flex-col h-full">
+        <div className={`${showMobileGroup('infra_expand') ? 'flex' : 'hidden'} order-4 lg:order-none lg:col-start-1 lg:col-span-5 lg:row-start-2 lg:flex flex-col h-full`}>
           <div
             className="editorial-card p-4 sm:p-5 flex flex-col justify-between gap-3 flex-1 h-full"
             data-testid="club-facilities-card"
@@ -3264,7 +3325,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         </div>
 
         {/* ROW 2 · RIGHT (Increase Stadium Size & VIP + New Stadium Complex — aligns flush with Club Facilities) */}
-        <div className="order-4 lg:order-none lg:col-start-6 lg:col-span-7 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full">
+        <div className={`${showMobileGroup('infra_expand') ? 'grid' : 'hidden'} order-3 lg:order-none lg:col-start-6 lg:col-span-7 lg:row-start-2 lg:grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full`}>
             {/* Increase Stadium Size & VIP Hospitality Suites */}
             <div className="editorial-card p-5 flex flex-col justify-between h-full">
               <div>
@@ -3351,7 +3412,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             isReserve: isRes,
           });
           return (
-            <div className="order-5 lg:order-none lg:col-span-12 editorial-card p-4 sm:p-5" data-testid="infra-arena-events-section">
+            <div className={`${showMobileGroup('infra_expand') ? 'block' : 'hidden'} lg:block order-5 lg:order-none lg:col-span-12 editorial-card p-4 sm:p-5`} data-testid="infra-arena-events-section">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#18191F]">365-Day Non-Matchday Arena Events</h3>
@@ -3451,9 +3512,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
   return (
     <div className="space-y-4">
+      {renderMobileSubTabBar()}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="board-3col-grid">
       {/* ROW 1 · LEFT (Manager Overview) */}
-      <div className="order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 flex flex-col h-full">
+      <div className={`${showMobileGroup('board_mandate') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
         <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
@@ -3539,7 +3601,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* ROW 2 · LEFT (Club Impact — aligns top & bottom flush with Row 2) */}
-      <div className="order-2 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 flex flex-col h-full">
+      <div className={`${showMobileGroup('board_impact') ? 'flex' : 'hidden'} order-2 lg:order-none lg:col-start-1 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}>
         <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
@@ -3598,7 +3660,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* ROW 1 · CENTER (3D Boardroom) */}
-      <div className="order-4 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 flex flex-col h-full">
+      <div className={`${showMobileGroup('board_room') ? 'flex' : 'hidden'} order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 lg:flex flex-col h-full`}>
         <ClubCampus3D
           scene="boardroom"
           club={state.club}
@@ -3622,7 +3684,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* ROW 2 · CENTER (Board Roadmap + Manager Skills — aligns flush with Row 2) */}
-      <div className="order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full">
+      <div className={`${showMobileGroup('board_mandate') ? 'grid' : 'hidden'} order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 lg:grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full`}>
         <div className="editorial-card p-4 sm:p-5 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
@@ -3700,7 +3762,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* ROW 1 · RIGHT (Media Impact — aligns flush with Boardroom 3D & Manager Overview) */}
-      <div className="order-5 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 flex flex-col h-full">
+      <div className={`${showMobileGroup('board_office') ? 'flex' : 'hidden'} order-2 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
         <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
@@ -3751,7 +3813,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       </div>
 
       {/* ROW 2 · RIGHT (Job Market — aligns top & bottom flush with Row 2) */}
-      <div className="order-6 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 flex flex-col h-full">
+      <div className={`${showMobileGroup('board_office') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-2 lg:flex flex-col h-full`}>
         <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
           <div>
             <div className="flex items-center justify-between">
@@ -3813,7 +3875,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
         return (
           <section
-            className="editorial-card p-4 sm:p-5"
+            className={`${showMobileGroup('board_office') ? 'block' : 'hidden'} lg:block editorial-card p-4 sm:p-5`}
             data-testid="board-governance-csuite-section"
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
@@ -3940,7 +4002,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
       {/* Dedicated Optional Club Studio & Identity Section (Cleanly Aligned Full-Width Row Under Board) */}
       <section
-        className="editorial-card p-5 sm:p-6"
+        className={`${showMobileGroup('board_office') ? 'block' : 'hidden'} lg:block editorial-card p-5 sm:p-6`}
         data-testid="board-club-studio-section"
       >
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">

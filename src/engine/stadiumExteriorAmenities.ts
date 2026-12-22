@@ -611,7 +611,15 @@ export function buildStadiumExteriorPlan(params: {
     placeOnRing('clubhouse-sw', 'clubhouse', Math.PI * 0.76, 5.2, 3.6, { scale: buildingScale });
     placeOnRing('ticket-w', 'ticket_booth', Math.PI * 1.0, 4.4, 2.2, { scale: 0.9 });
     placeOnRing('snack-van-se', 'snack_van', Math.PI * 0.24, 5.2, 3.2, { scale: 0.92 });
-    placeOnRing('bike-rack-nw', 'bike_rack', -Math.PI * 0.78, 4.8, 2.4, { scale: 0.95 });
+    placeOnRing('bike-rack-nw', 'bike_rack', -Math.PI * 0.85, 4.7, 2.3, { scale: 0.92 });
+    placeOnRing('bus-home-nw', 'team_bus_home', -Math.PI * 0.66, 5.2, 3.3, {
+      scale: 0.84,
+      faceInward: false,
+    });
+    placeOnRing('bus-away-ne', 'team_bus_away', -Math.PI * 0.34, 5.2, 3.3, {
+      scale: 0.84,
+      faceInward: false,
+    });
     placeOnRing('parking-e', 'parking_lot', -Math.PI * 0.02, 5.8, 4.8, {
       scale: 0.88,
       carCount: 5,
@@ -624,6 +632,10 @@ export function buildStadiumExteriorPlan(params: {
     placeOnRing('food-se', 'food_kiosk', Math.PI * 0.26, 5.4, 3.0, { scale: 0.95 });
     placeOnRing('food-nw', 'food_kiosk', -Math.PI * 0.84, 5.6, 3.0, { scale: 0.95 });
     placeOnRing('bus-home-nw', 'team_bus_home', -Math.PI * 0.68, 6.2, 3.6, {
+      scale: 0.94,
+      faceInward: false,
+    });
+    placeOnRing('bus-away-ne', 'team_bus_away', -Math.PI * 0.36, 6.2, 3.6, {
       scale: 0.94,
       faceInward: false,
     });

@@ -10,6 +10,7 @@
 
 import * as THREE from 'three';
 import type { GoalCelebrationSide, StadiumDimensions3D } from './stadiumWebGLCrowd';
+import { paintClubCrestOnCanvasSlots, type CrestClubLike } from './clubCrestCanvas';
 
 export interface TrophyBannerSpec {
   index: number;
@@ -177,62 +178,119 @@ export function createGoalLedBoardTexture(
   return tex;
 }
 
-function createHomeTifoTexture(
+export function createHomeTifoTexture(
   clubName: string,
   primaryHex: string,
-  secondaryHex: string
+  secondaryHex: string,
+  crestOpts?: {
+    club?: CrestClubLike | null;
+    isModActive?: boolean;
+    isDisposed?: () => boolean;
+    onCrestUpdated?: (mode: 'real' | 'default') => void;
+    maxAnisotropy?: number;
+  }
 ): THREE.CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 160;
+  canvas.width = 512;
+  canvas.height = 320;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
-  // Club primary background
-  ctx.fillStyle = primaryHex || '#DC2626';
-  ctx.fillRect(0, 0, 256, 160);
+  const pri = primaryHex || '#DC2626';
+  const sec = secondaryHex && secondaryHex.toLowerCase() !== pri.toLowerCase() ? secondaryHex : '#FFFFFF';
 
-  // Diagonal secondary sash
-  ctx.fillStyle = secondaryHex || '#FFFFFF';
+  // Club primary background
+  ctx.fillStyle = pri;
+  ctx.fillRect(0, 0, 512, 320);
+
+  // Bold diagonal secondary supporter sash
+  ctx.fillStyle = sec;
   ctx.globalAlpha = 0.92;
   ctx.beginPath();
-  ctx.moveTo(0, 118);
-  ctx.lineTo(256, 20);
-  ctx.lineTo(256, 62);
-  ctx.lineTo(0, 160);
+  ctx.moveTo(0, 236);
+  ctx.lineTo(512, 40);
+  ctx.lineTo(512, 124);
+  ctx.lineTo(0, 320);
   ctx.closePath();
   ctx.fill();
   ctx.globalAlpha = 1;
 
-  // Dark contrast crest medallion in center
-  ctx.beginPath();
-  ctx.arc(128, 76, 36, 0, Math.PI * 2);
-  ctx.fillStyle = '#0F172A';
-  ctx.fill();
-  ctx.lineWidth = 4;
-  ctx.strokeStyle = '#FACC15';
-  ctx.stroke();
+  // Subtle vertical cloth-drape shading for authentic stadium tifo depth
+  const drapeGrad = ctx.createLinearGradient(0, 0, 512, 0);
+  drapeGrad.addColorStop(0, 'rgba(15, 23, 42, 0.18)');
+  drapeGrad.addColorStop(0.25, 'rgba(255, 255, 255, 0.08)');
+  drapeGrad.addColorStop(0.5, 'rgba(15, 23, 42, 0.12)');
+  drapeGrad.addColorStop(0.75, 'rgba(255, 255, 255, 0.07)');
+  drapeGrad.addColorStop(1, 'rgba(15, 23, 42, 0.18)');
+  ctx.fillStyle = drapeGrad;
+  ctx.fillRect(0, 0, 512, 320);
 
-  // Monogram initials
-  const words = (clubName || 'FC').trim().split(/\s+/);
-  const mono =
-    words.length >= 2
-      ? `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase()
-      : (words[0] || 'FC').slice(0, 3).toUpperCase();
-  ctx.font = '900 28px system-ui, -apple-system, sans-serif';
-  ctx.fillStyle = '#FFFFFF';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(mono, 128, 77);
-
-  // Bold gold frame border
+  // Subtle golden supporter frame border
   ctx.strokeStyle = '#FEF08A';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 250, 154);
+  ctx.lineWidth = 12;
+  ctx.strokeRect(6, 6, 500, 308);
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.45)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(16, 16, 480, 288);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  if (crestOpts?.maxAnisotropy) {
+    tex.anisotropy = crestOpts.maxAnisotropy;
+  }
+
+  // Paint the club crest right in the center of the tifo banner:
+  // - When Real-Name Mod is ON, renders the real club logo cleanly inside a luminous medallion
+  // - When Mod is OFF (or offline fallback), renders the exact procedural club crest
+  if (crestOpts?.club) {
+    // Decorative outer gold halo ring framing the crest medallion
+    ctx.beginPath();
+    ctx.arc(256, 158, 86, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.84)';
+    ctx.fill();
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#FACC15';
+    ctx.stroke();
+
+    const mode = paintClubCrestOnCanvasSlots({
+      club: crestOpts.club,
+      isModActive: Boolean(crestOpts.isModActive),
+      ctx,
+      slots: [{ cx: 256, cy: 158, radius: 74 }],
+      primaryOverride: pri,
+      isDisposed: crestOpts.isDisposed || (() => false),
+      onUpdated: (nextMode) => {
+        tex.needsUpdate = true;
+        crestOpts.onCrestUpdated?.(nextMode);
+      },
+    });
+    if (mode === 'real') {
+      crestOpts.onCrestUpdated?.('real');
+    }
+  } else {
+    // Fallback monogram medallion when no club object is passed
+    ctx.beginPath();
+    ctx.arc(256, 158, 72, 0, Math.PI * 2);
+    ctx.fillStyle = '#0F172A';
+    ctx.fill();
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = '#FACC15';
+    ctx.stroke();
+
+    const words = (clubName || 'FC').trim().split(/\s+/);
+    const mono =
+      words.length >= 2
+        ? `${words[0][0] || ''}${words[1][0] || ''}`.toUpperCase()
+        : (words[0] || 'FC').slice(0, 3).toUpperCase();
+    ctx.font = '900 56px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(mono, 256, 160);
+  }
+
+  tex.needsUpdate = true;
   return tex;
 }
 
@@ -306,6 +364,11 @@ export function buildStadiumAtmosphereUpgrades3D(
   scene: THREE.Scene,
   params: {
     dims: StadiumDimensions3D;
+    club?: CrestClubLike | null;
+    isModActive?: boolean;
+    isDisposed?: () => boolean;
+    onCrestUpdated?: (mode: 'real' | 'default') => void;
+    maxAnisotropy?: number;
     clubName: string;
     primaryHex: string;
     secondaryHex: string;
@@ -402,7 +465,14 @@ export function buildStadiumAtmosphereUpgrades3D(
     const tifoTex = createHomeTifoTexture(
       params.clubName,
       params.primaryHex,
-      params.secondaryHex
+      params.secondaryHex,
+      {
+        club: params.club,
+        isModActive: params.isModActive,
+        isDisposed: params.isDisposed,
+        onCrestUpdated: params.onCrestUpdated,
+        maxAnisotropy: params.maxAnisotropy,
+      }
     );
     if (tifoTex) trackTex(tifoTex);
     const tifoWidth = Math.min(dims.pitchHalfZ * 1.15, 11.8);

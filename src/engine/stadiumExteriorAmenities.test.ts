@@ -46,6 +46,22 @@ test('Exterior amenity tier scales cleanly from grassroots to colossus stadiums'
   assert.ok(cPlan.amenities.some((a) => a.kind === 'megastore'));
   assert.ok(cPlan.amenities.some((a) => a.kind === 'fan_plaza_fountain'));
   assert.ok(cPlan.amenities.some((a) => a.kind === 'transit_station'));
+
+  for (const [label, plan] of [
+    ['grassroots', gPlan],
+    ['regional', rPlan],
+    ['professional', pPlan],
+    ['colossus', cPlan],
+  ] as const) {
+    assert.ok(
+      plan.amenities.some((a) => a.kind === 'team_bus_home'),
+      `${label}: missing team_bus_home`
+    );
+    assert.ok(
+      plan.amenities.some((a) => a.kind === 'team_bus_away'),
+      `${label}: missing team_bus_away`
+    );
+  }
 });
 
 test('Walking fan count drops strictly to 0 in Venue emptyBowl mode and scales monotonically with occupancy', () => {

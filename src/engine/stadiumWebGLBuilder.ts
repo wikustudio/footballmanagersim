@@ -36,6 +36,7 @@ import {
   resolveLightingMoodProfile,
 } from './stadiumSurroundings3D';
 import { buildStadiumAtmosphereUpgrades3D } from './stadiumAtmosphereUpgrades';
+import { resolvePlayerTunnelTierConfig } from './playerTunnelConfig';
 import { IconicClubStadiumBlueprint } from './iconicClubStadiums';
 import { buildEllipticalArcRibbonData } from './campusAndBowlGeometry';
 import {
@@ -3288,94 +3289,51 @@ export function buildStadiumWebGLScene(
   }
 
   // =========================================================================
-  // NORTH TOUCHLINE COMPOSITE PLAYER ENTRANCE TUNNEL & TEAM DUGOUTS
+  // NORTH TOUCHLINE COMPOSITE PLAYER ENTRANCE TUNNEL (TIER-SCALED PREMIUM -> GRASSROOTS)
   // =========================================================================
   const playerTunnelGroup = new THREE.Group();
   playerTunnelGroup.name = 'player-entrance-tunnel';
 
+  const tunnelCfg = resolvePlayerTunnelTierConfig(config.club.tier, dims.isAmateurGround);
+  playerTunnelGroup.userData.tunnelGrade = tunnelCfg.grade;
+
   const tunnelStandZ = dims.isOvalTrackBowl ? -dims.ovalInnerRz : -dims.standInnerZ;
   const tunnelPitchEdgeZ = -(dims.pitchHalfZ + 0.12);
-  const tunnelMouthW = dims.isAmateurGround ? 2.5 : 3.2;
-  const tunnelMouthH = dims.isAmateurGround ? 1.85 : 2.35;
+  const tunnelMouthW = tunnelCfg.mouthWidth;
+  const tunnelMouthH = tunnelCfg.mouthHeight;
 
-  const tunnelDarkVoidMat = trackMat(new THREE.MeshBasicMaterial({ color: '#070B14' }));
-  const tunnelConcreteMat = makeToon('#CBD5E1');
+  const tunnelDarkVoidMat = trackMat(new THREE.MeshBasicMaterial({ color: '#050811' }));
+  const tunnelConcreteMat = makeToon(
+    tunnelCfg.grade === 'flagship'
+      ? '#1E293B'
+      : tunnelCfg.grade === 'pro'
+      ? '#334155'
+      : tunnelCfg.grade === 'regional'
+      ? '#CBD5E1'
+      : '#D6D3D1'
+  );
   const tunnelTrimMat = makeToon(accentPrimary);
   const tunnelCanopyMat = makeToon(accentPrimary);
   const tunnelCanopyStripeMat = makeToon(accentSecondary === accentPrimary ? '#F8FAFC' : accentSecondary);
-  const tunnelSteelMat = makeToon('#E2E8F0');
+  const tunnelSteelMat = makeToon(tunnelCfg.hasBrassTrim ? '#E2E8F0' : '#CBD5E1');
+  const tunnelBrassMat = makeToon('#D97706');
+  const tunnelObsidianMat = makeToon('#0F172A');
   const tunnelCarpetMat = makeToon(
-    safeHex(hasCustomStadiumColor ? customPrimaryHex : bannerTheme.primary, '#B91C1C')
-  );
-  const tunnelCarpetBorderMat = makeToon('#F8FAFC');
-
-  // 1. Embedded Concrete Portal Archway + Dark Recessed Entrance Throat at North Stand Wall
-  const portalCenterZ = tunnelStandZ - 0.42;
-  const portalBackBox = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(tunnelMouthW + 0.56, tunnelMouthH + 0.34, 1.55)),
-    tunnelConcreteMat
-  );
-  portalBackBox.position.set(0, (tunnelMouthH + 0.34) * 0.5, portalCenterZ - 0.32);
-  playerTunnelGroup.add(portalBackBox);
-
-  // Dark recessed tunnel mouth facing the pitch
-  const darkThroat = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(tunnelMouthW - 0.24, tunnelMouthH - 0.16, 0.75)),
-    tunnelDarkVoidMat
-  );
-  darkThroat.position.set(0, (tunnelMouthH - 0.16) * 0.5 + 0.04, tunnelStandZ - 0.12);
-  playerTunnelGroup.add(darkThroat);
-
-  // Left & Right Architectural Portal Jamb Piers + Club Accent Lintel Fascia
-  for (const sx of [-1, 1]) {
-    const jamb = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.36, tunnelMouthH + 0.38, 0.85)),
-      tunnelConcreteMat
-    );
-    jamb.position.set(sx * (tunnelMouthW * 0.5 + 0.12), (tunnelMouthH + 0.38) * 0.5, tunnelStandZ + 0.08);
-    const jambStripe = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.14, tunnelMouthH + 0.2, 0.9)),
-      tunnelTrimMat
-    );
-    jambStripe.position.set(sx * (tunnelMouthW * 0.5 + 0.02), (tunnelMouthH + 0.2) * 0.5, tunnelStandZ + 0.1);
-    playerTunnelGroup.add(jamb, jambStripe);
-  }
-  const portalLintel = new THREE.Mesh(
-    trackGeo(new THREE.BoxGeometry(tunnelMouthW + 0.76, 0.42, 0.96)),
-    tunnelTrimMat
-  );
-  portalLintel.position.set(0, tunnelMouthH + 0.24, tunnelStandZ + 0.1);
-  playerTunnelGroup.add(portalLintel);
-
-  // Crisp Procedural "PLAYERS TUNNEL" Portal Header Sign
-  const tunnelSignTex = trackTex(
-    createCurvaBannerTexture(
-      'PLAYERS TUNNEL',
-      accentPrimary,
-      safeHex(accentSecondary, '#F8FAFC'),
-      '#FFFFFF'
+    safeHex(
+      hasCustomStadiumColor ? customPrimaryHex : bannerTheme.primary,
+      tunnelCfg.grade === 'grassroots' ? '#334155' : '#B91C1C'
     )
   );
-  const tunnelSignBoard = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(tunnelMouthW + 0.38, 0.44)),
-    trackMat(new THREE.MeshBasicMaterial({ map: tunnelSignTex }))
+  const tunnelCarpetBorderMat = makeToon(tunnelCfg.carpetBorderGold ? '#FACC15' : '#F8FAFC');
+  const tunnelGlassMat = trackMat(
+    new THREE.MeshToonMaterial({
+      color: '#BAE6FD',
+      gradientMap: toonGrad,
+      transparent: true,
+      opacity: 0.42,
+      side: THREE.DoubleSide,
+    })
   );
-  tunnelSignBoard.position.set(0, tunnelMouthH + 0.25, tunnelStandZ + 0.6);
-  playerTunnelGroup.add(tunnelSignBoard);
-
-  // 2. Retractable Ribbed Accordion Pitchside Tunnel Canopy (extending from stand wall toward touchline)
-  const canopyStartZ = tunnelStandZ + 0.32;
-  const canopyEndZ = dims.isOvalTrackBowl
-    ? tunnelStandZ + 2.65
-    : Math.min(tunnelPitchEdgeZ - 0.55, tunnelStandZ + 1.55);
-  const canopyLen = Math.max(0.85, canopyEndZ - canopyStartZ);
-  const canopyCenterZ = (canopyStartZ + canopyEndZ) * 0.5;
-  const canopyW = tunnelMouthW * 0.84;
-  const canopyH = tunnelMouthH * 0.82;
-  const canopyRadius = canopyW * 0.5;
-  const ribCount = dims.isOvalTrackBowl ? 6 : 4;
-
-  // Vaulted half-cylinder accordion roof + alternating club-color rib hoops
   const canopyShellMat = trackMat(
     new THREE.MeshToonMaterial({
       color: accentPrimary,
@@ -3383,76 +3341,365 @@ export function buildStadiumWebGLScene(
       side: THREE.DoubleSide,
     })
   );
-  const canopyShell = new THREE.Mesh(
-    trackGeo(
-      new THREE.CylinderGeometry(
-        canopyRadius,
-        canopyRadius,
-        canopyLen,
-        12,
-        1,
-        true,
-        0,
-        Math.PI
-      )
-    ),
-    canopyShellMat
-  );
-  canopyShell.rotation.x = Math.PI / 2;
-  canopyShell.rotation.y = Math.PI / 2;
-  canopyShell.position.set(0, canopyH * 0.48, canopyCenterZ);
-  playerTunnelGroup.add(canopyShell);
 
-  // Side skirt walls of the retractable accordion tunnel
+  // 1. Embedded Portal Archway + Dark Recessed Entrance Throat at North Stand Wall
+  const portalCenterZ = tunnelStandZ - 0.42;
+  const portalBackBox = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(tunnelMouthW + 0.56, tunnelMouthH + 0.36, 1.55)),
+    tunnelConcreteMat
+  );
+  portalBackBox.position.set(0, (tunnelMouthH + 0.36) * 0.5, portalCenterZ - 0.32);
+  playerTunnelGroup.add(portalBackBox);
+
+  // Dark recessed tunnel mouth facing the pitch
+  const darkThroat = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(tunnelMouthW - 0.24, tunnelMouthH - 0.16, 0.78)),
+    tunnelDarkVoidMat
+  );
+  darkThroat.position.set(0, (tunnelMouthH - 0.16) * 0.5 + 0.04, tunnelStandZ - 0.12);
+  playerTunnelGroup.add(darkThroat);
+
+  // Warm interior recessed ceiling light strip inside Tier 1 & Tier 2 tunnel mouth
+  if (tunnelCfg.grade === 'flagship' || tunnelCfg.grade === 'pro') {
+    const innerGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF3C7' }));
+    nightGlowMaterials.push(innerGlowMat);
+    const innerCeilingStrip = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tunnelMouthW - 0.55, 0.08, 0.55)),
+      innerGlowMat
+    );
+    innerCeilingStrip.position.set(0, tunnelMouthH - 0.14, tunnelStandZ + 0.06);
+    playerTunnelGroup.add(innerCeilingStrip);
+  }
+
+  // Left & Right Architectural Portal Jamb Piers + Stepped Chamfers / LED Blades (Tier 1)
+  const jambW = tunnelCfg.grade === 'flagship' ? 0.42 : tunnelCfg.grade === 'pro' ? 0.38 : 0.32;
   for (const sx of [-1, 1]) {
-    const skirt = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(0.1, canopyH * 0.52, canopyLen)),
+    const jamb = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(jambW, tunnelMouthH + 0.42, 0.92)),
+      tunnelConcreteMat
+    );
+    jamb.position.set(sx * (tunnelMouthW * 0.5 + jambW * 0.34), (tunnelMouthH + 0.42) * 0.5, tunnelStandZ + 0.1);
+    const jambStripe = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.14, tunnelMouthH + 0.22, 0.96)),
+      tunnelTrimMat
+    );
+    jambStripe.position.set(sx * (tunnelMouthW * 0.5 + 0.02), (tunnelMouthH + 0.22) * 0.5, tunnelStandZ + 0.12);
+    playerTunnelGroup.add(jamb, jambStripe);
+
+    if (tunnelCfg.hasBrassTrim) {
+      // Flagship stepped brushed-gold inner bezel & plinth base
+      const brassTrim = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.07, tunnelMouthH + 0.34, 1.0)),
+        tunnelBrassMat
+      );
+      brassTrim.position.set(sx * (tunnelMouthW * 0.5 + jambW * 0.66), (tunnelMouthH + 0.34) * 0.5, tunnelStandZ + 0.12);
+      const plinth = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(jambW + 0.14, 0.24, 1.06)),
+        tunnelObsidianMat
+      );
+      plinth.position.set(sx * (tunnelMouthW * 0.5 + jambW * 0.34), 0.12, tunnelStandZ + 0.12);
+      playerTunnelGroup.add(brassTrim, plinth);
+    }
+
+    if (tunnelCfg.hasLedBlades) {
+      // Illuminated vertical architectural LED light blades flanking flagship tunnel portal
+      const bladeMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF9C3' }));
+      nightGlowMaterials.push(bladeMat);
+      const ledBlade = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.06, tunnelMouthH - 0.12, 0.08)),
+        bladeMat
+      );
+      ledBlade.position.set(sx * (tunnelMouthW * 0.5 + 0.14), tunnelMouthH * 0.52, tunnelStandZ + 0.59);
+      playerTunnelGroup.add(ledBlade);
+    }
+  }
+
+  // Portal Header Lintel Fascia (Monumental illuminated marquee in Tier 1-2; compact painted bar in Tier 3+)
+  const lintelH = tunnelCfg.grade === 'flagship' ? 0.58 : tunnelCfg.grade === 'pro' ? 0.48 : 0.34;
+  const portalLintel = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(tunnelMouthW + jambW * 2.1, lintelH, 1.02)),
+    tunnelCfg.grade === 'flagship' ? tunnelObsidianMat : tunnelTrimMat
+  );
+  portalLintel.position.set(0, tunnelMouthH + lintelH * 0.56, tunnelStandZ + 0.12);
+  playerTunnelGroup.add(portalLintel);
+
+  if (tunnelCfg.hasBrassTrim) {
+    // Sleek gold crown cornice + glowing bottom lip strip across the flagship marquee
+    const crownCap = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tunnelMouthW + jambW * 2.24, 0.09, 1.12)),
+      tunnelBrassMat
+    );
+    crownCap.position.set(0, tunnelMouthH + lintelH + 0.06, tunnelStandZ + 0.14);
+    const ledLipMat = trackMat(new THREE.MeshBasicMaterial({ color: accentPrimary }));
+    nightGlowMaterials.push(ledLipMat);
+    const ledLip = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tunnelMouthW + jambW * 1.9, 0.06, 0.08)),
+      ledLipMat
+    );
+    ledLip.position.set(0, tunnelMouthH + 0.06, tunnelStandZ + 0.62);
+    playerTunnelGroup.add(crownCap, ledLip);
+  }
+
+  // Portal Header Signboard (Crest-flanked premium marquee in Tier 1-2, crisp plain text in Tier 3+)
+  const tunnelSignTex = trackTex(
+    createCurvaBannerTexture(
+      tunnelCfg.signLabel,
+      tunnelCfg.grade === 'flagship' ? '#0F172A' : accentPrimary,
+      tunnelCfg.hasBrassTrim ? '#F59E0B' : safeHex(accentSecondary, '#F8FAFC'),
+      '#FFFFFF',
+      18,
+      tunnelCfg.hasCrestMarquee ? homeBannerCrestOpts : undefined
+    )
+  );
+  const signW = tunnelCfg.grade === 'flagship' ? tunnelMouthW + 0.56 : tunnelMouthW + 0.34;
+  const signH = tunnelCfg.grade === 'flagship' ? 0.52 : tunnelCfg.grade === 'pro' ? 0.44 : 0.32;
+  const tunnelSignBoard = new THREE.Mesh(
+    trackGeo(new THREE.PlaneGeometry(signW, signH)),
+    trackMat(new THREE.MeshBasicMaterial({ map: tunnelSignTex }))
+  );
+  tunnelSignBoard.position.set(0, tunnelMouthH + lintelH * 0.56, tunnelStandZ + 0.65);
+  playerTunnelGroup.add(tunnelSignBoard);
+
+  // 2. Pitchside Walkout Canopy (Scales cleanly by tier: Flagship Smoked-Glass Pavilion -> Pro Accordion -> Regional Short Awning -> Grassroots Flat Rain Hood)
+  const canopyStartZ = tunnelStandZ + 0.36;
+  const maxCanopyEndZ = dims.isOvalTrackBowl
+    ? tunnelStandZ + 2.75
+    : Math.min(tunnelPitchEdgeZ - 0.52, tunnelStandZ + 1.65);
+  const fullCanopySpan = Math.max(0.85, maxCanopyEndZ - canopyStartZ);
+  const canopyLen = Math.max(0.55, fullCanopySpan * tunnelCfg.canopyExtendFactor);
+  const canopyEndZ = canopyStartZ + canopyLen;
+  const canopyCenterZ = (canopyStartZ + canopyEndZ) * 0.5;
+  const canopyW = tunnelMouthW * (tunnelCfg.grade === 'flagship' ? 0.9 : 0.84);
+  const canopyH = tunnelMouthH * (tunnelCfg.grade === 'flagship' ? 0.88 : 0.82);
+  const canopyRadius = canopyW * 0.5;
+
+  if (tunnelCfg.hasGlassCanopy) {
+    // TIER 1 FLAGSHIP: Sculpted smoked-glass & brushed-aluminum cantilevered walkout pavilion
+    const glassVault = new THREE.Mesh(
+      trackGeo(
+        new THREE.CylinderGeometry(
+          canopyRadius,
+          canopyRadius,
+          canopyLen,
+          16,
+          1,
+          true,
+          0,
+          Math.PI
+        )
+      ),
+      tunnelGlassMat
+    );
+    glassVault.rotation.x = Math.PI / 2;
+    glassVault.rotation.y = Math.PI / 2;
+    glassVault.position.set(0, canopyH * 0.52, canopyCenterZ);
+    playerTunnelGroup.add(glassVault);
+
+    // Center club-colored spine crest beam along top of glass pavilion
+    const spineBeam = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(0.32, 0.14, canopyLen + 0.14)),
       tunnelCanopyMat
     );
-    skirt.position.set(sx * canopyRadius, canopyH * 0.26, canopyCenterZ);
-    playerTunnelGroup.add(skirt);
+    spineBeam.position.set(0, canopyH * 0.52 + canopyRadius + 0.02, canopyCenterZ);
+    playerTunnelGroup.add(spineBeam);
+
+    // Glazed smoked-glass side balustrades + obsidian base curbs + brushed steel handrails
+    for (const sx of [-1, 1]) {
+      const curb = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.16, 0.22, canopyLen + 0.08)),
+        tunnelObsidianMat
+      );
+      curb.position.set(sx * canopyRadius, 0.11, canopyCenterZ);
+      const glassWall = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.08, canopyH * 0.5, canopyLen)),
+        tunnelGlassMat
+      );
+      glassWall.position.set(sx * canopyRadius, 0.22 + canopyH * 0.25, canopyCenterZ);
+      const topRail = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.14, 0.08, canopyLen + 0.1)),
+        tunnelBrassMat
+      );
+      topRail.position.set(sx * canopyRadius, 0.22 + canopyH * 0.5, canopyCenterZ);
+      playerTunnelGroup.add(curb, glassWall, topRail);
+    }
+
+    // Brushed-aluminum & gold architectural arch ribs
+    const flagshipRibCount = dims.isOvalTrackBowl ? 6 : 4;
+    const hoopGeo = trackGeo(new THREE.TorusGeometry(canopyRadius + 0.04, 0.052, 6, 16, Math.PI));
+    for (let r = 0; r <= flagshipRibCount; r++) {
+      const f = r / flagshipRibCount;
+      const hz = canopyStartZ + f * canopyLen;
+      const hoop = new THREE.Mesh(
+        hoopGeo,
+        r === flagshipRibCount ? tunnelBrassMat : r % 2 === 0 ? tunnelSteelMat : tunnelCanopyMat
+      );
+      hoop.position.set(0, canopyH * 0.52, hz);
+      playerTunnelGroup.add(hoop);
+    }
+  } else if (tunnelCfg.hasAccordionCanopy) {
+    // TIER 2 PRO & TIER 3-4 REGIONAL: Retractable ribbed accordion pitchside tunnel
+    const ribCount =
+      tunnelCfg.grade === 'regional'
+        ? 3
+        : dims.isOvalTrackBowl
+        ? 6
+        : 4;
+    const canopyShell = new THREE.Mesh(
+      trackGeo(
+        new THREE.CylinderGeometry(
+          canopyRadius,
+          canopyRadius,
+          canopyLen,
+          12,
+          1,
+          true,
+          0,
+          Math.PI
+        )
+      ),
+      canopyShellMat
+    );
+    canopyShell.rotation.x = Math.PI / 2;
+    canopyShell.rotation.y = Math.PI / 2;
+    canopyShell.position.set(0, canopyH * 0.48, canopyCenterZ);
+    playerTunnelGroup.add(canopyShell);
+
+    for (const sx of [-1, 1]) {
+      const skirt = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.1, canopyH * 0.52, canopyLen)),
+        tunnelCanopyMat
+      );
+      skirt.position.set(sx * canopyRadius, canopyH * 0.26, canopyCenterZ);
+      playerTunnelGroup.add(skirt);
+    }
+
+    const hoopGeo = trackGeo(new THREE.TorusGeometry(canopyRadius + 0.03, 0.042, 5, 14, Math.PI));
+    for (let r = 0; r <= ribCount; r++) {
+      const f = r / ribCount;
+      const hz = canopyStartZ + f * canopyLen;
+      const hoop = new THREE.Mesh(hoopGeo, r % 2 === 0 ? tunnelSteelMat : tunnelCanopyStripeMat);
+      hoop.position.set(0, canopyH * 0.48, hz);
+      playerTunnelGroup.add(hoop);
+    }
+  } else {
+    // TIER 5+ / GRASSROOTS: Simple flat metal rain hood overhang + basic painted iron handrails
+    const rainHood = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(tunnelMouthW + 0.34, 0.1, canopyLen + 0.16)),
+      tunnelObsidianMat
+    );
+    rainHood.position.set(0, tunnelMouthH + 0.04, canopyCenterZ);
+    rainHood.rotation.x = 0.1;
+    playerTunnelGroup.add(rainHood);
+
+    for (const sx of [-1, 1]) {
+      const post = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.035, 0.04, tunnelMouthH, 6)),
+        tunnelObsidianMat
+      );
+      post.position.set(sx * (canopyRadius + 0.06), tunnelMouthH * 0.5, canopyEndZ);
+      const rail = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.05, 0.06, canopyLen)),
+        tunnelObsidianMat
+      );
+      rail.position.set(sx * (canopyRadius + 0.06), 0.72, canopyCenterZ);
+      playerTunnelGroup.add(post, rail);
+    }
   }
 
-  // Ribbed metallic accordion frame hoops
-  const hoopGeo = trackGeo(new THREE.TorusGeometry(canopyRadius + 0.03, 0.045, 5, 14, Math.PI));
-  for (let r = 0; r <= ribCount; r++) {
-    const f = r / ribCount;
-    const hz = canopyStartZ + f * canopyLen;
-    const hoop = new THREE.Mesh(hoopGeo, r % 2 === 0 ? tunnelSteelMat : tunnelCanopyStripeMat);
-    hoop.position.set(0, canopyH * 0.48, hz);
-    playerTunnelGroup.add(hoop);
-  }
-
-  // 3. Club-Colored Turf Entrance Walkway Carpet leading straight from tunnel mouth to halfway touchline
+  // 3. Pitch Walkout Carpet + VIP Stanchions & Press Plinths (Tier 1-2)
   const carpetStartZ = tunnelStandZ - 0.15;
   const carpetEndZ = tunnelPitchEdgeZ;
   const carpetLen = Math.max(1.2, carpetEndZ - carpetStartZ);
   const carpetCenterZ = (carpetStartZ + carpetEndZ) * 0.5;
+  const carpetW = canopyW * (tunnelCfg.grade === 'grassroots' ? 0.72 : 0.88);
   const carpetMesh = new THREE.Mesh(
-    trackGeo(new THREE.PlaneGeometry(canopyW * 0.88, carpetLen)),
+    trackGeo(new THREE.PlaneGeometry(carpetW, carpetLen)),
     tunnelCarpetMat
   );
   carpetMesh.rotation.x = -Math.PI / 2;
   carpetMesh.position.set(0, 0.032, carpetCenterZ);
   playerTunnelGroup.add(carpetMesh);
 
-  // Crisp white flanking trim lines & match ball plinth at halfway line
   for (const sx of [-1, 1]) {
     const trimLine = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(0.1, carpetLen)),
+      trackGeo(new THREE.PlaneGeometry(tunnelCfg.grade === 'flagship' ? 0.12 : 0.08, carpetLen)),
       tunnelCarpetBorderMat
     );
     trimLine.rotation.x = -Math.PI / 2;
-    trimLine.position.set(sx * (canopyW * 0.44 + 0.05), 0.034, carpetCenterZ);
+    trimLine.position.set(sx * (carpetW * 0.5 + 0.05), 0.034, carpetCenterZ);
     playerTunnelGroup.add(trimLine);
   }
+
+  // VIP Brass/Chrome Walkout Stanchions & Velvet Ropes (Tier 1 & Tier 2 only)
+  if (tunnelCfg.hasVipStanchions && tunnelCfg.stanchionPairs > 0) {
+    const stanchionStartZ = canopyEndZ + 0.12;
+    const stanchionEndZ = Math.max(stanchionStartZ + 0.35, tunnelPitchEdgeZ - 0.22);
+    const postMat = tunnelCfg.hasBrassTrim ? tunnelBrassMat : tunnelSteelMat;
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.042, 0.065, 0.64, 7));
+    const finialGeo = trackGeo(new THREE.SphereGeometry(0.065, 7, 6));
+    const ropeSpan = stanchionEndZ - stanchionStartZ;
+
+    for (const sx of [-1, 1]) {
+      const px = sx * (carpetW * 0.5 + 0.22);
+      for (let i = 0; i < tunnelCfg.stanchionPairs; i++) {
+        const t = tunnelCfg.stanchionPairs === 1 ? 0.5 : i / (tunnelCfg.stanchionPairs - 1);
+        const pz = stanchionStartZ + t * ropeSpan;
+        const post = new THREE.Mesh(postGeo, postMat);
+        post.position.set(px, 0.32, pz);
+        const finial = new THREE.Mesh(finialGeo, postMat);
+        finial.position.set(px, 0.66, pz);
+        playerTunnelGroup.add(post, finial);
+      }
+      if (ropeSpan > 0.25) {
+        const rope = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.035, 0.04, ropeSpan)),
+          tunnelTrimMat
+        );
+        rope.position.set(px, 0.52, (stanchionStartZ + stanchionEndZ) * 0.5);
+        playerTunnelGroup.add(rope);
+      }
+    }
+  }
+
+  // Flanking Dark-Glass Sponsor/Press Plinths (Tier 1 Flagship only, strictly inside tunnelClearHalf = 2.35)
+  if (tunnelCfg.hasPressPlinths) {
+    for (const sx of [-1, 1]) {
+      const plinthX = sx * Math.min(2.16, canopyRadius + 0.52);
+      const pressBoard = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.46, 0.92, 0.14)),
+        tunnelObsidianMat
+      );
+      pressBoard.position.set(plinthX, 0.46, tunnelStandZ + 0.72);
+      const pressAccent = new THREE.Mesh(
+        trackGeo(new THREE.BoxGeometry(0.4, 0.12, 0.16)),
+        tunnelBrassMat
+      );
+      pressAccent.position.set(plinthX, 0.86, tunnelStandZ + 0.72);
+      playerTunnelGroup.add(pressBoard, pressAccent);
+    }
+  }
+
+  // Match Ball Plinth at Halfway Touchline (Illuminated flagship pedestal in Tier 1 -> modest painted stand in Tier 3+)
+  const ballPlinthH = tunnelCfg.hasIlluminatedBallPlinth ? 0.64 : tunnelCfg.grade === 'grassroots' ? 0.42 : 0.52;
   const ballPlinth = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.14, 0.18, 0.52, 8)),
-    tunnelSteelMat
+    trackGeo(new THREE.CylinderGeometry(0.14, 0.2, ballPlinthH, 8)),
+    tunnelCfg.hasIlluminatedBallPlinth ? tunnelObsidianMat : tunnelSteelMat
   );
-  ballPlinth.position.set(canopyW * 0.58, 0.28, tunnelPitchEdgeZ - 0.25);
+  ballPlinth.position.set(canopyW * 0.58, ballPlinthH * 0.5, tunnelPitchEdgeZ - 0.25);
   playerTunnelGroup.add(ballPlinth);
   footballPitchProps.push(ballPlinth);
+
+  if (tunnelCfg.hasIlluminatedBallPlinth) {
+    const collarMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FDE047' }));
+    nightGlowMaterials.push(collarMat);
+    const collar = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(0.165, 0.165, 0.08, 10)),
+      collarMat
+    );
+    collar.position.set(canopyW * 0.58, ballPlinthH + 0.02, tunnelPitchEdgeZ - 0.25);
+    playerTunnelGroup.add(collar);
+    footballPitchProps.push(collar);
+  }
 
   scene.add(playerTunnelGroup);
 
@@ -10958,9 +11205,14 @@ export function buildStadiumWebGLScene(
 
   const totalHomeFlagSlots = flags.reduce((acc, fl) => acc + (fl.section === 'home' ? 1 : 0), 0);
 
-  // Build reactive matchday drama (goal LED burst, rising home tifo) & career legacy (trophy banners, expansion crane)
+  // Build reactive matchday drama (goal LED burst, rising home tifo with real club logo when mod is active) & career legacy (trophy banners, expansion crane)
   const atmosphereUpgrades = buildStadiumAtmosphereUpgrades3D(scene, {
     dims,
+    club: config.worldCupMode?.active ? null : config.club,
+    isModActive,
+    isDisposed: isSceneDisposed,
+    onCrestUpdated: handleHomeCrestUpdated,
+    maxAnisotropy,
     clubName: config.club.name,
     primaryHex: initialPalette.accentPrimary,
     secondaryHex: initialPalette.accentSecondary,

@@ -518,29 +518,151 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
         const busPrimary = isAway ? awayPrimaryMat : clubPrimaryMat;
         const busStripe = isAway ? creamMat : clubSecondaryMat;
 
-        const body = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.65, 1.55, 5.2)), busPrimary);
-        body.position.y = 1.08;
-        const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 0.26, 5.24)), busStripe);
-        stripe.position.y = 0.92;
-        const sideGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.69, 0.52, 4.45)), glassDarkMat);
-        sideGlass.position.set(0, 1.42, 0.08);
-        const frontGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.48, 0.68, 0.12)), glassDarkMat);
-        frontGlass.position.set(0, 1.36, 2.58);
-        const hvac = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.05, 0.2, 2.1)), creamMat);
-        hvac.position.set(0, 1.94, -0.35);
-        for (const hx of [-0.54, 0.54]) {
-          const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.08)), warmGlowMat);
-          hl.position.set(hx, 0.64, 2.61);
-          g.add(hl);
+        // Grounded painted VIP Coach Bay tarmac pad & crisp white parking bay lines
+        const bayPad = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(2.55, 0.06, 6.25)),
+          asphaltMat
+        );
+        bayPad.position.y = 0.03;
+        const bayBorderL = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.08, 0.02, 6.05)),
+          creamMat
+        );
+        bayBorderL.position.set(-1.18, 0.07, 0);
+        const bayBorderR = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.08, 0.02, 6.05)),
+          creamMat
+        );
+        bayBorderR.position.set(1.18, 0.07, 0);
+        const bayStopBar = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(2.38, 0.02, 0.1)),
+          isAway ? safetyYellowMat : busPrimary
+        );
+        bayStopBar.position.set(0, 0.07, 2.98);
+
+        // Lower chassis bumper skirt + sculpted main coach hull
+        const chassisSkirt = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.74, 0.3, 5.45)),
+          darkMetalMat
+        );
+        chassisSkirt.position.set(0, 0.44, 0);
+
+        const body = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.72, 1.54, 5.42)),
+          busPrimary
+        );
+        body.position.set(0, 1.24, 0);
+
+        // White aerodynamic roof cap + dual rooftop HVAC pods
+        const roofCap = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.62, 0.14, 5.22)),
+          creamMat
+        );
+        roofCap.position.set(0, 2.04, -0.04);
+        const hvacRear = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.06, 0.2, 1.55)),
+          concreteLightMat
+        );
+        hvacRear.position.set(0, 2.18, -1.05);
+        const hvacMid = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.92, 0.16, 1.1)),
+          concreteLightMat
+        );
+        hvacMid.position.set(0, 2.16, 0.85);
+
+        // Bold twin horizontal team livery stripe & central crest badge panel on both sides
+        const stripe = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.78, 0.26, 5.46)),
+          busStripe
+        );
+        stripe.position.set(0, 1.0, 0);
+        const sideBadgePlate = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.8, 0.42, 1.28)),
+          creamMat
+        );
+        sideBadgePlate.position.set(0, 1.02, 0.15);
+        const sideBadgeCore = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.82, 0.28, 0.96)),
+          busPrimary
+        );
+        sideBadgeCore.position.set(0, 1.02, 0.15);
+
+        // Panoramic tinted side windows + sleek dark window mullions
+        const sideGlass = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.76, 0.56, 4.72)),
+          glassDarkMat
+        );
+        sideGlass.position.set(0, 1.56, 0.1);
+        for (const mz of [-1.45, -0.45, 0.55, 1.55]) {
+          const mullion = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(1.78, 0.58, 0.08)),
+            darkMetalMat
+          );
+          mullion.position.set(0, 1.56, mz);
+          g.add(mullion);
         }
-        for (const wz of [-1.75, -0.92, 1.68]) {
-          for (const wx of [-0.82, 0.82]) {
+
+        // Swept front windshield + illuminated LED destination header + side mirrors
+        const frontGlass = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.56, 0.78, 0.12)),
+          glassDarkMat
+        );
+        frontGlass.position.set(0, 1.5, 2.68);
+        const destLed = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(1.18, 0.13, 0.08)),
+          warmGlowMat
+        );
+        destLed.position.set(0, 1.92, 2.71);
+        for (const mx of [-0.94, 0.94]) {
+          const mirror = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.12, 0.26, 0.14)),
+            darkMetalMat
+          );
+          mirror.position.set(mx, 1.48, 2.62);
+          g.add(mirror);
+        }
+
+        // Warm front headlights + ruby rear tail lights
+        const tailLightMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F43F5E' }));
+        nightGlowMaterials.push(tailLightMat);
+        for (const hx of [-0.58, 0.58]) {
+          const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.26, 0.14, 0.08)), warmGlowMat);
+          hl.position.set(hx, 0.72, 2.72);
+          const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.16, 0.08)), tailLightMat);
+          tl.position.set(hx, 0.76, -2.72);
+          g.add(hl, tl);
+        }
+
+        // 6 heavy coach tires with metallic alloy hubcaps
+        const hubGeo = trackGeo(new THREE.CylinderGeometry(0.15, 0.15, 0.25, 8));
+        hubGeo.rotateZ(Math.PI / 2);
+        for (const wz of [-1.85, -0.96, 1.76]) {
+          for (const wx of [-0.85, 0.85]) {
             const w = new THREE.Mesh(wheelGeo, darkMetalMat);
-            w.position.set(wx, 0.28, wz);
-            g.add(w);
+            w.position.set(wx, 0.32, wz);
+            const hub = new THREE.Mesh(hubGeo, steelMat);
+            hub.position.set(wx, 0.32, wz);
+            g.add(w, hub);
           }
         }
-        g.add(body, stripe, sideGlass, frontGlass, hvac);
+
+        g.add(
+          bayPad,
+          bayBorderL,
+          bayBorderR,
+          bayStopBar,
+          chassisSkirt,
+          body,
+          roofCap,
+          hvacRear,
+          hvacMid,
+          stripe,
+          sideBadgePlate,
+          sideBadgeCore,
+          sideGlass,
+          frontGlass,
+          destLed
+        );
         break;
       }
 

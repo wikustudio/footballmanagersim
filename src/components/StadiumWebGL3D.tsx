@@ -38,6 +38,7 @@ import {
   WorldCupAtmosphereConfig,
   buildStadiumWebGLScene,
 } from '../engine/stadiumWebGLBuilder';
+import { resolvePlayerTunnelTierConfig } from '../engine/playerTunnelConfig';
 import type { CrestClubLike } from '../engine/clubCrestCanvas';
 import {
   Player3DRuntimeKinematics,
@@ -1695,6 +1696,10 @@ export const StadiumWebGL3D = React.memo(
         cur.worldCupMode?.active || cur.worldCupMode?.isFinal ? '50-50' : 'home-away'
       );
       container.setAttribute('data-player-tunnel', 'true');
+      container.setAttribute(
+        'data-tunnel-grade',
+        resolvePlayerTunnelTierConfig(cur.club.tier, rig.dims.isAmateurGround).grade
+      );
       container.setAttribute('data-media-tier', rig.mediaLevel);
       container.setAttribute(
         'data-goal-lightshow',
