@@ -127,3 +127,82 @@ test('batchStaticStadiumMeshes skips InstancedMesh and hidden meshes safely', ()
   assert.equal(hidden1.parent, scene);
   assert.equal(hidden2.parent, scene);
 });
+
+test('batchStaticStadiumMeshes never freezes matrixAutoUpdate on nested Groups inside excluded or __noBatch ancestors', () => {
+  const scene = new THREE.Scene();
+  const mat = new THREE.MeshToonMaterial({ color: '#1d4ed8' });
+
+  // Mirror playersGroup -> playerGroup -> bodyPivot -> leftLegPivot -> mesh
+  const playersGroup = new THREE.Group();
+  const playerGroup = new THREE.Group();
+  const bodyPivot = new THREE.Group();
+  const leftLegPivot = new THREE.Group();
+  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.25), mat);
+  const leg = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 0.12), mat);
+  leftLegPivot.add(leg);
+  bodyPivot.add(torso, leftLegPivot);
+  playerGroup.add(bodyPivot);
+  playersGroup.add(playerGroup);
+  scene.add(playersGroup);
+
+  // Also test a __noBatch ancestor group with nested child group
+  const noBatchAncestor = new THREE.Group();
+  noBatchAncestor.userData.__noBatch = true;
+  const noBatchChild = new THREE.Group();
+  noBatchChild.add(new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mat));
+  noBatchAncestor.add(noBatchChild);
+  scene.add(noBatchAncestor);
+
+  // Control: unrelated static group SHOULD still be frozen
+  const staticStand = new THREE.Group();
+  staticStand.add(new THREE.Mesh(new THREE.BoxGeometry(2, 2, 2), mat));
+  scene.add(staticStand);
+
+  batchStaticStadiumMeshes(scene, {
+    excludedObjects: [playersGroup],
+    freezeStaticMatrices: true,
+  });
+
+  // Excluded ancestor and every descendant pivot must remain unfrozen so runtime poses move world positions!
+  assert.equal(playersGroup.matrixAutoUpdate, true);
+  assert.equal(playerGroup.matrixAutoUpdate, true);
+  assert.equal(bodyPivot.matrixAutoUpdate, true);
+  assert.equal(leftLegPivot.matrixAutoUpdate, true);
+  assert.equal(torso.matrixAutoUpdate, true);
+  assert.equal(leg.matrixAutoUpdate, true);
+
+  assert.equal(noBatchAncestor.matrixAutoUpdate, true);
+  assert.equal(noBatchChild.matrixAutoUpdate, true);
+
+  // Confirm moving playerGroup actually moves torso's world position
+  playerGroup.position.set(-12.5, 0, 3.2);
+  scene.updateMatrixWorld(true);
+  const worldPos = new THREE.Vector3();
+  torso.getWorldPosition(worldPos);
+  assert.ok(Math.abs(worldPos.x - -12.5) < 1e-5);
+  assert.ok(Math.abs(worldPos.z - 3.2) < 1e-5);
+
+  // Control static group is still frozen
+  assert.equal(staticStand.matrixAutoUpdate, false);
+});
+
+test('batchStaticStadiumMeshes directChildrenOnly continues past multi-material siblings', () => {
+  const pivot = new THREE.Group();
+  const matA = new THREE.MeshToonMaterial({ color: '#111827' });
+  const matB = new THREE.MeshToonMaterial({ color: '#f8fafc' });
+
+  const multi = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), [matA, matB]);
+  const sib1 = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.2, 0.2), matA);
+  const sib2 = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.3, 0.3), matB);
+  pivot.add(multi, sib1, sib2);
+
+  const res = batchStaticStadiumMeshes(pivot, {
+    directChildrenOnly: true,
+    bakeVertexColors: true,
+  });
+
+  // multi is skipped untouched, while sib1 + sib2 still batch together!
+  assert.equal(multi.parent, pivot);
+  assert.equal(res.mergedMeshCount, 1);
+  assert.equal(res.sourceMeshesRemoved, 2);
+});

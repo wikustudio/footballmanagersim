@@ -223,10 +223,19 @@ test('touchline actors (linesmen, coaches, fourth official, warmup subs) patrol 
     if (sim.fourthOfficial.boardRaised > 0.4) sawBoardRaise = true;
 
     assert.equal(sim.warmupSubs.length, 4);
-    for (const sub of sim.warmupSubs) {
+    const activeSubIdx = sim.activeSubTimer > 0 ? (sim.activeSubSide === 'home' ? 0 : 2) : -1;
+    for (let wi = 0; wi < sim.warmupSubs.length; wi++) {
+      const sub = sim.warmupSubs[wi];
       assert.ok(Number.isFinite(sub.x) && Number.isFinite(sub.z));
       assert.ok(sub.z < -pitchHalfZ, 'Warmup subs stay behind North touchline');
-      if (sub.side === 'home') {
+      if (wi === activeSubIdx) {
+        // Active substitute is jogging between the warmup lane and the fourth official's board
+        if (sub.side === 'home') {
+          assert.ok(sub.x <= -0.8 && sub.x >= -10.2, `Home active sub stays on left touchline (x=${sub.x})`);
+        } else {
+          assert.ok(sub.x >= 0.8 && sub.x <= 10.2, `Away active sub stays on right touchline (x=${sub.x})`);
+        }
+      } else if (sub.side === 'home') {
         assert.ok(sub.x <= -6.5 && sub.x >= -10.2, `Home warmup sub stays in North-Left lane (x=${sub.x})`);
       } else {
         assert.ok(sub.x >= 6.5 && sub.x <= 10.2, `Away warmup sub stays in North-Right lane (x=${sub.x})`);

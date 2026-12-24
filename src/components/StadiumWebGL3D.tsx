@@ -2303,7 +2303,12 @@ export const StadiumWebGL3D = React.memo(
       if (!rig || !scene) return;
       const activeMode: MatchTimeOfDay = props.timeOfDay ?? (props.isDaytime ? 'day' : 'night');
       const activeWeather: MatchdayWeatherType = props.emptyBowl ? 'clear' : props.matchdayWeather ?? 'clear';
+      const lightingKey = `${activeMode}|${activeWeather}`;
       rig.updateLightingForTimeOfDay(scene, activeMode, activeWeather);
+      lastLightingKeyRef.current = lightingKey;
+      if (parkedStadiumCache?.renderer === rendererRef.current) {
+        parkedStadiumCache.lastLightingKey = lightingKey;
+      }
       if (mountRef.current) {
         mountRef.current.setAttribute('data-time-of-day', activeMode);
         mountRef.current.setAttribute('data-weather', activeWeather);
@@ -2435,6 +2440,10 @@ export const StadiumWebGL3D = React.memo(
       const rig = rigRef.current;
       if (!rig) return;
       rig.updateAwayKit(props.awayKit || null, props.opponentColor);
+      lastAwayKitKeyRef.current = props.awayKit ? 'custom' : `none|${props.opponentColor}`;
+      if (parkedStadiumCache?.renderer === rendererRef.current) {
+        parkedStadiumCache.lastAwayKitKey = lastAwayKitKeyRef.current;
+      }
       if (mountRef.current) {
         mountRef.current.setAttribute(
           'data-away-kit-pattern',
@@ -2476,6 +2485,7 @@ export const StadiumWebGL3D = React.memo(
         isGoal: isGoalForJumbo,
         emptyBowl: props.emptyBowl,
       });
+      forceRenderRef.current?.();
     }, [
       props.club,
       props.opponentName,

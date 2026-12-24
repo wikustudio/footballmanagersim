@@ -407,3 +407,66 @@ test('StadiumWebGL3D captures activeScene before nulling sceneRef and never park
   assert.match(stadiumWebGL, /const canPark\s*=[^;]*activeScene\.children\.length > 0/);
   assert.match(stadiumWebGL, /const canReuseExistingRig\s*=[^;]*scene\.children\.length > 0/);
 });
+
+test('stadium batching excludes animated or toggled objects and preserves mutable materials', () => {
+  const read = (rel: string) => fs.readFileSync(path.resolve(rel), 'utf8');
+  const stadiumBuilder = read('src/engine/stadiumWebGLBuilder.ts');
+  const atmosphereUpgrades = read('src/engine/stadiumAtmosphereUpgrades.ts');
+  const exterior3D = read('src/engine/stadiumExterior3D.ts');
+  const surroundings3D = read('src/engine/stadiumSurroundings3D.ts');
+
+  const batchBlockStart = stadiumBuilder.indexOf('const excludedForBatch:');
+  assert.ok(batchBlockStart > 0, 'expected excludedForBatch declaration');
+  const batchBlock = stadiumBuilder.slice(batchBlockStart, batchBlockStart + 3200);
+
+  const excludedIdx = batchBlock.indexOf('const mutableForBatch:');
+  assert.ok(excludedIdx > 0, 'expected mutableForBatch declaration');
+  const excludedSection = batchBlock.slice(0, excludedIdx);
+  const mutableSection = batchBlock.slice(excludedIdx);
+
+  // Dynamic / toggled scene objects must stay excluded from scene batching
+  assert.match(excludedSection, /\bultrasStandingGroup\b/);
+  assert.match(excludedSection, /\bultrasSeatedFrameGroup\b/);
+  assert.match(excludedSection, /\.\.\.capoDrumMeshes\b/);
+  assert.match(excludedSection, /\.\.\.craneArms\.map\(/);
+
+  // Runtime-mutated materials must stay in mutableForBatch so vertex-color baking never freezes them
+  assert.match(mutableSection, /\bledMat\b/);
+  assert.match(mutableSection, /\.\.\.curvaBannerMaterials\b/);
+  assert.match(mutableSection, /\.\.\.tallyLedMats\b/);
+  assert.match(mutableSection, /\.\.\.exteriorRig\.mutableMaterials\b/);
+  assert.match(mutableSection, /\.\.\.surroundingsRig\.mutableMaterials\b/);
+
+  // policyUltrasRails must be excluded from policyGroups.ultras batching
+  assert.match(mutableSection, /policyUltrasRailsObj/);
+  assert.match(mutableSection, /ultrasExcludedForBatch/);
+
+  // Trophy rafter banners sway in animate(), so they must stay tagged __noBatch
+  assert.match(atmosphereUpgrades, /mesh\.userData\.__noBatch\s*=\s*true;[\s\S]{0,80}bannerMeshes\.push\(mesh\)/);
+
+  // Exterior & surroundings rigs must expose their runtime-mutated materials
+  assert.match(exterior3D, /mutableMaterials:\s*\[clubPrimaryMat,\s*clubSecondaryMat,\s*awayPrimaryMat,\s*signGlowMat\]/);
+  assert.match(surroundings3D, /mutableMaterials:\s*\[waterMat,\s*seawallMat,\s*miniPitchMat\]/);
+});
+
+test('ArenaEvent3DModal disposes RoomEnvironment, ClubCampusWebGL3D guards empty scenes, and StadiumWebGL3D syncs lighting/kit cache keys', () => {
+  const read = (rel: string) => fs.readFileSync(path.resolve(rel), 'utf8');
+  const arenaModal = read('src/components/ArenaEvent3DModal.tsx');
+  const campusWebGL = read('src/components/ClubCampusWebGL3D.tsx');
+  const stadiumWebGL = read('src/components/StadiumWebGL3D.tsx');
+
+  // RoomEnvironment must be disposed in finally block after PMREM baking
+  assert.match(arenaModal, /roomEnv\?\.dispose\(\)/);
+
+  // ClubCampusWebGL3D must guard cache reuse and parking against empty scenes
+  assert.match(campusWebGL, /existingEntry\.scene\.children\.length > 0/);
+  assert.match(campusWebGL, /const canPark\s*=[\s\S]{0,180}scene\.children\.length > 0/);
+
+  // StadiumWebGL3D must sync lastLightingKeyRef & lastAwayKitKeyRef to parkedStadiumCache on in-place updates
+  assert.match(stadiumWebGL, /rig\.updateLightingForTimeOfDay\(scene,\s*activeMode,\s*activeWeather\);\s*lastLightingKeyRef\.current\s*=\s*lightingKey;/);
+  assert.match(stadiumWebGL, /parkedStadiumCache\.lastLightingKey\s*=\s*lightingKey;/);
+  assert.match(stadiumWebGL, /rig\.updateAwayKit\(props\.awayKit \|\| null,\s*props\.opponentColor\);\s*lastAwayKitKeyRef\.current\s*=/);
+  assert.match(stadiumWebGL, /parkedStadiumCache\.lastAwayKitKey\s*=\s*lastAwayKitKeyRef\.current;/);
+});
+
+

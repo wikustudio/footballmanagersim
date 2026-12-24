@@ -2529,6 +2529,7 @@ export interface StadiumSurroundings3DHandle {
   ) => void;
   updateClubColors: (primaryHex: string, secondaryHex: string) => void;
   animate: (tSec: number, opts?: { emptyBowl?: boolean }) => void;
+  mutableMaterials: THREE.Material[];
 }
 
 const PED_SKIN_TONES = ['#F7D5B8', '#EDC3A1', '#D69E72', '#B57B52', '#8D5534', '#FCE0C6'] as const;
@@ -3629,5 +3630,8 @@ export function buildStadiumSurroundings3D(
     updateTimeOfDay,
     updateClubColors,
     animate,
+    mutableMaterials: [waterMat, seawallMat, miniPitchMat].filter(
+      (m): m is THREE.MeshToonMaterial => Boolean(m)
+    ),
   };
 }

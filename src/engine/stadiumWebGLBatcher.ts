@@ -297,7 +297,7 @@ export function batchStaticStadiumMeshes(
       if (isObjectExcluded(obj, root, excludedSet)) continue;
       if (!obj.visible) continue;
       if (obj.morphTargetInfluences && obj.morphTargetInfluences.length > 0) continue;
-      if (Array.isArray(obj.material)) return out;
+      if (Array.isArray(obj.material)) continue;
       if (obj.renderOrder !== 0) continue;
       if (obj.material.transparent) continue;
       if (!obj.geometry || !obj.geometry.getAttribute('position')) continue;
@@ -513,7 +513,7 @@ export function batchStaticStadiumMeshes(
         if (obj === root || obj === batchedGroup) return;
         if (!(obj instanceof THREE.Group)) return;
         if (!obj.matrixAutoUpdate) return;
-        if (hasExcludedDescendant(obj)) return;
+        if (isObjectExcluded(obj, root, excludedSet) || hasExcludedDescendant(obj)) return;
         obj.updateMatrix();
         obj.matrixAutoUpdate = false;
         frozenMatricesCount += 1;

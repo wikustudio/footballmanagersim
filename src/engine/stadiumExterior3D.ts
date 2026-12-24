@@ -40,6 +40,7 @@ export interface StadiumExterior3DRig {
   updateClubColors: (primaryHex: string, secondaryHex: string) => void;
   updateAwayColor: (awayPrimaryHex: string) => void;
   setNightLampPoolOpacity: (opacity: number) => void;
+  mutableMaterials: THREE.Material[];
 }
 
 const SKIN_TONES = ['#F7D5B8', '#EDC3A1', '#D69E72', '#B57B52', '#8D5534', '#FCE0C6'] as const;
@@ -966,5 +967,6 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
     updateClubColors,
     updateAwayColor,
     setNightLampPoolOpacity,
+    mutableMaterials: [clubPrimaryMat, clubSecondaryMat, awayPrimaryMat, signGlowMat],
   };
 }

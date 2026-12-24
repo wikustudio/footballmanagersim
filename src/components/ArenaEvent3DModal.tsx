@@ -182,12 +182,20 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       scene = new THREE.Scene();
 
       // Subtle PBR environment reflections for trusses, helmets, and metallic accents
+      let roomEnv: RoomEnvironment | null = null;
       try {
         pmrem = new THREE.PMREMGenerator(renderer);
-        envTarget = pmrem.fromScene(new RoomEnvironment(), 0.04);
+        roomEnv = new RoomEnvironment();
+        envTarget = pmrem.fromScene(roomEnv, 0.04);
         scene.environment = envTarget.texture;
       } catch {
         // Non-fatal on limited contexts
+      } finally {
+        try {
+          roomEnv?.dispose();
+        } catch {
+          // ignore
+        }
       }
 
       const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 420);

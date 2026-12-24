@@ -368,7 +368,11 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
 
       if (isDashboardInstance && parkedCampusCache) {
         const existingEntry = parkedCampusCache.scenes.get(initial.sceneKind);
-        if (existingEntry && existingEntry.structuralKey === structuralKey) {
+        if (
+          existingEntry &&
+          existingEntry.structuralKey === structuralKey &&
+          existingEntry.scene.children.length > 0
+        ) {
           scene = existingEntry.scene;
           rig = existingEntry.rig;
           reusedScene = true;
@@ -754,7 +758,8 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
         const canPark =
           isDashboardInstance &&
           parkedCampusCache?.renderer === renderer &&
-          !gl?.isContextLost?.();
+          !gl?.isContextLost?.() &&
+          scene.children.length > 0;
         if (canPark) {
           try {
             controls.dispose();

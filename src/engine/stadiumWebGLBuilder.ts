@@ -13435,6 +13435,10 @@ export function buildStadiumWebGLScene(
     policyGroups.balanced,
     policyGroups.family,
     policyGroups.commercial,
+    ultrasStandingGroup,
+    ultrasSeatedFrameGroup,
+    ...capoDrumMeshes,
+    ...craneArms.map((c) => c.pivot),
     ...awayBannerMeshes,
     ...footballPitchProps,
     ...flags.map((f) => f.group),
@@ -13465,6 +13469,11 @@ export function buildStadiumWebGLScene(
     etfeShellMat,
     varScreenMat,
     refereeCardMat,
+    ledMat,
+    ...curvaBannerMaterials,
+    ...tallyLedMats,
+    ...exteriorRig.mutableMaterials,
+    ...surroundingsRig.mutableMaterials,
     ...nightGlowMaterials,
     ...floodlightGlowMaterials,
   ];
@@ -13478,9 +13487,14 @@ export function buildStadiumWebGLScene(
   // Batch static interiors of each policy group independently so policy visibility toggles stay exact
   const blueprintBackFlagsObj = (policyGroups.ultras.userData as Record<string, unknown>)
     .blueprintBackFlags as THREE.Object3D | undefined;
+  const policyUltrasRailsObj = (policyGroups.ultras.userData as Record<string, unknown>)
+    .policyUltrasRails as THREE.Object3D | undefined;
+  const ultrasExcludedForBatch = [blueprintBackFlagsObj, policyUltrasRailsObj].filter(
+    (obj): obj is THREE.Object3D => Boolean(obj)
+  );
   for (const pgKey of ['ultras', 'balanced', 'family', 'commercial'] as const) {
     batchStaticStadiumMeshes(policyGroups[pgKey], {
-      excludedObjects: pgKey === 'ultras' && blueprintBackFlagsObj ? [blueprintBackFlagsObj] : [],
+      excludedObjects: pgKey === 'ultras' ? ultrasExcludedForBatch : [],
       mutableMaterials: [homeFlagPriMat, homeFlagSecMat, ...mutableForBatch],
       freezeStaticMatrices: true,
       bakeVertexColors: true,

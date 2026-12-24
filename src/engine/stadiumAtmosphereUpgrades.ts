@@ -439,6 +439,7 @@ export function buildStadiumAtmosphereUpgrades3D(
       const mesh = new THREE.Mesh(bGeo, sp.isGoldChampionship ? goldMat : clubMat);
       mesh.position.set(sp.x, sp.y, sp.z);
       mesh.scale.set(sp.width, sp.height, 1);
+      mesh.userData.__noBatch = true;
       bannerGroup.add(mesh);
       bannerMeshes.push(mesh);
 
