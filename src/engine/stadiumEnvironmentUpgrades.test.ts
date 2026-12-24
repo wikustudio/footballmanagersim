@@ -459,6 +459,50 @@ test('reactive Home Curva tifo and goal LED pulse respond cleanly to match state
   });
   assert.equal(homeGoalTifo, 1.0);
 
+  const routinePreMatchTifo = computeTifoTargetDeployment({
+    emptyBowl: false,
+    isMatchdayActive: true,
+    occPct: 0.85,
+    isGoal: false,
+    isLive: false,
+    isDerby: false,
+    tSec: 4,
+  });
+  assert.equal(routinePreMatchTifo, 0);
+
+  const derbyPreMatchTifo = computeTifoTargetDeployment({
+    emptyBowl: false,
+    isMatchdayActive: true,
+    occPct: 0.85,
+    isGoal: false,
+    isLive: false,
+    isDerby: true,
+    tSec: 4,
+  });
+  assert.equal(derbyPreMatchTifo, 0);
+
+  const derbyLiveBurstTifo = computeTifoTargetDeployment({
+    emptyBowl: false,
+    isMatchdayActive: true,
+    occPct: 0.85,
+    isGoal: false,
+    isLive: true,
+    isDerby: true,
+    tSec: 2,
+  });
+  assert.equal(derbyLiveBurstTifo, 0.85);
+
+  const derbyLiveRetractedTifo = computeTifoTargetDeployment({
+    emptyBowl: false,
+    isMatchdayActive: true,
+    occPct: 0.85,
+    isGoal: false,
+    isLive: true,
+    isDerby: true,
+    tSec: 15,
+  });
+  assert.equal(derbyLiveRetractedTifo, 0);
+
   const openPlayTifo = computeTifoTargetDeployment({
     emptyBowl: false,
     isMatchdayActive: true,

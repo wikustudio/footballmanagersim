@@ -4095,6 +4095,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               activeRareStadiumEvent={isViewingAwayStadium ? null : activeRareStadiumEvent}
               showTacticalOverlay={showTacticalOverlay}
               matchdayWeather={matchdayWeather}
+              seasonProgress={Math.max(0, Math.min(1, (currentMatchday || 1) / Math.max(1, totalMatchdays || 38)))}
               onOrbitHudChange={handleWebGLOrbitHudChange}
               onWebGLUnavailable={() => setWebglCrashed(true)}
             />

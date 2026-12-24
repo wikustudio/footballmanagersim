@@ -5,6 +5,7 @@ import { t } from '../data/translations';
 import { formatMoney } from '../data/gameConstants';
 import { ClubLogo } from './ClubLogo';
 import { DashboardNotification } from '../engine/liveSimVisualEngine';
+import { getHighestNotificationTone } from '../engine/notificationCenter';
 import { PWAInstallButton } from './PWAInstallButton';
 
 export interface QuickActionItem {
@@ -31,7 +32,11 @@ interface HeaderProps {
   activeTab?: WorkspaceTab;
   onSelectTab?: (tab: WorkspaceTab) => void;
   notifications?: DashboardNotification[];
+  dismissedNotificationCount?: number;
   onNotificationSelect?: (notification: DashboardNotification) => void;
+  onDismissNotification?: (notification: DashboardNotification) => void;
+  onClearAllNotifications?: () => void;
+  onRestoreNotifications?: () => void;
   quickActions?: QuickActionItem[];
   onOpenManagerProfile?: () => void;
   isSimulating?: boolean;
@@ -62,7 +67,11 @@ export const Header: React.FC<HeaderProps> = React.memo(({
   activeTab = 'overview',
   onSelectTab,
   notifications = [],
+  dismissedNotificationCount = 0,
   onNotificationSelect,
+  onDismissNotification,
+  onClearAllNotifications,
+  onRestoreNotifications,
   quickActions = [],
   onOpenManagerProfile,
   isSimulating = false,
@@ -336,94 +345,189 @@ export const Header: React.FC<HeaderProps> = React.memo(({
             )}
 
             {/* Notifications Bell */}
-            {hasActiveGame && (
-              <div ref={notifRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((p) => !p)}
-                  aria-label="Club Notifications"
-                  aria-expanded={notifOpen}
-                  data-testid="notifications-bell-btn"
-                  className="relative w-9 h-9 rounded-full bg-white border border-[#E6E3DC] text-[#18191F] hover:bg-[#F6F5F1] hover:border-[#CBC6BA] active:scale-95 flex items-center justify-center cursor-pointer transition shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
-                >
-                  <i className="fa-regular fa-bell text-sm" />
-                  {notifications.length > 0 && (
-                    <span
-                      data-testid="notifications-bell-count"
-                      className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-[#EA580C] text-white text-[10px] font-black flex items-center justify-center tabular-nums border-2 border-[#F5F3EE]"
-                    >
-                      {notifications.length}
-                    </span>
-                  )}
-                </button>
+            {hasActiveGame && (() => {
+              const highestTone = getHighestNotificationTone(notifications);
+              const badgeColorClass =
+                highestTone === 'rose'
+                  ? 'bg-rose-600'
+                  : highestTone === 'amber'
+                  ? 'bg-[#EA580C]'
+                  : highestTone === 'emerald'
+                  ? 'bg-emerald-600'
+                  : 'bg-[#18191F]';
 
-                <AnimatePresence>
-                  {notifOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, y: -4 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: -4 }}
-                      transition={{ duration: 0.12 }}
-                      data-testid="notifications-dropdown"
-                      className="fixed left-3 right-3 top-14 w-auto sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 bg-white border border-[#E6E3DC] rounded-2xl shadow-[0_20px_50px_rgba(24,25,31,0.16)] p-2.5 z-50"
-                    >
-                      <div className="flex items-center justify-between px-2 py-1.5 border-b border-[#E6E3DC] mb-1.5">
-                        <span className="text-xs font-extrabold text-[#18191F]">
-                          Boardroom & Club Decisions
-                        </span>
-                        <span className="text-[10px] font-bold text-[#6B7280] tabular-nums">
-                          {notifications.length} active
-                        </span>
-                      </div>
-                      {notifications.length === 0 ? (
-                        <div className="p-4 text-center text-xs text-[#6B7280]">
-                          All club departments are operating smoothly.
-                        </div>
-                      ) : (
-                        <div className="space-y-1.5 max-h-80 overflow-y-auto overscroll-contain">
-                          {notifications.map((n) => (
+              return (
+                <div ref={notifRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen((p) => !p)}
+                    aria-label="Club Notifications"
+                    aria-expanded={notifOpen}
+                    data-testid="notifications-bell-btn"
+                    className="relative w-9 h-9 rounded-full bg-white border border-[#E6E3DC] text-[#18191F] hover:bg-[#F6F5F1] hover:border-[#CBC6BA] active:scale-95 flex items-center justify-center cursor-pointer transition shadow-[0_1px_2px_rgba(24,25,31,0.03)]"
+                  >
+                    <i className={`${notifications.length > 0 ? 'fa-solid' : 'fa-regular'} fa-bell text-sm`} />
+                    {notifications.length > 0 && (
+                      <span
+                        data-testid="notifications-bell-count"
+                        className={`absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full ${badgeColorClass} text-white text-[10px] font-black flex items-center justify-center tabular-nums border-2 border-[#F5F3EE]`}
+                      >
+                        {notifications.length}
+                      </span>
+                    )}
+                  </button>
+
+                  <AnimatePresence>
+                    {notifOpen && (
+                      <motion.div
+                        initial={{ opacity: 0, y: -4 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -4 }}
+                        transition={{ duration: 0.08 }}
+                        data-testid="notifications-dropdown"
+                        className="fixed left-3 right-3 top-14 w-auto sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[340px] bg-white border border-[#E6E3DC] rounded-2xl shadow-[0_20px_50px_rgba(24,25,31,0.16)] p-2.5 z-50"
+                      >
+                        <div className="flex items-center justify-between gap-2 px-2 py-1.5 border-b border-[#E6E3DC] mb-1.5">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-xs font-extrabold text-[#18191F] truncate">
+                              Club Alerts
+                            </span>
+                            <span className="text-[10px] font-bold text-[#6B7280] tabular-nums shrink-0">
+                              {notifications.length > 0 ? `${notifications.length} active` : 'All clear'}
+                            </span>
+                          </div>
+                          {notifications.length > 0 && onClearAllNotifications && (
                             <button
-                              key={n.id}
                               type="button"
-                              onClick={() => {
-                                if (onNotificationSelect) {
-                                  onNotificationSelect(n);
-                                } else if (n.actionTab && onSelectTab) {
-                                  onToggleViewMode('game');
-                                  onSelectTab(n.actionTab);
-                                }
-                                setNotifOpen(false);
-                              }}
-                              className="w-full text-left p-2.5 rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] transition cursor-pointer"
+                              onClick={() => onClearAllNotifications()}
+                              data-testid="notifications-clear-all-btn"
+                              className="text-[11px] font-bold text-[#6B7280] hover:text-[#18191F] px-2 py-0.5 rounded-lg hover:bg-[#F6F5F1] transition cursor-pointer shrink-0"
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-extrabold text-[#18191F]">
-                                  {n.title}
-                                </span>
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${
-                                    n.tone === 'rose'
-                                      ? 'bg-rose-500'
-                                      : n.tone === 'amber'
-                                      ? 'bg-amber-500'
-                                      : n.tone === 'emerald'
-                                      ? 'bg-emerald-500'
-                                      : 'bg-sky-500'
-                                  }`}
-                                />
-                              </div>
-                              <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">
-                                {n.detail}
-                              </p>
+                              Clear all
                             </button>
-                          ))}
+                          )}
                         </div>
-                      )}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
-              </div>
-            )}
+
+                        {notifications.length === 0 ? (
+                          <div className="py-5 px-3 text-center">
+                            <div className="w-9 h-9 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center mx-auto mb-2">
+                              <i className="fa-solid fa-check text-xs" />
+                            </div>
+                            <p className="text-xs font-bold text-[#18191F]">All caught up</p>
+                            <p className="text-[11px] text-[#6B7280] mt-0.5">
+                              No pending club alerts right now.
+                            </p>
+                          </div>
+                        ) : (
+                          <div className="space-y-1.5 max-h-[60vh] sm:max-h-80 overflow-y-auto overscroll-contain pr-0.5">
+                            <AnimatePresence initial={false}>
+                              {notifications.map((n) => {
+                                const iconWrapClass =
+                                  n.tone === 'rose'
+                                    ? 'bg-rose-50 text-rose-600 border-rose-200'
+                                    : n.tone === 'amber'
+                                    ? 'bg-amber-50 text-amber-700 border-amber-200'
+                                    : n.tone === 'emerald'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-sky-50 text-sky-700 border-sky-200';
+                                const ctaClass =
+                                  n.tone === 'rose'
+                                    ? 'text-rose-700'
+                                    : n.tone === 'amber'
+                                    ? 'text-amber-800'
+                                    : n.tone === 'emerald'
+                                    ? 'text-emerald-700'
+                                    : 'text-sky-700';
+
+                                return (
+                                  <motion.div
+                                    key={n.id}
+                                    layout
+                                    initial={{ opacity: 0, y: -4 }}
+                                    animate={{ opacity: 1, y: 0 }}
+                                    exit={{ opacity: 0, x: 18, height: 0, marginBottom: 0 }}
+                                    transition={{ duration: 0.16 }}
+                                    data-testid={`notification-item-${n.id}`}
+                                    className="group relative flex items-stretch rounded-xl bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] transition overflow-hidden"
+                                  >
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        if (onNotificationSelect) {
+                                          onNotificationSelect(n);
+                                        } else if (n.actionTab && onSelectTab) {
+                                          onToggleViewMode('game');
+                                          onSelectTab(n.actionTab);
+                                        }
+                                        setNotifOpen(false);
+                                      }}
+                                      className="flex-1 min-w-0 text-left p-2.5 flex items-start gap-2.5 cursor-pointer"
+                                    >
+                                      <span
+                                        className={`w-7 h-7 rounded-lg border flex items-center justify-center shrink-0 mt-0.5 ${iconWrapClass}`}
+                                        aria-hidden="true"
+                                      >
+                                        <i className={`fa-solid ${n.icon || 'fa-bell'} text-[11px]`} />
+                                      </span>
+                                      <div className="min-w-0 flex-1">
+                                        <div className="flex items-center justify-between gap-1.5">
+                                          <span className="text-xs font-extrabold text-[#18191F] leading-tight">
+                                            {n.title}
+                                          </span>
+                                        </div>
+                                        <p className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                                          {n.detail}
+                                        </p>
+                                        {n.ctaLabel && (
+                                          <span className={`inline-flex items-center gap-1 text-[10px] font-extrabold mt-1 ${ctaClass}`}>
+                                            <span>{n.ctaLabel}</span>
+                                            <i className="fa-solid fa-arrow-right text-[8px]" aria-hidden="true" />
+                                          </span>
+                                        )}
+                                      </div>
+                                    </button>
+                                    {onDismissNotification && (
+                                      <button
+                                        type="button"
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          onDismissNotification(n);
+                                        }}
+                                        aria-label={`Dismiss ${n.title}`}
+                                        data-testid={`notification-dismiss-${n.id}`}
+                                        className="w-8 shrink-0 flex items-start justify-center pt-2.5 text-[#9CA3AF] hover:text-[#18191F] hover:bg-black/5 transition cursor-pointer"
+                                      >
+                                        <i className="fa-solid fa-xmark text-xs" />
+                                      </button>
+                                    )}
+                                  </motion.div>
+                                );
+                              })}
+                            </AnimatePresence>
+                          </div>
+                        )}
+
+                        {dismissedNotificationCount > 0 && onRestoreNotifications && (
+                          <div className="mt-2 pt-2 border-t border-[#E6E3DC] flex items-center justify-between px-1.5">
+                            <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
+                              {dismissedNotificationCount} dismissed this season
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onRestoreNotifications()}
+                              data-testid="notifications-restore-btn"
+                              className="text-[10px] font-bold text-[#18191F] hover:underline cursor-pointer"
+                            >
+                              Restore
+                            </button>
+                          </div>
+                        )}
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
+                </div>
+              );
+            })()}
 
             {/* Manager Profile Pill */}
             {hasActiveGame && (

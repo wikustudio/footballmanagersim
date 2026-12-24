@@ -622,6 +622,7 @@ export interface GameState {
   lastArenaEventName?: string;
   lastArenaEventId?: 'concert_tour' | 'international_showcase' | 'esports_festival';
   socioElectionLastYear?: number;
+  dismissedNotifications?: Record<string, string>;
 }
 
 export type RecruitmentChannelId = 'balanced' | 'bosman_free' | 'emerging_gems' | 'relegated_raids';

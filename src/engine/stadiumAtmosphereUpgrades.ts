@@ -88,8 +88,10 @@ export function computeTrophyBannerSpecs(params: {
 
 /**
  * Smooth target deployment [0..1] for the Home Curva Rising Tifo Banner:
- *  - Unfurls proudly pre-match / kickoff, during heated derbies, and on home goal bursts
- *  - Smoothly lowers during open live play so it highlights big moments without blocking fans
+ *  - Only unfurls briefly for genuinely special moments: home goal celebrations
+ *    and short live derby pulse windows
+ *  - Stays hidden (0) during pre-match (even on derbies), routine matchdays,
+ *    empty bowls, bans/strikes, and between live derby windows
  */
 export function computeTifoTargetDeployment(input: TifoDeploymentInput): number {
   if (
@@ -104,15 +106,8 @@ export function computeTifoTargetDeployment(input: TifoDeploymentInput): number 
   if (input.isGoal && input.goalSide !== 'away') {
     return 1.0;
   }
-  if (input.isDerby && !input.isLive) {
-    return 0.95;
-  }
-  if (!input.isLive) {
-    // Pre-match / matchday showcase: gently unfurled Home Curva tifo
-    return 0.78;
-  }
-  // During live play, surge briefly at opening seconds or derby windows, then lower cleanly
-  if (input.isDerby && input.tSec % 28 < 6.5) {
+  // During live play, surge briefly during derby windows, then lower cleanly
+  if (input.isDerby && input.isLive && input.tSec % 36 < 4.5) {
     return 0.85;
   }
   return 0.0;
@@ -500,6 +495,7 @@ export function buildStadiumAtmosphereUpgrades3D(
     tifoMesh.rotation.x = -0.68;
     tifoMesh.renderOrder = 4;
     tifoMesh.visible = false;
+    tifoMesh.userData.__noBatch = true;
     scene.add(tifoMesh);
   }
 
@@ -559,6 +555,7 @@ export function buildStadiumAtmosphereUpgrades3D(
   craneGroup.add(basePad, mast, cab, jibPivot, scaffold);
   craneGroup.position.set(params.outerRx + 4.8, -0.07, -(params.outerRz + 3.8));
   craneGroup.visible = false;
+  craneGroup.userData.__noBatch = true;
   scene.add(craneGroup);
 
   let lastUsingGoalLed = false;
@@ -616,15 +613,20 @@ export function buildStadiumAtmosphereUpgrades3D(
         isUltraStrike: opts.isUltraStrike,
         tSec,
       });
-      const alpha = 1 - Math.exp(-dt * 4.2);
-      tifoCurrentFactor += (target - tifoCurrentFactor) * alpha;
-      if (tifoCurrentFactor < 0.025) {
+      if (opts.emptyBowl || !opts.isMatchdayActive || (!opts.isLive && !opts.isGoal)) {
+        tifoCurrentFactor = 0;
         tifoMesh.visible = false;
       } else {
-        tifoMesh.visible = true;
-        tifoMesh.scale.set(1, Math.max(0.05, tifoCurrentFactor), 1);
-        tifoMesh.position.y = tifoBaseY - (1 - tifoCurrentFactor) * (tifoFullHeight * 0.35);
-        tifoMesh.rotation.x = -0.68 + Math.sin(tSec * 2.8) * 0.045;
+        const alpha = 1 - Math.exp(-dt * 4.2);
+        tifoCurrentFactor += (target - tifoCurrentFactor) * alpha;
+        if (tifoCurrentFactor < 0.025) {
+          tifoMesh.visible = false;
+        } else {
+          tifoMesh.visible = true;
+          tifoMesh.scale.set(1, Math.max(0.05, tifoCurrentFactor), 1);
+          tifoMesh.position.y = tifoBaseY - (1 - tifoCurrentFactor) * (tifoFullHeight * 0.35);
+          tifoMesh.rotation.x = -0.68 + Math.sin(tSec * 2.8) * 0.045;
+        }
       }
     }
 

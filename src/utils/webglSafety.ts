@@ -72,18 +72,26 @@ const MATERIAL_TEXTURE_SLOTS = [
  */
 export function releaseCanvasTextureMemory(tex: THREE.Texture | null | undefined): void {
   if (!tex) return;
-  try {
-    const img = (tex as unknown as { image?: unknown }).image;
+  const zeroCanvas = (node: unknown) => {
     if (
-      img &&
-      typeof img === 'object' &&
-      typeof (img as HTMLCanvasElement).getContext === 'function' &&
-      'width' in img &&
-      'height' in img
+      node &&
+      typeof node === 'object' &&
+      typeof (node as HTMLCanvasElement).getContext === 'function' &&
+      'width' in node &&
+      'height' in node
     ) {
-      const canvas = img as HTMLCanvasElement;
+      const canvas = node as HTMLCanvasElement;
       if (canvas.width !== 0) canvas.width = 0;
       if (canvas.height !== 0) canvas.height = 0;
+    }
+  };
+  try {
+    zeroCanvas((tex as unknown as { image?: unknown }).image);
+    const mipmaps = (tex as unknown as { mipmaps?: unknown[] }).mipmaps;
+    if (Array.isArray(mipmaps)) {
+      for (const mip of mipmaps) {
+        zeroCanvas(mip);
+      }
     }
   } catch {
     // Ignore read-only or detached image objects
@@ -243,6 +251,69 @@ export function releaseWebGLContextSlot(
  * and zeroes the canvas backing store so multi-season play never hits the
  * browser WebGL context cap and leaves the stadium blank.
  */
+interface PinnedProgramLike {
+  usedTimes?: number;
+}
+
+const pinnedProgramsByRenderer = new WeakMap<object, Set<PinnedProgramLike>>();
+
+/**
+ * Pins every currently compiled GLSL WebGLProgram on a live WebGLRenderer by
+ * incrementing its `usedTimes` refcount once. Calling this before disposing a
+ * swapped-out scene lets Three.js free 100% of geometries, materials, and
+ * textures while preventing `gl.deleteProgram()` / synchronous shader
+ * recompilation (`gl.linkProgram` + `getProgramParameter`) when the player
+ * toggles Home <-> Away or simulates through different stadiums.
+ */
+export function pinRendererPrograms(
+  renderer:
+    | { info?: { programs?: Array<unknown> | null } | null }
+    | null
+    | undefined
+): number {
+  if (!renderer || typeof renderer !== 'object') return 0;
+  const programs = renderer.info?.programs;
+  if (!Array.isArray(programs) || programs.length === 0) return 0;
+  let pinned = pinnedProgramsByRenderer.get(renderer);
+  if (!pinned) {
+    pinned = new Set<PinnedProgramLike>();
+    pinnedProgramsByRenderer.set(renderer, pinned);
+  }
+  let newlyPinned = 0;
+  for (const entry of programs) {
+    if (!entry || typeof entry !== 'object') continue;
+    const prog = entry as PinnedProgramLike;
+    if (typeof prog.usedTimes !== 'number') continue;
+    if (!pinned.has(prog)) {
+      prog.usedTimes += 1;
+      pinned.add(prog);
+      newlyPinned += 1;
+    }
+  }
+  return newlyPinned;
+}
+
+/**
+ * Releases any GLSL WebGLProgram refcounts previously pinned on a renderer.
+ * Invoked automatically by `safeDisposeWebGLRenderer` on true teardown.
+ */
+export function releasePinnedRendererPrograms(
+  renderer: object | null | undefined
+): number {
+  if (!renderer || typeof renderer !== 'object') return 0;
+  const pinned = pinnedProgramsByRenderer.get(renderer);
+  if (!pinned) return 0;
+  pinnedProgramsByRenderer.delete(renderer);
+  let released = 0;
+  for (const prog of pinned) {
+    if (typeof prog.usedTimes === 'number' && prog.usedTimes > 0) {
+      prog.usedTimes -= 1;
+      released += 1;
+    }
+  }
+  return released;
+}
+
 export function safeDisposeWebGLRenderer(
   renderer:
     | (Pick<THREE.WebGLRenderer, 'dispose'> & {
@@ -286,6 +357,7 @@ export function safeDisposeWebGLRenderer(
   }
 
   if (renderer) {
+    releasePinnedRendererPrograms(renderer);
     try {
       renderer.dispose();
     } catch (err) {

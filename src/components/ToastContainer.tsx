@@ -1,5 +1,7 @@
 import React, { useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'motion/react';
 import confetti from 'canvas-confetti';
+import { shouldCelebrateToastWithConfetti } from '../engine/notificationCenter';
 
 export interface ToastItem {
   id: string;
@@ -9,15 +11,19 @@ export interface ToastItem {
 
 interface ToastContainerProps {
   toasts: ToastItem[];
+  onDismiss?: (id: string) => void;
 }
 
-export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
+export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) => {
   const seenToasts = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     toasts.forEach(toast => {
-      if (toast.type === 'success' && !seenToasts.current.has(toast.id)) {
+      if (!seenToasts.current.has(toast.id)) {
         seenToasts.current.add(toast.id);
+        if (!shouldCelebrateToastWithConfetti(toast.message, toast.type)) {
+          return;
+        }
         
         const msg = toast.message.toLowerCase();
         let particleColors = ['#38bdf8', '#0284c7', '#34d399', '#ffffff'];
@@ -49,13 +55,9 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
           gravity: 0.8,
           scalar: 0.85
         });
-      } else if (!seenToasts.current.has(toast.id)) {
-        seenToasts.current.add(toast.id);
       }
     });
   }, [toasts]);
-
-  if (toasts.length === 0) return null;
 
   const cleanMessage = (raw: string) => {
     // Strip leading gaming emojis and clean up whitespace
@@ -87,9 +89,10 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
   };
 
   return (
-    <div className="fixed top-3 sm:top-6 pt-safe inset-x-0 z-[99999] pointer-events-none grid place-items-center px-3 sm:px-4">
+    <div className="fixed top-3 sm:top-5 pt-safe inset-x-0 z-[99999] pointer-events-none flex flex-col items-center gap-2 px-3 sm:px-4">
+      <AnimatePresence initial={false}>
       {toasts.map((toast, index) => {
-        const revIndex = toasts.length - 1 - index;
+        const isNewest = index === toasts.length - 1;
         const msg = toast.message;
         const lower = msg.toLowerCase();
 
@@ -150,14 +153,21 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
         }
 
         return (
-          <div
+          <motion.div
             key={toast.id}
-            style={{ 
-              transform: `translateY(${revIndex * 8}px) scale(${1 - revIndex * 0.035})`, 
-              zIndex: toasts.length - index,
-              opacity: revIndex > 2 ? 0 : 1
+            layout
+            initial={{ opacity: 0, y: -12, scale: 0.96 }}
+            animate={{
+              opacity: isNewest ? 1 : 0.92,
+              y: 0,
+              scale: isNewest ? 1 : 0.985,
             }}
-            className={`row-start-1 col-start-1 flex items-center gap-2.5 sm:gap-3.5 px-3 sm:px-5 py-2.5 sm:py-3.5 rounded-2xl sm:rounded-[24px] ${containerBg} border ${containerBorder} ${containerGlow} toast-enter pointer-events-auto w-[92vw] sm:w-auto max-w-[95vw] sm:max-w-lg mx-auto transition-all duration-300 ease-out`}
+            exit={{ opacity: 0, y: -8, scale: 0.95 }}
+            transition={{ duration: 0.16, ease: 'easeOut' }}
+            role="status"
+            data-testid="toast-notification"
+            onClick={() => onDismiss?.(toast.id)}
+            className={`flex items-center gap-2.5 sm:gap-3 px-3 sm:px-4 py-2 sm:py-2.5 rounded-2xl sm:rounded-[20px] ${containerBg} border ${containerBorder} ${containerGlow} pointer-events-auto w-[92vw] sm:w-auto max-w-[95vw] sm:max-w-lg mx-auto cursor-pointer`}
           >
             {/* Icon Badge */}
             <div className={`w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl ${badgeBg} border flex items-center justify-center shrink-0`}>
@@ -175,9 +185,25 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts }) => {
                 {renderFormattedMessage(toast.message)}
               </span>
             </div>
-          </div>
+
+            {onDismiss && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onDismiss(toast.id);
+                }}
+                aria-label="Dismiss toast"
+                data-testid="toast-dismiss-btn"
+                className="w-7 h-7 rounded-full flex items-center justify-center text-[#9CA3AF] hover:text-[#18191F] hover:bg-black/5 transition shrink-0 cursor-pointer"
+              >
+                <i className="fa-solid fa-xmark text-xs" />
+              </button>
+            )}
+          </motion.div>
         );
       })}
+      </AnimatePresence>
     </div>
   );
 };

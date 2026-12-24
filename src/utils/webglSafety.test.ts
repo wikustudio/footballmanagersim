@@ -6,7 +6,9 @@ import * as THREE from 'three';
 import {
   disposeSceneResources,
   isCanvasCoveredByModalOverlay,
+  pinRendererPrograms,
   releaseCanvasTextureMemory,
+  releasePinnedRendererPrograms,
   releaseWebGLContextSlot,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
@@ -157,6 +159,24 @@ test('safeRenderWebGL skips drawing when WebGL context is lost and catches rende
   };
   assert.equal(safeRenderWebGL(okRenderer, scene, cam, 'Test'), true);
   assert.equal(renderCalls, 1);
+
+  const progA = { usedTimes: 1 };
+  const progB = { usedTimes: 2 };
+  const fakePinRenderer = {
+    info: { programs: [progA, progB] },
+    dispose: () => {},
+  };
+  assert.equal(pinRendererPrograms(fakePinRenderer), 2);
+  assert.equal(progA.usedTimes, 2);
+  assert.equal(progB.usedTimes, 3);
+  // Idempotent on subsequent swaps for already-pinned programs
+  assert.equal(pinRendererPrograms(fakePinRenderer), 0);
+  assert.equal(progA.usedTimes, 2);
+  // Released cleanly on full renderer teardown
+  safeDisposeWebGLRenderer(fakePinRenderer, { skipForceContextLoss: true });
+  assert.equal(progA.usedTimes, 1);
+  assert.equal(progB.usedTimes, 2);
+  assert.equal(releasePinnedRendererPrograms(fakePinRenderer), 0);
 
   const origWarn = console.warn;
   console.warn = () => {};
@@ -361,3 +381,29 @@ test('stadiumCameraState sanitizes NaN/Infinity camera poses so the 3D stadium n
   assert.equal(resolvedFromCorrupt.orthoZoom, orthoPreset.zoom);
 });
 
+test('StadiumWebGL3D captures activeScene before nulling sceneRef and never parks or reuses an empty scene', () => {
+  const stadiumWebGL = fs.readFileSync(
+    path.resolve('src/components/StadiumWebGL3D.tsx'),
+    'utf8'
+  );
+
+  // Scope ordering check strictly to the mount effect cleanup so earlier activeScene reads cannot mask a regression.
+  const cleanupStartIdx = stadiumWebGL.indexOf(
+    "renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);"
+  );
+  assert.ok(cleanupStartIdx > 0, 'expected mount cleanup block');
+  const cleanupBlock = stadiumWebGL.slice(cleanupStartIdx, cleanupStartIdx + 1200);
+  const activeSceneIdx = cleanupBlock.indexOf('const activeScene = sceneRef.current ?? scene;');
+  const sceneNullIdx = cleanupBlock.indexOf('sceneRef.current = null;');
+  assert.ok(activeSceneIdx > 0, 'expected cleanup to capture activeScene from sceneRef.current');
+  assert.ok(sceneNullIdx > 0, 'expected cleanup to null sceneRef.current');
+  assert.ok(
+    activeSceneIdx < sceneNullIdx,
+    'activeScene must be captured before sceneRef.current = null inside mount cleanup'
+  );
+
+  // Parking, cache reuse, and rig reuse must all guard against an empty scene (children.length > 0).
+  assert.match(stadiumWebGL, /const parkedSceneValid\s*=[^;]*parkedStadiumCache\.scene\.children\.length > 0/);
+  assert.match(stadiumWebGL, /const canPark\s*=[^;]*activeScene\.children\.length > 0/);
+  assert.match(stadiumWebGL, /const canReuseExistingRig\s*=[^;]*scene\.children\.length > 0/);
+});

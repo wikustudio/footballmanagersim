@@ -58,6 +58,10 @@ import {
   resolveKitSponsorDisplay,
 } from '../engine/clubKitEngine';
 import { ClubLogo } from './ClubLogo';
+import {
+  computeMatchMomentum,
+  computePreMatchPreview,
+} from '../engine/matchdayPreview';
 import { NamingRightsOffer } from '../engine/liveSimVisualEngine';
 import { getStadiumOptions } from './StadiumModal';
 import { CompetitionLogo } from './CompetitionLogo';
@@ -1254,7 +1258,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
         {/* ROW 1 · CENTER (3D Stadium Matchday Hero — aligns Row 1 top & bottom flush) */}
         <div
-          className="order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 relative flex flex-col h-full"
+          className="order-1 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-1 relative flex flex-col gap-2 h-full"
           data-testid="center-match-card"
         >
             {(() => {
@@ -1322,76 +1326,256 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     })()
                   : null;
 
+              const preMatchPreview = computePreMatchPreview({
+                club: state.club,
+                opponent: previewOpponent,
+                currentRival: state.currentRival,
+                year: state.year,
+                standings: liveStandings,
+                schedule: activeSchedule,
+                playedMatchdays,
+                totalMatchdays: totalMds,
+                currentOutcome,
+              });
+              const liveMomentum = inlineSim.active
+                ? computeMatchMomentum({
+                    outcome: currentOutcome,
+                    subTick: inlineSim.subTick,
+                    userOvr: state.club.ovr ?? state.club.baseOvr,
+                    opponentOvr: previewOpponent?.ovr ?? previewOpponent?.baseOvr,
+                    isDerby: preMatchPreview.isDerby || isArchRivalFixture,
+                    tactic: state.tactic,
+                  })
+                : null;
+              const stakesDotClass =
+                preMatchPreview.stakesTone === 'derby'
+                  ? 'bg-amber-500'
+                  : preMatchPreview.stakesTone === 'title'
+                  ? 'bg-emerald-600'
+                  : preMatchPreview.stakesTone === 'promotion'
+                  ? 'bg-sky-600'
+                  : preMatchPreview.stakesTone === 'relegation'
+                  ? 'bg-rose-600'
+                  : preMatchPreview.stakesTone === 'opener' || preMatchPreview.stakesTone === 'finale'
+                  ? 'bg-[#18191F]'
+                  : 'bg-[#9CA3AF]';
+              const stakesTextClass =
+                preMatchPreview.stakesTone === 'derby'
+                  ? 'text-amber-800'
+                  : preMatchPreview.stakesTone === 'title'
+                  ? 'text-emerald-800'
+                  : preMatchPreview.stakesTone === 'promotion'
+                  ? 'text-sky-800'
+                  : preMatchPreview.stakesTone === 'relegation'
+                  ? 'text-rose-700'
+                  : 'text-[#18191F]';
+
               return (
                 <>
-                  <StadiumBowl3D
-                    club={state.club}
-                    namingRights={state.stadiumNamingRights}
-                    pitchDesignId={state.pitchDesign}
-                    stadiumStyle={state.stadiumStyle}
-                    stadiumBlueprintId={state.stadiumBlueprintId}
-                    roofType={state.stadiumRoofType}
-                    floodlightType={state.stadiumFloodlightType}
-                    scoreboardType={state.stadiumScoreboardType}
-                    stadiumColor={state.stadiumColor}
-                    stadiumSecondaryColor={state.stadiumSecondaryColor}
-                    stadiumSeatPattern={state.stadiumSeatPattern}
-                    ultrasStandingSection={state.ultrasStandingSection}
-                    awaySectionAllocationPct={state.awaySectionAllocationPct}
-                    ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
-                    stadiumPolicy={state.stadiumPolicy || 'balanced'}
-                    fanCultureInvestment={normalizeFanCultureInvestment(state.fanCultureInvestment)}
-                    vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
-                    activeRareStadiumEvent={state.activeRareStadiumEvent}
-                    attendance={displayedAttendance}
-                    capacity={maxAtt}
-                    isLive={inlineSim.active}
-                    currentOutcome={currentOutcome}
-                    currentMatchday={playedMatchdays}
-                    totalMatchdays={totalMds}
-                    subTick={inlineSim.subTick}
-                    opponentName={previewOpponent.name}
-                    opponentColor={previewOpponent.color}
-                    opponentClub={previewOpponent}
-                    userOvr={state.club.ovr ?? state.club.baseOvr}
-                    userRank={liveUserRank}
-                    oppRank={liveOppRank}
-                    leagueTeamCount={liveStandings.length || 18}
-                    userGoals={currentOutcome?.userGoals ?? 0}
-                    oppGoals={currentOutcome?.oppGoals ?? 0}
-                    userRecord={userRec}
-                    oppRecord={oppRec}
-                    tacticLabel={state.tactic || 'Total Football'}
-                    supercupEligibility={supercupEligibility}
-                    seasonPhase={state.seasonPhase}
-                    hasPendingSeasonWrapup={Boolean(state.pendingSeasonFinishData)}
-                    isFinalizingSim={Boolean(isSimulating && !inlineSim.active)}
-                    isFastMode={inlineSim.isFastMode}
-                    onSimulateSeason={onSimulateSeason}
-                    onOpenSupercup={onOpenSupercup}
-                    onToggleSimSpeed={onToggleSimSpeed}
-                    onSkipInlineSim={onSkipInlineSim}
-                    isModActive={isModActive}
-                    activeSponsorName={effectiveSponsorName}
-                    cameraAngle={cameraAngle}
-                    onCameraChange={onCameraChange}
-                    derbyBanner={liveDerbyBanner}
-                    trophiesWon={totalTrophiesCount}
-                  />
-                  {/* Live Matchday Progress Track (Overlay docked flush along inner bottom edge so Row 1 cards never shift height) */}
-                  {(inlineSim.active || playedMatchdays > 0) && (
-                    <div
-                      data-testid="live-matchday-progress"
-                      className="pointer-events-none absolute bottom-1.5 inset-x-5 h-1 rounded-full bg-black/25 backdrop-blur-[2px] overflow-hidden z-20"
-                    >
+                  <div className="relative flex-1 min-h-0 flex flex-col">
+                    <StadiumBowl3D
+                      club={state.club}
+                      namingRights={state.stadiumNamingRights}
+                      pitchDesignId={state.pitchDesign}
+                      stadiumStyle={state.stadiumStyle}
+                      stadiumBlueprintId={state.stadiumBlueprintId}
+                      roofType={state.stadiumRoofType}
+                      floodlightType={state.stadiumFloodlightType}
+                      scoreboardType={state.stadiumScoreboardType}
+                      stadiumColor={state.stadiumColor}
+                      stadiumSecondaryColor={state.stadiumSecondaryColor}
+                      stadiumSeatPattern={state.stadiumSeatPattern}
+                      ultrasStandingSection={state.ultrasStandingSection}
+                      awaySectionAllocationPct={state.awaySectionAllocationPct}
+                      ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
+                      stadiumPolicy={state.stadiumPolicy || 'balanced'}
+                      fanCultureInvestment={normalizeFanCultureInvestment(state.fanCultureInvestment)}
+                      vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
+                      activeRareStadiumEvent={state.activeRareStadiumEvent}
+                      attendance={displayedAttendance}
+                      capacity={maxAtt}
+                      isLive={inlineSim.active}
+                      currentOutcome={currentOutcome}
+                      currentMatchday={playedMatchdays}
+                      totalMatchdays={totalMds}
+                      subTick={inlineSim.subTick}
+                      opponentName={previewOpponent.name}
+                      opponentColor={previewOpponent.color}
+                      opponentClub={previewOpponent}
+                      userOvr={state.club.ovr ?? state.club.baseOvr}
+                      userRank={liveUserRank}
+                      oppRank={liveOppRank}
+                      leagueTeamCount={liveStandings.length || 18}
+                      userGoals={currentOutcome?.userGoals ?? 0}
+                      oppGoals={currentOutcome?.oppGoals ?? 0}
+                      userRecord={userRec}
+                      oppRecord={oppRec}
+                      tacticLabel={state.tactic || 'Total Football'}
+                      supercupEligibility={supercupEligibility}
+                      seasonPhase={state.seasonPhase}
+                      hasPendingSeasonWrapup={Boolean(state.pendingSeasonFinishData)}
+                      isFinalizingSim={Boolean(isSimulating && !inlineSim.active)}
+                      isFastMode={inlineSim.isFastMode}
+                      onSimulateSeason={onSimulateSeason}
+                      onOpenSupercup={onOpenSupercup}
+                      onToggleSimSpeed={onToggleSimSpeed}
+                      onSkipInlineSim={onSkipInlineSim}
+                      isModActive={isModActive}
+                      activeSponsorName={effectiveSponsorName}
+                      cameraAngle={cameraAngle}
+                      onCameraChange={onCameraChange}
+                      derbyBanner={liveDerbyBanner}
+                      trophiesWon={totalTrophiesCount}
+                      containerClassName="rounded-[26px] border border-[#4A6587]/80 shadow-[0_12px_32px_-8px_rgba(15,23,42,0.22)] h-[340px] sm:h-[430px] lg:h-full lg:min-h-[420px]"
+                    />
+                    {/* Live Matchday Progress Track (Overlay docked flush along inner bottom edge of the 3D bowl) */}
+                    {(inlineSim.active || playedMatchdays > 0) && (
                       <div
-                        className={`h-full transition-all duration-200 ${
-                          liveDerbyBanner
-                            ? 'bg-gradient-to-r from-amber-400 to-rose-500'
-                            : 'bg-white/90'
-                        }`}
-                        style={{ width: `${Math.max(5, progressPct)}%` }}
-                      />
+                        data-testid="live-matchday-progress"
+                        className="pointer-events-none absolute bottom-1.5 inset-x-5 h-1 rounded-full bg-black/25 backdrop-blur-[2px] overflow-hidden z-20"
+                      >
+                        <div
+                          className={`h-full transition-all duration-200 ${
+                            liveDerbyBanner
+                              ? 'bg-gradient-to-r from-amber-400 to-rose-500'
+                              : 'bg-white/90'
+                          }`}
+                          style={{ width: `${Math.max(5, progressPct)}%` }}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Compact Pre-Match Stakes Strip OR Live In-Match Momentum Bar */}
+                  {liveMomentum ? (
+                    <div
+                      data-testid="live-momentum-bar"
+                      className={`shrink-0 rounded-2xl border px-3 py-2 flex items-center justify-between gap-2.5 min-h-[42px] transition-colors ${
+                        preMatchPreview.isDerby || isArchRivalFixture
+                          ? 'bg-amber-50/90 border-amber-300'
+                          : 'bg-white border-[#E6E3DC]'
+                      } shadow-[0_1px_3px_rgba(24,25,31,0.04)]`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            liveMomentum.isHotSpell ? 'animate-pulse ' : ''
+                          }${
+                            liveMomentum.balance <= -18
+                              ? 'bg-rose-500'
+                              : Math.abs(liveMomentum.balance) < 18
+                              ? 'bg-[#6B7280]'
+                              : preMatchPreview.isDerby || isArchRivalFixture
+                              ? 'bg-amber-500'
+                              : 'bg-emerald-600'
+                          }`}
+                        />
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280] shrink-0">
+                            Momentum
+                          </span>
+                          <span className="text-xs font-extrabold text-[#18191F] truncate">
+                            {liveMomentum.label}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="hidden sm:inline text-[11px] font-bold text-[#18191F] tabular-nums">
+                          {liveMomentum.homePct}%
+                        </span>
+                        <div
+                          className="w-24 sm:w-40 h-2 rounded-full bg-[#EFECE4] overflow-hidden flex"
+                          role="meter"
+                          aria-label="Live match momentum"
+                          aria-valuemin={0}
+                          aria-valuemax={100}
+                          aria-valuenow={liveMomentum.homePct}
+                        >
+                          <div
+                            className={`h-full transition-all duration-300 ease-out ${
+                              preMatchPreview.isDerby || isArchRivalFixture
+                                ? 'bg-amber-500'
+                                : liveMomentum.balance >= 18
+                                ? 'bg-[#18191F]'
+                                : 'bg-[#52525B]'
+                            }`}
+                            style={{ width: `${liveMomentum.homePct}%` }}
+                          />
+                          <div
+                            className={`h-full transition-all duration-300 ease-out ${
+                              liveMomentum.balance <= -28
+                                ? 'bg-rose-500'
+                                : 'bg-[#D6D3CD]'
+                            }`}
+                            style={{ width: `${liveMomentum.awayPct}%` }}
+                          />
+                        </div>
+                        <span className="hidden sm:inline text-[11px] font-semibold text-[#6B7280] tabular-nums">
+                          {liveMomentum.awayPct}%
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div
+                      data-testid="prematch-stakes-card"
+                      className={`shrink-0 rounded-2xl border px-3 py-2 flex items-center justify-between gap-2 min-h-[42px] transition-colors ${
+                        preMatchPreview.isDerby
+                          ? 'bg-amber-50/90 border-amber-300'
+                          : 'bg-white border-[#E6E3DC]'
+                      } shadow-[0_1px_3px_rgba(24,25,31,0.04)]`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${stakesDotClass}`} />
+                        <span className={`text-[11px] font-extrabold uppercase tracking-wide truncate ${stakesTextClass}`}>
+                          {preMatchPreview.stakesLabel}
+                        </span>
+                        {preMatchPreview.rankGapText && (
+                          <span className="text-[11px] font-bold text-[#4B5563] tabular-nums shrink-0">
+                            {preMatchPreview.rankGapText}
+                          </span>
+                        )}
+                        {preMatchPreview.pointsGapText && (
+                          <span className="hidden md:inline text-[11px] font-medium text-[#6B7280] tabular-nums shrink-0">
+                            · {preMatchPreview.pointsGapText}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {preMatchPreview.streakText && preMatchPreview.isDerby ? (
+                          <span className="hidden sm:inline text-[11px] font-semibold text-amber-800 truncate max-w-[140px]">
+                            {preMatchPreview.streakText}
+                          </span>
+                        ) : null}
+                        {preMatchPreview.userForm.length > 0 ? (
+                          <div
+                            className="flex items-center gap-1"
+                            aria-label="Recent league form"
+                            data-testid="prematch-form-dots"
+                          >
+                            {preMatchPreview.userForm.map((res, idx) => (
+                              <span
+                                key={`${res}-${idx}`}
+                                title={res === 'W' ? 'Win' : res === 'D' ? 'Draw' : 'Loss'}
+                                className={`w-4 h-4 rounded-[5px] text-[9px] font-black flex items-center justify-center leading-none ${
+                                  res === 'W'
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : res === 'D'
+                                    ? 'bg-[#EFECE4] text-[#4B5563]'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {res}
+                              </span>
+                            ))}
+                          </div>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
+                            MD {preMatchPreview.matchdayNumber}/{preMatchPreview.totalMatchdays}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   )}
                 </>

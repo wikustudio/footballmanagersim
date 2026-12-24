@@ -36,7 +36,16 @@ import {
   resolveLightingMoodProfile,
 } from './stadiumSurroundings3D';
 import { buildStadiumAtmosphereUpgrades3D } from './stadiumAtmosphereUpgrades';
+import { batchStaticStadiumMeshes } from './stadiumWebGLBatcher';
 import { resolvePlayerTunnelTierConfig } from './playerTunnelConfig';
+import {
+  type DugoutTierGrade,
+  resolveBallKidCount,
+  resolveDugoutTierConfig,
+  resolvePitchWearProfile,
+  shouldShowVarMonitor,
+} from './match3DAtmosphereDetails';
+import { applyColorStableSrgbMipmaps } from './srgbCanvasMipmaps';
 import { IconicClubStadiumBlueprint } from './iconicClubStadiums';
 import { buildEllipticalArcRibbonData } from './campusAndBowlGeometry';
 import {
@@ -402,6 +411,14 @@ export interface StadiumWebGLSceneRig {
   getSecurityDeployment: () => UltraSecurityDeployment;
   getAwayCurvaProfile: () => AwayCurvaProfile;
   getFanCrestStatus: () => { homeMode: 'real' | 'default'; awayMode: 'real' | 'default' };
+  // Tier-authentic 3D match storytelling handles
+  refereeCardMesh: THREE.Mesh;
+  refereeCardMat: THREE.MeshBasicMaterial;
+  varScreenMat: THREE.MeshBasicMaterial | null;
+  blimpGroup: THREE.Group;
+  dugoutGrade: DugoutTierGrade;
+  ballKidCount: number;
+  updatePitchWear: (seasonProgress: number, isRain: boolean, isSnow?: boolean) => void;
   dispose: () => void;
 }
 
@@ -453,7 +470,7 @@ function createPitchTexture(
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    applyColorStableSrgbMipmaps(tex, canvas);
     tex.anisotropy = Math.min(4, maxAnisotropy);
     return tex;
   }
@@ -609,9 +626,8 @@ function createPitchTexture(
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  applyColorStableSrgbMipmaps(tex, canvas);
   tex.anisotropy = Math.min(4, maxAnisotropy);
-  tex.needsUpdate = true;
   return tex;
 }
 
@@ -635,7 +651,7 @@ function createAthleticsTrackTexture(
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    applyColorStableSrgbMipmaps(tex, canvas);
     tex.anisotropy = Math.min(4, maxAnisotropy);
     return tex;
   }
@@ -765,9 +781,8 @@ function createAthleticsTrackTexture(
   ctx.stroke();
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  applyColorStableSrgbMipmaps(tex, canvas);
   tex.anisotropy = Math.min(4, maxAnisotropy);
-  tex.needsUpdate = true;
   return tex;
 }
 
@@ -3153,7 +3168,7 @@ export function buildStadiumWebGLScene(
 
       const ovalFloorMesh = new THREE.Mesh(
         ovalFloorGeo,
-        trackMat(new THREE.MeshBasicMaterial({ map: athleticsTrackTex }))
+        trackMat(new THREE.MeshBasicMaterial({ map: athleticsTrackTex, fog: false }))
       );
       ovalFloorMesh.rotation.x = -Math.PI / 2;
       ovalFloorMesh.scale.set(dims.ovalInnerRx + 0.8, dims.ovalInnerRz + 0.8, 1);
@@ -3214,7 +3229,7 @@ export function buildStadiumWebGLScene(
       hasCustomStadiumColor ? customPrimaryHex : bannerTheme.primary
     )
   );
-  const pitchMat = trackMat(new THREE.MeshBasicMaterial({ map: pitchTex }));
+  const pitchMat = trackMat(new THREE.MeshBasicMaterial({ map: pitchTex, fog: false }));
   const pitchMesh = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(dims.pitchHalfX * 2, dims.pitchHalfZ * 2)),
     pitchMat
@@ -3230,8 +3245,9 @@ export function buildStadiumWebGLScene(
       transparent: true,
       opacity: 0,
       depthWrite: false,
+      fog: false,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
+      polygonOffsetFactor: 0,
       polygonOffsetUnits: -1,
     })
   );
@@ -3703,57 +3719,308 @@ export function buildStadiumWebGLScene(
 
   scene.add(playerTunnelGroup);
 
-  // Upgraded Home & Away Team Dugouts flanking the Player Entrance Tunnel
-  const dugoutMat = makeToon('#1E293B');
-  const dugoutSeatMat = makeToon(accentPrimary);
+  // Tier-authentic Home & Away Team Dugouts flanking the Player Entrance Tunnel
+  const dugoutCfg = resolveDugoutTierConfig(config.club.tier, dims.isAmateurGround);
+  const dugoutMat = makeToon(
+    dugoutCfg.grade === 'grassroots'
+      ? '#78350F'
+      : dugoutCfg.grade === 'regional'
+      ? '#475569'
+      : '#1E293B'
+  );
+  const dugoutSeatMat = makeToon(
+    dugoutCfg.grade === 'grassroots' ? '#92400E' : accentPrimary
+  );
   const dugoutGlassMat = trackMat(
     new THREE.MeshToonMaterial({
-      color: '#CBD5E1',
+      color: dugoutCfg.grade === 'flagship' ? '#94A3B8' : '#CBD5E1',
       gradientMap: toonGrad,
       transparent: true,
-      opacity: 0.72,
+      opacity: dugoutCfg.grade === 'flagship' ? 0.68 : 0.72,
     })
   );
-  const dugoutRoofMat = makeToon(accentPrimary);
+  const dugoutRoofMat = makeToon(
+    dugoutCfg.grade === 'regional'
+      ? '#64748B'
+      : dugoutCfg.grade === 'grassroots'
+      ? '#7C2D12'
+      : accentPrimary
+  );
+  const dugoutLedMat = dugoutCfg.hasLedTrim
+    ? trackMat(new THREE.MeshBasicMaterial({ color: accentSecondary === accentPrimary ? '#38BDF8' : accentSecondary }))
+    : null;
   const dugoutZ = -(dims.pitchHalfZ + 0.96);
+  const waterCrateMat = makeToon('#0284C7');
+  const bottleCapMat = makeToon('#E0F2FE');
+  const ballBagMat = makeToon('#0F172A');
+  const coneMat = makeToon('#F97316');
+  const sharedCrateGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.24, 0.30));
+  const sharedBottleGeo = trackGeo(new THREE.CylinderGeometry(0.04, 0.04, 0.14, 6));
+  const sharedConeGeo = trackGeo(new THREE.ConeGeometry(0.09, 0.18, 6));
+  const sharedBagGeo = trackGeo(new THREE.CylinderGeometry(0.20, 0.18, 0.44, 8));
+  const sharedWoodSlatGeo = trackGeo(new THREE.BoxGeometry(dugoutCfg.roofWidth - 0.1, 0.14, 0.09));
+  const sharedTechAreaMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F8FAFC' }));
+
   for (const dx of [-4.65, 4.65]) {
-    // Human-scale shelter canopy (y = 1.30) giving seated bench players clean headroom under the roof
-    const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.4, 1.26, 0.14)), dugoutMat);
-    backWall.position.set(dx, 0.63, dugoutZ - 0.42);
-    const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 0.38, 0.62)), dugoutSeatMat);
-    bench.position.set(dx, 0.19, dugoutZ - 0.04);
-    const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.12, 1.12)), dugoutRoofMat);
-    canopy.position.set(dx, 1.30, dugoutZ + 0.06);
-    const sideGlassL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.22, 0.98)), dugoutGlassMat);
-    sideGlassL.position.set(dx - 1.66, 0.63, dugoutZ);
-    const sideGlassR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.22, 0.98)), dugoutGlassMat);
-    sideGlassR.position.set(dx + 1.66, 0.63, dugoutZ);
-    scene.add(backWall, bench, canopy, sideGlassL, sideGlassR);
-    footballPitchProps.push(backWall, bench, canopy, sideGlassL, sideGlassR);
+    const rw = dugoutCfg.roofWidth;
+    const rh = dugoutCfg.roofHeight;
+    // Human-scale shelter canopy giving seated bench players clean headroom under the roof
+    if (dugoutCfg.hasWoodenShelter) {
+      // Rustic grassroots wooden lean-to back slats + timber posts + compact sloped rain awning
+      const postGeo = trackGeo(new THREE.BoxGeometry(0.09, rh, 0.09));
+      const postL = new THREE.Mesh(postGeo, dugoutMat);
+      postL.position.set(dx - rw * 0.44, rh * 0.5, dugoutZ - 0.38);
+      const postR = new THREE.Mesh(postGeo, dugoutMat);
+      postR.position.set(dx + rw * 0.44, rh * 0.5, dugoutZ - 0.38);
+      const slatLo = new THREE.Mesh(sharedWoodSlatGeo, dugoutSeatMat);
+      slatLo.position.set(dx, 0.56, dugoutZ - 0.38);
+      const slatHi = new THREE.Mesh(sharedWoodSlatGeo, dugoutSeatMat);
+      slatHi.position.set(dx, 0.88, dugoutZ - 0.38);
+      const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw - 0.25, 0.12, 0.52)), dugoutSeatMat);
+      bench.position.set(dx, 0.32, dugoutZ - 0.04);
+      const legL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.10, 0.30, 0.42)), dugoutMat);
+      legL.position.set(dx - rw * 0.36, 0.15, dugoutZ - 0.04);
+      const legR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.10, 0.30, 0.42)), dugoutMat);
+      legR.position.set(dx + rw * 0.36, 0.15, dugoutZ - 0.04);
+      const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw, 0.08, 0.96)), dugoutRoofMat);
+      awning.position.set(dx, rh, dugoutZ + 0.02);
+      awning.rotation.x = 0.14;
+      scene.add(postL, postR, slatLo, slatHi, bench, legL, legR, awning);
+      footballPitchProps.push(postL, postR, slatLo, slatHi, bench, legL, legR, awning);
+    } else if (dugoutCfg.hasCorrugatedRoof) {
+      // Regional painted corrugated-steel shelter + timber slat bench (no glass side walls)
+      const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw - 0.08, rh - 0.06, 0.12)), dugoutMat);
+      backWall.position.set(dx, (rh - 0.06) * 0.5, dugoutZ - 0.40);
+      const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw - 0.28, 0.34, 0.56)), dugoutSeatMat);
+      bench.position.set(dx, 0.17, dugoutZ - 0.04);
+      const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw, 0.10, 1.06)), dugoutRoofMat);
+      canopy.position.set(dx, rh, dugoutZ + 0.04);
+      canopy.rotation.x = 0.11;
+      const ribMat = makeToon('#334155');
+      const rib1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw, 0.035, 0.08)), ribMat);
+      rib1.position.set(dx, rh + 0.055, dugoutZ - 0.22);
+      rib1.rotation.x = 0.11;
+      const rib2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw, 0.035, 0.08)), ribMat);
+      rib2.position.set(dx, rh + 0.055, dugoutZ + 0.20);
+      rib2.rotation.x = 0.11;
+      scene.add(backWall, bench, canopy, rib1, rib2);
+      footballPitchProps.push(backWall, bench, canopy, rib1, rib2);
+    } else {
+      // Pro & Flagship smoked-glass dugout shelters (+ LED trim & padded club seats in Tier 1)
+      const backWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw - 0.1, rh - 0.04, 0.14)), dugoutMat);
+      backWall.position.set(dx, (rh - 0.04) * 0.5, dugoutZ - 0.42);
+      const bench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw - 0.3, 0.38, 0.62)), dugoutSeatMat);
+      bench.position.set(dx, 0.19, dugoutZ - 0.04);
+      const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw, 0.12, 1.12)), dugoutRoofMat);
+      canopy.position.set(dx, rh, dugoutZ + 0.06);
+      const sideGlassL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, rh - 0.08, 0.98)), dugoutGlassMat);
+      sideGlassL.position.set(dx - (rw * 0.5 - 0.09), (rh - 0.04) * 0.5, dugoutZ);
+      const sideGlassR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, rh - 0.08, 0.98)), dugoutGlassMat);
+      sideGlassR.position.set(dx + (rw * 0.5 - 0.09), (rh - 0.04) * 0.5, dugoutZ);
+      scene.add(backWall, bench, canopy, sideGlassL, sideGlassR);
+      footballPitchProps.push(backWall, bench, canopy, sideGlassL, sideGlassR);
+
+      if (dugoutCfg.hasPaddedSeats) {
+        const seatPadGeo = trackGeo(new THREE.BoxGeometry(0.42, 0.52, 0.10));
+        const seatPadMat = makeToon('#0F172A');
+        for (const ox of [-1.05, -0.35, 0.35, 1.05]) {
+          const pad = new THREE.Mesh(seatPadGeo, seatPadMat);
+          pad.position.set(dx + ox, 0.56, dugoutZ - 0.30);
+          scene.add(pad);
+          footballPitchProps.push(pad);
+        }
+      }
+      if (dugoutLedMat) {
+        const ledStrip = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(rw - 0.12, 0.055, 0.04)), dugoutLedMat);
+        ledStrip.position.set(dx, rh - 0.04, dugoutZ + 0.62);
+        scene.add(ledStrip);
+        footballPitchProps.push(ledStrip);
+      }
+    }
+
+    // Grassroots/Touchline props: water crate (all tiers), ball bag + training cones (lower tiers)
+    const sideSign = dx < 0 ? -1 : 1;
+    const propX = dx + sideSign * (rw * 0.5 + 0.42);
+    if (dugoutCfg.hasWaterCrate) {
+      const crate = new THREE.Mesh(sharedCrateGeo, waterCrateMat);
+      crate.position.set(propX, 0.12, dugoutZ + 0.16);
+      const b1 = new THREE.Mesh(sharedBottleGeo, bottleCapMat);
+      b1.position.set(propX - 0.09, 0.28, dugoutZ + 0.16);
+      const b2 = new THREE.Mesh(sharedBottleGeo, bottleCapMat);
+      b2.position.set(propX + 0.09, 0.28, dugoutZ + 0.16);
+      scene.add(crate, b1, b2);
+      footballPitchProps.push(crate, b1, b2);
+    }
+    if (dugoutCfg.hasBallBag) {
+      const bag = new THREE.Mesh(sharedBagGeo, ballBagMat);
+      bag.position.set(propX + sideSign * 0.36, 0.22, dugoutZ - 0.12);
+      bag.rotation.z = sideSign * 0.18;
+      scene.add(bag);
+      footballPitchProps.push(bag);
+    }
+    if (dugoutCfg.hasTrainingCones) {
+      const cOffs = [-0.18, 0.04, 0.24];
+      for (let ci = 0; ci < cOffs.length; ci++) {
+        const cone = new THREE.Mesh(sharedConeGeo, coneMat);
+        cone.position.set(propX + sideSign * (0.28 + cOffs[ci] * 0.7), 0.09, dugoutZ + 0.42 + (ci % 2) * 0.14);
+        scene.add(cone);
+        footballPitchProps.push(cone);
+      }
+    }
 
     // Painted White Technical Area box directly in front of each dugout (FIFA Law 1)
-    const techAreaMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F8FAFC' }));
     const taWidth = 3.20;
     const taZFront = -(dims.pitchHalfZ + 0.16);
     const taZBack = -(dims.pitchHalfZ + 0.62);
     const taDepth = Math.abs(taZBack - taZFront);
     const taZMid = (taZFront + taZBack) * 0.5;
     const taLineW = 0.055;
-    const taFront = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taWidth, taLineW)), techAreaMat);
+    const taFront = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taWidth, taLineW)), sharedTechAreaMat);
     taFront.rotation.x = -Math.PI / 2;
     taFront.position.set(dx, 0.028, taZFront);
-    const taBack = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taWidth, taLineW)), techAreaMat);
+    const taBack = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taWidth, taLineW)), sharedTechAreaMat);
     taBack.rotation.x = -Math.PI / 2;
     taBack.position.set(dx, 0.028, taZBack);
-    const taLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taLineW, taDepth)), techAreaMat);
+    const taLeft = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taLineW, taDepth)), sharedTechAreaMat);
     taLeft.rotation.x = -Math.PI / 2;
     taLeft.position.set(dx - taWidth * 0.5, 0.028, taZMid);
-    const taRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taLineW, taLineW + taDepth)), techAreaMat);
+    const taRight = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(taLineW, taLineW + taDepth)), sharedTechAreaMat);
     taRight.rotation.x = -Math.PI / 2;
     taRight.position.set(dx + taWidth * 0.5, 0.028, taZMid);
     scene.add(taFront, taBack, taLeft, taRight);
     footballPitchProps.push(taFront, taBack, taLeft, taRight);
   }
+
+  // Subtle Pitch Wear Decals (goalmouths, penalty spots, center circle; ZERO polygonOffset slope bias!)
+  let wearTex: THREE.CanvasTexture | null = null;
+  if (typeof document !== 'undefined') {
+    const wc = document.createElement('canvas');
+    wc.width = 64;
+    wc.height = 64;
+    const wctx = wc.getContext('2d');
+    if (wctx) {
+      const grad = wctx.createRadialGradient(32, 32, 3, 32, 32, 30);
+      grad.addColorStop(0, 'rgba(255,255,255,0.95)');
+      grad.addColorStop(0.55, 'rgba(255,255,255,0.45)');
+      grad.addColorStop(1, 'rgba(255,255,255,0)');
+      wctx.fillStyle = grad;
+      wctx.fillRect(0, 0, 64, 64);
+    }
+    wearTex = trackTex(new THREE.CanvasTexture(wc));
+    wearTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const wearGoalMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#7A6340',
+      map: wearTex,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    })
+  );
+  const wearSpotMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#7A6340',
+      map: wearTex,
+      transparent: true,
+      opacity: 0.09,
+      depthWrite: false,
+    })
+  );
+  const wearCenterMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#7A6340',
+      map: wearTex,
+      transparent: true,
+      opacity: 0.06,
+      depthWrite: false,
+    })
+  );
+  const wearGoalGeo = trackGeo(new THREE.PlaneGeometry(2.6, 4.9));
+  const wearSpotGeo = trackGeo(new THREE.PlaneGeometry(1.7, 1.7));
+  const wearCenterGeo = trackGeo(new THREE.PlaneGeometry(5.2, 4.8));
+  for (const s of [-1, 1]) {
+    const gm = new THREE.Mesh(wearGoalGeo, wearGoalMat);
+    gm.rotation.x = -Math.PI / 2;
+    gm.position.set(s * (paintedGoalLineX - 0.95), 0.024, 0);
+    const sp = new THREE.Mesh(wearSpotGeo, wearSpotMat);
+    sp.rotation.x = -Math.PI / 2;
+    sp.position.set(s * (paintedGoalLineX - 3.65), 0.024, 0);
+    scene.add(gm, sp);
+    footballPitchProps.push(gm, sp);
+  }
+  const wcMesh = new THREE.Mesh(wearCenterGeo, wearCenterMat);
+  wcMesh.rotation.x = -Math.PI / 2;
+  wcMesh.position.set(0, 0.024, 0);
+  scene.add(wcMesh);
+  footballPitchProps.push(wcMesh);
+
+  let lastWearKey = '';
+  const updatePitchWear = (seasonProgress: number, isRain: boolean, isSnow = false) => {
+    const p = resolvePitchWearProfile({ tier: config.club.tier, seasonProgress, isRain, isSnow });
+    const key = `${p.goalmouthOpacity}|${p.penaltySpotOpacity}|${p.centerOpacity}|${p.tintHex}`;
+    if (key === lastWearKey) return;
+    lastWearKey = key;
+    wearGoalMat.opacity = p.goalmouthOpacity;
+    wearSpotMat.opacity = p.penaltySpotOpacity;
+    wearCenterMat.opacity = p.centerOpacity;
+    wearGoalMat.color.set(p.tintHex);
+    wearSpotMat.color.set(p.tintHex);
+    wearCenterMat.color.set(p.tintHex);
+  };
+  updatePitchWear(0.35, false, false);
+
+  // Pitchside VAR Review Monitor (Tier 1-2 only, beside the 4th official)
+  let varScreenMat: THREE.MeshBasicMaterial | null = null;
+  if (shouldShowVarMonitor(config.club.tier, dims.isAmateurGround)) {
+    const varGroup = new THREE.Group();
+    varGroup.position.set(-1.95, 0, -(dims.pitchHalfZ + 0.72));
+    const standMat = makeToon('#0F172A');
+    const pedestal = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.88, 0.14)), standMat);
+    pedestal.position.y = 0.44;
+    const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.06, 0.38)), standMat);
+    base.position.y = 0.03;
+    const hood = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.46, 0.22)), standMat);
+    hood.position.set(0, 0.94, 0.04);
+    hood.rotation.x = -0.22;
+    varScreenMat = trackMat(new THREE.MeshBasicMaterial({ color: '#1E293B' }));
+    const screen = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(0.56, 0.34)), varScreenMat);
+    screen.position.set(0, 0.94, 0.155);
+    screen.rotation.x = -0.22;
+    varGroup.add(base, pedestal, hood, screen);
+    scene.add(varGroup);
+    footballPitchProps.push(varGroup);
+  }
+
+  // Lightweight Aerial Camera Blimp (toggled on & orbited during Tier 1 marquee derbies/finals/World Cup)
+  const blimpGroup = new THREE.Group();
+  blimpGroup.visible = false;
+  const blimpHullMat = makeToon('#F8FAFC');
+  const blimpAccentMat = makeToon(accentPrimary);
+  const blimpGondolaMat = makeToon('#1E293B');
+  const blimpGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#38BDF8' }));
+  const hull = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(1.15, 14, 10)), blimpHullMat);
+  hull.scale.set(2.25, 0.88, 0.92);
+  const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.2, 0.22, 1.98)), blimpAccentMat);
+  stripe.position.y = 0.02;
+  const finGeo = trackGeo(new THREE.BoxGeometry(0.85, 0.72, 0.08));
+  const finTop = new THREE.Mesh(finGeo, blimpAccentMat);
+  finTop.position.set(-2.05, 0.65, 0);
+  const finBot = new THREE.Mesh(finGeo, blimpAccentMat);
+  finBot.position.set(-2.05, -0.58, 0);
+  const finL = new THREE.Mesh(finGeo, blimpAccentMat);
+  finL.rotation.x = Math.PI / 2;
+  finL.position.set(-2.05, 0, 0.68);
+  const finR = new THREE.Mesh(finGeo, blimpAccentMat);
+  finR.rotation.x = Math.PI / 2;
+  finR.position.set(-2.05, 0, -0.68);
+  const gondola = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.34, 0.42)), blimpGondolaMat);
+  gondola.position.set(0.1, -1.08, 0);
+  const bellyLed = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.82, 0.08, 0.44)), blimpGlowMat);
+  bellyLed.position.set(0.1, -1.21, 0);
+  blimpGroup.add(hull, stripe, finTop, finBot, finL, finR, gondola, bellyLed);
+  blimpGroup.position.set(0, dims.standHeight + 13.5, 0);
+  scene.add(blimpGroup);
 
   // Scrolling Pitchside LED Advertising Boards (split cleanly on North touchline to frame the Player Entrance Tunnel!)
   const ledTexture = trackTex(
@@ -12092,6 +12359,16 @@ export function buildStadiumWebGLScene(
     bootMat,
     bootSoleMat
   );
+  const refereeCardMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: '#FACC15', side: THREE.DoubleSide })
+  );
+  const refereeCardMesh = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(0.16, 0.22, 0.025)),
+    refereeCardMat
+  );
+  refereeCardMesh.position.set(0.02, -0.58, 0.08);
+  refereeCardMesh.visible = false;
+  referee.rightArmPivot.add(refereeCardMesh);
   playersGroup.add(referee.group);
 
   // =========================================================================
@@ -12271,6 +12548,55 @@ export function buildStadiumWebGLScene(
     playersGroup.add(awayFig);
   }
 
+  // Tier-scaled Ball Kids crouching behind endlines/corners with spare match balls (6 T1, 4 T2-3, 0 below)
+  const ballKidCount = resolveBallKidCount(config.club.tier, dims.isAmateurGround);
+  if (ballKidCount > 0) {
+    const bkBibMat = makeToon('#A3E635');
+    const bkShortsMat = makeToon('#0F172A');
+    const bkBallMat = makeToon('#F8FAFC');
+    const bkBallGeo = trackGeo(new THREE.SphereGeometry(0.16, 7, 7));
+    const bkEndX = dims.pitchHalfX + (dims.isOvalTrackBowl ? 1.15 : 0.72);
+    const bkNorthZ = -(dims.pitchHalfZ + (dims.isOvalTrackBowl ? 1.05 : 0.76));
+    const bkSouthZ = dims.pitchHalfZ + (dims.isOvalTrackBowl ? 1.05 : 0.72);
+    const bkPositions: Array<[number, number, number]> =
+      ballKidCount >= 6
+        ? [
+            [-bkEndX, -3.2, Math.PI * 0.5],
+            [-bkEndX, 3.2, Math.PI * 0.5],
+            [bkEndX, -3.2, -Math.PI * 0.5],
+            [bkEndX, 3.2, -Math.PI * 0.5],
+            [-dims.pitchHalfX * 0.72, bkSouthZ, Math.PI],
+            [dims.pitchHalfX * 0.72, bkSouthZ, Math.PI],
+          ]
+        : [
+            [-bkEndX, -3.4, Math.PI * 0.5],
+            [bkEndX, -3.4, -Math.PI * 0.5],
+            [-dims.pitchHalfX * 0.68, bkNorthZ, 0],
+            [dims.pitchHalfX * 0.68, bkSouthZ, Math.PI],
+          ];
+    for (let k = 0; k < bkPositions.length; k++) {
+      const [kx, kz, kRot] = bkPositions[k];
+      const kid = buildSeatedDugoutFigure3D(
+        bkBibMat,
+        bkShortsMat,
+        SKIN_HEX[(k * 2) % SKIN_HEX.length],
+        toonGrad,
+        trackGeo,
+        trackMat,
+        sharedPlayerGeos,
+        hairPalette[k % hairPalette.length]
+      );
+      kid.scale.setScalar(0.84);
+      kid.position.set(kx, 0.22, kz);
+      kid.rotation.y = kRot;
+      const spareBall = new THREE.Mesh(bkBallGeo, bkBallMat);
+      spareBall.position.set(0.28, -0.06, 0.34);
+      kid.add(spareBall);
+      scene.add(kid);
+      footballPitchProps.push(kid);
+    }
+  }
+
   // 3D Soccer Ball + Ground Shadow
   const ballGroup = new THREE.Group();
   const ballMesh = new THREE.Mesh(
@@ -12356,7 +12682,7 @@ export function buildStadiumWebGLScene(
       depthWrite: false,
       side: THREE.DoubleSide,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
+      polygonOffsetFactor: 0,
       polygonOffsetUnits: -2,
     })
   );
@@ -13062,8 +13388,185 @@ export function buildStadiumWebGLScene(
     getSecurityDeployment: () => currentSecurityDeployment,
     getAwayCurvaProfile: () => currentAwayCurvaProfile,
     getFanCrestStatus: () => ({ homeMode: homeCrestMode, awayMode: awayCrestMode }),
+    refereeCardMesh,
+    refereeCardMat,
+    varScreenMat,
+    blimpGroup,
+    dugoutGrade: dugoutCfg.grade,
+    ballKidCount,
+    updatePitchWear,
     dispose,
   };
+
+  // Batch static stadium/surroundings geometry into far fewer draw calls and freeze
+  // static transform matrices while preserving all animated groups & mutable materials.
+  const excludedForBatch: Array<THREE.Object3D | null | undefined> = [
+    playersGroup,
+    mowerGroup,
+    blimpGroup,
+    ballGroup,
+    shotArcLine,
+    homeGoalAsm.group,
+    awayGoalAsm.group,
+    playerTunnelGroup,
+    pitchMesh,
+    pitchWeatherSheen,
+    refereeCardMesh,
+    rainLines,
+    snowPoints,
+    floodlightBeamGroup,
+    securityGroup,
+    tacticalOverlayGroup,
+    spidercamPod,
+    awayDrumGroup,
+    awayTwoStickPoleMesh,
+    awayTwoStickClothMesh,
+    seatMesh,
+    fanTorsoMesh,
+    fanHeadMesh,
+    scarfMesh,
+    pyroFlareMesh,
+    smokeMesh,
+    confettiMesh,
+    flashMesh,
+    exteriorRig.walkersGroup,
+    stairWalkersRig.group,
+    policyGroups.ultras,
+    policyGroups.balanced,
+    policyGroups.family,
+    policyGroups.commercial,
+    ...awayBannerMeshes,
+    ...footballPitchProps,
+    ...flags.map((f) => f.group),
+  ];
+  const mutableForBatch: Array<THREE.Material | null | undefined> = [
+    groundMat,
+    plazaMat,
+    canopyMat,
+    campusCanopyAccentMat,
+    concreteStepMat,
+    rimSilverMat,
+    exteriorWallMat,
+    fasciaPrimaryMat,
+    fasciaSecondaryMat,
+    rimEdgeMat,
+    cornerFlagMat,
+    tunnelTrimMat,
+    tunnelCanopyMat,
+    canopyShellMat,
+    tunnelCanopyStripeMat,
+    tunnelCarpetMat,
+    dugoutSeatMat,
+    dugoutRoofMat,
+    landmarkAccentMat,
+    landmarkSecondaryMat,
+    boardTrimMat,
+    apronPaintMat,
+    etfeShellMat,
+    varScreenMat,
+    refereeCardMat,
+    ...nightGlowMaterials,
+    ...floodlightGlowMaterials,
+  ];
+  batchStaticStadiumMeshes(scene, {
+    excludedObjects: excludedForBatch,
+    mutableMaterials: mutableForBatch,
+    freezeStaticMatrices: true,
+    bakeVertexColors: true,
+  });
+
+  // Batch static interiors of each policy group independently so policy visibility toggles stay exact
+  const blueprintBackFlagsObj = (policyGroups.ultras.userData as Record<string, unknown>)
+    .blueprintBackFlags as THREE.Object3D | undefined;
+  for (const pgKey of ['ultras', 'balanced', 'family', 'commercial'] as const) {
+    batchStaticStadiumMeshes(policyGroups[pgKey], {
+      excludedObjects: pgKey === 'ultras' && blueprintBackFlagsObj ? [blueprintBackFlagsObj] : [],
+      mutableMaterials: [homeFlagPriMat, homeFlagSecMat, ...mutableForBatch],
+      freezeStaticMatrices: true,
+      bakeVertexColors: true,
+    });
+  }
+
+  // Merge rigid child meshes on articulated players/staff/officials (e.g. head+hair, boot+sole,
+  // thigh+knee) while keeping limb pivot rotations and kit color mutations 100% intact!
+  const actorMutableMats = new Set<THREE.Material>([awayBenchJerseyMat]);
+  for (const p of [...homePlayers, ...awayPlayers]) {
+    actorMutableMats.add(p.jerseyMat);
+    actorMutableMats.add(p.sleeveMat);
+    actorMutableMats.add(p.shortsMat);
+    actorMutableMats.add(p.sockMat);
+  }
+  for (const c of coaches) {
+    actorMutableMats.add(c.tieMat);
+  }
+  for (const sub of warmupSubs) {
+    actorMutableMats.add(sub.sleeveMat);
+    actorMutableMats.add(sub.shortsMat);
+    actorMutableMats.add(sub.sockMat);
+  }
+  const actorGroups: Array<{
+    group?: THREE.Object3D;
+    bodyPivot?: THREE.Object3D;
+    leftLegPivot?: THREE.Object3D;
+    rightLegPivot?: THREE.Object3D;
+    leftKneePivot?: THREE.Object3D;
+    rightKneePivot?: THREE.Object3D;
+    leftArmPivot?: THREE.Object3D;
+    rightArmPivot?: THREE.Object3D;
+  }> = [
+    ...homePlayers,
+    ...awayPlayers,
+    referee,
+    ...linesmen,
+    ...coaches,
+    fourthOfficial,
+    ...warmupSubs,
+  ];
+  for (const actor of actorGroups) {
+    const pivots = [
+      actor.group,
+      actor.bodyPivot,
+      actor.leftLegPivot,
+      actor.rightLegPivot,
+      actor.leftKneePivot,
+      actor.rightKneePivot,
+      actor.leftArmPivot,
+      actor.rightArmPivot,
+    ];
+    for (const pivot of pivots) {
+      if (!pivot) continue;
+      batchStaticStadiumMeshes(pivot, {
+        mutableMaterials: actorMutableMats,
+        freezeStaticMatrices: true,
+        bakeVertexColors: true,
+        directChildrenOnly: true,
+      });
+    }
+  }
+
+  // Batch pooled ultra-security stewards: merge legL+legR+innerTorso+armL+armR (5 -> 1)
+  // and head+visor (2 -> 1) while preserving orange/black hi-vis swaps, body sway, and head turns!
+  for (const s of [...homeStewardPool, ...awayStewardPool]) {
+    batchStaticStadiumMeshes(s.bodyGroup, {
+      excludedObjects: [s.headPivot, s.vestMesh, s.lowerBandMesh, s.upperBandMesh],
+      mutableMaterials: [secOrangeVestMat, secBlackVestMat, secOrangeStripeMat, secBlackStripeMat],
+      freezeStaticMatrices: true,
+      bakeVertexColors: true,
+      directChildrenOnly: true,
+    });
+    batchStaticStadiumMeshes(s.headPivot, {
+      excludedObjects: [s.capMesh],
+      mutableMaterials: [secCapOrangeMat, secCapBlackMat],
+      freezeStaticMatrices: true,
+      bakeVertexColors: true,
+      directChildrenOnly: true,
+    });
+    // Freeze static transforms on the remaining steward meshes (vest, bands, cap)
+    for (const m of [s.vestMesh, s.lowerBandMesh, s.upperBandMesh, s.capMesh]) {
+      m.updateMatrix();
+      m.matrixAutoUpdate = false;
+    }
+  }
 
   isBuildingScene = false;
   return rig;

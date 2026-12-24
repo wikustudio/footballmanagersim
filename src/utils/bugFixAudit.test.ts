@@ -618,7 +618,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
     const netlifyHighscoreSrc = fs.readFileSync('netlify/functions/submit-highscore.ts', 'utf-8');
     const netlifyTomlSrc = fs.readFileSync('netlify.toml', 'utf-8');
 
-    expect(appSrc).toContain('Object.assign(state, JSON.parse(JSON.stringify(latestGameStateRef.current)), preservedInFlightFields)');
+    expect(appSrc).toMatch(/Object\.assign\(\s*state,\s*typeof structuredClone === 'function'\s*\?\s*structuredClone\(latestGameStateRef\.current\)\s*:\s*JSON\.parse\(JSON\.stringify\(latestGameStateRef\.current\)\),\s*preservedInFlightFields\s*\)/);
     for (const src of [serverSrc, netlifyHighscoreSrc]) {
       expect(src).toContain('maxPlausibleTrophies');
       expect(src).toContain('maxPlausibleWins');

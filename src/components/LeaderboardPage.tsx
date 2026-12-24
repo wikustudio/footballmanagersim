@@ -44,6 +44,12 @@ export const LeaderboardPage: React.FC<LeaderboardPageProps> = ({
   const [selectedSlotInfo, setSelectedSlotInfo] = useState<SlotSelectionInfo | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [notification, setNotification] = useState<{ message: string; type: 'success' | 'info' | 'error' } | null>(null);
+
+  useEffect(() => {
+    if (!notification) return;
+    const timer = window.setTimeout(() => setNotification(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [notification]);
   const hasProcessedCheckoutReturn = useRef(false);
 
   // Sync external initialHighscores when provided or updated

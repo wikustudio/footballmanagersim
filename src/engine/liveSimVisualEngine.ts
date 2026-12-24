@@ -3766,6 +3766,7 @@ export type DashboardNotificationActionId =
   | 'board_impact'
   | 'supercup'
   | 'commercial_desk'
+  | 'commercial_sponsors'
   | 'manager_skills'
   | 'arena_events'
   | 'pending_event';
@@ -3777,6 +3778,11 @@ export interface DashboardNotification {
   tone: 'amber' | 'rose' | 'emerald' | 'sky';
   actionTab?: 'overview' | 'commercial' | 'squad' | 'infrastructure' | 'board';
   actionId?: DashboardNotificationActionId;
+  category?: 'urgent' | 'decision' | 'opportunity';
+  ctaLabel?: string;
+  icon?: string;
+  signature?: string;
+  dismissOnClick?: boolean;
 }
 
 export interface NotificationRuntimeContext {
@@ -3806,6 +3812,7 @@ export const buildActiveNotifications = (
   context?: NotificationRuntimeContext
 ): DashboardNotification[] => {
   const list: DashboardNotification[] = [];
+  const year = state.year ?? 2026;
   const isReserve = Boolean(state.club?.isReserve || isReserveClub(state.club?.name || ''));
 
   // 1. Pending End-of-Season Wrap-Up (blocking decision)
@@ -3815,6 +3822,11 @@ export const buildActiveNotifications = (
       title: 'Season Wrap-Up Awaiting Review',
       detail: 'Confirm final standings, trophy honors, and boardroom review to start next season.',
       tone: 'rose',
+      category: 'urgent',
+      ctaLabel: 'Review',
+      icon: 'fa-trophy',
+      signature: `y${year}:wrapup`,
+      dismissOnClick: false,
       actionTab: 'overview',
       actionId: 'season_wrapup',
     });
@@ -3822,11 +3834,17 @@ export const buildActiveNotifications = (
 
   // 2. Active Boardroom / Narrative Event on Overview
   if (context?.hasPendingEvent) {
+    const forcedId = state.pendingForcedEvent?.id || 'event';
     list.push({
       id: 'pending_event',
       title: 'Boardroom Decision Pending',
       detail: 'An active club dilemma is waiting for your executive call on Overview.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Decide',
+      icon: 'fa-gavel',
+      signature: `y${year}:event:${forcedId}`,
+      dismissOnClick: false,
       actionTab: 'overview',
       actionId: 'pending_event',
     });
@@ -3838,11 +3856,17 @@ export const buildActiveNotifications = (
     Array.isArray(state.pendingInternationalTournament.offeredTeams) &&
     state.pendingInternationalTournament.offeredTeams.length > 0
   ) {
+    const tourneyYear = state.pendingInternationalTournament.year ?? year;
     list.push({
       id: 'intl_tournament_invite',
       title: 'International Tournament Call-Up',
       detail: 'National federations invited you to take charge for the upcoming tournament.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'View Offers',
+      icon: 'fa-globe',
+      signature: `y${tourneyYear}:intl:${state.pendingInternationalTournament.offeredTeams.length}`,
+      dismissOnClick: false,
       actionTab: 'overview',
       actionId: 'intl_tournament',
     });
@@ -3855,6 +3879,11 @@ export const buildActiveNotifications = (
       title: 'Transfer Saga Awaiting Call',
       detail: `Final boardroom response required for ${state.activeTransferSaga.playerName || 'transfer target'}.`,
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Respond',
+      icon: 'fa-right-left',
+      signature: `y${year}:saga:${state.activeTransferSaga.id || state.activeTransferSaga.playerName || 'active'}`,
+      dismissOnClick: false,
       actionTab: 'squad',
       actionId: 'transfer_saga',
     });
@@ -3867,6 +3896,11 @@ export const buildActiveNotifications = (
       title: 'Head Coach Vacant (-4 OVR)',
       detail: 'Interim caretaker staff is active. Appoint a head coach to restore full squad OVR.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Appoint',
+      icon: 'fa-user-tie',
+      signature: `y${year}:coach:vacant`,
+      dismissOnClick: false,
       actionTab: 'squad',
       actionId: 'coach_market',
     });
@@ -3876,6 +3910,11 @@ export const buildActiveNotifications = (
       title: 'Head Coach Contract Expiring',
       detail: `${state.currentCoach.name} is in the final year of their contract. Renew or scout replacements.`,
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Renew',
+      icon: 'fa-file-signature',
+      signature: `y${year}:coach:${state.currentCoach.id || state.currentCoach.name}:expiring`,
+      dismissOnClick: true,
       actionTab: 'squad',
       actionId: 'coach_renew',
     });
@@ -3889,6 +3928,11 @@ export const buildActiveNotifications = (
       title: `Squad Below Minimum (${squadSize}/18)`,
       detail: 'Thin squad depth risks fatigue and registration penalties. Reinforce via Transfers or Academy.',
       tone: 'rose',
+      category: 'urgent',
+      ctaLabel: 'Fix Roster',
+      icon: 'fa-users',
+      signature: `y${year}:squad:under:${squadSize}`,
+      dismissOnClick: false,
       actionTab: 'squad',
       actionId: 'squad_roster',
     });
@@ -3898,6 +3942,11 @@ export const buildActiveNotifications = (
       title: `Squad Over Limit (${squadSize}/50)`,
       detail: 'Oversized roster exceeds registration limits. Trim surplus players in Transfers.',
       tone: 'rose',
+      category: 'urgent',
+      ctaLabel: 'Trim Squad',
+      icon: 'fa-users',
+      signature: `y${year}:squad:over:${squadSize}`,
+      dismissOnClick: false,
       actionTab: 'squad',
       actionId: 'squad_roster',
     });
@@ -3910,6 +3959,11 @@ export const buildActiveNotifications = (
       title: 'Board Ultimatum Active',
       detail: 'Your job is on the line. Review the board mandate and deliver results immediately.',
       tone: 'rose',
+      category: 'urgent',
+      ctaLabel: 'Mandate',
+      icon: 'fa-shield-halved',
+      signature: `y${year}:board:ultimatum`,
+      dismissOnClick: true,
       actionTab: 'board',
       actionId: 'board_impact',
     });
@@ -3919,28 +3973,44 @@ export const buildActiveNotifications = (
       title: 'Board Confidence Warning',
       detail: 'Boardroom patience is wearing thin. Review club mandate and stabilize form.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Mandate',
+      icon: 'fa-shield-halved',
+      signature: `y${year}:board:warning`,
+      dismissOnClick: true,
       actionTab: 'board',
       actionId: 'board_impact',
     });
   }
 
-  // 8. Media Heat Crisis OR Unresolved Press Briefing
+  // 8. Media Heat Crisis OR Unresolved Press Briefing (auto-clears once this season's briefing is resolved)
   const pScore = state.mediaPressure ?? 15;
-  if (pScore >= 60) {
+  const briefingResolvedThisYear = state.pressureMomentResolvedYear === year;
+  if (pScore >= 60 && !briefingResolvedThisYear) {
     list.push({
       id: 'media_heat',
       title: `Media Heat Rising (${pScore}/100)`,
       detail: 'Press scrutiny is intensifying around tactical choices & standings.',
       tone: 'rose',
+      category: 'urgent',
+      ctaLabel: 'Press Room',
+      icon: 'fa-microphone-lines',
+      signature: `y${year}:media:crisis`,
+      dismissOnClick: true,
       actionTab: 'board',
       actionId: 'media_heat',
     });
-  } else if (pScore >= 45 && state.pressureMomentResolvedYear !== state.year) {
+  } else if (pScore >= 45 && !briefingResolvedThisYear) {
     list.push({
       id: 'pressure_moment_ready',
       title: `Press Room Briefing Ready (${pScore}/100)`,
       detail: 'Step up to the microphones to defuse growing media scrutiny.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Briefing',
+      icon: 'fa-microphone-lines',
+      signature: `y${year}:media:briefing`,
+      dismissOnClick: true,
       actionTab: 'board',
       actionId: 'media_heat',
     });
@@ -3953,6 +4023,11 @@ export const buildActiveNotifications = (
       title: 'Treasury Operating in Deficit',
       detail: 'Secure sponsor deals, naming rights, or sell surplus squad players.',
       tone: 'rose',
+      category: 'urgent',
+      ctaLabel: 'Ledger',
+      icon: 'fa-triangle-exclamation',
+      signature: `y${year}:budget:deficit`,
+      dismissOnClick: true,
       actionTab: 'commercial',
       actionId: 'ledger',
     });
@@ -3967,6 +4042,11 @@ export const buildActiveNotifications = (
       title: 'Bank Loan Installment Alert',
       detail: 'Available cash is below your next annual loan payment. Review club credit facility.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Credit',
+      icon: 'fa-building-columns',
+      signature: `y${year}:loan:risk:${state.bankLoan.yearsLeft}`,
+      dismissOnClick: true,
       actionTab: 'commercial',
       actionId: 'bank_loan',
     });
@@ -3977,6 +4057,11 @@ export const buildActiveNotifications = (
       title: 'Projected Season Deficit',
       detail: 'Annual expenses currently outpace projected commercial & ticket income.',
       tone: 'amber',
+      category: 'decision',
+      ctaLabel: 'Ledger',
+      icon: 'fa-chart-line',
+      signature: `y${year}:proj:loss`,
+      dismissOnClick: true,
       actionTab: 'commercial',
       actionId: 'ledger',
     });
@@ -3989,6 +4074,11 @@ export const buildActiveNotifications = (
       title: context.supercupTitle ? `${context.supercupTitle} Ready` : 'Supercup Fixture Ready',
       detail: 'Play your pre-season silverware clash before kicking off the league campaign.',
       tone: 'emerald',
+      category: 'opportunity',
+      ctaLabel: 'Play Match',
+      icon: 'fa-trophy',
+      signature: `y${year}:supercup`,
+      dismissOnClick: true,
       actionTab: 'overview',
       actionId: 'supercup',
     });
@@ -4001,6 +4091,11 @@ export const buildActiveNotifications = (
       title: 'TV Cup Jackpot Unclaimed',
       detail: 'A televised cup broadcast bonus is waiting to be collected in Commercial.',
       tone: 'emerald',
+      category: 'opportunity',
+      ctaLabel: 'Claim',
+      icon: 'fa-tv',
+      signature: `y${year}:tvjackpot`,
+      dismissOnClick: true,
       actionTab: 'commercial',
       actionId: 'commercial_desk',
     });
@@ -4016,6 +4111,11 @@ export const buildActiveNotifications = (
       title: `${readyYouth} Academy Prospect${readyYouth > 1 ? 's' : ''} Ready`,
       detail: 'Graduates are ready for first-team call-up in Squad & Youth.',
       tone: 'emerald',
+      category: 'opportunity',
+      ctaLabel: 'Academy',
+      icon: 'fa-seedling',
+      signature: `y${year}:youth:${readyYouth}`,
+      dismissOnClick: true,
       actionTab: 'squad',
       actionId: 'youth_academy',
     });
@@ -4032,18 +4132,28 @@ export const buildActiveNotifications = (
       title: `Director Perk Ready (${availableDP} DP)`,
       detail: `You have enough Director Points (${nextSkillCost} DP needed) to unlock a permanent perk.`,
       tone: 'emerald',
+      category: 'opportunity',
+      ctaLabel: 'Unlock',
+      icon: 'fa-bolt',
+      signature: `y${year}:skills:${unlockedSkillsCount}:${nextSkillCost}`,
+      dismissOnClick: true,
       actionTab: 'board',
       actionId: 'manager_skills',
     });
   }
 
   // 14. Stadium Naming Rights Opportunity
-  if (!state.stadiumNamingRights && !isReserve && state.namingRightsSignedYear !== state.year) {
+  if (!state.stadiumNamingRights && !isReserve && state.namingRightsSignedYear !== year) {
     list.push({
       id: 'naming_rights',
       title: 'Stadium Naming Rights Available',
       detail: 'Monetize your ground with a multi-year corporate naming partner.',
       tone: 'emerald',
+      category: 'opportunity',
+      ctaLabel: 'Explore',
+      icon: 'fa-signature',
+      signature: `y${year}:naming_rights`,
+      dismissOnClick: true,
       actionTab: 'commercial',
       actionId: 'naming_rights',
     });
@@ -4051,7 +4161,7 @@ export const buildActiveNotifications = (
 
   // 15. 365-Day Non-Matchday Arena Event Slot (Concert / NFL Showcase / Esports Finals)
   const stadiumCap = state.club?.stadium || 0;
-  if (!isReserve && state.arenaEventBookedYear !== state.year && stadiumCap >= 15000) {
+  if (!isReserve && state.arenaEventBookedYear !== year && stadiumCap >= 15000) {
     const unlockedArenaEvents = getNonMatchdayArenaEvents({
       stadiumCap,
       country: state.club?.country || 'GER',
@@ -4064,6 +4174,11 @@ export const buildActiveNotifications = (
         title: 'Non-Matchday Arena Event Open',
         detail: `${unlockedArenaEvents.length} stadium showcase option${unlockedArenaEvents.length > 1 ? 's' : ''} ready to book in Venue.`,
         tone: 'sky',
+        category: 'opportunity',
+        ctaLabel: 'Book',
+        icon: 'fa-calendar-check',
+        signature: `y${year}:arena:${unlockedArenaEvents.length}`,
+        dismissOnClick: true,
         actionTab: 'infrastructure',
         actionId: 'arena_events',
       });
@@ -4071,13 +4186,20 @@ export const buildActiveNotifications = (
   }
 
   // 16. Seasonal Sponsor Pitch Slots
-  if ((state.sponsorsPitchedThisSeason || 0) < 3) {
+  const remainingPitches = 3 - (state.sponsorsPitchedThisSeason || 0);
+  if (remainingPitches > 0) {
     list.push({
       id: 'sponsor_slots',
-      title: `${3 - (state.sponsorsPitchedThisSeason || 0)} Sponsor Pitches Remaining`,
+      title: `${remainingPitches} Sponsor Pitch${remainingPitches > 1 ? 'es' : ''} Remaining`,
       detail: 'Visit the Commercial desk to pitch upfront and bonus deals.',
       tone: 'sky',
+      category: 'opportunity',
+      ctaLabel: 'Pitch',
+      icon: 'fa-handshake',
+      signature: `y${year}:sponsors:${remainingPitches}`,
+      dismissOnClick: true,
       actionTab: 'commercial',
+      actionId: 'commercial_sponsors',
     });
   }
 

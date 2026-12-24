@@ -39,6 +39,7 @@ import {
   buildStadiumWebGLScene,
 } from '../engine/stadiumWebGLBuilder';
 import { resolvePlayerTunnelTierConfig } from '../engine/playerTunnelConfig';
+import { shouldShowAerialBlimp } from '../engine/match3DAtmosphereDetails';
 import type { CrestClubLike } from '../engine/clubCrestCanvas';
 import {
   Player3DRuntimeKinematics,
@@ -79,6 +80,7 @@ import {
 } from '../engine/clubCurvaScale';
 import {
   disposeSceneResources,
+  pinRendererPrograms,
   probeWebGLSupport,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
@@ -176,6 +178,8 @@ export interface StadiumWebGL3DProps {
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   showTacticalOverlay?: boolean;
   matchdayWeather?: MatchdayWeatherType;
+  seasonProgress?: number;
+  isLegendTestimonial?: boolean;
   onOrbitHudChange?: (snapshot: StadiumWebGLOrbitHudSnapshot) => void;
   onWebGLUnavailable?: (reason: string) => void;
 }
@@ -251,6 +255,42 @@ function getEndzonePerspectivePreset(
   };
 }
 
+interface ParkedStadiumWebGLCache {
+  renderer: THREE.WebGLRenderer;
+  scene: THREE.Scene;
+  rig: StadiumWebGLSceneRig | null;
+  orthoCam: THREE.OrthographicCamera;
+  perspCam: THREE.PerspectiveCamera;
+  maxAniso: number;
+  isSoftwareGl: boolean;
+  frustumHalf: number;
+  structuralKey: string;
+  lastLightingKey: string;
+  lastAwayKey: string;
+  lastAwayKitKey: string;
+  lastCrowdKey: string;
+}
+
+let parkedStadiumCache: ParkedStadiumWebGLCache | null = null;
+let stadiumPageHideBound = false;
+
+function disposeParkedStadiumCache(): void {
+  const cache = parkedStadiumCache;
+  parkedStadiumCache = null;
+  if (!cache) return;
+  scheduleDeferredWebGLDisposal(cache.renderer, {
+    scene: cache.scene,
+    rig: cache.rig,
+    label: 'StadiumWebGL3D',
+  });
+}
+
+function ensureStadiumPageHideHook(): void {
+  if (stadiumPageHideBound || typeof window === 'undefined') return;
+  stadiumPageHideBound = true;
+  window.addEventListener('pagehide', disposeParkedStadiumCache);
+}
+
 export const StadiumWebGL3D = React.memo(
   React.forwardRef<StadiumWebGL3DHandle, StadiumWebGL3DProps>(
   (props, ref) => {
@@ -272,6 +312,11 @@ export const StadiumWebGL3D = React.memo(
     const maxAnisoRef = useRef<number>(1);
     const frustumHalfRef = useRef<number>(27);
     const rigRef = useRef<StadiumWebGLSceneRig | null>(null);
+    const rigStructuralKeyRef = useRef<string | null>(null);
+    const lastLightingKeyRef = useRef<string | null>(null);
+    const lastAwayKeyRef = useRef<string | null>(null);
+    const lastAwayKitKeyRef = useRef<string | null>(null);
+    const lastCrowdKeyRef = useRef<string | null>(null);
     const sceneRef = useRef<THREE.Scene | null>(null);
     const orthoCamRef = useRef<THREE.OrthographicCamera | null>(null);
     const perspCamRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -464,10 +509,12 @@ export const StadiumWebGL3D = React.memo(
       const container = mountRef.current;
       if (!container) return;
 
-      buildCountRef.current += 1;
-      container.setAttribute('data-webgl-builds', String(buildCountRef.current));
+      const isDashboardInstance =
+        typeof container.closest !== 'function' || !container.closest('.fixed.inset-0');
+      if (isDashboardInstance) {
+        ensureStadiumPageHideHook();
+      }
 
-      // Create WebGL2 renderer once with session-cached software-GL detection
       const probe = probeWebGLSupport();
       if (!probe.supported) {
         liveRef.current.onWebGLUnavailable?.('unsupported');
@@ -475,38 +522,137 @@ export const StadiumWebGL3D = React.memo(
       }
       const isSoftwareGl = probe.isSoftwareGl;
 
-      let renderer: THREE.WebGLRenderer;
-      try {
-        renderer = new THREE.WebGLRenderer({
-          antialias: !isSoftwareGl,
-          powerPreference: isSoftwareGl ? 'default' : 'high-performance',
-          alpha: false,
-          stencil: false,
-        });
-      } catch (err) {
-        console.warn('[StadiumWebGL3D] WebGLRenderer initialization failed:', err);
-        liveRef.current.onWebGLUnavailable?.('renderer-init-failed');
-        return;
-      }
-      const initialGl = renderer.getContext() as WebGL2RenderingContext | null;
-      if (!initialGl || initialGl.isContextLost?.()) {
-        console.warn('[StadiumWebGL3D] Acquired lost or null WebGL context on mount; falling back.');
-        safeDisposeWebGLRenderer(renderer, { label: 'StadiumWebGL3D' });
-        liveRef.current.onWebGLUnavailable?.('context-lost-on-init');
-        return;
-      }
       const isMobileTouch =
         typeof window !== 'undefined' &&
         (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
-      renderer.setPixelRatio(
-        isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2)
-      );
-      renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.NoToneMapping;
-      renderer.shadowMap.enabled = false;
-
       const initW = Math.max(container.clientWidth || 640, 320);
       const initH = Math.max(container.clientHeight || 400, 240);
+      const aspect = initW / initH;
+      const initial = liveRef.current;
+
+      let renderer: THREE.WebGLRenderer;
+      let scene: THREE.Scene;
+      let orthoCam: THREE.OrthographicCamera;
+      let perspCam: THREE.PerspectiveCamera;
+      let reusedParked = false;
+
+      if (isDashboardInstance && parkedStadiumCache) {
+        const parkedGl = parkedStadiumCache.renderer.getContext() as WebGL2RenderingContext | null;
+        const parkedSceneValid =
+          !parkedStadiumCache.rig || parkedStadiumCache.scene.children.length > 0;
+        if (parkedGl && !parkedGl.isContextLost?.() && parkedSceneValid) {
+          renderer = parkedStadiumCache.renderer;
+          scene = parkedStadiumCache.scene;
+          orthoCam = parkedStadiumCache.orthoCam;
+          perspCam = parkedStadiumCache.perspCam;
+          maxAnisoRef.current = parkedStadiumCache.maxAniso;
+          frustumHalfRef.current = parkedStadiumCache.frustumHalf;
+          rigRef.current = parkedStadiumCache.rig;
+          rigStructuralKeyRef.current = parkedStadiumCache.structuralKey;
+          lastLightingKeyRef.current = parkedStadiumCache.lastLightingKey || null;
+          lastAwayKeyRef.current = parkedStadiumCache.lastAwayKey || null;
+          lastAwayKitKeyRef.current = parkedStadiumCache.lastAwayKitKey || null;
+          lastCrowdKeyRef.current = parkedStadiumCache.lastCrowdKey || null;
+          reusedParked = true;
+        } else {
+          disposeParkedStadiumCache();
+        }
+      }
+
+      if (!reusedParked) {
+        buildCountRef.current += 1;
+        container.setAttribute('data-webgl-builds', String(buildCountRef.current));
+
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: !isSoftwareGl,
+            powerPreference: isSoftwareGl ? 'default' : 'high-performance',
+            alpha: false,
+            stencil: false,
+          });
+        } catch (err) {
+          console.warn('[StadiumWebGL3D] WebGLRenderer initialization failed:', err);
+          liveRef.current.onWebGLUnavailable?.('renderer-init-failed');
+          return;
+        }
+        const initialGl = renderer.getContext() as WebGL2RenderingContext | null;
+        if (!initialGl || initialGl.isContextLost?.()) {
+          console.warn('[StadiumWebGL3D] Acquired lost or null WebGL context on mount; falling back.');
+          safeDisposeWebGLRenderer(renderer, { label: 'StadiumWebGL3D' });
+          liveRef.current.onWebGLUnavailable?.('context-lost-on-init');
+          return;
+        }
+        renderer.setPixelRatio(
+          isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2)
+        );
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        renderer.toneMapping = THREE.NoToneMapping;
+        renderer.shadowMap.enabled = false;
+        renderer.debug.checkShaderErrors = false;
+
+        scene = new THREE.Scene();
+        maxAnisoRef.current = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
+
+        const initFrustumHalf = frustumHalfRef.current;
+        const initFrustumScale = initFrustumHalf / 27;
+        orthoCam = new THREE.OrthographicCamera(
+          -initFrustumHalf * aspect,
+          initFrustumHalf * aspect,
+          initFrustumHalf,
+          -initFrustumHalf,
+          -160,
+          340
+        );
+        const orthoPreset = getOrthoCameraPreset(
+          initial.cameraAngle,
+          initial.arch.isAmateurGround,
+          initFrustumScale
+        );
+        orthoCam.position.copy(orthoPreset.pos);
+        orthoCam.zoom = orthoPreset.zoom;
+        orthoCam.updateProjectionMatrix();
+
+        perspCam = new THREE.PerspectiveCamera(52, aspect, 0.5, 360);
+        const endPreset = getEndzonePerspectivePreset(initial.arch.isAmateurGround, initFrustumScale);
+        perspCam.position.copy(endPreset.pos);
+
+        rigRef.current = null;
+        rigStructuralKeyRef.current = null;
+        lastLightingKeyRef.current = null;
+        lastAwayKeyRef.current = null;
+        lastAwayKitKeyRef.current = null;
+        lastCrowdKeyRef.current = null;
+
+        if (isDashboardInstance) {
+          parkedStadiumCache = {
+            renderer,
+            scene,
+            rig: null,
+            orthoCam,
+            perspCam,
+            maxAniso: maxAnisoRef.current,
+            isSoftwareGl,
+            frustumHalf: initFrustumHalf,
+            structuralKey: '',
+            lastLightingKey: '',
+            lastAwayKey: '',
+            lastAwayKitKey: '',
+            lastCrowdKey: '',
+          };
+        }
+      } else {
+        container.setAttribute('data-webgl-builds', String(buildCountRef.current));
+        const fh = frustumHalfRef.current;
+        orthoCam.left = -fh * aspect;
+        orthoCam.right = fh * aspect;
+        orthoCam.top = fh;
+        orthoCam.bottom = -fh;
+        orthoCam.updateProjectionMatrix();
+        perspCam.aspect = aspect;
+        perspCam.updateProjectionMatrix();
+      }
+
+      container.setAttribute('data-webgl-reused', reusedParked ? 'true' : 'false');
       renderer.setSize(initW, initH, false);
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -518,38 +664,19 @@ export const StadiumWebGL3D = React.memo(
       container.innerHTML = '';
       container.appendChild(renderer.domElement);
 
-      const scene = new THREE.Scene();
       rendererRef.current = renderer;
       sceneRef.current = scene;
-      maxAnisoRef.current = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
+      orthoCamRef.current = orthoCam;
+      perspCamRef.current = perspCam;
 
-      // Dual Cameras: Orthographic (Broadcast/Top-Down/Inspect) + Perspective (Endzone Pitchside)
-      const initial = liveRef.current;
       const initFrustumHalf = frustumHalfRef.current;
       const initFrustumScale = initFrustumHalf / 27;
-      const aspect = initW / initH;
-      const orthoCam = new THREE.OrthographicCamera(
-        -initFrustumHalf * aspect,
-        initFrustumHalf * aspect,
-        initFrustumHalf,
-        -initFrustumHalf,
-        -160,
-        340
-      );
       const orthoPreset = getOrthoCameraPreset(
         initial.cameraAngle,
         initial.arch.isAmateurGround,
         initFrustumScale
       );
-      orthoCam.position.copy(orthoPreset.pos);
-      orthoCam.zoom = orthoPreset.zoom;
-      orthoCam.updateProjectionMatrix();
-      orthoCamRef.current = orthoCam;
-
-      const perspCam = new THREE.PerspectiveCamera(52, aspect, 0.5, 360);
       const endPreset = getEndzonePerspectivePreset(initial.arch.isAmateurGround, initFrustumScale);
-      perspCam.position.copy(endPreset.pos);
-      perspCamRef.current = perspCam;
 
       // Paired OrbitControls
       const orthoControls = new OrbitControls(orthoCam, renderer.domElement);
@@ -695,7 +822,8 @@ export const StadiumWebGL3D = React.memo(
           pendingRenderTimerId = 0;
           if (disposed || !rigRef.current || !isInViewport || !isTabVisible || isModalCovering) return;
           const isEndzone = liveRef.current.cameraAngle === 'endzone';
-          safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
+          const activeScene = sceneRef.current ?? scene;
+          safeRenderWebGL(renderer, activeScene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
         };
         if (isSoftwareGl) {
           pendingRenderTimerId = window.setTimeout(flush, 0);
@@ -1128,12 +1256,43 @@ export const StadiumWebGL3D = React.memo(
           container.setAttribute('data-stair-walkers', stairWalkersAttr);
         }
 
+        // Dynamic pitch wear (dirty-checked in builder: tier + season progress + rain/snow)
+        rig.updatePitchWear(
+          cur.seasonProgress ?? 0.35,
+          cur.matchdayWeather === 'rain',
+          cur.matchdayWeather === 'snow'
+        );
+
+        // Tier 1 marquee derby / World Cup / testimonial aerial camera blimp orbit
+        const showBlimp = shouldShowAerialBlimp({
+          tier: cur.club.tier,
+          isDerby: cur.isDerby,
+          isWorldCup: cur.worldCupMode?.active,
+          isLegendTestimonial: cur.isLegendTestimonial,
+          isLive: cur.isLive,
+        });
+        rig.blimpGroup.visible = showBlimp;
+        if (showBlimp) {
+          const orbitRx = Math.max(22, rig.dims.pitchHalfX * 1.15);
+          const orbitRz = Math.max(16, rig.dims.pitchHalfZ * 1.32);
+          const ang = elapsedSec * 0.14;
+          const bx = Math.cos(ang) * orbitRx;
+          const bz = Math.sin(ang) * orbitRz;
+          rig.blimpGroup.position.set(
+            bx,
+            rig.dims.standHeight + 13.5 + Math.sin(elapsedSec * 0.55) * 0.45,
+            bz
+          );
+          rig.blimpGroup.rotation.y = Math.atan2(-Math.sin(ang) * orbitRx, Math.cos(ang) * orbitRz) - Math.PI * 0.5;
+        }
+
         // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee + Touchline Officials
         applyRigPitchActors(rig);
 
+        const activeScene = sceneRef.current ?? scene;
         const renderedOk = safeRenderWebGL(
           renderer,
-          scene,
+          activeScene,
           isEndzone ? perspCam : orthoCam,
           'StadiumWebGL3D'
         );
@@ -1250,7 +1409,46 @@ export const StadiumWebGL3D = React.memo(
             applyPlayerPose(targetRig.homePlayers[i], matchSim.home[i]);
             applyPlayerPose(targetRig.awayPlayers[i], matchSim.away[i]);
           }
+
+          // Dramatic knee-slide celebration pose for the goal scorer when that style triggers
+          if (matchSim.celebrationTimer > 0 && matchSim.celebrationStyle === 'knee_slide') {
+            const scorerHandle =
+              matchSim.celebrationSide === 'home'
+                ? targetRig.homePlayers[matchSim.scorerIndex]
+                : targetRig.awayPlayers[matchSim.scorerIndex];
+            if (scorerHandle) {
+              scorerHandle.bodyPivot.position.y -= 0.24;
+              scorerHandle.bodyPivot.rotation.x = -0.26;
+              scorerHandle.leftLegPivot.rotation.x = 0.25;
+              scorerHandle.rightLegPivot.rotation.x = 0.25;
+              scorerHandle.leftKneePivot.rotation.x = 1.65;
+              scorerHandle.rightKneePivot.rotation.x = 1.65;
+              scorerHandle.leftArmPivot.rotation.set(-0.6, 0, 1.05);
+              scorerHandle.rightArmPivot.rotation.set(-0.6, 0, -1.05);
+            }
+          }
+
           applyPlayerPose(targetRig.referee, matchSim.referee);
+
+          // Referee yellow / red card flash on tactical fouls
+          const showingCard = matchSim.cardFlashTimer > 0 && Boolean(matchSim.cardFlashType);
+          targetRig.refereeCardMesh.visible = showingCard;
+          if (showingCard) {
+            targetRig.refereeCardMat.color.setHex(
+              matchSim.cardFlashType === 'red' ? 0xef4444 : 0xfacc15
+            );
+            targetRig.referee.rightArmPivot.rotation.set(-2.72, 0, -0.14);
+          }
+
+          // Pitchside VAR monitor subtle live status glow (Tier 1-2 only)
+          if (targetRig.varScreenMat) {
+            if (matchSim.varReviewTimer > 0) {
+              const pulse = Math.sin(elapsedSec * 9.0) > 0;
+              targetRig.varScreenMat.color.setHex(pulse ? 0x38bdf8 : 0xf59e0b);
+            } else {
+              targetRig.varScreenMat.color.setHex(0x1e293b);
+            }
+          }
 
           // Touchline Actors: 2 Linesmen (with checkered flags), 2 Head Coaches, Fourth Official (LED board) & 4 Warmup Subs
           for (let li = 0; li < 2; li++) {
@@ -1501,8 +1699,11 @@ export const StadiumWebGL3D = React.memo(
         perspControls.removeEventListener('change', handleControlChange);
         renderer.domElement.removeEventListener('webglcontextlost', handleContextLost, false);
         renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored, false);
+        const activeScene = sceneRef.current ?? scene;
         const currentRig = rigRef.current;
+        const currentStructuralKey = rigStructuralKeyRef.current || '';
         rigRef.current = null;
+        rigStructuralKeyRef.current = null;
         rendererRef.current = null;
         sceneRef.current = null;
         orthoCamRef.current = null;
@@ -1512,12 +1713,40 @@ export const StadiumWebGL3D = React.memo(
         if (renderer.domElement.parentNode === container) {
           container.removeChild(renderer.domElement);
         }
-        scheduleDeferredWebGLDisposal(renderer, {
-          scene,
-          rig: currentRig,
-          extraDisposables: [orthoControls, perspControls],
-          label: 'StadiumWebGL3D',
-        });
+        const canPark =
+          isDashboardInstance &&
+          parkedStadiumCache?.renderer === renderer &&
+          !gl?.isContextLost?.() &&
+          (!currentRig || activeScene.children.length > 0);
+        if (canPark && parkedStadiumCache) {
+          parkedStadiumCache.scene = activeScene;
+          parkedStadiumCache.rig = currentRig;
+          parkedStadiumCache.frustumHalf = frustumHalfRef.current;
+          parkedStadiumCache.structuralKey = currentStructuralKey;
+          parkedStadiumCache.lastLightingKey = lastLightingKeyRef.current || '';
+          parkedStadiumCache.lastAwayKey = lastAwayKeyRef.current || '';
+          parkedStadiumCache.lastAwayKitKey = lastAwayKitKeyRef.current || '';
+          parkedStadiumCache.lastCrowdKey = lastCrowdKeyRef.current || '';
+          try {
+            orthoControls.dispose();
+          } catch {
+            // Ignore OrbitControls dispose error
+          }
+          try {
+            perspControls.dispose();
+          } catch {
+            // Ignore OrbitControls dispose error
+          }
+        } else if (parkedStadiumCache?.renderer === renderer) {
+          disposeParkedStadiumCache();
+        } else {
+          scheduleDeferredWebGLDisposal(renderer, {
+            scene: activeScene,
+            rig: currentRig,
+            extraDisposables: [orthoControls, perspControls],
+            label: 'StadiumWebGL3D',
+          });
+        }
       };
     }, [contextRestoreSeq]);
 
@@ -1537,103 +1766,162 @@ export const StadiumWebGL3D = React.memo(
         return;
       }
 
-      // Cleanly dispose previous stadium meshes, geometries, materials, and textures in-place
-      if (rigRef.current) {
-        try {
-          rigRef.current.dispose();
-        } catch (err) {
-          console.warn('[StadiumWebGL3D] Previous rig dispose failed:', err);
-        }
-        rigRef.current = null;
-      }
-      disposeSceneResources(scene);
-
       const cur = liveRef.current;
+      const canReuseExistingRig = Boolean(
+        rigRef.current &&
+          rigStructuralKeyRef.current === structuralKey &&
+          scene.children.length > 0
+      );
+      const prevScene = scene;
+      const prevRig = rigRef.current;
+      let targetScene = scene;
       let rig: StadiumWebGLSceneRig;
-      try {
-        rig = buildStadiumWebGLScene(
-          scene,
-          {
-            club: cur.club,
-            capacity: cur.capacity,
-            stadiumName: cur.stadiumName,
-            arch: cur.arch,
-            iconicStadium: cur.iconicStadium,
-            regionalStadium: cur.regionalStadium ?? null,
-            pitchDesignId: cur.pitchDesignId,
-            stadiumStyle: cur.stadiumStyle,
-            roofType: cur.roofType,
-            floodlightType: cur.floodlightType,
-            scoreboardType: cur.scoreboardType,
-            stadiumColor: cur.stadiumColor,
-            stadiumSecondaryColor: cur.stadiumSecondaryColor,
-            stadiumSeatPattern: cur.stadiumSeatPattern,
-            ultrasStandingSection: cur.ultrasStandingSection,
-            awaySectionAllocationPct: cur.awaySectionAllocationPct,
-            ultrasSectionAllocationPct: cur.ultrasSectionAllocationPct,
-            stadiumPolicy: cur.stadiumPolicy,
-            vipHospitalityActive: cur.vipHospitalityActive,
-            activeSponsorName: cur.activeSponsorName,
-            homeKit:
-              cur.homeKit !== undefined
-                ? cur.homeKit
-                : resolveEffectiveHomeKitVariant(cur.club, Boolean(cur.isModActive)),
-            awayKit: cur.awayKit ?? null,
-            isModActive: Boolean(cur.isModActive),
-            onFanCrestTextureUpdated: (side, mode) => {
-              container.setAttribute(
-                side === 'home' ? 'data-home-crest-source' : 'data-away-crest-source',
-                mode
-              );
-              forceRenderRef.current?.();
+
+      if (canReuseExistingRig && rigRef.current) {
+        rig = rigRef.current;
+      } else {
+        // Build & render the NEW stadium scene BEFORE disposing the old scene so Three.js
+        // keeps shared compiled GLSL WebGLPrograms alive (usedTimes 1 -> 2 -> 1) instead
+        // of deleting and recompiling every shader on every Home <-> Away stadium swap!
+        const nextScene = new THREE.Scene();
+
+        try {
+          rig = buildStadiumWebGLScene(
+            nextScene,
+            {
+              club: cur.club,
+              capacity: cur.capacity,
+              stadiumName: cur.stadiumName,
+              arch: cur.arch,
+              iconicStadium: cur.iconicStadium,
+              regionalStadium: cur.regionalStadium ?? null,
+              pitchDesignId: cur.pitchDesignId,
+              stadiumStyle: cur.stadiumStyle,
+              roofType: cur.roofType,
+              floodlightType: cur.floodlightType,
+              scoreboardType: cur.scoreboardType,
+              stadiumColor: cur.stadiumColor,
+              stadiumSecondaryColor: cur.stadiumSecondaryColor,
+              stadiumSeatPattern: cur.stadiumSeatPattern,
+              ultrasStandingSection: cur.ultrasStandingSection,
+              awaySectionAllocationPct: cur.awaySectionAllocationPct,
+              ultrasSectionAllocationPct: cur.ultrasSectionAllocationPct,
+              stadiumPolicy: cur.stadiumPolicy,
+              vipHospitalityActive: cur.vipHospitalityActive,
+              activeSponsorName: cur.activeSponsorName,
+              homeKit:
+                cur.homeKit !== undefined
+                  ? cur.homeKit
+                  : resolveEffectiveHomeKitVariant(cur.club, Boolean(cur.isModActive)),
+              awayKit: cur.awayKit ?? null,
+              isModActive: Boolean(cur.isModActive),
+              onFanCrestTextureUpdated: (side, mode) => {
+                container.setAttribute(
+                  side === 'home' ? 'data-home-crest-source' : 'data-away-crest-source',
+                  mode
+                );
+                forceRenderRef.current?.();
+              },
+              worldCupMode: cur.worldCupMode,
+              trophiesWon: cur.trophiesWon ?? 0,
+              isExpansionShowcase:
+                Boolean(cur.isExpansionShowcase) || performance.now() < recentExpansionUntilRef.current,
             },
-            worldCupMode: cur.worldCupMode,
-            trophiesWon: cur.trophiesWon ?? 0,
-            isExpansionShowcase:
-              Boolean(cur.isExpansionShowcase) || performance.now() < recentExpansionUntilRef.current,
-          },
-          maxAnisoRef.current
-        );
-      } catch (err) {
-        console.warn('[StadiumWebGL3D] In-place stadium scene swap failed:', err);
-        disposeSceneResources(scene);
-        liveRef.current.onWebGLUnavailable?.('scene-build-failed');
-        return;
+            maxAnisoRef.current
+          );
+        } catch (err) {
+          console.warn('[StadiumWebGL3D] In-place stadium scene swap failed:', err);
+          disposeSceneResources(nextScene);
+          liveRef.current.onWebGLUnavailable?.('scene-build-failed');
+          return;
+        }
+
+        targetScene = nextScene;
+        sceneRef.current = nextScene;
+        rigRef.current = rig;
+        rigStructuralKeyRef.current = structuralKey;
+        if (parkedStadiumCache?.renderer === renderer) {
+          parkedStadiumCache.scene = nextScene;
+          parkedStadiumCache.rig = rig;
+          parkedStadiumCache.structuralKey = structuralKey;
+        }
+        sceneSwapCountRef.current += 1;
       }
 
-      rigRef.current = rig;
       lastStructuralSwapCommitRef.current = commitSeq;
-      sceneSwapCountRef.current += 1;
       container.setAttribute('data-scene-swaps', String(sceneSwapCountRef.current));
       container.setAttribute('data-trophy-banners', String(rig.trophyBannerCount));
 
       // Re-apply lighting, weather landscape mood, opponent colors, crowd occupancy, and jumbotron immediately on the new stadium
+      // (skip expensive texture repaints and 5,868-seat matrix uploads when reusing an unchanged warm dashboard rig!)
       const activeMode: MatchTimeOfDay = cur.timeOfDay ?? (cur.isDaytime ? 'day' : 'night');
       const activeWeather: MatchdayWeatherType = cur.emptyBowl ? 'clear' : cur.matchdayWeather ?? 'clear';
-      rig.updateLightingForTimeOfDay(scene, activeMode, activeWeather);
+      const lightingKey = `${activeMode}|${activeWeather}`;
+      const awayClubId = cur.awayClub?.id ?? cur.awayClub?.name ?? '';
+      const awayKey = `${cur.opponentColor}|${awayClubId}|${cur.isModActive ? 1 : 0}`;
+      const awayKitKey = `${cur.awayKit ? 'kit' : 'none'}|${cur.opponentColor}`;
+      const crowdKey = [
+        Math.round(cur.seatProfile.totalRatio * 1000),
+        Math.round(cur.seatProfile.homeEndFill * 1000),
+        Math.round(cur.seatProfile.awayEndFill * 1000),
+        Math.round(cur.seatProfile.mainMidfieldFill * 1000),
+        cur.stadiumPolicy,
+        cur.emptyBowl ? 1 : 0,
+        cur.isMatchdayActive ? 1 : 0,
+        cur.opponentColor,
+        cur.isDaytime ? 1 : 0,
+        cur.isDerby ? 1 : 0,
+        cur.matchdaySpreadSeed ?? '',
+        cur.worldCupMode?.active ? 1 : 0,
+        cur.activeRareStadiumEvent?.type || 'none',
+        awayClubId,
+      ].join('|');
+
+      if (!canReuseExistingRig || lastLightingKeyRef.current !== lightingKey) {
+        rig.updateLightingForTimeOfDay(targetScene, activeMode, activeWeather);
+        lastLightingKeyRef.current = lightingKey;
+      }
       container.setAttribute('data-time-of-day', activeMode);
       container.setAttribute('data-weather', activeWeather);
-      rig.updateAwayTeamColors(cur.opponentColor, cur.awayClub);
-      if (!cur.awayKit) {
-        rig.updateAwayKit(null, cur.opponentColor);
+
+      if (!canReuseExistingRig || lastAwayKeyRef.current !== awayKey) {
+        rig.updateAwayTeamColors(cur.opponentColor, cur.awayClub);
+        lastAwayKeyRef.current = awayKey;
       }
+      if (!cur.awayKit && (!canReuseExistingRig || lastAwayKitKeyRef.current !== awayKitKey)) {
+        rig.updateAwayKit(null, cur.opponentColor);
+        lastAwayKitKeyRef.current = awayKitKey;
+      } else if (cur.awayKit) {
+        lastAwayKitKeyRef.current = 'custom';
+      }
+
       const crestStatus = rig.getFanCrestStatus();
       container.setAttribute('data-fan-crest-mode', cur.isModActive ? 'real-mod' : 'default-logo');
       container.setAttribute('data-home-crest-source', crestStatus.homeMode);
       container.setAttribute('data-away-crest-source', crestStatus.awayMode);
-      rig.updateCrowdInPlace({
-        seatProfile: cur.seatProfile,
-        stadiumPolicy: cur.stadiumPolicy,
-        emptyBowl: cur.emptyBowl,
-        isMatchdayActive: cur.isMatchdayActive,
-        opponentColor: cur.opponentColor,
-        isDaytime: cur.isDaytime,
-        isDerby: Boolean(cur.isDerby),
-        matchdaySpreadSeed: cur.matchdaySpreadSeed,
-        worldCupMode: cur.worldCupMode,
-        rareStadiumEvent: cur.activeRareStadiumEvent,
-        awayClub: cur.awayClub,
-      });
+
+      if (!canReuseExistingRig || lastCrowdKeyRef.current !== crowdKey) {
+        rig.updateCrowdInPlace({
+          seatProfile: cur.seatProfile,
+          stadiumPolicy: cur.stadiumPolicy,
+          emptyBowl: cur.emptyBowl,
+          isMatchdayActive: cur.isMatchdayActive,
+          opponentColor: cur.opponentColor,
+          isDaytime: cur.isDaytime,
+          isDerby: Boolean(cur.isDerby),
+          matchdaySpreadSeed: cur.matchdaySpreadSeed,
+          worldCupMode: cur.worldCupMode,
+          rareStadiumEvent: cur.activeRareStadiumEvent,
+          awayClub: cur.awayClub,
+        });
+        lastCrowdKeyRef.current = crowdKey;
+      }
+      if (parkedStadiumCache?.renderer === renderer) {
+        parkedStadiumCache.lastLightingKey = lastLightingKeyRef.current || '';
+        parkedStadiumCache.lastAwayKey = lastAwayKeyRef.current || '';
+        parkedStadiumCache.lastAwayKitKey = lastAwayKitKeyRef.current || '';
+        parkedStadiumCache.lastCrowdKey = lastCrowdKeyRef.current || '';
+      }
       rig.animateAtmosphereFrame(performance.now() * 0.001, 0.016, {
         emptyBowl: cur.emptyBowl,
         isMatchdayActive: cur.isMatchdayActive,
@@ -1699,6 +1987,21 @@ export const StadiumWebGL3D = React.memo(
       container.setAttribute(
         'data-tunnel-grade',
         resolvePlayerTunnelTierConfig(cur.club.tier, rig.dims.isAmateurGround).grade
+      );
+      container.setAttribute('data-dugout-grade', rig.dugoutGrade);
+      container.setAttribute('data-ball-kids', String(rig.ballKidCount));
+      container.setAttribute('data-var-monitor', rig.varScreenMat ? 'true' : 'false');
+      container.setAttribute(
+        'data-blimp-active',
+        shouldShowAerialBlimp({
+          tier: cur.club.tier,
+          isDerby: cur.isDerby,
+          isWorldCup: cur.worldCupMode?.active,
+          isLegendTestimonial: cur.isLegendTestimonial,
+          isLive: cur.isLive,
+        })
+          ? 'true'
+          : 'false'
       );
       container.setAttribute('data-media-tier', rig.mediaLevel);
       container.setAttribute(
@@ -1852,9 +2155,30 @@ export const StadiumWebGL3D = React.memo(
       // so Home <-> Away swaps during live matchday NEVER flash actors stacked at (0,0,0)!
       syncRigActorsRef.current?.(rig);
 
-      // Render immediately so Home <-> Away swaps paint synchronously in 1 frame with zero blank flicker
-      const isEndzone = cur.cameraAngle === 'endzone';
-      safeRenderWebGL(renderer, scene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
+      // Render immediately on real GPUs for zero-flicker 1-frame swaps (and ALWAYS render synchronously when swapping scenes so GLSL programs stay warm!)
+      if (canReuseExistingRig && probeWebGLSupport().isSoftwareGl && forceRenderRef.current) {
+        forceRenderRef.current();
+      } else {
+        const isEndzone = cur.cameraAngle === 'endzone';
+        safeRenderWebGL(renderer, targetScene, isEndzone ? perspCam : orthoCam, 'StadiumWebGL3D');
+      }
+
+      // Pin all compiled GLSL WebGLPrograms on this live renderer BEFORE disposing the
+      // previous stadium so Three.js frees 100% of geometries/materials/textures without
+      // deleting stadium-specific shaders (which otherwise stall 0.5-3s to recompile on
+      // subsequent Home <-> Away toggles and matchday simulations!).
+      if (!canReuseExistingRig && prevScene && prevScene !== targetScene) {
+        pinRendererPrograms(renderer);
+        if (prevRig) {
+          try {
+            prevRig.dispose();
+          } catch (err) {
+            console.warn('[StadiumWebGL3D] Previous rig dispose failed:', err);
+          }
+        }
+        disposeSceneResources(prevScene);
+      }
+
       emitHudRef.current?.();
     }, [structuralKey, contextRestoreSeq]);
 
@@ -1873,20 +2197,48 @@ export const StadiumWebGL3D = React.memo(
       if (lastStructuralSwapCommitRef.current === commitSeq) return;
       const rig = rigRef.current;
       if (!rig) return;
-      rig.updateAwayTeamColors(props.opponentColor, props.awayClub);
-      rig.updateCrowdInPlace({
-        seatProfile: props.seatProfile,
-        stadiumPolicy: props.stadiumPolicy,
-        emptyBowl: props.emptyBowl,
-        isMatchdayActive: props.isMatchdayActive,
-        opponentColor: props.opponentColor,
-        isDaytime: props.isDaytime,
-        isDerby: Boolean(props.isDerby),
-        matchdaySpreadSeed: props.matchdaySpreadSeed,
-        worldCupMode: props.worldCupMode,
-        rareStadiumEvent: props.activeRareStadiumEvent,
-        awayClub: props.awayClub,
-      });
+      const awayClubId = props.awayClub?.id ?? props.awayClub?.name ?? '';
+      const awayKey = `${props.opponentColor}|${awayClubId}|${props.isModActive ? 1 : 0}`;
+      const crowdKey = [
+        occTotalKey,
+        occHomeKey,
+        occAwayKey,
+        occMainKey,
+        props.stadiumPolicy,
+        props.emptyBowl ? 1 : 0,
+        props.isMatchdayActive ? 1 : 0,
+        props.opponentColor,
+        props.isDaytime ? 1 : 0,
+        props.isDerby ? 1 : 0,
+        props.matchdaySpreadSeed ?? '',
+        props.worldCupMode?.active ? 1 : 0,
+        props.activeRareStadiumEvent?.type || 'none',
+        awayClubId,
+      ].join('|');
+      if (lastAwayKeyRef.current !== awayKey) {
+        rig.updateAwayTeamColors(props.opponentColor, props.awayClub);
+        lastAwayKeyRef.current = awayKey;
+      }
+      if (lastCrowdKeyRef.current !== crowdKey) {
+        rig.updateCrowdInPlace({
+          seatProfile: props.seatProfile,
+          stadiumPolicy: props.stadiumPolicy,
+          emptyBowl: props.emptyBowl,
+          isMatchdayActive: props.isMatchdayActive,
+          opponentColor: props.opponentColor,
+          isDaytime: props.isDaytime,
+          isDerby: Boolean(props.isDerby),
+          matchdaySpreadSeed: props.matchdaySpreadSeed,
+          worldCupMode: props.worldCupMode,
+          rareStadiumEvent: props.activeRareStadiumEvent,
+          awayClub: props.awayClub,
+        });
+        lastCrowdKeyRef.current = crowdKey;
+      }
+      if (parkedStadiumCache?.renderer === rendererRef.current) {
+        parkedStadiumCache.lastAwayKey = lastAwayKeyRef.current || '';
+        parkedStadiumCache.lastCrowdKey = lastCrowdKeyRef.current || '';
+      }
       if (mountRef.current) {
         const crestStatus = rig.getFanCrestStatus();
         mountRef.current.setAttribute('data-fan-crest-mode', props.isModActive ? 'real-mod' : 'default-logo');

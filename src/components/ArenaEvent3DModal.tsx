@@ -160,6 +160,7 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       renderer.outputColorSpace = THREE.SRGBColorSpace;
       renderer.toneMapping = THREE.ACESFilmicToneMapping;
       renderer.toneMappingExposure = eventConfig.isDaytime ? 1.06 : 1.12;
+      renderer.debug.checkShaderErrors = false;
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
       renderer.domElement.style.display = 'block';

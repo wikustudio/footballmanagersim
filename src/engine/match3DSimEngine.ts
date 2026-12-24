@@ -17,6 +17,12 @@ import {
   ShootoutChoreographyState,
   computeLiveMatchChoreography,
 } from './liveSimVisualEngine';
+import {
+  type GoalCelebrationStyle,
+  computeSubJogTarget,
+  resolveFoulCardType,
+  resolveGoalCelebrationStyle,
+} from './match3DAtmosphereDetails';
 
 export type Match3DActionKind =
   | 'buildup_pass'
@@ -161,6 +167,15 @@ export interface Match3DSimState {
   // Realistic 2-stage goal sequence (assist pass into box -> clinical finish into net)
   pendingGoalShot: boolean;
   pendingGoalSide: 'home' | 'away';
+  // Live storytelling timers & states (zero heap allocation)
+  cardFlashTimer: number;
+  cardFlashType: 'yellow' | 'red' | null;
+  varReviewTimer: number;
+  celebrationStyle: GoalCelebrationStyle;
+  activeSubTimer: number;
+  activeSubDuration: number;
+  activeSubSide: 'home' | 'away';
+  lastSubCycleIndex: number;
 }
 
 export interface StepMatch3DParams {
@@ -419,6 +434,14 @@ export function createMatch3DSimState(): Match3DSimState {
     supportLockTimer: 0,
     pendingGoalShot: false,
     pendingGoalSide: 'home',
+    cardFlashTimer: 0,
+    cardFlashType: null,
+    varReviewTimer: 0,
+    celebrationStyle: 'corner_sprint',
+    activeSubTimer: 0,
+    activeSubDuration: 4.2,
+    activeSubSide: 'home',
+    lastSubCycleIndex: -1,
   };
 }
 
@@ -984,6 +1007,10 @@ function triggerFreeKickSetup(
   sim.ball.x = sim.setPieceSpotX;
   sim.ball.z = sim.setPieceSpotZ;
   sim.ball.y = 0.22;
+  // Flash a yellow (or rare red) referee card & trigger pitchside VAR glance on tactical fouls
+  sim.cardFlashTimer = 1.75;
+  sim.cardFlashType = resolveFoulCardType(detRand(sim.seqCounter * 13.7 + 0.5));
+  sim.varReviewTimer = 1.9;
 }
 
 function triggerThrowInSetup(
@@ -1254,13 +1281,21 @@ function stepTouchlineActors(
   fo.x = sim.seeded ? dampVal(fo.x, foTx, 3.0, dt) : foTx;
   fo.z = foTz;
   fo.facing = clampVal(Math.atan2(sim.ball.x - fo.x, Math.max(3.0, sim.ball.z - fo.z)), -0.55, 0.55);
-  // Raise the glowing LED board periodically (e.g. every ~14s for 3.2s) during live play
+  // Raise the glowing LED board periodically (e.g. every ~14s for 4.2s) during live play & pair with an active sub jog
+  const subCycleIndex = Math.floor(elapsedSec / 14.0);
   const boardCycle = elapsedSec % 14.0;
-  const wantBoardUp = (isLive && boardCycle > 9.5 && boardCycle < 12.8) || sim.setPieceMode === 'throw_in' ? 1 : 0;
+  if (isLive && boardCycle > 9.5 && subCycleIndex !== sim.lastSubCycleIndex) {
+    sim.lastSubCycleIndex = subCycleIndex;
+    sim.activeSubDuration = 4.2;
+    sim.activeSubTimer = 4.2;
+    sim.activeSubSide = subCycleIndex % 2 === 0 ? 'home' : 'away';
+  }
+  const wantBoardUp = (isLive && (sim.activeSubTimer > 0 || (boardCycle > 9.5 && boardCycle < 12.8))) || sim.setPieceMode === 'throw_in' ? 1 : 0;
   fo.boardRaised = dampVal(fo.boardRaised, wantBoardUp, 6.0, dt);
 
   // 5. Four Animated Warming-Up Substitutes (2 Home in lime bibs North-Left, 2 Away in orange bibs North-Right)
   const warmupZBase = -(pitchHalfZ + (isOvalTrackBowl ? 1.14 : 0.76));
+  const activeSubWarmupIdx = sim.activeSubSide === 'home' ? 0 : 2;
   for (let wi = 0; wi < sim.warmupSubs.length; wi++) {
     const sub = sim.warmupSubs[wi];
     const isHomeSub = sub.side === 'home';
@@ -1273,10 +1308,23 @@ function stepTouchlineActors(
     sub.drill = WARMUP_DRILLS[drillIdx];
 
     let tx = laneCenter + laneOffset;
-    const tz = warmupZBase + laneZOffset;
+    let tz = warmupZBase + laneZOffset;
     let desiredFacing = 0; // Face onto the pitch by default
 
-    if (sub.drill === 'jog') {
+    if (sim.activeSubTimer > 0 && wi === activeSubWarmupIdx) {
+      const subProgress = 1 - sim.activeSubTimer / Math.max(0.1, sim.activeSubDuration);
+      const target = computeSubJogTarget({
+        progress01: subProgress,
+        side: sim.activeSubSide,
+        warmupZ: warmupZBase,
+        pitchHalfZ,
+      });
+      tx = target.x;
+      tz = target.z;
+      desiredFacing = target.facing;
+      sub.drill = 'jog';
+      sub.drillPhase += dt * 11.2;
+    } else if (sub.drill === 'jog') {
       const shuttle = Math.sin(elapsedSec * 1.35 + wi * 1.6);
       tx = clampVal(laneCenter + shuttle * 1.15 + laneOffset * 0.25, isHomeSub ? -9.55 : 6.95, isHomeSub ? -6.95 : 9.55);
       desiredFacing = Math.cos(elapsedSec * 1.35 + wi * 1.6) >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
@@ -1357,6 +1405,16 @@ export function stepMatch3DSimulation(
   if (sim.offsideFlagTimer > 0) {
     sim.offsideFlagTimer = Math.max(0, sim.offsideFlagTimer - dt);
     if (sim.offsideFlagTimer === 0) sim.offsideFlagHalf = 0;
+  }
+  if (sim.cardFlashTimer > 0) {
+    sim.cardFlashTimer = Math.max(0, sim.cardFlashTimer - dt);
+    if (sim.cardFlashTimer === 0) sim.cardFlashType = null;
+  }
+  if (sim.varReviewTimer > 0) {
+    sim.varReviewTimer = Math.max(0, sim.varReviewTimer - dt);
+  }
+  if (sim.activeSubTimer > 0) {
+    sim.activeSubTimer = Math.max(0, sim.activeSubTimer - dt);
   }
 
   // =========================================================================
@@ -1643,6 +1701,8 @@ export function stepMatch3DSimulation(
           sim.goalNetRippleSide = sim.ball.flightToX > 0 ? 1 : -1;
           sim.goalNetRippleTimer = 1.1;
           sim.celebrationSide = sim.possessionSide;
+          sim.celebrationStyle = resolveGoalCelebrationStyle(sim.seqCounter + params.subTick * 3);
+          sim.varReviewTimer = 1.6;
           sim.celebrationTimer = isLive ? 2.65 : 2.8;
           sim.actionKind = 'goal_celebration';
           sim.setPieceMode = 'none';
@@ -2372,25 +2432,88 @@ export function stepMatch3DSimulation(
           wantArmsUp = 1;
         }
       } else if (isCelebratingSide) {
-        // Scorer sprints toward the Home/Away corner flag with arms raised; teammates swarm!
-        const cornerX = attackDir * (goalLineX * 0.82);
-        const cornerZ = isHome ? -pitchHalfZ * 0.76 : pitchHalfZ * 0.76;
-        if (i === sim.scorerIndex) {
-          tx = cornerX;
-          tz = cornerZ;
-          ty = Math.abs(Math.sin(params.elapsedSec * 9)) * 0.24;
-          dampLambda = 7.2;
-          wantArmsUp = 1;
-        } else if (i >= 5) {
-          const swarmAngle = (i - 5) * 1.15;
-          tx = cornerX - attackDir * (1.4 + Math.cos(swarmAngle) * 1.9);
-          tz = cornerZ + Math.sin(swarmAngle) * 2.0;
-          dampLambda = 6.0;
-          wantArmsUp = 1;
+        // Varied authentic goal celebrations (corner sprint, knee slide, teammate huddle, arms-up triumph run)
+        const cStyle = sim.celebrationStyle;
+        if (cStyle === 'knee_slide') {
+          const slideX = attackDir * (goalLineX * 0.72);
+          const slideZ = isHome ? -pitchHalfZ * 0.56 : pitchHalfZ * 0.56;
+          if (i === sim.scorerIndex) {
+            tx = slideX;
+            tz = slideZ;
+            ty = 0;
+            dampLambda = 6.8;
+            wantArmsUp = 0.9;
+          } else if (i >= 5) {
+            const swarmAngle = (i - 5) * 1.1;
+            tx = slideX - attackDir * (1.25 + Math.cos(swarmAngle) * 1.7);
+            tz = slideZ + Math.sin(swarmAngle) * 1.7;
+            dampLambda = 5.8;
+            wantArmsUp = 1;
+          } else {
+            tx = ax * pitchHalfX + attackDir * 2.2;
+            tz = az * pitchHalfZ;
+            wantArmsUp = 0.85;
+          }
+        } else if (cStyle === 'teammate_huddle') {
+          const hubX = attackDir * (goalLineX * 0.62);
+          const hubZ = 0;
+          if (i === sim.scorerIndex) {
+            tx = hubX;
+            tz = hubZ;
+            ty = Math.abs(Math.sin(params.elapsedSec * 7.5)) * 0.14;
+            dampLambda = 6.4;
+            wantArmsUp = 1;
+          } else if (i >= 5) {
+            const ringAngle = (i - 5) * ((Math.PI * 2) / 6);
+            tx = hubX + Math.cos(ringAngle) * 1.35;
+            tz = hubZ + Math.sin(ringAngle) * 1.35;
+            dampLambda = 6.2;
+            wantArmsUp = 1;
+          } else {
+            tx = ax * pitchHalfX + attackDir * 2.0;
+            tz = az * pitchHalfZ;
+            wantArmsUp = 0.8;
+          }
+        } else if (cStyle === 'arms_up_run') {
+          const runX = attackDir * (goalLineX * 0.34);
+          const runZ = (isHome ? -1 : 1) * pitchHalfZ * 0.38;
+          if (i === sim.scorerIndex) {
+            tx = runX;
+            tz = runZ;
+            ty = Math.abs(Math.sin(params.elapsedSec * 10)) * 0.22;
+            dampLambda = 7.4;
+            wantArmsUp = 1;
+          } else if (i >= 5) {
+            const chaseAngle = (i - 5) * 1.25;
+            tx = runX - attackDir * (1.5 + Math.cos(chaseAngle) * 1.8);
+            tz = runZ + Math.sin(chaseAngle) * 1.9;
+            dampLambda = 5.6;
+            wantArmsUp = 1;
+          } else {
+            tx = ax * pitchHalfX + attackDir * 1.8;
+            tz = az * pitchHalfZ;
+            wantArmsUp = 0.9;
+          }
         } else {
-          tx = ax * pitchHalfX + attackDir * 2.5;
-          tz = az * pitchHalfZ;
-          wantArmsUp = 0.85;
+          const cornerX = attackDir * (goalLineX * 0.82);
+          const cornerZ = isHome ? -pitchHalfZ * 0.76 : pitchHalfZ * 0.76;
+          if (i === sim.scorerIndex) {
+            tx = cornerX;
+            tz = cornerZ;
+            ty = Math.abs(Math.sin(params.elapsedSec * 9)) * 0.24;
+            dampLambda = 7.2;
+            wantArmsUp = 1;
+          } else if (i >= 5) {
+            const swarmAngle = (i - 5) * 1.15;
+            tx = cornerX - attackDir * (1.4 + Math.cos(swarmAngle) * 1.9);
+            tz = cornerZ + Math.sin(swarmAngle) * 2.0;
+            dampLambda = 6.0;
+            wantArmsUp = 1;
+          } else {
+            tx = ax * pitchHalfX + attackDir * 2.5;
+            tz = az * pitchHalfZ;
+            wantArmsUp = 0.85;
+          }
         }
       } else if (isCornerChoreo) {
         // Authentic corner-kick choreography: staggered near-post, penalty-spot, far-post & edge-of-D roles (zero foosball lines!)

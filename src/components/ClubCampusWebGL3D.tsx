@@ -15,6 +15,7 @@ import {
 } from '../engine/boardroomWebGLBuilder';
 import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 import {
+  disposeSceneResources,
   probeWebGLSupport,
   safeDisposeWebGLRenderer,
   safeRenderWebGL,
@@ -133,6 +134,47 @@ function getCampusCameraPreset(
   };
 }
 
+interface ParkedCampusSceneEntry {
+  scene: THREE.Scene;
+  rig: CampusWebGLSceneRig;
+  structuralKey: string;
+}
+
+interface ParkedCampusWebGLCache {
+  renderer: THREE.WebGLRenderer;
+  envRT: THREE.WebGLRenderTarget | null;
+  isSoftwareGl: boolean;
+  scenes: Map<'training' | 'hq' | 'boardroom', ParkedCampusSceneEntry>;
+}
+
+let parkedCampusCache: ParkedCampusWebGLCache | null = null;
+let campusPageHideBound = false;
+
+function disposeParkedCampusCache(): void {
+  const cache = parkedCampusCache;
+  parkedCampusCache = null;
+  if (!cache) return;
+  for (const entry of cache.scenes.values()) {
+    try {
+      entry.rig.dispose();
+    } catch {
+      // Ignore cleanup errors during page teardown
+    }
+    disposeSceneResources(entry.scene);
+  }
+  cache.scenes.clear();
+  safeDisposeWebGLRenderer(cache.renderer, {
+    extraDisposables: [cache.envRT],
+    label: 'ClubCampusWebGL3D',
+  });
+}
+
+function ensureCampusPageHideHook(): void {
+  if (campusPageHideBound || typeof window === 'undefined') return;
+  campusPageHideBound = true;
+  window.addEventListener('pagehide', disposeParkedCampusCache);
+}
+
 export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((props) => {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<CampusWebGLSceneRig | null>(null);
@@ -220,133 +262,196 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     let bootRafId = 0;
     let cleanupScene: (() => void) | null = null;
 
+    const isDashboardInstance =
+      typeof container.closest !== 'function' || !container.closest('.fixed.inset-0');
+    if (isDashboardInstance) {
+      ensureCampusPageHideHook();
+    }
+
     const initWebGLScene = () => {
       if (bootCancelled || !mountRef.current) return;
 
-    let renderer: THREE.WebGLRenderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
-        alpha: false,
-        powerPreference: isSoftwareGl ? 'default' : 'high-performance',
-        stencil: false,
-      });
-    } catch {
-      liveRef.current.onWebGLUnavailable?.('renderer-init-failed');
-      return;
-    }
-    const initGl = renderer.getContext();
-    if (!initGl || initGl.isContextLost?.()) {
-      safeDisposeWebGLRenderer(renderer, { label: 'ClubCampusWebGL3D' });
-      liveRef.current.onWebGLUnavailable?.('context-lost-on-init');
-      return;
-    }
+      const initial = liveRef.current;
+      let renderer: THREE.WebGLRenderer;
+      let envRT: THREE.WebGLRenderTarget | null = null;
+      let reusedRenderer = false;
 
-    const isMobileTouch =
-      typeof window !== 'undefined' &&
-      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
-    const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2);
-    renderer.setPixelRatio(dpr);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.NoToneMapping;
-
-    const initW = Math.max(1, container.clientWidth || 640);
-    const initH = Math.max(1, container.clientHeight || 360);
-    renderer.setSize(initW, initH, false);
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.touchAction = isMobileTouch ? 'pan-y' : 'none';
-    renderer.domElement.setAttribute('data-campus-webgl', liveRef.current.sceneKind);
-    renderer.domElement.setAttribute('data-software-gl', isSoftwareGl ? 'true' : 'false');
-
-    container.innerHTML = '';
-    container.appendChild(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    sceneRef.current = scene;
-
-    // Subtle studio PMREM reflections for architectural glass & metallic surfaces
-    let envRT: THREE.WebGLRenderTarget | null = null;
-    if (!isSoftwareGl) {
-      let pmrem: THREE.PMREMGenerator | null = null;
-      let roomEnv: RoomEnvironment | null = null;
-      try {
-        pmrem = new THREE.PMREMGenerator(renderer);
-        roomEnv = new RoomEnvironment();
-        envRT = pmrem.fromScene(roomEnv, 0.04);
-        scene.environment = envRT.texture;
-      } catch {
-        // Non-fatal fallback without PMREM
-      } finally {
-        try {
-          roomEnv?.dispose();
-        } catch {
-          // Ignore RoomEnvironment disposal error
-        }
-        try {
-          pmrem?.dispose();
-        } catch {
-          // Ignore PMREMGenerator disposal error
+      if (isDashboardInstance && parkedCampusCache) {
+        const parkedGl = parkedCampusCache.renderer.getContext();
+        if (parkedGl && !parkedGl.isContextLost?.()) {
+          renderer = parkedCampusCache.renderer;
+          envRT = parkedCampusCache.envRT;
+          reusedRenderer = true;
+        } else {
+          disposeParkedCampusCache();
         }
       }
-    }
 
-    const initial = liveRef.current;
-    let rig: CampusWebGLSceneRig;
-    try {
-      rig =
-        initial.sceneKind === 'training'
-          ? buildTrainingPitchWebGLScene(scene, {
-              club: initial.club,
-              pitchDesignId: initial.pitchDesignId,
-              academyLevel: initial.academyLevel,
-              medicalLevel: initial.medicalLevel,
-              activeTactic: initial.activeTactic,
-              youthCount: initial.youthCount,
-              activeInjuryCount: initial.activeInjuryCount,
-            })
-          : initial.sceneKind === 'boardroom'
-          ? buildBoardroomWebGLScene(scene, {
-              club: initial.club,
-              managerName: initial.managerName || 'Director',
-              clubImpactScore: initial.clubImpactScore ?? 50,
-              trophyCount: initial.trophyCount ?? 0,
-              roadmapGoalsDone: initial.roadmapGoalsDone ?? 0,
-              roadmapGoalsTotal: initial.roadmapGoalsTotal ?? 4,
-              boardConfidence: initial.boardConfidence ?? initial.clubImpactScore ?? 50,
-              hasUltimatum: initial.hasUltimatum,
-              activeRareStadiumEvent: initial.activeRareStadiumEvent,
-            })
-          : buildCommercialHQWebGLScene(scene, {
-              club: initial.club,
-              hqSpec: initial.hqSpec,
-              commercialLevel: initial.commercialLevel,
-              valuationLabel: initial.valuationLabel,
-              revenueLabel: initial.revenueLabel,
-              isPublic: initial.isPublic,
-              activeRareStadiumEvent: initial.activeRareStadiumEvent,
-              financialDistress: initial.financialDistress,
-              isProsperous: initial.isProsperous,
+      if (!reusedRenderer) {
+        try {
+          renderer = new THREE.WebGLRenderer({
+            antialias: !isSoftwareGl,
+            alpha: false,
+            powerPreference: isSoftwareGl ? 'default' : 'high-performance',
+            stencil: false,
+          });
+        } catch {
+          liveRef.current.onWebGLUnavailable?.('renderer-init-failed');
+          return;
+        }
+        const initGl = renderer.getContext();
+        if (!initGl || initGl.isContextLost?.()) {
+          safeDisposeWebGLRenderer(renderer, { label: 'ClubCampusWebGL3D' });
+          liveRef.current.onWebGLUnavailable?.('context-lost-on-init');
+          return;
+        }
+
+        // Subtle studio PMREM reflections for architectural glass & metallic surfaces (built once!)
+        if (!isSoftwareGl) {
+          let pmrem: THREE.PMREMGenerator | null = null;
+          let roomEnv: RoomEnvironment | null = null;
+          try {
+            pmrem = new THREE.PMREMGenerator(renderer);
+            roomEnv = new RoomEnvironment();
+            envRT = pmrem.fromScene(roomEnv, 0.04);
+          } catch {
+            // Non-fatal fallback without PMREM
+          } finally {
+            try {
+              roomEnv?.dispose();
+            } catch {
+              // Ignore RoomEnvironment disposal error
+            }
+            try {
+              pmrem?.dispose();
+            } catch {
+              // Ignore PMREMGenerator disposal error
+            }
+          }
+        }
+
+        if (isDashboardInstance) {
+          parkedCampusCache = {
+            renderer,
+            envRT,
+            isSoftwareGl,
+            scenes: new Map(),
+          };
+        }
+      }
+
+      const isMobileTouch =
+        typeof window !== 'undefined' &&
+        (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
+      const dpr = isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2);
+      renderer.setPixelRatio(dpr);
+      renderer.outputColorSpace = THREE.SRGBColorSpace;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.debug.checkShaderErrors = false;
+
+      const initW = Math.max(1, container.clientWidth || 640);
+      const initH = Math.max(1, container.clientHeight || 360);
+      renderer.setSize(initW, initH, false);
+      renderer.domElement.style.width = '100%';
+      renderer.domElement.style.height = '100%';
+      renderer.domElement.style.display = 'block';
+      renderer.domElement.style.touchAction = isMobileTouch ? 'pan-y' : 'none';
+      renderer.domElement.setAttribute('data-campus-webgl', initial.sceneKind);
+      renderer.domElement.setAttribute('data-software-gl', isSoftwareGl ? 'true' : 'false');
+
+      container.innerHTML = '';
+      container.appendChild(renderer.domElement);
+
+      let scene: THREE.Scene;
+      let rig: CampusWebGLSceneRig;
+      let reusedScene = false;
+
+      if (isDashboardInstance && parkedCampusCache) {
+        const existingEntry = parkedCampusCache.scenes.get(initial.sceneKind);
+        if (existingEntry && existingEntry.structuralKey === structuralKey) {
+          scene = existingEntry.scene;
+          rig = existingEntry.rig;
+          reusedScene = true;
+        } else if (existingEntry) {
+          try {
+            existingEntry.rig.dispose();
+          } catch {
+            // Ignore stale rig dispose failure
+          }
+          disposeSceneResources(existingEntry.scene);
+          parkedCampusCache.scenes.delete(initial.sceneKind);
+        }
+      }
+
+      if (!reusedScene) {
+        scene = new THREE.Scene();
+        if (envRT) {
+          scene.environment = envRT.texture;
+        }
+        try {
+          rig =
+            initial.sceneKind === 'training'
+              ? buildTrainingPitchWebGLScene(scene, {
+                  club: initial.club,
+                  pitchDesignId: initial.pitchDesignId,
+                  academyLevel: initial.academyLevel,
+                  medicalLevel: initial.medicalLevel,
+                  activeTactic: initial.activeTactic,
+                  youthCount: initial.youthCount,
+                  activeInjuryCount: initial.activeInjuryCount,
+                })
+              : initial.sceneKind === 'boardroom'
+              ? buildBoardroomWebGLScene(scene, {
+                  club: initial.club,
+                  managerName: initial.managerName || 'Director',
+                  clubImpactScore: initial.clubImpactScore ?? 50,
+                  trophyCount: initial.trophyCount ?? 0,
+                  roadmapGoalsDone: initial.roadmapGoalsDone ?? 0,
+                  roadmapGoalsTotal: initial.roadmapGoalsTotal ?? 4,
+                  boardConfidence: initial.boardConfidence ?? initial.clubImpactScore ?? 50,
+                  hasUltimatum: initial.hasUltimatum,
+                  activeRareStadiumEvent: initial.activeRareStadiumEvent,
+                })
+              : buildCommercialHQWebGLScene(scene, {
+                  club: initial.club,
+                  hqSpec: initial.hqSpec,
+                  commercialLevel: initial.commercialLevel,
+                  valuationLabel: initial.valuationLabel,
+                  revenueLabel: initial.revenueLabel,
+                  isPublic: initial.isPublic,
+                  activeRareStadiumEvent: initial.activeRareStadiumEvent,
+                  financialDistress: initial.financialDistress,
+                  isProsperous: initial.isProsperous,
+                });
+        } catch (err) {
+          console.warn('[ClubCampusWebGL3D] Scene build failed:', err);
+          if (isDashboardInstance && parkedCampusCache) {
+            disposeSceneResources(scene);
+          } else {
+            safeDisposeWebGLRenderer(renderer, {
+              scene,
+              extraDisposables: [envRT],
+              label: 'ClubCampusWebGL3D',
             });
-    } catch (err) {
-      console.warn('[ClubCampusWebGL3D] Scene build failed:', err);
-      safeDisposeWebGLRenderer(renderer, {
-        scene,
-        extraDisposables: [envRT],
-        label: 'ClubCampusWebGL3D',
-      });
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
+          }
+          if (renderer.domElement.parentNode === container) {
+            container.removeChild(renderer.domElement);
+          }
+          liveRef.current.onWebGLUnavailable?.('scene-build-failed');
+          return;
+        }
+        if (isDashboardInstance && parkedCampusCache) {
+          parkedCampusCache.scenes.set(initial.sceneKind, { scene, rig, structuralKey });
+        }
       }
-      liveRef.current.onWebGLUnavailable?.('scene-build-failed');
-      return;
-    }
-    rigRef.current = rig;
-    rig.updateLightingForTimeOfDay(scene, initial.isDaytime);
 
-    // Orthographic Architectural Camera matching StadiumWebGL3D
-    const frustumHalf =
+      container.setAttribute('data-webgl-reused', reusedScene ? 'true' : 'false');
+      sceneRef.current = scene;
+      rigRef.current = rig;
+      rig.updateLightingForTimeOfDay(scene, initial.isDaytime);
+
+      // Orthographic Architectural Camera matching StadiumWebGL3D
+      const frustumHalf =
       initial.sceneKind === 'hq'
         ? 16.5 + initial.commercialLevel * 1.15
         : initial.sceneKind === 'boardroom'
@@ -646,16 +751,43 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
         if (renderer.domElement.parentNode === container) {
           container.removeChild(renderer.domElement);
         }
-        scheduleDeferredWebGLDisposal(renderer, {
-          scene,
-          rig,
-          extraDisposables: [controls, envRT],
-          label: 'ClubCampusWebGL3D',
-        });
+        const canPark =
+          isDashboardInstance &&
+          parkedCampusCache?.renderer === renderer &&
+          !gl?.isContextLost?.();
+        if (canPark) {
+          try {
+            controls.dispose();
+          } catch {
+            // Ignore OrbitControls dispose error
+          }
+        } else {
+          if (parkedCampusCache?.renderer === renderer) {
+            disposeParkedCampusCache();
+          } else {
+            scheduleDeferredWebGLDisposal(renderer, {
+              scene,
+              rig,
+              extraDisposables: [controls, envRT],
+              label: 'ClubCampusWebGL3D',
+            });
+          }
+        }
       };
     };
 
-    bootRafId = requestAnimationFrame(initWebGLScene);
+    const hasWarmScene =
+      isDashboardInstance &&
+      Boolean(
+        parkedCampusCache &&
+          !parkedCampusCache.renderer.getContext()?.isContextLost?.() &&
+          parkedCampusCache.scenes.get(liveRef.current.sceneKind)?.structuralKey === structuralKey
+      );
+    if (hasWarmScene) {
+      initWebGLScene();
+    } else {
+      bootRafId = requestAnimationFrame(initWebGLScene);
+    }
 
     return () => {
       bootCancelled = true;

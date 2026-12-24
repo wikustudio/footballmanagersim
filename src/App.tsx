@@ -205,6 +205,15 @@ import {
   resolveClubStadiumStyle,
 } from './engine/liveSimVisualEngine';
 import {
+  dismissAllNotificationsInMap,
+  dismissNotificationInMap,
+  enqueueToast,
+  filterVisibleNotifications,
+  removeToastById,
+  resolveToastDurationMs,
+  shouldAutoDismissOnSelect,
+} from './engine/notificationCenter';
+import {
   getStadiumArchitectureRemodelCostK,
   isStadiumStyleOwned,
 } from './engine/campusAndBowlGeometry';
@@ -1149,17 +1158,46 @@ export default function App() {
     }, mode === 'leaderboard' ? 'Opening Hall of Fame' : mode === 'about' ? 'Loading Simulation Info' : 'Returning to Career');
   };
 
-  const showToast = (message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') => {
-    const id = Math.random().toString(36).substring(2, 9);
-    setToasts([{ id, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 3500);
+  const toastTimersRef = useRef<Map<string, number>>(new Map());
+
+  const dismissToast = (id: string) => {
+    const existingTimer = toastTimersRef.current.get(id);
+    if (existingTimer !== undefined) {
+      window.clearTimeout(existingTimer);
+      toastTimersRef.current.delete(id);
+    }
+    setToasts((prev) => removeToastById(prev, id));
   };
 
-  // Auto-route language based on domain
-  useEffect(() => {
+  const showToast = (message: string, type: 'info' | 'success' | 'warning' | 'error' = 'info') => {
+    const id = Math.random().toString(36).substring(2, 9);
+    const nextToast: ToastItem = { id, message, type };
 
+    setToasts((prev) => {
+      const { toasts: nextStack, evictedIds } = enqueueToast(prev, nextToast);
+      for (const evictedId of evictedIds) {
+        const oldTimer = toastTimersRef.current.get(evictedId);
+        if (oldTimer !== undefined) {
+          window.clearTimeout(oldTimer);
+          toastTimersRef.current.delete(evictedId);
+        }
+      }
+      return nextStack;
+    });
+
+    const duration = resolveToastDurationMs(message, type);
+    const timerId = window.setTimeout(() => {
+      toastTimersRef.current.delete(id);
+      setToasts((prev) => removeToastById(prev, id));
+    }, duration);
+    toastTimersRef.current.set(id, timerId);
+  };
+
+  useEffect(() => {
+    return () => {
+      toastTimersRef.current.forEach((timerId) => window.clearTimeout(timerId));
+      toastTimersRef.current.clear();
+    };
   }, []);
 
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -7883,6 +7921,7 @@ export default function App() {
       updated.dilemmaResolvedHalf = undefined;
       updated.pendingSeasonFinishData = null;
       updated.seasonFanCultureIncidents = [];
+      updated.dismissedNotifications = {};
       (updated as any).lastRivalChallengerYear = undefined;
       updated.winterTransfers = 0;
       updated.winterKeyTransfers = 0;
@@ -8427,7 +8466,10 @@ export default function App() {
 
       // Read latest state including any mid-season dilemma adjustments synchronously via latestGameStateRef
       const latestStateSnap: GameState = latestGameStateRef.current || stateWithPrecalc;
-      const state: GameState = JSON.parse(JSON.stringify(latestStateSnap));
+      const state: GameState =
+        typeof structuredClone === 'function'
+          ? structuredClone(latestStateSnap)
+          : JSON.parse(JSON.stringify(latestStateSnap));
       if (!state.pendingSeasonState) {
         state.pendingSeasonState = precalcPending;
       }
@@ -8724,7 +8766,13 @@ export default function App() {
                     midSeasonResignedCoach: state.midSeasonResignedCoach,
                     club: state.club,
                   };
-                  Object.assign(state, JSON.parse(JSON.stringify(latestGameStateRef.current)), inFlightLoopFields);
+                  Object.assign(
+                    state,
+                    typeof structuredClone === 'function'
+                      ? structuredClone(latestGameStateRef.current)
+                      : JSON.parse(JSON.stringify(latestGameStateRef.current)),
+                    inFlightLoopFields
+                  );
                 }
                 setCupRun(null);
                 latestGameStateRef.current = { ...state };
@@ -8771,7 +8819,13 @@ export default function App() {
           inProgressCupRun: (state as any).inProgressCupRun,
           pendingSeasonState: latestGameStateRef.current.pendingSeasonState || state.pendingSeasonState,
         };
-        Object.assign(state, JSON.parse(JSON.stringify(latestGameStateRef.current)), preservedInFlightFields);
+        Object.assign(
+          state,
+          typeof structuredClone === 'function'
+            ? structuredClone(latestGameStateRef.current)
+            : JSON.parse(JSON.stringify(latestGameStateRef.current)),
+          preservedInFlightFields
+        );
       }
 
       // Immediately mark the 2nd-half league simulation as completed so we never stay in 'mid' phase during post-season modals
@@ -17021,7 +17075,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     () => (gameState ? checkSupercupEligibility(gameState, clubsDb) : null),
     [gameState, clubsDb]
   );
-  const activeNotifications = useMemo(
+  const rawActiveNotifications = useMemo(
     () =>
       gameState
         ? buildActiveNotifications(gameState, financials, {
@@ -17032,6 +17086,44 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         : [],
     [gameState, financials, supercupEligibility, pendingEvent]
   );
+  const { visible: activeNotifications, dismissedCount: dismissedNotificationCount } = useMemo(
+    () => filterVisibleNotifications(rawActiveNotifications, gameState?.dismissedNotifications),
+    [rawActiveNotifications, gameState?.dismissedNotifications]
+  );
+  const handleDismissNotification = (n: (typeof rawActiveNotifications)[number]) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        dismissedNotifications: dismissNotificationInMap(
+          prev.dismissedNotifications,
+          n,
+          rawActiveNotifications
+        ),
+      };
+    });
+  };
+  const handleClearAllNotifications = () => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        dismissedNotifications: dismissAllNotificationsInMap(
+          prev.dismissedNotifications,
+          rawActiveNotifications
+        ),
+      };
+    });
+  };
+  const handleRestoreNotifications = () => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        dismissedNotifications: {},
+      };
+    });
+  };
   const quickActions: QuickActionItem[] = gameState
     ? [
         {
@@ -17079,7 +17171,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     <div className="min-h-screen min-h-[100dvh] bg-[#F5F3EE] text-[#18191F] flex flex-col font-sans selection:bg-[#18191F] selection:text-white relative">
       <div className="relative z-10 flex flex-col flex-1 min-h-screen min-h-[100dvh]">
       <ScreenTransitionCurtain isVisible={!isAppReady || isScreenTransitioning} message={transitionStatus.title} subtext={transitionStatus.subtext} />
-      <ToastContainer toasts={toasts} />
+      <ToastContainer toasts={toasts} onDismiss={dismissToast} />
       <React.Suspense fallback={null}>
       <AnimatePresence>
         {playerRevealData && gameState && (
@@ -17175,7 +17267,14 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         activeTab={activeTab}
         onSelectTab={(tab) => setActiveTab(tab)}
         notifications={activeNotifications}
+        dismissedNotificationCount={dismissedNotificationCount}
+        onDismissNotification={handleDismissNotification}
+        onClearAllNotifications={handleClearAllNotifications}
+        onRestoreNotifications={handleRestoreNotifications}
         onNotificationSelect={(n) => {
+          if (shouldAutoDismissOnSelect(n)) {
+            handleDismissNotification(n);
+          }
           handleViewModeChange('game');
           if (n.actionTab) setActiveTab(n.actionTab);
           if (n.actionId === 'season_wrapup') {
@@ -17225,6 +17324,16 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             if (typeof window !== 'undefined') {
               window.setTimeout(() => {
                 const el = document.querySelector('[data-testid="infra-arena-events-section"]');
+                if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+                  (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+              }, 80);
+            }
+          } else if (n.actionId === 'commercial_sponsors') {
+            setActiveTab('commercial');
+            if (typeof window !== 'undefined') {
+              window.setTimeout(() => {
+                const el = document.querySelector('[data-testid="sponsor-quota-badge"]');
                 if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
                   (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
                 }

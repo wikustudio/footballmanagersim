@@ -2399,10 +2399,13 @@ function createSoftRadialShadowTexture(): THREE.CanvasTexture | null {
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  const grad = ctx.createRadialGradient(128, 128, 38, 128, 128, 124);
-  grad.addColorStop(0.0, 'rgba(9, 15, 28, 0.92)');
-  grad.addColorStop(0.58, 'rgba(9, 15, 28, 0.66)');
-  grad.addColorStop(0.84, 'rgba(9, 15, 28, 0.22)');
+  // Keep the inner pitch core fully transparent so the perimeter contact shadow grounds the
+  // stadium exterior on the plaza without ever darkening the turf interior on any depth buffer.
+  const grad = ctx.createRadialGradient(128, 128, 36, 128, 128, 124);
+  grad.addColorStop(0.0, 'rgba(9, 15, 28, 0.0)');
+  grad.addColorStop(0.18, 'rgba(9, 15, 28, 0.0)');
+  grad.addColorStop(0.46, 'rgba(9, 15, 28, 0.64)');
+  grad.addColorStop(0.76, 'rgba(9, 15, 28, 0.30)');
   grad.addColorStop(1.0, 'rgba(9, 15, 28, 0.0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
@@ -2751,7 +2754,7 @@ export function buildStadiumSurroundings3D(
       opacity: 0.54,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -2,
+      polygonOffsetFactor: 0,
       polygonOffsetUnits: -2,
     })
   );
@@ -2942,9 +2945,6 @@ export function buildStadiumSurroundings3D(
       transparent: true,
       opacity: 0.30,
       depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
     })
   );
   const contactShadowMesh = new THREE.Mesh(
@@ -2973,12 +2973,12 @@ export function buildStadiumSurroundings3D(
           opacity: s.baseOpacity * 0.72,
           depthWrite: false,
           polygonOffset: true,
-          polygonOffsetFactor: -1,
+          polygonOffsetFactor: 0,
           polygonOffsetUnits: -1,
         })
       );
       const mesh = new THREE.Mesh(stripGeo, mat);
-      mesh.position.set(s.x, 0.021, s.z);
+      mesh.position.set(s.x, 0.025, s.z);
       if (i === 1) mesh.rotation.y = Math.PI;
       else if (i === 2) mesh.rotation.y = -Math.PI / 2;
       else if (i === 3) mesh.rotation.y = Math.PI / 2;

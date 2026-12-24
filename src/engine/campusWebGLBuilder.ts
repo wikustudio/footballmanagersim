@@ -20,6 +20,7 @@ import { HqScaleSpec } from './campusAndBowlGeometry';
 import { hashDeterministic } from './stadiumWebGLCrowd';
 import { resolveTacticalPhilosophyProfile } from './match3DSimEngine';
 import { releaseCanvasTextureMemory } from '../utils/webglSafety';
+import { applyColorStableSrgbMipmaps } from './srgbCanvasMipmaps';
 
 export interface CampusTrainingWebGLConfig {
   club: Club;
@@ -101,7 +102,7 @@ function createTrainingPitchTexture(
   const ctx = canvas.getContext('2d');
   if (!ctx) {
     const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
+    applyColorStableSrgbMipmaps(tex, canvas);
     tex.anisotropy = 4;
     return tex;
   }
@@ -216,9 +217,8 @@ function createTrainingPitchTexture(
   ctx.globalAlpha = 1;
 
   const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  applyColorStableSrgbMipmaps(tex, canvas);
   tex.anisotropy = 4;
-  tex.needsUpdate = true;
   return tex;
 }
 
@@ -638,7 +638,7 @@ export function buildTrainingPitchWebGLScene(
   const pitchTex = trackTex(createTrainingPitchTexture(config.club, config.pitchDesignId));
   const pitchMesh = new THREE.Mesh(
     trackGeo(new THREE.PlaneGeometry(pitchW, pitchD)),
-    trackMat(new THREE.MeshBasicMaterial({ map: pitchTex }))
+    trackMat(new THREE.MeshBasicMaterial({ map: pitchTex, fog: false }))
   );
   pitchMesh.rotation.x = -Math.PI / 2;
   pitchMesh.position.y = 0.02;
@@ -879,7 +879,7 @@ export function buildTrainingPitchWebGLScene(
       opacity: 0.16,
       depthWrite: false,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
+      polygonOffsetFactor: 0,
       polygonOffsetUnits: -1,
     })
   );
