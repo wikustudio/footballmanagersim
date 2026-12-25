@@ -195,6 +195,8 @@ export function computeMatchdayOvrBreakdown(
     regTransfersThisSeason?: number;
     keyTransfersThisSeason?: number;
     academyCallUpsThisSeason?: number;
+    leagueAvgOvr?: number;
+    pendingSeasonState?: { _meta?: { leagueAvgOvr?: number } } | null;
   }
 ): MatchdayOvrBreakdown {
   const baseOvr =
@@ -202,7 +204,14 @@ export function computeMatchdayOvrBreakdown(
       ? state.club.baseOvr
       : 60;
   const leagueInfo = getLeagueInfo(state.club?.tier || 1, state.club?.country || 'GER');
-  const avgOvr = leagueInfo?.avgOvr || 60;
+  const avgOvr =
+    (typeof state.leagueAvgOvr === 'number' && state.leagueAvgOvr > 0 ? state.leagueAvgOvr : undefined) ??
+    (typeof state.pendingSeasonState?._meta?.leagueAvgOvr === 'number' &&
+    state.pendingSeasonState._meta.leagueAvgOvr > 0
+      ? state.pendingSeasonState._meta.leagueAvgOvr
+      : undefined) ??
+    leagueInfo?.avgOvr ??
+    60;
   const currentTactic = state.tactic || 'Total Football';
 
   const hasSynergy = Boolean(

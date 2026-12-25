@@ -1327,8 +1327,14 @@ export function isMajorUniverseHeadline(move: UniverseMovement, currentCountry?:
   // 5. Severe insolvency drama in top leagues
   if (move.type === 'insolvency_drop') return true;
 
-  // 6. Title Champions, Blockbuster Transfers & Cinderella Breakthroughs
-  if (move.type === 'title_won' || move.type === 'transfer_saga' || move.type === 'cinderella_surge') return true;
+  // 6. Title Champions, Blockbuster Transfers, Cinderella Breakthroughs & Off-Season Chronicles
+  if (
+    move.type === 'title_won' ||
+    move.type === 'transfer_saga' ||
+    move.type === 'cinderella_surge' ||
+    move.type === 'coach_carousel' ||
+    move.type === 'legacy_milestone'
+  ) return true;
 
   // 7. Major relegation drama (dropping out of Tier 1 top flight)
   if (move.fromTier === 1 && move.type === 'relegation') return true;
@@ -1350,6 +1356,20 @@ export function getHeadlineCategory(move: UniverseMovement): { label: string; co
       label: move.isUserClub ? 'YOUR CLUB (TRANSFER)' : 'BLOCKBUSTER TRANSFER',
       color: 'bg-sky-500/20 text-sky-300 border-sky-400/40',
       icon: 'fa-arrow-right-arrow-left'
+    };
+  }
+  if (move.type === 'coach_carousel') {
+    return {
+      label: 'COACHING CAROUSEL',
+      color: 'bg-indigo-500/20 text-indigo-300 border-indigo-400/40',
+      icon: 'fa-user-tie'
+    };
+  }
+  if (move.type === 'legacy_milestone') {
+    return {
+      label: 'CLUB ERA',
+      color: 'bg-emerald-500/20 text-emerald-300 border-emerald-400/40',
+      icon: 'fa-landmark'
     };
   }
 

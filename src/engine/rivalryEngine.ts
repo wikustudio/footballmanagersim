@@ -53,8 +53,15 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
     derbyName: 'Rheinderby',
     country: 'GER',
     clubAKeywords: ['1. fc köln', '1. fc koln', 'domstadt köln', 'domstadt koln', 'fc cologne'],
-    clubBKeywords: ['gladbach', 'mönchengladbach', 'monchengladbach', 'leverkusen', 'rhine red-black'],
+    clubBKeywords: ['gladbach', 'mönchengladbach', 'monchengladbach', 'leverkusen', 'rhine red-black', 'fortuna düsseldorf', 'fortuna dusseldorf', 'rhine düsseldorf 95', 'rhine dusseldorf 95'],
     descEn: 'A bitter Rhineland derby steeped in decades of history, noise, and local pride.',
+  },
+  {
+    derbyName: 'Rheinderby',
+    country: 'GER',
+    clubAKeywords: ['fortuna düsseldorf', 'fortuna dusseldorf', 'rhine düsseldorf 95', 'rhine dusseldorf 95'],
+    clubBKeywords: ['1. fc köln', '1. fc koln', 'domstadt köln', 'domstadt koln', 'fc cologne', 'gladbach', 'mönchengladbach', 'monchengladbach', 'leverkusen', 'rhine red-black'],
+    descEn: 'A fierce Rhineland clash between neighboring cities where local pride eclipses the league table.',
   },
   {
     derbyName: 'Niedersachsen-Derby',

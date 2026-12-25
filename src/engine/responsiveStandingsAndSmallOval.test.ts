@@ -117,7 +117,7 @@ test('small-scale oval venues render curved oval geometry with compact radii and
   }
   assert.ok(amateurAwayCount >= 12, `Expected >= 12 AwayEnd seats, got ${amateurAwayCount}`);
 
-  // Compact football oval (continental_bowl < 10k) is also a small oval venue without a running track
+  // Compact football oval below 7k stays an open-arc small oval venue without a running track
   const smallBowlDims = computeStadiumDimensions3D(
     computeStadiumArchitecture(6000, 'continental_bowl'),
     false
@@ -126,6 +126,49 @@ test('small-scale oval venues render curved oval geometry with compact radii and
   assert.equal(smallBowlDims.isOvalTrackBowl, true);
   assert.equal(smallBowlDims.hasRunningTrack, false);
   assert.ok(smallBowlDims.ovalInnerRx < dSemiPro.ovalInnerRx);
+
+  // Just below 7k still keeps the open-arc green grass hill style
+  const justUnder7kTrack = computeStadiumDimensions3D(
+    computeStadiumArchitecture(6999, 'olympic_track'),
+    false
+  );
+  assert.equal(justUnder7kTrack.isSmallOvalVenue, true);
+  assert.equal(justUnder7kTrack.isOvalTrackBowl, true);
+
+  // At 7k+, both running-track and football ovals wrap continuously 360° all the way around
+  const track7k = computeStadiumDimensions3D(
+    computeStadiumArchitecture(7000, 'olympic_track'),
+    false
+  );
+  const bowl7k = computeStadiumDimensions3D(
+    computeStadiumArchitecture(7000, 'continental_bowl'),
+    false
+  );
+  assert.equal(track7k.isSmallOvalVenue, false);
+  assert.equal(track7k.isOvalTrackBowl, true);
+  assert.equal(track7k.hasRunningTrack, true);
+  assert.equal(bowl7k.isSmallOvalVenue, false);
+  assert.equal(bowl7k.isOvalTrackBowl, true);
+  assert.equal(bowl7k.hasRunningTrack, false);
+  assert.ok(bowl7k.ovalInnerRx < track7k.ovalInnerRx);
+
+  for (const [label, dims7k] of [
+    ['7k olympic_track', track7k],
+    ['7k continental_bowl', bowl7k],
+  ] as const) {
+    const layout7k = buildStadiumSeatLayout(dims7k, 3);
+    let hasNorth = false;
+    let hasSouth = false;
+    let hasWest = false;
+    let hasEast = false;
+    for (let i = 0; i < layout7k.count; i++) {
+      if (layout7k.z[i] < -dims7k.pitchHalfZ) hasNorth = true;
+      if (layout7k.z[i] > dims7k.pitchHalfZ) hasSouth = true;
+      if (layout7k.x[i] < -dims7k.pitchHalfX) hasWest = true;
+      if (layout7k.x[i] > dims7k.pitchHalfX) hasEast = true;
+    }
+    assert.ok(hasNorth && hasSouth && hasWest && hasEast, `${label} must seat fans all 360° around`);
+  }
 });
 
 test('Polish and Continental European small grounds include authentic small oval variety while British grounds stay rectangular', () => {

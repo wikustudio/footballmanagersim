@@ -10,6 +10,10 @@ import { getContinentalCupNames } from '../utils/regionHelpers';
 import { getPressureLevelMeta } from '../engine/pressureEngine';
 import { buildLiveStandingsSnapshot } from '../engine/liveSimVisualEngine';
 import { getMidSeasonCalendarLabels } from '../engine/macroRealismEngine';
+import {
+  formatBoardObjectiveProgress,
+  getBoardObjectiveProgressPct,
+} from '../engine/boardVisionEngine';
 
 interface MidSeasonModalProps {
   state: GameState;
@@ -303,6 +307,19 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
               <div className="text-sm sm:text-base font-black text-sky-700">
                 Top {expectedRank}
               </div>
+              {midPos !== undefined && (
+                <div
+                  className={`text-[10px] font-semibold mt-0.5 ${
+                    midPos <= expectedRank ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  {midPos === expectedRank
+                    ? t(lang, 'Right on pace', 'Im Soll')
+                    : midPos < expectedRank
+                    ? `${expectedRank - midPos} ${t(lang, expectedRank - midPos === 1 ? 'spot ahead' : 'spots ahead', 'Plätze vorn')}`
+                    : `${midPos - expectedRank} ${t(lang, midPos - expectedRank === 1 ? 'spot behind' : 'spots behind', 'Plätze zurück')}`}
+                </div>
+              )}
             </div>
             <div className="bg-[#F6F5F1] p-3 rounded-2xl border border-[#E6E3DC] text-center">
               <div className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider mb-0.5">
@@ -461,6 +478,42 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
             );
           })()}
 
+          {/* Board Vision Pulse (Multi-Year Roadmap Check-In) */}
+          {state.boardVision && Array.isArray(state.boardVision.objectives) && state.boardVision.objectives.length > 0 && (
+            <div className="bg-[#FAF9F6] p-3.5 sm:p-4 rounded-2xl border border-[#E6E3DC] space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-[10px] uppercase font-semibold text-[#6B6A64] tracking-wider">
+                  {state.boardVision.durationYears || 3}-Yr Roadmap Pulse
+                </h3>
+                <span className="text-[10px] font-semibold text-amber-800 tabular-nums">
+                  Yr {state.boardVision.currentYearOfVision || 1} of {state.boardVision.durationYears || 3}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {state.boardVision.objectives.slice(0, 3).map((obj) => {
+                  const pct = getBoardObjectiveProgressPct(obj);
+                  const done = obj.isCompleted || pct >= 100;
+                  return (
+                    <div key={obj.id} className="space-y-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-medium text-[#18191F] truncate">{obj.desc}</span>
+                        <span className={`font-semibold tabular-nums shrink-0 ${done ? 'text-emerald-700' : 'text-sky-700'}`}>
+                          {done ? 'Done ✓' : formatBoardObjectiveProgress(obj, country)}
+                        </span>
+                      </div>
+                      <div className="w-full h-1 rounded-full bg-[#EAE7E0] overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${done ? 'bg-emerald-600' : 'bg-sky-600'}`}
+                          style={{ width: `${pct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Bottom Info Strip */}
           <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 sm:p-3.5 flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-white text-sky-700 flex items-center justify-center text-xs shrink-0 border border-sky-200">
@@ -477,14 +530,27 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="p-3.5 sm:p-4 border-t border-[#E6E3DC] bg-[#FAF9F6] shrink-0 relative z-10 flex items-center justify-end">
+        <div className="p-3.5 sm:p-4 border-t border-[#E6E3DC] bg-[#FAF9F6] shrink-0 relative z-10 flex items-center justify-between gap-3">
+          <div className="text-[11px] text-[#6B6A64] min-w-0 truncate">
+            {shouldShowMidSeasonPressBriefingBadge(state)
+              ? t(lang, 'Next: Press briefing', 'Danach: Pressekonferenz')
+              : event && event.type !== 'midseason_calm'
+              ? t(lang, 'Next: Mid-season decision', 'Danach: Entscheidung')
+              : t(lang, 'Next: Resume 2nd half', 'Danach: Rückrunde')}
+          </div>
           <button
             type="button"
             disabled={isClosing}
             onClick={handleCloseOnce}
-            className="w-full sm:w-auto px-6 py-2.5 bg-[#18191F] hover:bg-[#2A2B33] text-white rounded-xl font-semibold text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="px-5 py-2.5 bg-[#18191F] hover:bg-[#2A2B33] text-white rounded-xl font-semibold text-xs shadow-sm transition cursor-pointer flex items-center justify-center gap-2 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            <span>{t(lang, 'Continue', 'Weiter')}</span>
+            <span>
+              {shouldShowMidSeasonPressBriefingBadge(state)
+                ? t(lang, 'Press Briefing', 'Pressekonferenz')
+                : event && event.type !== 'midseason_calm'
+                ? t(lang, 'Review Update', 'Zum Update')
+                : t(lang, 'Continue', 'Weiter')}
+            </span>
             <i className="fas fa-chevron-right text-[10px]"></i>
           </button>
         </div>

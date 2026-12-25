@@ -302,6 +302,16 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
 
   const isAwayHostVenue = !isHomeMatch && !isFinal;
 
+  // Always order displayed clubs/scores host-first so the left (first) team matches the active home 3D stadium.
+  const leftClub = isAwayHostVenue ? awayClub : homeClub;
+  const rightClub = isAwayHostVenue ? homeClub : awayClub;
+  const leftCode = isAwayHostVenue ? awayCode : homeCode;
+  const rightCode = isAwayHostVenue ? homeCode : awayCode;
+  const leftGoals = isAwayHostVenue ? oppGoals : userGoals;
+  const rightGoals = isAwayHostVenue ? userGoals : oppGoals;
+  const leftGoalsTestId = `${testIdPrefix}-${isAwayHostVenue ? 'opp' : 'user'}-goals`;
+  const rightGoalsTestId = `${testIdPrefix}-${isAwayHostVenue ? 'user' : 'opp'}-goals`;
+
   const awayHostClubInfo = useMemo<Partial<Club> | null>(() => {
     if (!isAwayHostVenue) return null;
     return {
@@ -766,25 +776,25 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             accentLightHex={brand.accentLightHex}
           />
 
-          {/* Home / User Club */}
+          {/* Host / Left Club (Always matches the active home 3D stadium) */}
           <div className="relative z-10 flex items-center justify-end gap-1.5 sm:gap-2.5 min-w-0">
             <div className="text-right min-w-0">
               <div className="text-[11px] sm:text-sm font-black text-white line-clamp-2 sm:truncate leading-tight">
-                {homeClub.name}
+                {leftClub.name}
               </div>
               <div
                 className="text-[9px] sm:text-[10px] font-mono tabular-nums mt-0.5"
                 style={{ color: brand.accentLightHex }}
               >
-                {homeClub.ovr} OVR
+                {leftClub.ovr} OVR
               </div>
             </div>
             <ClubLogo
-              name={homeClub.name}
-              id={homeClub.id}
-              color={homeClub.color}
-              logo={homeClub.logo}
-              fallbackLogo={homeClub.fallbackLogo}
+              name={leftClub.name}
+              id={leftClub.id}
+              color={leftClub.color}
+              logo={leftClub.logo}
+              fallbackLogo={leftClub.fallbackLogo}
               isModActive={isModActive}
               className="w-7 h-7 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-sm"
               fallbackClassName="w-7 h-7 sm:w-10 sm:h-10 text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold text-white shrink-0"
@@ -800,9 +810,9 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
                 boxShadow: `0 0 18px -4px ${brand.accentHex}55`,
               }}
             >
-              <span data-testid={`${testIdPrefix}-user-goals`}>{userGoals}</span>
+              <span data-testid={leftGoalsTestId}>{leftGoals}</span>
               <span className="text-slate-400 text-sm sm:text-base">–</span>
-              <span data-testid={`${testIdPrefix}-opp-goals`}>{oppGoals}</span>
+              <span data-testid={rightGoalsTestId}>{rightGoals}</span>
             </div>
             <div
               className="mt-1 text-[8.5px] sm:text-[9px] font-bold uppercase tracking-[0.12em] whitespace-nowrap"
@@ -811,29 +821,29 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
               {aggregateLabel
                 ? aggregateLabel
                 : isShootoutVisible
-                ? `Pens ${shootoutViewState.userScore}–${shootoutViewState.oppScore}`
+                ? `Pens ${isAwayHostVenue ? shootoutViewState.oppScore : shootoutViewState.userScore}–${isAwayHostVenue ? shootoutViewState.userScore : shootoutViewState.oppScore}`
                 : brand.tagline}
             </div>
           </div>
 
-          {/* Away / Opponent Club */}
+          {/* Visitor / Right Club */}
           <div className="relative z-10 flex items-center justify-start gap-1.5 sm:gap-2.5 min-w-0">
             <ClubLogo
-              name={awayClub.name}
-              id={awayClub.id}
-              color={awayClub.color}
-              logo={awayClub.logo}
-              fallbackLogo={awayClub.fallbackLogo}
+              name={rightClub.name}
+              id={rightClub.id}
+              color={rightClub.color}
+              logo={rightClub.logo}
+              fallbackLogo={rightClub.fallbackLogo}
               isModActive={isModActive}
               className="w-7 h-7 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-sm"
               fallbackClassName="w-7 h-7 sm:w-10 sm:h-10 text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold text-white shrink-0"
             />
             <div className="text-left min-w-0">
               <div className="text-[11px] sm:text-sm font-black text-white line-clamp-2 sm:truncate leading-tight">
-                {awayClub.name}
+                {rightClub.name}
               </div>
               <div className="text-[9px] sm:text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">
-                {awayClub.ovr} OVR
+                {rightClub.ovr} OVR
               </div>
             </div>
           </div>
@@ -856,9 +866,9 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             roofType={venue.roofType}
             floodlightType={venue.floodlightType}
             scoreboardType={venue.scoreboardType}
-            stadiumColor={venue.useClubIdentity ? venue.stadiumColor : undefined}
-            stadiumSecondaryColor={venue.useClubIdentity ? venue.stadiumSecondaryColor : undefined}
-            stadiumSeatPattern={venue.useClubIdentity ? venue.stadiumSeatPattern : undefined}
+            stadiumColor={venue.useClubIdentity || isFinal ? venue.stadiumColor : undefined}
+            stadiumSecondaryColor={venue.useClubIdentity || isFinal ? venue.stadiumSecondaryColor : undefined}
+            stadiumSeatPattern={venue.useClubIdentity ? venue.stadiumSeatPattern : isFinal ? 'classic' : undefined}
             ultrasStandingSection={venue.useClubIdentity ? venue.ultrasStandingSection : undefined}
             awaySectionAllocationPct={venue.useClubIdentity && !isFinal ? gameState.awaySectionAllocationPct : undefined}
             ultrasSectionAllocationPct={venue.useClubIdentity && !isFinal ? gameState.ultrasSectionAllocationPct : undefined}
@@ -1088,14 +1098,20 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             >
               <span>Penalty Shootout · {venue.name}</span>
               <span className="font-mono tabular-nums">
-                {homeCode} {shootoutViewState.userScore} : {shootoutViewState.oppScore} {awayCode}
+                {leftCode} {isAwayHostVenue ? shootoutViewState.oppScore : shootoutViewState.userScore} : {isAwayHostVenue ? shootoutViewState.userScore : shootoutViewState.oppScore} {rightCode}
               </span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {[
-                { code: homeCode, name: homeClub.name, kicks: shootoutViewState.userKicks },
-                { code: awayCode, name: awayClub.name, kicks: shootoutViewState.oppKicks },
-              ].map((side) => (
+              {(isAwayHostVenue
+                ? [
+                    { code: awayCode, name: awayClub.name, kicks: shootoutViewState.oppKicks },
+                    { code: homeCode, name: homeClub.name, kicks: shootoutViewState.userKicks },
+                  ]
+                : [
+                    { code: homeCode, name: homeClub.name, kicks: shootoutViewState.userKicks },
+                    { code: awayCode, name: awayClub.name, kicks: shootoutViewState.oppKicks },
+                  ]
+              ).map((side) => (
                 <div
                   key={side.code + side.name}
                   className="flex items-center justify-between gap-2 bg-black/40 border border-white/10 rounded-xl px-3 py-1.5"
@@ -1148,20 +1164,30 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             <span className="truncate">
               <span className="sm:hidden">Poss</span>
               <span className="hidden sm:inline">Possession</span>{' '}
-              <strong className="text-white">{matchTelemetry.userPossession}%</strong>–{matchTelemetry.oppPossession}%
+              <strong className="text-white">
+                {isAwayHostVenue ? matchTelemetry.oppPossession : matchTelemetry.userPossession}%
+              </strong>
+              –{isAwayHostVenue ? matchTelemetry.userPossession : matchTelemetry.oppPossession}%
             </span>
             <span aria-hidden="true" className="text-slate-500 hidden sm:inline">
               ·
             </span>
             <span className="truncate">
               xG{' '}
-              <strong style={{ color: brand.accentLightHex }}>{matchTelemetry.userXg}</strong>–{matchTelemetry.oppXg}
+              <strong style={{ color: brand.accentLightHex }}>
+                {isAwayHostVenue ? matchTelemetry.oppXg : matchTelemetry.userXg}
+              </strong>
+              –{isAwayHostVenue ? matchTelemetry.userXg : matchTelemetry.oppXg}
             </span>
             <span aria-hidden="true" className="text-slate-500 hidden sm:inline">
               ·
             </span>
             <span className="truncate">
-              Shots <strong className="text-white">{matchTelemetry.userShots}</strong>–{matchTelemetry.oppShots}
+              Shots{' '}
+              <strong className="text-white">
+                {isAwayHostVenue ? matchTelemetry.oppShots : matchTelemetry.userShots}
+              </strong>
+              –{isAwayHostVenue ? matchTelemetry.userShots : matchTelemetry.oppShots}
             </span>
           </div>
         )}

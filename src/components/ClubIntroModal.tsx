@@ -4,7 +4,7 @@ import { Club, Coach, Language, BoardVision } from '../types';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { ClubLogo } from './ClubLogo';
 import { formatMoney, getLeagueInfo, getClubHistoricContext, TACTICS } from '../data/gameConstants';
-import { generateBoardVision } from '../engine/boardVisionEngine';
+import { generateBoardVision, formatBoardObjectiveTarget } from '../engine/boardVisionEngine';
 import { t as tr } from '../data/translations';
 
 interface ClubIntroModalProps {
@@ -118,10 +118,10 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
             <p className="text-sm sm:text-base font-medium text-[#18191F] leading-relaxed">
               "{budget > 0
                 ? t(
-                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish, and we've given you ${formatMoney(budget, country)}. Do not fail us.`,
-                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten eine Platzierung unter den Top ${targetPos}, und wir haben dir ein Budget von ${formatMoney(budget, country)} bereitgestellt. Enttäusche uns nicht.`
+                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect ${targetPos === 1 ? 'a title finish' : `a Top ${targetPos} finish`}, and we've given you ${formatMoney(budget, country)}. Do not fail us.`,
+                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten ${targetPos === 1 ? 'die Meisterschaft' : `eine Platzierung unter den Top ${targetPos}`}, und wir haben dir ein Budget von ${formatMoney(budget, country)} bereitgestellt. Enttäusche uns nicht.`
                   )
-                : `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect a Top ${targetPos} finish on a strict zero-transfer-budget model. Do not fail us.`}"
+                : `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect ${targetPos === 1 ? 'a title finish' : `a Top ${targetPos} finish`} on a strict zero-transfer-budget model. Do not fail us.`}"
             </p>
           </div>
 
@@ -178,12 +178,7 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                       </span>
                     </div>
                     <span className="text-[10px] tabular-nums font-semibold text-amber-800 shrink-0 px-2.5 py-1 rounded-lg bg-amber-50 border border-amber-200 whitespace-nowrap self-start sm:self-auto">
-                      {t('Target:', 'Ziel:')} {obj.targetValue}{' '}
-                      {obj.unit
-                        ? obj.targetValue === 1 && obj.unit.endsWith('s') && !obj.unit.endsWith('ss')
-                          ? obj.unit.slice(0, -1)
-                          : obj.unit
-                        : ''}
+                      {t('Target:', 'Ziel:')} {formatBoardObjectiveTarget(obj, country)}
                     </span>
                   </div>
                 ))}

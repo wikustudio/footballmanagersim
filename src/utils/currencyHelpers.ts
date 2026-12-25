@@ -125,7 +125,7 @@ export const formatMoneyWithCountry = (
   } else if (num >= 1000) {
     str = symbol + (num / 1000).toFixed(0) + 'K';
   } else {
-    str = symbol + num.toString();
+    str = symbol + Math.round(num).toString();
   }
   return (isNeg ? '-' : '') + str;
 };

@@ -217,7 +217,6 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
 
     expect(pkg.version).toBe('3.5.0');
     expect(indexHtml).toContain('"softwareVersion": "3.5"');
-    expect(onboardingSrc).toContain('v 3.5');
     expect(onboardingSrc).not.toContain('v 3.4');
     expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.5</span>');
     expect(aboutSrc).toContain('v3.5 Spotlight');

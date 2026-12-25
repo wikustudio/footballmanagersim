@@ -85,7 +85,7 @@ import {
   getLiveSimStepDurationMs,
   isFixtureAgainstRival,
 } from '../engine/rivalryEngine';
-import { getCountryFanCulture } from '../engine/fanCultureEngine';
+import { getCountryFanCulture, getFanStrategySeasonOutlook } from '../engine/fanCultureEngine';
 import {
   describeAwayAllocationEffect,
   describeUltrasAllocationEffect,
@@ -778,6 +778,25 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
           </div>
         </div>
+        {!compact && (
+          <div className="editorial-well p-2.5 mt-3 space-y-1.5 text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#6B7280]">Credit limit</span>
+              <span className="font-extrabold text-[#18191F] tabular-nums">
+                {formatMoney(clubCreditLimit)}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[#6B7280]">Bank debt</span>
+              <span className="font-extrabold text-[#18191F] tabular-nums">
+                {state.bankLoan?.principal ? formatMoney(state.bankLoan.principal) : 'Debt-free'}
+              </span>
+            </div>
+            <p className="text-[10px] text-[#6B7280] leading-snug pt-1 border-t border-[#E6E3DC]">
+              {clubFinancialHealth.summary}
+            </p>
+          </div>
+        )}
       </div>
 
       <div className={`grid ${compact ? 'grid-cols-2' : 'grid-cols-1'} gap-2 mt-3.5`}>
@@ -1578,6 +1597,49 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       </div>
                     </div>
                   )}
+
+                  {/* Ambient Pre-Simulate Fan Strategy Cue */}
+                  {!inlineSim.active && (() => {
+                    const fanOutlook = getFanStrategySeasonOutlook({
+                      stadiumPolicy: state.stadiumPolicy,
+                      country: state.club.country,
+                      hasRivalDerby: Boolean(state.currentRival),
+                    });
+                    const riskColor =
+                      fanOutlook.riskLevel === 'elevated'
+                        ? 'text-rose-700 bg-rose-50 border-rose-200'
+                        : fanOutlook.riskLevel === 'moderate'
+                        ? 'text-amber-800 bg-amber-50 border-amber-200'
+                        : 'text-emerald-700 bg-emerald-50 border-emerald-200';
+                    const dotColor =
+                      fanOutlook.riskLevel === 'elevated'
+                        ? 'bg-rose-500'
+                        : fanOutlook.riskLevel === 'moderate'
+                        ? 'bg-amber-500'
+                        : 'bg-emerald-500';
+                    return (
+                      <button
+                        type="button"
+                        data-testid="fan-strategy-outlook-cue"
+                        title={`${fanOutlook.summary} Click to adjust in Venue.`}
+                        onClick={() => onSelectTab?.('infrastructure')}
+                        className="w-full shrink-0 rounded-xl border border-[#E6E3DC] bg-[#FAF9F6] hover:bg-white hover:border-[#18191F]/25 px-3 py-1.5 flex items-center justify-between gap-2 text-left transition cursor-pointer"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} />
+                          <span className="text-[11px] font-bold text-[#18191F] truncate">
+                            {fanOutlook.strategyLabel}
+                          </span>
+                          <span className="hidden sm:inline text-[11px] text-[#6B7280] truncate">
+                            · {fanOutlook.attendanceCue}
+                          </span>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold tabular-nums shrink-0 whitespace-nowrap ${riskColor}`}>
+                          {fanOutlook.riskLabel}
+                        </span>
+                      </button>
+                    );
+                  })()}
                 </>
               );
             })()}
@@ -1694,11 +1756,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 onClick={onOpenJobMarket}
                 className="editorial-well p-3 text-left hover:border-[#18191F] transition cursor-pointer"
               >
-                <div className="text-[10px] font-semibold text-[#6B7280]">Reputation</div>
+                <div className="text-[10px] font-semibold text-[#6B7280]">Director Rep</div>
                 <div className="text-xl font-black text-[#18191F] tabular-nums leading-tight mt-0.5">
                   {state.reputation ?? 50}
                 </div>
-                <div className="text-[10px] font-medium text-[#6B7280] mt-0.5">Out of 100</div>
+                <div className="text-[10px] font-medium text-[#6B7280] mt-0.5">Executive / 100</div>
               </button>
               <button
                 type="button"
@@ -2310,6 +2372,20 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   </div>
                 </div>
               </div>
+              <div className="editorial-well p-2.5 mt-2 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Avg. attendance</span>
+                  <span className="font-extrabold text-[#18191F] tabular-nums">
+                    {formatNum(avgAtt)} / {formatNum(maxAtt)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Stadium fill</span>
+                  <span className="font-extrabold text-emerald-700 tabular-nums">
+                    {Math.min(100, Math.round((avgAtt / maxAtt) * 100))}%
+                  </span>
+                </div>
+              </div>
             </div>
             <div className="grid grid-cols-3 gap-1.5 mt-3.5">
               <button
@@ -2693,28 +2769,30 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 mb-3">
-                      <div className="editorial-well p-2 min-w-0">
-                        <div className="text-[10px] text-[#6B7280] truncate">Synergy</div>
-                        <div
-                          className={`text-xs font-extrabold mt-0.5 truncate ${
-                            coach && synergyActive ? 'text-emerald-700' : 'text-[#18191F]'
-                          }`}
-                        >
-                          {coach ? (synergyActive ? 'Aligned' : 'Standard') : 'None'}
+                    <div className="space-y-1.5 mb-3">
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <div className="editorial-well p-2 min-w-0">
+                          <div className="text-[10px] text-[#6B7280] truncate">Synergy</div>
+                          <div
+                            className={`text-xs font-extrabold mt-0.5 truncate ${
+                              coach && synergyActive ? 'text-emerald-700' : 'text-[#18191F]'
+                            }`}
+                          >
+                            {coach ? (synergyActive ? 'Aligned' : 'Standard') : 'None'}
+                          </div>
+                        </div>
+                        <div className="editorial-well p-2 min-w-0">
+                          <div className="text-[10px] text-[#6B7280] truncate">Salary</div>
+                          <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
+                            {coach ? `${formatMoney(coach.cost)}/y` : '—'}
+                          </div>
                         </div>
                       </div>
-                      <div className="editorial-well p-2 min-w-0 sm:order-3">
-                        <div className="text-[10px] text-[#6B7280] truncate">Salary</div>
-                        <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
-                          {coach ? `${formatMoney(coach.cost)}/y` : '—'}
-                        </div>
-                      </div>
-                      <div className="editorial-well p-2 min-w-0 col-span-2 sm:col-span-1 sm:order-2">
-                        <div className="text-[10px] text-[#6B7280] truncate">Specialty</div>
-                        <div className="text-[11px] font-extrabold text-[#18191F] mt-0.5 truncate" title={coach?.strength || 'General'}>
+                      <div className="editorial-well px-2.5 py-2 flex items-center justify-between gap-2 min-w-0">
+                        <span className="text-[10px] text-[#6B7280] shrink-0">Specialty</span>
+                        <span className="text-[11px] font-extrabold text-[#18191F] truncate" title={coach?.strength || 'General'}>
                           {coach?.strength || 'General'}
-                        </div>
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -2769,6 +2847,23 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     {formatMoney(actionCosts.youth)}
                   </div>
                 </div>
+              </div>
+              <div className="editorial-well p-2.5 mt-2 space-y-1 text-[11px]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[#6B7280]">Medical Center</span>
+                  <span className="font-extrabold text-[#18191F] tabular-nums">
+                    Lvl {state.club.medicalLevel || 1}/5
+                  </span>
+                </div>
+                <p className="text-[10px] text-[#6B7280] leading-snug pt-1 border-t border-[#E6E3DC]">
+                  {(state.club.academyLevel || 1) >= 5
+                    ? 'Elite pipeline: 25% sell-on dividend & top Golden Boy rolls.'
+                    : (state.club.academyLevel || 1) >= 4
+                    ? 'Golden Boy wonderkid rolls unlocked at Lvl 4.'
+                    : (state.club.academyLevel || 1) >= 3
+                    ? '+1 OVR graduation boost unlocked at Lvl 3.'
+                    : 'Upgrade to Lvl 3 for +1 OVR graduation boosts.'}
+                </p>
               </div>
             </div>
             <button
@@ -3742,6 +3837,12 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               <div className="text-xs font-extrabold text-[#18191F] mt-1 truncate">
                 {state.boardVision?.title || 'League Consolidation & Growth'}
               </div>
+              <div className="flex items-center justify-between text-[10px] text-[#6B7280] mt-2 pt-1.5 border-t border-[#E6E3DC]">
+                <span>Seasons completed</span>
+                <span className="font-bold text-[#18191F] tabular-nums">
+                  {(state.history || []).length}
+                </span>
+              </div>
             </div>
           </div>
 
@@ -3973,17 +4074,22 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
             <div className="grid grid-cols-2 gap-2 mt-3">
               <div className="editorial-well p-2.5">
-                <div className="text-[10px] text-[#6B7280]">Coach heat</div>
+                <div className="text-[10px] text-[#6B7280]">Board patience</div>
                 <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
-                  {state.mediaPressure ?? 15}/100
+                  {Math.min(100, Math.max(0, state.clubImpactScore ?? 50))}%
                 </div>
               </div>
               <div className="editorial-well p-2.5">
                 <div className="text-[10px] text-[#6B7280]">Narrative</div>
                 <div className="text-xs font-extrabold text-[#18191F] truncate mt-0.5">
-                  {(state.mediaPressure ?? 15) >= 60 ? 'Under Fire' : 'Stable'}
+                  {(state.mediaPressure ?? 15) >= 60 ? 'Under Fire' : (state.mediaPressure ?? 15) >= 35 ? 'Watchful' : 'Stable'}
                 </div>
               </div>
+            </div>
+            <div className="editorial-well p-2.5 mt-2 text-[10px] text-[#6B7280] leading-snug">
+              {(state.mediaPressure ?? 15) >= 65
+                ? 'High scrutiny amplifies every setback. Strong results or PR campaigns cool the press.'
+                : 'Low scrutiny keeps dressing-room focus sharp and limits boardroom interference.'}
             </div>
           </div>
           <button

@@ -747,6 +747,7 @@ export interface PendingSeasonState {
     lockedFirstHalfAnchorPts?: number;
     lockedFirstHalfAnchorGd?: number;
     titleDramaRoll?: number;
+    leagueAvgOvr?: number;
   };
 }
 
@@ -784,7 +785,7 @@ export interface UniverseMovement {
   toTier: number;
   fromLeagueName: string;
   toLeagueName: string;
-  type: 'promotion' | 'relegation' | 'insolvency_drop' | 'cup_champion' | 'title_won' | 'transfer_saga' | 'cinderella_surge' | 'relegation_avoided' | 'continental_qual';
+  type: 'promotion' | 'relegation' | 'insolvency_drop' | 'cup_champion' | 'title_won' | 'transfer_saga' | 'cinderella_surge' | 'relegation_avoided' | 'continental_qual' | 'coach_carousel' | 'legacy_milestone';
   pos?: number;
   reason?: string;
   isUserClub?: boolean;

@@ -1577,41 +1577,58 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               {/* Matchup Card */}
               <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
                 <div className="grid grid-cols-7 items-center">
-                  <div className="col-span-3 flex flex-col items-center text-center">
-                    <ClubLogo
-                      name={userClub.name}
-                      id={userClub.id}
-                      color={userClub.color}
-                      logo={userClub.logo}
-                      fallbackLogo={userClub.fallbackLogo}
-                      isModActive={isModActive}
-                      className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
-                      fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                    />
-                    <div className="text-lg sm:text-2xl font-extrabold text-emerald-700 tabular-nums leading-none">{playerOvr} <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700/75">OVR</span></div>
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{userClub.name}</div>
-                  </div>
+                  {(() => {
+                    const isAwayLeg1 = isTwoLegged && currentLeg === 1;
+                    const first = isAwayLeg1
+                      ? { club: oppClub, ovr: localOpponentOvr, isUser: false }
+                      : { club: userClub, ovr: playerOvr, isUser: true };
+                    const second = isAwayLeg1
+                      ? { club: userClub, ovr: playerOvr, isUser: true }
+                      : { club: oppClub, ovr: localOpponentOvr, isUser: false };
+                    return (
+                      <>
+                        <div className="col-span-3 flex flex-col items-center text-center">
+                          <ClubLogo
+                            name={first.club.name}
+                            id={first.club.id}
+                            color={first.club.color}
+                            logo={first.club.logo}
+                            fallbackLogo={first.club.fallbackLogo}
+                            isModActive={isModActive}
+                            className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
+                            fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
+                          />
+                          <div className={`text-lg sm:text-2xl font-extrabold tabular-nums leading-none ${first.isUser ? 'text-emerald-700' : 'text-[#4B5563]'}`}>
+                            {first.ovr} <span className={`text-[11px] font-bold uppercase tracking-wider ${first.isUser ? 'text-emerald-700/75' : 'text-[#6B7280]'}`}>OVR</span>
+                          </div>
+                          <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{first.club.name}</div>
+                        </div>
 
-                  <div className="col-span-1 flex flex-col items-center justify-center">
-                    <span className="text-[11px] font-black text-[#6B7280] uppercase tracking-widest bg-white border border-[#E6E3DC] rounded-lg px-2 py-1">
-                      VS
-                    </span>
-                  </div>
+                        <div className="col-span-1 flex flex-col items-center justify-center">
+                          <span className="text-[11px] font-black text-[#6B7280] uppercase tracking-widest bg-white border border-[#E6E3DC] rounded-lg px-2 py-1">
+                            VS
+                          </span>
+                        </div>
 
-                  <div className="col-span-3 flex flex-col items-center text-center">
-                    <ClubLogo
-                      name={oppClub.name}
-                      id={oppClub.id}
-                      color={oppClub.color}
-                      logo={oppClub.logo}
-                      fallbackLogo={oppClub.fallbackLogo}
-                      isModActive={isModActive}
-                      className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
-                      fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                    />
-                    <div className="text-lg sm:text-2xl font-extrabold text-[#4B5563] tabular-nums leading-none">{localOpponentOvr} <span className="text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">OVR</span></div>
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{oppClub.name}</div>
-                  </div>
+                        <div className="col-span-3 flex flex-col items-center text-center">
+                          <ClubLogo
+                            name={second.club.name}
+                            id={second.club.id}
+                            color={second.club.color}
+                            logo={second.club.logo}
+                            fallbackLogo={second.club.fallbackLogo}
+                            isModActive={isModActive}
+                            className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
+                            fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
+                          />
+                          <div className={`text-lg sm:text-2xl font-extrabold tabular-nums leading-none ${second.isUser ? 'text-emerald-700' : 'text-[#4B5563]'}`}>
+                            {second.ovr} <span className={`text-[11px] font-bold uppercase tracking-wider ${second.isUser ? 'text-emerald-700/75' : 'text-[#6B7280]'}`}>OVR</span>
+                          </div>
+                          <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{second.club.name}</div>
+                        </div>
+                      </>
+                    );
+                  })()}
                 </div>
 
                 {/* Pre-Match Table Context & Stakes Banner inside Matchup Card */}
@@ -2205,7 +2222,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               >
                 <div className="text-[9px] text-white/60 uppercase tracking-wider font-semibold">Leg 1 Score</div>
                 <div className="text-sm sm:text-base font-black text-amber-300 font-mono tabular-nums">
-                  {(leg1Result?.score || '0-0').replace('-', ' – ')}
+                  {leg1Result.opp} – {leg1Result.me}
                 </div>
               </div>
             </div>
@@ -2214,34 +2231,9 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
             <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6 custom-scrollbar relative z-10 flex flex-col items-center justify-start text-center space-y-4">
               <div className="w-full max-w-md my-auto shrink-0 bg-[#F6F5F1] border border-[#E6E3DC] rounded-3xl p-5 sm:p-6 shadow-sm">
                 <div className="text-[10px] font-bold uppercase tracking-widest text-[#6B7280] mb-4">
-                  First Leg Result · Away
+                  First Leg Result · Away at {oppClub.name}
                 </div>
                 <div className="grid grid-cols-7 items-center mb-5">
-                  <div className="col-span-3 flex flex-col items-center text-center">
-                    <ClubLogo
-                      name={userClub.name}
-                      id={userClub.id}
-                      color={userClub.color}
-                      logo={userClub.logo}
-                      fallbackLogo={userClub.fallbackLogo}
-                      isModActive={isModActive}
-                      className="w-14 h-14 object-contain mb-2 drop-shadow-sm"
-                    />
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[120px] py-0.5 leading-normal">{userClub.name}</div>
-                  </div>
-
-                  <div className="col-span-1 flex flex-col items-center justify-center">
-                    <div
-                      className="text-2xl sm:text-3xl font-black text-amber-300 font-mono tabular-nums px-3 py-1.5 rounded-2xl border whitespace-nowrap"
-                      style={{
-                        backgroundColor: ddBrand.topBarBgHex,
-                        borderColor: ddBrand.borderHex,
-                      }}
-                    >
-                      {leg1Result.me} – {leg1Result.opp}
-                    </div>
-                  </div>
-
                   <div className="col-span-3 flex flex-col items-center text-center">
                     <ClubLogo
                       name={oppClub.name}
@@ -2253,6 +2245,31 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       className="w-14 h-14 object-contain mb-2 drop-shadow-sm"
                     />
                     <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[120px] py-0.5 leading-normal">{oppClub.name}</div>
+                  </div>
+
+                  <div className="col-span-1 flex flex-col items-center justify-center">
+                    <div
+                      className="text-2xl sm:text-3xl font-black text-amber-300 font-mono tabular-nums px-3 py-1.5 rounded-2xl border whitespace-nowrap"
+                      style={{
+                        backgroundColor: ddBrand.topBarBgHex,
+                        borderColor: ddBrand.borderHex,
+                      }}
+                    >
+                      {leg1Result.opp} – {leg1Result.me}
+                    </div>
+                  </div>
+
+                  <div className="col-span-3 flex flex-col items-center text-center">
+                    <ClubLogo
+                      name={userClub.name}
+                      id={userClub.id}
+                      color={userClub.color}
+                      logo={userClub.logo}
+                      fallbackLogo={userClub.fallbackLogo}
+                      isModActive={isModActive}
+                      className="w-14 h-14 object-contain mb-2 drop-shadow-sm"
+                    />
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[120px] py-0.5 leading-normal">{userClub.name}</div>
                   </div>
                 </div>
 

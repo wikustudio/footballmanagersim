@@ -141,6 +141,27 @@ describe('clubLiveArenaHelpers', () => {
     expect(olympiastadion.stadiumStyle).toBe('olympic_track');
     expect(olympiastadion.timeOfDay).toBe('night');
     expect(olympiastadion.atmosphereTag).toBe('Cup Final Cauldron');
+    expect(olympiastadion.stadiumColor).toBe('#1D4ED8');
+    expect(olympiastadion.stadiumSecondaryColor).toBe('#334155');
+    expect(olympiastadion.stadiumSeatPattern).toBe('classic');
+    expect(wembley.stadiumColor).toBe('#B91C1C');
+    expect(wembley.stadiumSecondaryColor).toBe('#7F1D1D');
+    expect(wembley.stadiumSeatPattern).toBe('classic');
+
+    const unknownFinal = resolveClubMatchVenueConfig({
+      club: makeClub({ tier: 1, stadium: 30000 }),
+      gameState: makeGameState(),
+      opponentName: 'Rival FC',
+      isHomeMatch: false,
+      isFinal: true,
+      competitionId: 'cup',
+      stadiumOverride: { name: 'Neutral Civic Bowl', capacity: 60000 },
+    });
+    expect(unknownFinal.stadiumColor).toBe('#475569');
+    expect(unknownFinal.stadiumSecondaryColor).toBe('#334155');
+
+    const cupSrc = fs.readFileSync(path.resolve('src/components/CupRunModal.tsx'), 'utf8');
+    expect(cupSrc).toContain("activeSponsorName={round === 'final' ? undefined : recentSponsorName}");
   });
 
   it('renders regional lower-tier away ties as daytime community grounds', () => {
@@ -479,8 +500,9 @@ describe('clubLiveArenaHelpers', () => {
     const arenaSrc = fs.readFileSync(path.resolve('src/components/ClubLiveMatchArena.tsx'), 'utf8');
     expect(cupSrc).toContain("isHomeMatch={round !== 'final'}");
     expect(cupSrc).toContain("stadiumOverride={round === 'final' ? stadium : null}");
-    expect(arenaSrc).toContain('stadiumColor={venue.useClubIdentity ? venue.stadiumColor : undefined}');
-    expect(arenaSrc).toContain('stadiumSecondaryColor={venue.useClubIdentity ? venue.stadiumSecondaryColor : undefined}');
+    expect(arenaSrc).toContain('stadiumColor={venue.useClubIdentity || isFinal ? venue.stadiumColor : undefined}');
+    expect(arenaSrc).toContain('stadiumSecondaryColor={venue.useClubIdentity || isFinal ? venue.stadiumSecondaryColor : undefined}');
+    expect(arenaSrc).toContain("stadiumSeatPattern={venue.useClubIdentity ? venue.stadiumSeatPattern : isFinal ? 'classic' : undefined}");
   });
 
   it('resolves Away Playoff Leg 1 to the real host opponent ground with auto iconic hardware and flips pitch identity cleanly', () => {
@@ -649,6 +671,34 @@ describe('clubLiveArenaHelpers', () => {
     expect(webglSrc).toContain("'data-crowd-split'");
     expect(builderSrc).toContain('isNeutralClubFinal');
     expect(ddSrc).toContain('isSingleLegPlayoffFinal');
+  });
+
+  it('orders away two-legged playoff scoreboards host-first to match the active home 3D stadium and fixes onboarding/copy regressions', () => {
+    const arenaSrc = fs.readFileSync(path.resolve('src/components/ClubLiveMatchArena.tsx'), 'utf8');
+    expect(arenaSrc).toContain('const leftClub = isAwayHostVenue ? awayClub : homeClub;');
+    expect(arenaSrc).toContain('const rightClub = isAwayHostVenue ? homeClub : awayClub;');
+    expect(arenaSrc).toContain('const leftGoals = isAwayHostVenue ? oppGoals : userGoals;');
+    expect(arenaSrc).toContain('const rightGoals = isAwayHostVenue ? userGoals : oppGoals;');
+
+    const ddSrc = fs.readFileSync(path.resolve('src/components/DecisionDayModal.tsx'), 'utf8');
+    expect(ddSrc).toContain('const isAwayLeg1 = isTwoLegged && currentLeg === 1;');
+    expect(ddSrc).toContain('First Leg Result · Away at {oppClub.name}');
+    expect(ddSrc).toContain('{leg1Result.opp} – {leg1Result.me}');
+
+    const onboardingSrc = fs.readFileSync(path.resolve('src/components/Onboarding.tsx'), 'utf8');
+    expect(onboardingSrc).toContain('A rising star in the coaching world.');
+    expect(onboardingSrc).not.toContain('A rising star in the sporting director world.');
+    expect(onboardingSrc).toContain("useState<string>('Tiki-Taka')");
+
+    const coachSrc = fs.readFileSync(path.resolve('src/engine/coachEngine.ts'), 'utf8');
+    expect(coachSrc).not.toContain("name: 'Desperate Interim'");
+
+    const workspaceSrc = fs.readFileSync(path.resolve('src/components/WorkspaceTabs.tsx'), 'utf8');
+    expect(workspaceSrc).toContain('>Director Rep</div>');
+    expect(workspaceSrc).toContain('>Executive / 100</div>');
+
+    const rivalrySrc = fs.readFileSync(path.resolve('src/engine/rivalryEngine.ts'), 'utf8');
+    expect(rivalrySrc).toContain("'rhine düsseldorf 95'");
   });
 });
 

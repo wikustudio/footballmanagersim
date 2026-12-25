@@ -677,12 +677,15 @@ export function computeStadiumDimensions3D(
 
   const hasRunningTrack = arch.hasRunningTrack;
   const isSmallScale = arch.isAmateurGround || arch.isSemiProGround;
-  const isSmallOvalVenue =
-    isSmallScale &&
+  const isOvalStyle =
     (arch.style === 'olympic_track' || arch.style === 'continental_bowl') &&
     !isBomboneraLayout;
+  // Below 7,000 seats, oval venues stay open-arc with the green grass hill;
+  // at 7,000+ seats, oval venues wrap continuously 360° all the way around.
+  const isSmallOvalVenue = arch.clampedCapacity < 7000 && isOvalStyle;
+  const isFullSmallOval = isSmallScale && !isSmallOvalVenue && isOvalStyle;
   const isOvalTrackBowl =
-    (hasRunningTrack && !isBomboneraLayout) || isSmallOvalVenue;
+    (hasRunningTrack && !isBomboneraLayout) || isSmallOvalVenue || isFullSmallOval;
 
   // Compact small-scale oval radii vs full-scale 400m Olympic oval radii
   const ovalInnerRx = isSmallOvalVenue
@@ -693,7 +696,9 @@ export function computeStadiumDimensions3D(
       : arch.isAmateurGround
       ? 20.6
       : 21.0
-    : 26.2;
+    : hasRunningTrack
+    ? 26.2
+    : 21.8;
   const ovalInnerRz = isSmallOvalVenue
     ? hasRunningTrack
       ? arch.isAmateurGround
@@ -702,7 +707,9 @@ export function computeStadiumDimensions3D(
       : arch.isAmateurGround
       ? 13.4
       : 13.6
-    : 15.2;
+    : hasRunningTrack
+    ? 15.2
+    : 13.9;
 
   const gapX = isOvalTrackBowl ? ovalInnerRx - pitchHalfX : hasRunningTrack ? 4.4 : arch.isAmateurGround ? 2.4 : 2.1;
   const gapZ = isOvalTrackBowl ? ovalInnerRz - pitchHalfZ : hasRunningTrack ? 3.4 : arch.isAmateurGround ? 2.1 : 1.8;
@@ -2109,6 +2116,105 @@ export function resolveLive3DGoalSide(params: {
   if (oGoals > uGoals) return 'away';
   if (oGoals > 0 && oGoals === uGoals && ((params.subTick ?? 0) % 2 === 1)) return 'away';
   return 'home';
+}
+
+export interface ScorePillAppearance {
+  tone: 'user_goal' | 'opp_goal' | 'leading' | 'trailing' | 'derby' | 'neutral';
+  pillClassName: string;
+  statusTextClassName: string;
+  dotClassName: string;
+  goalLabel: string;
+}
+
+/**
+ * Resolves the scoreboard pill color and status label from the player's perspective
+ * (accounting for away-host perspective flips) so opponent goals / trailing scores
+ * never flash green and user goals / leads never flash red.
+ */
+export function resolveScorePillTone(params: {
+  matchPhase: string;
+  isLive: boolean;
+  isDerby: boolean;
+  userGoals: number;
+  oppGoals: number;
+  userSideOnPitch?: 'home' | 'away';
+  goalSide?: GoalCelebrationSide;
+  result?: 'W' | 'D' | 'L';
+}): ScorePillAppearance {
+  const isFlipped = params.userSideOnPitch === 'away';
+  const viewerGoals = isFlipped ? params.oppGoals : params.userGoals;
+  const rivalGoals = isFlipped ? params.userGoals : params.oppGoals;
+  const viewerIsWinning = params.result ? params.result === 'W' : viewerGoals > rivalGoals;
+  const viewerIsLosing = params.result ? params.result === 'L' : viewerGoals < rivalGoals;
+
+  if (params.matchPhase === 'goal') {
+    const scoredSide = params.goalSide;
+    const isUserGoal =
+      scoredSide === 'home'
+        ? !isFlipped
+        : scoredSide === 'away'
+        ? isFlipped
+        : viewerIsWinning
+        ? true
+        : viewerIsLosing
+        ? false
+        : viewerGoals > 0;
+
+    if (isUserGoal) {
+      return {
+        tone: 'user_goal',
+        pillClassName: 'bg-emerald-600 text-white',
+        statusTextClassName: 'text-emerald-700',
+        dotClassName: 'bg-emerald-500 animate-pulse',
+        goalLabel: 'Goal',
+      };
+    }
+    return {
+      tone: 'opp_goal',
+      pillClassName: 'bg-rose-600 text-white',
+      statusTextClassName: 'text-rose-700',
+      dotClassName: 'bg-rose-500 animate-pulse',
+      goalLabel: 'Conceded',
+    };
+  }
+
+  if (params.isLive) {
+    if (viewerIsWinning) {
+      return {
+        tone: 'leading',
+        pillClassName: 'bg-emerald-50 text-emerald-800 border border-emerald-200',
+        statusTextClassName: params.isDerby ? 'text-amber-700' : 'text-emerald-700',
+        dotClassName: 'bg-emerald-500 animate-pulse',
+        goalLabel: 'Goal',
+      };
+    }
+    if (viewerIsLosing) {
+      return {
+        tone: 'trailing',
+        pillClassName: 'bg-rose-50 text-rose-800 border border-rose-200',
+        statusTextClassName: params.isDerby ? 'text-amber-700' : 'text-rose-700',
+        dotClassName: 'bg-rose-500 animate-pulse',
+        goalLabel: 'Conceded',
+      };
+    }
+    if (params.isDerby) {
+      return {
+        tone: 'derby',
+        pillClassName: 'bg-amber-500 text-white',
+        statusTextClassName: 'text-amber-700',
+        dotClassName: 'bg-amber-500 animate-pulse',
+        goalLabel: 'Goal',
+      };
+    }
+  }
+
+  return {
+    tone: 'neutral',
+    pillClassName: 'bg-[#F3F1EC] text-[#18191F]',
+    statusTextClassName: params.isLive ? 'text-emerald-700' : 'text-[#4B5563]',
+    dotClassName: 'bg-emerald-500 animate-pulse',
+    goalLabel: 'Goal',
+  };
 }
 
 /**

@@ -39,10 +39,10 @@ const getHeatColor = (
 
 const TACTIC_SHORT_LABELS: Record<string, string> = {
   'Total Football': 'Total',
-  Gegenpressing: 'Gegenpress',
-  'Tiki-Taka': 'Tiki-Taka',
+  Gegenpressing: 'Press',
+  'Tiki-Taka': 'Tiki',
   'Direct Counter': 'Counter',
-  Defensive: 'Low Block',
+  Defensive: 'Low',
 };
 
 export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(({
@@ -82,8 +82,8 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
               · {isDefensiveRelaxed ? 'Low block' : 'Active model'}
             </span>
           </div>
-          <p className="text-[11px] font-medium text-[#6B7280] truncate">
-            {outcome.displayName} · {outcome.styleTag}
+          <p className="text-[11px] font-medium text-[#6B7280] truncate" title={`${outcome.displayName} · ${outcome.styleTag}`}>
+            {outcome.styleTag}
           </p>
         </div>
 
@@ -102,9 +102,9 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
         )}
       </div>
 
-      {/* 5-Philosophy Status Strip — Only Active Philosophy Highlighted, Inactive Philosophies Grayed Out */}
+      {/* 5-Philosophy Status Strip — Balanced single row, active highlighted */}
       <div
-        className="flex flex-wrap items-center gap-1 mb-2.5 shrink-0"
+        className="grid grid-cols-5 gap-1 mb-2.5 shrink-0"
         data-testid="tactical-outcome-selector"
       >
         {TACTICAL_SYSTEMS.map((sys) => {
@@ -123,7 +123,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
                   ? `Active Philosophy: ${sys.key}`
                   : `${sys.key} locked on summary — open Philosophy to adapt tactical system`
               }
-              className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold transition ${
+              className={`min-w-0 px-1 py-1 rounded-lg text-[9.5px] font-extrabold text-center truncate transition ${
                 active
                   ? 'bg-[#18191F] text-white shadow-xs cursor-pointer'
                   : 'bg-[#F5F3EE] text-[#8A8881] border border-[#E6E3DC] opacity-75 cursor-not-allowed'

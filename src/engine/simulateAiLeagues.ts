@@ -7,18 +7,65 @@ import { isClosedTopFlight } from './macroRealismEngine';
 export { getMinAllowedTierForReserve };
 
 const topHeavyweightNames = new Set([
-  'Munich Red', 'Leverkusen Red-Black', 'Dortmund Yellow', 'Leipzig Rasen',
-  'Man Blue', 'Merseyside Red', 'North London Red', 'Madrid FC',
-  'Catalonia FC', 'Atlético M.', 'FC Bavaria', 'Borussia West',
-  'Manchester Blue', 'London Blue', 'Manchester United', 'PSG', 
-  'Piemonte Calcio', 'Milan Blue', 'AC Milan', 'Paris Blue-Red',
-  'Turin Black-White', 'Milan Red-Black', 'Milan Blue-Black', 'Naples Blue',
-  'Bavaria München', 'Prussia Dortmund', 'Rasen Leipzig', 'SV Leverkusen 04', 'VfL Stuttgart',
-  'FC Bayern München', 'Bayer 04 Leverkusen', 'Borussia Dortmund', 'RB Leipzig', 'VfB Stuttgart', 'Eintracht Frankfurt',
-  'Manchester City', 'Arsenal', 'Liverpool', 'Chelsea', 'Tottenham Hotspur',
-  'Real Madrid', 'FC Barcelona', 'Atlético Madrid', 'Paris Saint-Germain',
-  'Inter Milan', 'Juventus', 'Galatasaray', 'Fenerbahçe', 'Beşiktaş', 'Trabzonspor',
+  // Germany (vanilla, real-name mod, legacy)
+  'Bavaria München', 'FC Bayern München', 'Munich Red', 'FC Bavaria',
+  'Prussia Dortmund', 'Borussia Dortmund', 'Dortmund Yellow', 'Borussia West',
+  'SV Leverkusen 04', 'Bayer 04 Leverkusen', 'Leverkusen Red-Black',
+  'FC Rasen Leipzig', 'Rasen Leipzig', 'Leipzig Rasen', 'RB Leipzig',
+  'VfL Stuttgart', 'VfB Stuttgart', 'Concordia Frankfurt', 'Eintracht Frankfurt',
+  // England (vanilla, real-name mod, legacy)
+  'Manchester Blue', 'Manchester City', 'Man Blue',
+  'Liverpool Red', 'Liverpool FC', 'Liverpool', 'Merseyside Red',
+  'North London Red', 'Arsenal FC', 'Arsenal',
+  'West London Blue', 'Chelsea FC', 'Chelsea', 'London Blue',
+  'Manchester Red', 'Manchester United',
+  'North London White', 'Tottenham Hotspur',
+  // Spain (vanilla, real-name mod, legacy)
+  'Madrid Blanco', 'Real Madrid CF', 'Real Madrid', 'Madrid FC',
+  'Barcelona', 'FC Barcelona', 'Catalonia FC',
+  'Madrid Rojo y Blanco', 'Atlético de Madrid', 'Atlético Madrid', 'Atlético M.',
+  // France (vanilla, real-name mod, legacy)
+  'Paris', 'Paris Saint-Germain', 'PSG', 'Paris Blue-Red',
+  'Marseille', 'Olympique de Marseille', 'Monaco', 'AS Monaco FC',
+  // Italy (vanilla, real-name mod, legacy)
+  'Milano Nerazzurro', 'Inter Milan', 'Milan Blue', 'Milan Blue-Black',
+  'Torino Bianconero', 'Juventus FC', 'Juventus', 'Piemonte Calcio', 'Turin Black-White',
+  'Milano Rossonero', 'AC Milan', 'Milan Red-Black',
+  'Napoli Azzurro', 'SSC Napoli', 'Naples Blue',
+  // Portugal (vanilla, real-name mod)
+  'Lisboa Vermelho', 'S.L. Benfica', 'Lisboa Verde', 'Sporting CP', 'Porto Azul', 'FC Porto',
+  // Netherlands (real-name mod & vanilla)
+  'PSV Eindhoven', 'Amsterdam Red-White', 'Ajax', 'Rotterdam Red-White', 'Feyenoord',
+  // Turkey (vanilla, real-name mod)
+  'Galatasaray', 'Fenerbahçe', 'Beşiktaş', 'Trabzonspor',
   'Galata SK', 'Kadıköy FK', 'Boğaziçi Beşiktaş', 'Karadeniz Trabzon'
+]);
+
+// Global mega-clubs exempt from the random 1.5% Tier-1 insolvency wipeout to Tier 4/5.
+// Mid/upper Tier 1 clubs (including historic domestic giants) remain eligible for rare fallen-giant drama.
+const globalSuperclubNames = new Set([
+  // Germany
+  'Bavaria München', 'FC Bayern München', 'Munich Red', 'FC Bavaria',
+  'Prussia Dortmund', 'Borussia Dortmund', 'Dortmund Yellow', 'Borussia West',
+  // England
+  'Manchester Blue', 'Manchester City', 'Man Blue',
+  'Liverpool Red', 'Liverpool FC', 'Liverpool', 'Merseyside Red',
+  'North London Red', 'Arsenal FC', 'Arsenal',
+  'West London Blue', 'Chelsea FC', 'Chelsea', 'London Blue',
+  'Manchester Red', 'Manchester United',
+  'North London White', 'Tottenham Hotspur',
+  // Spain
+  'Madrid Blanco', 'Real Madrid CF', 'Real Madrid', 'Madrid FC',
+  'Barcelona', 'FC Barcelona', 'Catalonia FC',
+  'Madrid Rojo y Blanco', 'Atlético de Madrid', 'Atlético Madrid', 'Atlético M.',
+  // France
+  'Paris', 'Paris Saint-Germain', 'PSG', 'Paris Blue-Red',
+  // Italy
+  'Milano Nerazzurro', 'Inter Milan', 'Milan Blue', 'Milan Blue-Black',
+  'Torino Bianconero', 'Juventus FC', 'Juventus', 'Piemonte Calcio', 'Turin Black-White',
+  'Milano Rossonero', 'AC Milan', 'Milan Red-Black',
+  // Portugal
+  'Lisboa Vermelho', 'S.L. Benfica', 'Lisboa Verde', 'Sporting CP', 'Porto Azul', 'FC Porto'
 ]);
 
 const rand = (min: number, max: number) => Math.floor(Math.random() * (max - min + 1)) + min;
@@ -316,32 +363,64 @@ function* simulateAiLeaguesGen(
     return { floor: 1, cap: 1, upgradeProb: 0 };
   };
 
+  // Precompute current division averages per (country, tier) so clubs experience gentle elastic pull
+  // relative to their active tier without freezing individual rises or falls.
+  const tierSumCount = new Map<string, { sum: number; count: number }>();
+  for (const club of currentClubs) {
+    const key = `${club.country || 'GER'}:${club.tier}`;
+    const entry = tierSumCount.get(key) || { sum: 0, count: 0 };
+    entry.sum += club.baseOvr || 65;
+    entry.count += 1;
+    tierSumCount.set(key, entry);
+  }
+  const getCurrentTierAvg = (country: string | undefined, tier: number, fallback: number) => {
+    const entry = tierSumCount.get(`${country || 'GER'}:${tier}`);
+    return entry && entry.count >= 4 ? entry.sum / entry.count : fallback;
+  };
+
   const updated = currentClubs.map((c) => {
     if (c.id === userClubId) return { ...c };
-    
-    const isGiant = c.baseOvr >= 78 || topHeavyweightNames.has(c.name);
+
+    const isReserve = Boolean(c.isReserve || isReserveTeamLocal(c.name));
+    const isHistoricHeavyweight = !isReserve && topHeavyweightNames.has(c.name) && !c.isInsolventGiant;
+    const isProtectedTier1Giant = isHistoricHeavyweight && c.tier === 1;
+    const isGiant = !isReserve && (c.baseOvr >= 82 || isHistoricHeavyweight);
+    const tierAvg = getCurrentTierAvg(c.country, c.tier, c.baseOvr || 65);
+    const diffFromTierAvg = (c.baseOvr || 65) - tierAvg;
     let newOvr = c.baseOvr;
 
-    if (isGiant && !c.isInsolventGiant) {
-      // Generational squad cycles: 93+ OVR clubs experience gentle rebuild regression so one club doesn't sit at 96+ forever,
-      // while 78-90 OVR challengers have an occasional recruitment breakthrough cycle (+1 to +3).
+    if (isProtectedTier1Giant) {
+      // Generational squad cycles for solvent Tier 1 historic heavyweights:
+      // dynasties peak and cycle down from 92+, rebuild back up from <=82, and swing both ways in between.
       let ovrShift = rand(-1, 1);
-      if (c.baseOvr >= 93) {
+      if (c.baseOvr >= 92) {
         ovrShift = Math.random() < 0.58 ? rand(-2, 0) : rand(-1, 1);
-      } else if (c.baseOvr <= 90 && Math.random() < 0.18) {
-        ovrShift = rand(1, 3);
-      } else if (Math.random() < 0.10) {
+      } else if (c.baseOvr <= 82) {
+        ovrShift = Math.random() < 0.50 ? rand(0, 2) : rand(-1, 1);
+      } else if (Math.random() < 0.24) {
         ovrShift = Math.random() < 0.5 ? -2 : 2;
       }
       newOvr = Math.max(78, Math.min(96, c.baseOvr + ovrShift));
     } else {
-      let ovrShift = rand(-1, 2);
-      // Steady Multi-Year Rise: non-giant clubs in Tier 2+ get 8% chance of an organic development surge (+1 to +3 OVR)
-      if (!isGiant && c.tier >= 2 && Math.random() < 0.08) {
-        ovrShift += Math.floor(Math.random() * 3) + 1; // +1 to +3
+      // Zero-mean organic annual fluctuation with symmetric surges/slumps and light tier-band elasticity
+      let ovrShift = rand(-1, 1);
+      const cycleRoll = Math.random();
+      if (cycleRoll < 0.07) {
+        ovrShift += rand(1, 2); // Organic youth/recruitment rise
+      } else if (cycleRoll < 0.14) {
+        ovrShift -= rand(1, 2); // Aging core / transition slump / financial pinch
       }
+
+      // Gentle elastic pull keeps long-career pyramids separated while allowing genuine multi-season outliers
+      if (diffFromTierAvg >= 5 && Math.random() < 0.35) {
+        ovrShift -= 1;
+      } else if (diffFromTierAvg <= -5 && Math.random() < 0.35) {
+        ovrShift += 1;
+      }
+
+      const maxAiOvr = c.tier === 1 ? 94 : c.tier === 2 ? 86 : 80;
       const minClubOvrFloor = Math.min(10, Math.max(8, c.baseOvr || 10));
-      newOvr = Math.max(minClubOvrFloor, Math.min(96, c.baseOvr + ovrShift));
+      newOvr = Math.max(minClubOvrFloor, Math.min(maxAiOvr, c.baseOvr + ovrShift));
     }
 
     const facProg = getAiFacilityProgression(newOvr, c.tier, isGiant, c.isInsolventGiant);
@@ -368,6 +447,9 @@ function* simulateAiLeaguesGen(
     const eligibleInsolventGiants = updated.filter(
       (c) =>
         c.id !== userClubId &&
+        !c.isReserve &&
+        !isReserveTeamLocal(c.name) &&
+        !globalSuperclubNames.has(c.name) &&
         (c.country || 'GER') !== 'ECU' &&
         !isClosedTopFlight(c.country || 'GER', 1) &&
         getMaxTier(c.country || 'GER', updated) > 1 &&
@@ -526,18 +608,44 @@ function* simulateAiLeaguesGen(
 
     const { curve } = buildSeasonArchetypeCurve(seasonYear, countryCode, tierNum, inferredArchetype);
 
+    const tierAvgOvr =
+      scoredItems.length > 0
+        ? scoredItems.reduce((sum, item) => sum + (item.club.baseOvr || 65), 0) / scoredItems.length
+        : 65;
+
     const table = scoredItems.map(({ club: c }, idx) => {
       const pos = idx + 1;
       const basePts = curve[pos] ?? Math.max(10, Math.round(82 - pos * 3.5));
       const pts = Math.max(9, Math.min(95, basePts));
       const { w, d, l } = deriveWdLFromPts(pts, 34);
-      const gf = Math.max(
-        w + 6,
-        Math.round(w * 2.12 + d * 1.05 + l * 0.45 + (pos <= 3 ? (4 - pos) * 3 : 0) + rand(1, 6))
+      const ovrDelta = Math.max(-14, Math.min(18, (c.baseOvr || tierAvgOvr) - tierAvgOvr));
+      const gf = Math.min(
+        122,
+        Math.max(
+          w + 6,
+          Math.round(
+            w * 2.12 +
+              d * 1.05 +
+              l * 0.45 +
+              (pos <= 3 ? (4 - pos) * 3 : 0) +
+              ovrDelta * 0.48 +
+              rand(1, 6)
+          )
+        )
       );
-      const ga = Math.max(
-        l + 6,
-        Math.round(l * 1.76 + d * 0.95 + w * 0.42 + (pos - 1) * 0.44 + rand(2, 6))
+      const ga = Math.min(
+        105,
+        Math.max(
+          l + 6,
+          Math.round(
+            l * 1.76 +
+              d * 0.95 +
+              w * 0.42 +
+              (pos - 1) * 0.44 -
+              ovrDelta * 0.34 +
+              rand(2, 6)
+          )
+        )
       );
       const gd = gf - ga;
       return {
@@ -671,7 +779,19 @@ function* simulateAiLeaguesGen(
         const picked = nonGiants[Math.floor(Math.random() * nonGiants.length)];
         cinderellaId = picked.id;
         cinderellaClubIds.add(picked.id);
-        picked.baseOvr = Math.min(86, (picked.baseOvr || 65) + rand(2, 4));
+        const surgeGain = rand(2, 4);
+        const surgeCap = tier === 2 ? 84 : 78;
+        const beforeOvr = picked.baseOvr || 65;
+        picked.baseOvr = Math.min(surgeCap, beforeOvr + surgeGain);
+        const actualGain = picked.baseOvr - beforeOvr;
+        // Pair each boom with an organic transition/squeeze drop on a peer club to keep tier ecology balanced
+        if (actualGain > 0) {
+          const declineCandidates = nonGiants.filter((c) => c.id !== picked.id && (c.baseOvr || 65) >= 48);
+          if (declineCandidates.length > 0) {
+            const declining = declineCandidates[Math.floor(Math.random() * declineCandidates.length)];
+            declining.baseOvr = Math.max(38, (declining.baseOvr || 65) - actualGain);
+          }
+        }
       }
 
       const scoredTier = tierClubs.map((c) => {
@@ -680,7 +800,7 @@ function* simulateAiLeaguesGen(
         const effectiveOvr = tier === 1 && rawOvr > 86
           ? 86 + Math.round((rawOvr - 86) * 0.45)
           : rawOvr;
-        let score = effectiveOvr + rand(-6, 6);
+        let score = effectiveOvr + rand(-9, 9);
         const isGiant = rawOvr >= 84 || topHeavyweightNames.has(c.name);
 
         if (c.id === userClubId) {
@@ -829,6 +949,22 @@ function* simulateAiLeaguesGen(
             tier1ChampionsByCountry.set(country, champClubObj);
             if (champClubObj.id !== userClubId && champClubObj.baseOvr < 92 && Math.random() < 0.45) {
               champClubObj.baseOvr = Math.min(92, champClubObj.baseOvr + 1);
+              // Offset champion inflation with a minor transition dip on a bottom-half non-heavyweight AI club
+              const offsetPool = table
+                .slice(Math.floor(table.length / 2))
+                .map((row) => clubById.get(row.id))
+                .filter(
+                  (c): c is Club =>
+                    Boolean(c) &&
+                    c.id !== userClubId &&
+                    c.id !== champClubObj.id &&
+                    !topHeavyweightNames.has(c.name) &&
+                    (c.baseOvr || 65) >= 45
+                );
+              if (offsetPool.length > 0) {
+                const dipped = offsetPool[Math.floor(Math.random() * offsetPool.length)];
+                dipped.baseOvr = Math.max(38, dipped.baseOvr - 1);
+              }
             }
           }
         }
@@ -837,8 +973,28 @@ function* simulateAiLeaguesGen(
           if (r.id !== userClubId && cinderellaClubIds.has(r.id)) {
             const clubObj = clubById.get(r.id);
             if (clubObj) {
-              // Reward breakout Cinderella clubs with +1 to +2 permanent OVR from continental prize money
-              clubObj.baseOvr = Math.min(88, (clubObj.baseOvr || 72) + (r.pos <= 3 ? 2 : 1));
+              // Reward breakout Cinderella clubs with +1 to +2 OVR from continental prize money
+              const cinderellaGain = r.pos <= 3 ? 2 : 1;
+              const prevCinOvr = clubObj.baseOvr || 72;
+              clubObj.baseOvr = Math.min(88, prevCinOvr + cinderellaGain);
+              const appliedCinGain = clubObj.baseOvr - prevCinOvr;
+              if (appliedCinGain > 0) {
+                const peerDecliners = table
+                  .slice(Math.max(6, Math.floor(table.length / 2)))
+                  .map((row) => clubById.get(row.id))
+                  .filter(
+                    (c): c is Club =>
+                      Boolean(c) &&
+                      c.id !== userClubId &&
+                      c.id !== clubObj.id &&
+                      !topHeavyweightNames.has(c.name) &&
+                      (c.baseOvr || 65) >= 45
+                  );
+                if (peerDecliners.length > 0) {
+                  const fallen = peerDecliners[Math.floor(Math.random() * peerDecliners.length)];
+                  fallen.baseOvr = Math.max(38, fallen.baseOvr - appliedCinGain);
+                }
+              }
               generatedMovements.push({
                 id: `sim-cin-${r.id}-${seasonYear}`,
                 year: seasonYear,
@@ -1195,11 +1351,17 @@ function* simulateAiLeaguesGen(
         const c = clubById.get(row.id);
         if (!c) return;
         c.tier = tier + 1;
+        const lowerCountry = c.country || country;
+        const lowerPeers = (clubsByCountry.get(lowerCountry) || []).filter((p) => p.tier === tier + 1);
+        const lowerTierAvg =
+          lowerPeers.length >= 6
+            ? lowerPeers.reduce((sum, p) => sum + (p.baseOvr || 55), 0) / lowerPeers.length
+            : getLeagueInfo(tier + 1, lowerCountry).avgOvr || 55;
         // Sleeping Giant Rebuild: Big-stadium historic clubs occasionally rally instead of decaying
         if ((c.stadium || 0) >= 28000 && tier + 1 >= 2 && Math.random() < 0.25) {
           c.baseOvr = Math.min(82, c.baseOvr + 1);
-        } else if (c.baseOvr > 60) {
-          c.baseOvr -= 1;
+        } else if (c.baseOvr > Math.max(12, lowerTierAvg - 1)) {
+          c.baseOvr = Math.max(12, c.baseOvr - 1);
         }
         movedClubIds.add(c.id);
         generatedMovements.push({
@@ -1226,9 +1388,16 @@ function* simulateAiLeaguesGen(
         c.tier = tier;
         movedClubIds.add(c.id);
         const isChamp = row.pos === 1 || idx === 0;
-        const targetTierAvg = getLeagueInfo(tier, c.country || country).avgOvr || 65;
-        if (c.baseOvr < Math.min(86, targetTierAvg + 2)) {
+        const targetCountry = c.country || country;
+        const targetPeers = (clubsByCountry.get(targetCountry) || []).filter((p) => p.tier === tier);
+        const targetTierAvg =
+          targetPeers.length >= 6
+            ? targetPeers.reduce((sum, p) => sum + (p.baseOvr || 65), 0) / targetPeers.length
+            : getLeagueInfo(tier, targetCountry).avgOvr || 65;
+        if (c.baseOvr < Math.min(86, targetTierAvg - 2)) {
           c.baseOvr = Math.min(88, c.baseOvr + (isChamp ? 2 : 1));
+        } else if (isChamp && c.baseOvr < Math.min(86, targetTierAvg)) {
+          c.baseOvr = Math.min(88, c.baseOvr + 1);
         }
         generatedMovements.push({
           id: `sim-pro-${c.id}-${seasonYear}`,
@@ -1664,10 +1833,9 @@ function* simulateAiLeaguesGen(
       const starOvr = Math.min(94, Math.max(83, Math.round((seller.baseOvr + buyer.baseOvr) / 2 + rand(-1, 3))));
       const feeMillions = Math.round(starOvr * 1.2 + rand(10, 40));
 
-      if (buyer.baseOvr < 93 && Math.random() < 0.65) {
+      // Zero-sum marquee transfer: shifting a star strengthens buyer and weakens seller equally
+      if (buyer.baseOvr < 93 && seller.baseOvr > 80 && Math.random() < 0.55) {
         buyer.baseOvr += 1;
-      }
-      if (seller.baseOvr > 82 && Math.random() < 0.45) {
         seller.baseOvr -= 1;
       }
 
@@ -1687,6 +1855,83 @@ function* simulateAiLeaguesGen(
         reason: `Blockbuster Deal: ${starName} (${starOvr} OVR, ${starPos}) transferred from ${seller.name} to ${buyer.name} for €${feeMillions}M`
       });
     }
+  }
+
+  // 7. Rival Head Coach Carousel & Club Legacy/Stadium Milestones (macro storytelling)
+  const COACH_NAMES = [
+    'Henrik Lindqvist', 'Tomasz Kowalczyk', 'Matteo Conti', 'Álvaro Mendoza',
+    'Sébastien Laurent', 'Jörg Hoffmann', 'Callum Reid', 'Rafael Duarte',
+    'Kieran Walsh', 'Luka Horvat', 'Niklas Berg', 'Diego Morales'
+  ];
+  const COACH_STYLES = ['Gegenpressing', 'Tiki-Taka', 'Direct Counter', 'Total Football', 'Low Block'];
+  const carouselCandidates = tier1AiClubs.filter(
+    (c) => c.id !== userClubId && !c.isReserve && !isReserveTeamLocal(c.name) && (c.baseOvr || 65) >= 74
+  );
+  if (carouselCandidates.length >= 2) {
+    const usedCoachClubs = new Set<number | string>();
+    const carouselCount = Math.min(2, carouselCandidates.length);
+    for (let i = 0; i < carouselCount; i++) {
+      const pool = carouselCandidates.filter((c) => !usedCoachClubs.has(c.id));
+      if (pool.length === 0) break;
+      const clubObj = pool[Math.floor(Math.random() * pool.length)];
+      usedCoachClubs.add(clubObj.id);
+      const coachName = COACH_NAMES[Math.floor(Math.random() * COACH_NAMES.length)];
+      const style = COACH_STYLES[Math.floor(Math.random() * COACH_STYLES.length)];
+      const leagueTitle = getLeagueInfo(1, clubObj.country || 'GER').name;
+      const triggers = [
+        `appointed ${coachName} (${style}) to launch a fresh tactical cycle`,
+        `turned to ${coachName} (${style}) after a turbulent boardroom review`,
+        `poached ${coachName} (${style}) on a 3-year Sporting Director mandate`
+      ];
+      const angle = triggers[Math.floor(Math.random() * triggers.length)];
+      generatedMovements.push({
+        id: `sim-coach-${clubObj.id}-${seasonYear}-${i}`,
+        year: seasonYear,
+        clubId: clubObj.id,
+        clubName: clubObj.name,
+        clubLogo: clubObj.logo,
+        clubColor: clubObj.color,
+        country: clubObj.country || 'GER',
+        fromTier: 1,
+        toTier: 1,
+        fromLeagueName: leagueTitle,
+        toLeagueName: leagueTitle,
+        type: 'coach_carousel',
+        reason: `Coaching Carousel: ${clubObj.name} ${angle}`
+      });
+    }
+  }
+
+  // Celebratory Club Era / Stadium Milestone Chronicle (1-2 macro stories per off-season)
+  const milestoneCandidates = updated.filter(
+    (c) => c.id !== userClubId && !c.isReserve && !isReserveTeamLocal(c.name) && (c.tier === 1 || c.tier === 2)
+  );
+  if (milestoneCandidates.length > 0) {
+    const stadiumLegends = milestoneCandidates.filter((c) => (c.stadium || 0) >= 35000);
+    const chosen = (stadiumLegends.length > 0 && Math.random() < 0.6)
+      ? stadiumLegends[Math.floor(Math.random() * stadiumLegends.length)]
+      : milestoneCandidates[Math.floor(Math.random() * milestoneCandidates.length)];
+    const leagueTitle = getLeagueInfo(chosen.tier, chosen.country || 'GER').name;
+    const isStadiumStory = (chosen.stadium || 0) >= 35000 && Math.random() < 0.55;
+    const capRounded = Math.round((chosen.stadium || 25000) / 1000) * 1000;
+    const reason = isStadiumStory
+      ? `Stadium Milestone: ${chosen.name} celebrate record season-ticket demand inside their ${capRounded.toLocaleString('en-US')}-seat arena`
+      : `Club Era: ${chosen.name} mark a new high-water era in ${leagueTitle} (${chosen.baseOvr} OVR squad cycle)`;
+    generatedMovements.push({
+      id: `sim-era-${chosen.id}-${seasonYear}`,
+      year: seasonYear,
+      clubId: chosen.id,
+      clubName: chosen.name,
+      clubLogo: chosen.logo,
+      clubColor: chosen.color,
+      country: chosen.country || 'GER',
+      fromTier: chosen.tier,
+      toTier: chosen.tier,
+      fromLeagueName: leagueTitle,
+      toLeagueName: leagueTitle,
+      type: 'legacy_milestone',
+      reason
+    });
   }
 
   // --- CINDERELLA CUP WINNER INJECTION ---
@@ -1805,9 +2050,10 @@ function* simulateAiLeaguesGen(
       if (m.type === 'title_won') return 1;
       if (m.type === 'insolvency_drop') return 2;
       if (m.type === 'transfer_saga') return 3;
-      if (m.fromTier === 1 || m.toTier === 1) return 4;
-      if (m.fromTier === 2 || m.toTier === 2) return 5;
-      return 6;
+      if (m.type === 'coach_carousel' || m.type === 'legacy_milestone') return 4;
+      if (m.fromTier === 1 || m.toTier === 1) return 5;
+      if (m.fromTier === 2 || m.toTier === 2) return 6;
+      return 7;
     };
     return getPrio(a) - getPrio(b);
   });

@@ -2242,7 +2242,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               isFinal={round === 'final'}
               isDerby={Boolean(opponent.isDerby)}
               isModActive={Boolean(isModActive)}
-              activeSponsorName={recentSponsorName}
+              activeSponsorName={round === 'final' ? undefined : recentSponsorName}
               stadiumOverride={round === 'final' ? stadium : null}
               minute={matchMinute}
               endMinute={liveEndMinute}

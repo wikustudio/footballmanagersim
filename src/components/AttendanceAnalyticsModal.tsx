@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { Club, SeasonHistory, StadiumPolicy } from '../types';
 import { formatMoney, formatNum, getCountryCurrency } from '../data/gameConstants';
 import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
+import { buildAttendanceDrivers } from '../engine/seasonInsightsEngine';
 import { ClubLogo } from './ClubLogo';
 
 interface AttendanceAnalyticsModalProps {
@@ -55,6 +56,21 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
   const utilPct = Math.min(100, Math.round((currentAvgAtt / capacity) * 100));
   const yieldPerFan = currentAvgAtt > 0 ? Math.round((annualMatchdayIncomeK * 1000) / (currentAvgAtt * 17)) : 0;
   const totalSupporters = club.fanBase || currentAvgAtt;
+  const clubHistory = (history || []).filter(
+    (h) => (h.clubId && h.clubId === club.id) || h.clubName === club.name
+  );
+  const lastHistory = clubHistory.length > 0 ? clubHistory[clubHistory.length - 1] : undefined;
+  const previousAvgAtt =
+    typeof lastHistory?.att === 'number' && lastHistory.att > 0 ? lastHistory.att : undefined;
+  const attendanceInsights = buildAttendanceDrivers({
+    currentAvgAtt,
+    previousAvgAtt,
+    capacity,
+    policy,
+    lastStatus: lastHistory?.status,
+    tier: club.tier || 1,
+    totalSupporters,
+  });
 
   return (
     <div
@@ -139,16 +155,27 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
                     <div className="w-14 font-bold text-[#4B5563] tabular-nums shrink-0">
                       {row.label}
                     </div>
-                    <div className="flex-1 h-6 bg-white border border-[#E6E3DC] rounded-xl overflow-hidden p-0.5 flex items-center">
+                    <div className="flex-1 h-6 bg-white border border-[#E6E3DC] rounded-xl overflow-hidden p-0.5 flex items-center gap-2">
                       {barWidthPct > 0 ? (
-                        <div
-                          className="h-full rounded-lg bg-[#18191F] transition-all duration-500 flex items-center justify-end pr-2"
-                          style={{ width: `${barWidthPct}%` }}
-                        >
-                          <span className="text-[10px] font-bold text-white tabular-nums">
-                            {displayPct}%
-                          </span>
-                        </div>
+                        <>
+                          <div
+                            className={`h-full rounded-lg bg-[#18191F] transition-all duration-500 flex items-center justify-end shrink-0 ${
+                              displayPct >= 14 ? 'pr-2' : ''
+                            }`}
+                            style={{ width: `${barWidthPct}%` }}
+                          >
+                            {displayPct >= 14 && (
+                              <span className="text-[10px] font-bold text-white tabular-nums">
+                                {displayPct}%
+                              </span>
+                            )}
+                          </div>
+                          {displayPct < 14 && (
+                            <span className="text-[10px] font-bold text-[#18191F] tabular-nums pr-2">
+                              {displayPct}%
+                            </span>
+                          )}
+                        </>
                       ) : (
                         <span className="text-[10px] font-bold text-rose-700 px-2 tabular-nums">
                           0% · Closed Doors
@@ -164,28 +191,88 @@ export const AttendanceAnalyticsModal: React.FC<AttendanceAnalyticsModalProps> =
             </div>
           </div>
 
-          {/* Policy & Capacity Recommendation */}
-          <div className="bg-white border border-[#E6E3DC] rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-extrabold text-[#18191F]">
-                Active Fan Strategy: <span className="uppercase text-sky-700">{policy.replace('_', ' ')}</span>
+          {/* What Moved the Crowd — Causal Drivers */}
+          <div className="bg-white border border-[#E6E3DC] rounded-2xl p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  What Moved the Crowd
+                </div>
+                <div className="text-xs font-extrabold text-[#18191F] mt-0.5">
+                  {attendanceInsights.summary}
+                </div>
               </div>
-              <p className="text-xs text-[#6B7280] mt-1">
-                Regional &amp; Global Supporter Pool: {formatNum(totalSupporters)} ({utilPct}% matchday bowl utilization).{' '}
-                {currentAvgAtt <= 0
-                  ? 'All stands are locked behind closed doors for this 1-season federation sanction — normal matchday crowds resume next season.'
-                  : utilPct >= 92
-                  ? 'Near-capacity sellouts every home match — expanding seating tiers will convert pent-up demand directly into gate revenue.'
-                  : 'Plenty of stadium headroom — promotions, winning streaks, and Grassroots ticketing will steadily pack outer wings and upper decks.'}
-              </p>
+              {attendanceInsights.yoyDeltaPct !== null && (
+                <span
+                  className={`text-[11px] font-bold tabular-nums px-2.5 py-1 rounded-lg border ${
+                    attendanceInsights.yoyDeltaPct >= 4
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : attendanceInsights.yoyDeltaPct <= -4
+                      ? 'bg-amber-50 text-amber-800 border-amber-200'
+                      : 'bg-[#F6F5F1] text-[#4B5563] border-[#E6E3DC]'
+                  }`}
+                >
+                  {attendanceInsights.yoyDeltaPct > 0 ? '+' : ''}
+                  {attendanceInsights.yoyDeltaPct}% YoY
+                </span>
+              )}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-[#18191F] text-white text-xs font-bold hover:bg-[#2A2C35] transition cursor-pointer shrink-0"
+
+            <div
+              className={`grid grid-cols-1 gap-2 ${
+                attendanceInsights.drivers.length === 1
+                  ? 'sm:grid-cols-1'
+                  : attendanceInsights.drivers.length === 2
+                  ? 'sm:grid-cols-2'
+                  : 'sm:grid-cols-3'
+              }`}
             >
-              Done
-            </button>
+              {attendanceInsights.drivers.map((drv) => (
+                <div
+                  key={drv.id}
+                  className={`rounded-xl border p-3 ${
+                    drv.tone === 'positive'
+                      ? 'bg-emerald-50/60 border-emerald-200'
+                      : drv.tone === 'negative'
+                      ? 'bg-rose-50/70 border-rose-200'
+                      : drv.tone === 'warning'
+                      ? 'bg-amber-50/70 border-amber-200'
+                      : 'bg-[#FAF9F6] border-[#E6E3DC]'
+                  }`}
+                >
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#18191F]">
+                    <i
+                      className={`fa-solid ${drv.icon} text-[10px] ${
+                        drv.tone === 'positive'
+                          ? 'text-emerald-700'
+                          : drv.tone === 'negative'
+                          ? 'text-rose-700'
+                          : drv.tone === 'warning'
+                          ? 'text-amber-700'
+                          : 'text-[#6B7280]'
+                      }`}
+                    />
+                    <span className="leading-tight">{drv.label}</span>
+                  </div>
+                  <p className="text-[11px] text-[#4B5563] leading-snug mt-1">
+                    {drv.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-[#E6E3DC]">
+              <span className="text-[11px] text-[#6B7280]">
+                Active Fan Strategy: <strong className="text-[#18191F]">{policy.replace('_', ' ').replace(/\b\w/g, (m) => m.toUpperCase())}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl bg-[#18191F] text-white text-xs font-bold hover:bg-[#2A2C35] transition cursor-pointer shrink-0"
+              >
+                Done
+              </button>
+            </div>
           </div>
         </div>
       </div>

@@ -284,3 +284,95 @@ export function evaluateSeasonFanCultureIncident(params: {
     summary: `${clubName} supporters unveiled a stunning full-stand tifo display against ${rivalName || 'rivals'}, driving huge local buzz and lifting squad morale.`,
   };
 }
+
+export interface FanStrategySeasonOutlook {
+  strategyLabel: string;
+  attendanceCue: string;
+  riskLabel: string;
+  riskLevel: 'low' | 'moderate' | 'elevated';
+  summary: string;
+}
+
+/**
+ * Computes a concise ambient pre-season cue connecting active Fan Strategy
+ * and national fan culture directly to next-season attendance/protest/fine risk.
+ */
+export function getFanStrategySeasonOutlook(params: {
+  stadiumPolicy?: StadiumPolicy;
+  country?: string;
+  hasRivalDerby?: boolean;
+}): FanStrategySeasonOutlook {
+  const policy = params.stadiumPolicy || 'balanced';
+  const profile = getCountryFanCulture(params.country);
+  const derby = Boolean(params.hasRivalDerby);
+
+  if (policy === 'ultras') {
+    if (profile.allowsPyroFines) {
+      const finePct = derby ? 58 : 34;
+      return {
+        strategyLabel: 'Ultras First',
+        attendanceCue: 'Loud bowl · +1 OVR lift',
+        riskLabel: `${finePct}% pyro fine risk`,
+        riskLevel: 'elevated',
+        summary: `Electric curva lifts home edge, with a ${finePct}% ${profile.authorityName} pyro-fine chance next season.`,
+      };
+    }
+    if (profile.culture === 'strict_ban') {
+      const secPct = derby ? 42 : 0;
+      return {
+        strategyLabel: 'Ultras First',
+        attendanceCue: 'Loud bowl · +1 OVR lift',
+        riskLabel: secPct > 0 ? `${secPct}% stewarding risk` : 'Elevated noise · Low fine',
+        riskLevel: secPct > 0 ? 'moderate' : 'low',
+        summary: derby
+          ? `Strict-ban league avoids pyro fines, though derby nights carry a ${secPct}% stewarding/atmosphere event chance.`
+          : 'Electric matchday edge with low disciplinary risk outside derby weeks.',
+      };
+    }
+    return {
+      strategyLabel: 'Ultras First',
+      attendanceCue: 'Loud bowl · +1 OVR lift',
+      riskLabel: 'Moderate incident risk',
+      riskLevel: 'moderate',
+      summary: 'High energy lifts home support and squad morale with occasional matchday discipline moments.',
+    };
+  }
+
+  if (policy === 'commercial') {
+    return {
+      strategyLabel: 'Executive Hospitality',
+      attendanceCue: '+18% gate yield',
+      riskLabel: 'Elevated boycott risk',
+      riskLevel: 'elevated',
+      summary: 'Premium pricing boosts matchday revenue (+18%), while compressing the curva and raising fan-protest risk.',
+    };
+  }
+
+  if (policy === 'family') {
+    return {
+      strategyLabel: 'Grassroots & Family',
+      attendanceCue: '+25% fan growth',
+      riskLabel: 'Low protest risk',
+      riskLevel: 'low',
+      summary: 'Affordable tickets grow future crowds (+25%) and academy ties while keeping supporter unrest rare.',
+    };
+  }
+
+  if (profile.allowsPyroFines && derby) {
+    return {
+      strategyLabel: 'Balanced Tradition',
+      attendanceCue: 'Steady renewals',
+      riskLabel: '22% derby fine risk',
+      riskLevel: 'moderate',
+      summary: `Balanced seating keeps crowds steady, with a 22% ${profile.authorityName} derby pyro-fine chance.`,
+    };
+  }
+
+  return {
+    strategyLabel: 'Balanced Tradition',
+    attendanceCue: 'Steady renewals',
+    riskLabel: 'Low protest risk',
+    riskLevel: 'low',
+    summary: 'Stable turnstile renewals, neutral ticket pricing, and low chance of fan unrest next season.',
+  };
+}

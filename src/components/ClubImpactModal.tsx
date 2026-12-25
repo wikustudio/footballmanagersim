@@ -2,7 +2,11 @@ import React, { useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { GameState, Language, BoardVision } from '../types';
 import { calculateClubReputation } from '../data/gameConstants';
-import { generateBoardVision } from '../engine/boardVisionEngine';
+import {
+  generateBoardVision,
+  formatBoardObjectiveProgress,
+  getBoardObjectiveProgressPct,
+} from '../engine/boardVisionEngine';
 import { getPressureLevelMeta } from '../engine/pressureEngine';
 import { computeRivalryStory } from '../engine/rivalryEngine';
 
@@ -32,7 +36,7 @@ export const ClubImpactModal: React.FC<ClubImpactModalProps> = ({
   const rep = Math.min(100, calculateClubReputation(state.club.baseOvr, state.club.tier));
   
   const targetPos = state.boardTargetFinish || 15;
-  const targetText = `Top ${targetPos} Finish`;
+  const targetText = targetPos === 1 ? 'League Title' : `Top ${targetPos} Finish`;
 
   // Board confidence categorization (Warm Editorial Daylight)
   let impactStatus = {
@@ -345,7 +349,7 @@ export const ClubImpactModal: React.FC<ClubImpactModalProps> = ({
                       Strategic Milestones
                     </div>
                     <div className="text-sm font-semibold text-[#18191F] mt-0.5">
-                      Progress toward 3-Year Vision Completion
+                      Progress toward {boardVision.durationYears || 3}-Year Vision Completion
                     </div>
                   </div>
                   <span className="text-xs tabular-nums font-semibold text-sky-700 bg-sky-50 px-2.5 py-1 rounded-xl border border-sky-200 shrink-0">
@@ -382,18 +386,28 @@ export const ClubImpactModal: React.FC<ClubImpactModalProps> = ({
                             {obj.desc}
                           </span>
 
-                          <div className="flex items-center justify-between mt-2 pt-2 border-t border-[#E6E3DC] text-[11px]">
-                            <span className="text-[#6B7280]">Status</span>
-                            {isDone ? (
-                              <span className="font-semibold text-emerald-700 flex items-center gap-1">
-                                <i className="fas fa-circle-check text-[10px]"></i>
-                                Achieved
-                              </span>
-                            ) : (
-                              <span className="tabular-nums font-semibold text-sky-700">
-                                {obj.currentValue} of {obj.targetValue} {obj.unit || ''}
-                              </span>
-                            )}
+                          <div className="mt-2 pt-2 border-t border-[#E6E3DC] space-y-1.5">
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-[#6B7280]">Status</span>
+                              {isDone ? (
+                                <span className="font-semibold text-emerald-700 flex items-center gap-1">
+                                  <i className="fas fa-circle-check text-[10px]"></i>
+                                  Achieved
+                                </span>
+                              ) : (
+                                <span className="tabular-nums font-semibold text-sky-700 text-right">
+                                  {formatBoardObjectiveProgress(obj, state.club.country)}
+                                </span>
+                              )}
+                            </div>
+                            <div className="w-full h-1.5 rounded-full bg-[#EAE7E0] overflow-hidden">
+                              <div
+                                className={`h-full rounded-full transition-all duration-500 ${
+                                  isDone ? 'bg-emerald-600' : 'bg-sky-600'
+                                }`}
+                                style={{ width: `${getBoardObjectiveProgressPct(obj)}%` }}
+                              />
+                            </div>
                           </div>
                         </div>
                       </div>

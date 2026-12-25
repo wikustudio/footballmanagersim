@@ -21,6 +21,7 @@ import {
   resolveAwayCurvaCulture,
   resolveFanGoalReaction,
   resolveLive3DGoalSide,
+  resolveScorePillTone,
   resolveUltraChantPhase,
   writeYXZInstanceMatrix,
   type InstancedFanMotionSample,
@@ -2148,5 +2149,72 @@ test('writeYXZInstanceMatrix matches THREE.Object3D YXZ matrices exactly and ove
     deltaPhase > 0 && deltaPhase < 0.35,
     `Continuous drumPhase must step smoothly on goal trigger (got delta=${deltaPhase.toFixed(4)} rad)`
   );
+});
+
+test('resolveScorePillTone maps user goals/leads to green and opponent goals/losses to rose (including away flip)', () => {
+  // Home user winning goal flash -> green
+  const homeGoal = resolveScorePillTone({
+    matchPhase: 'goal',
+    isLive: true,
+    isDerby: false,
+    userGoals: 2,
+    oppGoals: 1,
+    userSideOnPitch: 'home',
+    goalSide: 'home',
+  });
+  assert.equal(homeGoal.tone, 'user_goal');
+  assert.match(homeGoal.pillClassName, /bg-emerald-600/);
+  assert.equal(homeGoal.goalLabel, 'Goal');
+
+  // Home user conceding (0-1 loss) goal flash -> rose, NOT green
+  const oppGoal = resolveScorePillTone({
+    matchPhase: 'goal',
+    isLive: true,
+    isDerby: false,
+    userGoals: 0,
+    oppGoals: 1,
+    userSideOnPitch: 'home',
+    goalSide: 'away',
+  });
+  assert.equal(oppGoal.tone, 'opp_goal');
+  assert.match(oppGoal.pillClassName, /bg-rose-600/);
+  assert.equal(oppGoal.goalLabel, 'Conceded');
+
+  // Live trailing score (not goal flash) -> subtle rose tint
+  const trailing = resolveScorePillTone({
+    matchPhase: 'play',
+    isLive: true,
+    isDerby: false,
+    userGoals: 1,
+    oppGoals: 2,
+    userSideOnPitch: 'home',
+  });
+  assert.equal(trailing.tone, 'trailing');
+  assert.match(trailing.pillClassName, /bg-rose-50/);
+
+  // Away-host venue perspective flip: host=0, visitor(user)=2 -> user is WINNING -> green
+  const awayWin = resolveScorePillTone({
+    matchPhase: 'play',
+    isLive: true,
+    isDerby: false,
+    userGoals: 0,
+    oppGoals: 2,
+    userSideOnPitch: 'away',
+  });
+  assert.equal(awayWin.tone, 'leading');
+  assert.match(awayWin.pillClassName, /bg-emerald-50/);
+
+  // Away-host venue perspective flip: host=2, visitor(user)=0, host scores -> user CONCEDED -> rose
+  const awayConceded = resolveScorePillTone({
+    matchPhase: 'goal',
+    isLive: true,
+    isDerby: false,
+    userGoals: 2,
+    oppGoals: 0,
+    userSideOnPitch: 'away',
+    goalSide: 'home',
+  });
+  assert.equal(awayConceded.tone, 'opp_goal');
+  assert.match(awayConceded.pillClassName, /bg-rose-600/);
 });
 

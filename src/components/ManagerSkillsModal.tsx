@@ -167,7 +167,7 @@ export const ManagerSkillsModal: React.FC<ManagerSkillsModalProps> = ({
                   <div className="mt-4 pt-3 border-t border-[#E6E3DC]">
                     {isUnlocked ? (
                       <div className="w-full py-2.5 rounded-xl bg-white border border-emerald-200 text-emerald-800 font-semibold text-xs flex items-center justify-center gap-2">
-                        <i className="fa-solid fa-shield-check text-xs text-emerald-700"></i>
+                        <i className="fa-solid fa-shield-halved text-xs text-emerald-700"></i>
                         <span>{t('Permanently Activated', 'Dauerhaft freigeschaltet')}</span>
                       </div>
                     ) : (

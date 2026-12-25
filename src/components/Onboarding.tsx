@@ -59,7 +59,7 @@ const getCoachQuote = (ovrBoost: number, isDe: boolean, coachId: string) => {
     
   const quotes2 = isDe
     ? ["Sehr gefragt. Ein massiver Coup für uns.", "Ein aufsteigender Stern in der Trainerwelt.", "Spannende Philosophie. Die Fans werden begeistert sein.", "Garant für Erfolge über den Erwartungen."]
-    : ["Highly sought after. A massive coup for us.", "A rising star in the sporting director world.", "Exciting philosophy. The fans will be thrilled.", "Proven track record of overachieving."];
+    : ["Highly sought after. A massive coup for us.", "A rising star in the coaching world.", "Exciting philosophy. The fans will be thrilled.", "Proven track record of overachieving."];
     
   const quotes1 = isDe
     ? ["Solide Grundlagen. Eine sichere Wahl.", "Kennt die Liga gut. Eine pragmatische Entscheidung.", "Eine ruhige Präsenz, um die Kabine zu stabilisieren.", "Respektabler Taktiker. Wird seinen Job machen.", "Guter Menschenfänger mit ordentlichem Lebenslauf."]
@@ -257,7 +257,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const [startYear, setStartYear] = useState<number>(currentYear);
   const [showModModal, setShowModModal] = useState<boolean>(false);
   const [nationality, setNationality] = useState<string>('GER');
-  const [tactic, setTactic] = useState<string>('Total Football');
+  const [tactic, setTactic] = useState<string>('Tiki-Taka');
   const [tierFilter, setTierFilter] = useState<number | 'all'>(1);
   const [showAllClubs, setShowAllClubs] = useState<boolean>(false);
   const [showCustomTactics, setShowCustomTactics] = useState<boolean>(false);
@@ -324,10 +324,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
         excludeClubId: selectedClubForArchetype.id,
         excludeClubName: selectedClubForArchetype.name,
       });
-      // Guarantee at least one coach matches the selected director tactic
+      // Guarantee at least one coach matches the selected director tactic and float matches to the top
       if (!pool.some(c => isTacticalSynergy(c.style, tactic))) {
         if (pool[0]) pool[0].style = tactic;
       }
+      pool.sort((a, b) => Number(isTacticalSynergy(b.style, tactic)) - Number(isTacticalSynergy(a.style, tactic)));
       setCoachMarket(pool);
     }
   }, [step, selectedClubForArchetype, archetype, tactic]);
@@ -595,7 +596,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       )}
       {/* Step Navigation Header (Warm Editorial Progress Tracker) */}
       {step > 1 && (
-        <div className="max-w-xl mx-auto mb-8 px-4">
+        <div className="max-w-xl mx-auto mb-3 sm:mb-4 px-4">
           <div className="flex items-center justify-between relative">
             {/* Minimalist connecting track */}
             <div className="absolute top-1/2 left-8 right-8 h-[2px] bg-[#E6E3DC] -translate-y-1/2 pointer-events-none overflow-hidden rounded-full">
@@ -661,180 +662,111 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
       {/* STEP 1: Game Mode */}
       {step === 1 && (
-        <>
-          <div className="max-w-2xl mx-auto text-center fade-in px-3 sm:px-4 py-2 sm:py-4 relative">
-          <div className="w-14 h-14 sm:w-[72px] sm:h-[72px] border border-[#E5E1D8] rounded-[20px] sm:rounded-[22px] mx-auto overflow-hidden shadow-[0_12px_30px_rgba(24,25,31,0.14)] ring-4 ring-white/80 mb-3 sm:mb-4 bg-[#18191F] transition-transform duration-300 hover:scale-[1.03]">
-            <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim Logo" className="w-full h-full object-cover" />
+        <div className="max-w-xl mx-auto min-h-[calc(100svh-188px)] sm:min-h-[calc(100svh-240px)] flex flex-col items-center justify-center text-center fade-in px-4 py-8 sm:py-6 relative">
+          <div className="w-[72px] h-[72px] sm:w-[82px] sm:h-[82px] border border-[#E5E1D8] rounded-[22px] sm:rounded-[24px] mx-auto overflow-hidden shadow-[0_16px_36px_rgba(24,25,31,0.12)] ring-4 ring-white/90 mb-5 sm:mb-6 bg-[#18191F] transition-transform duration-200 hover:scale-[1.03]">
+            <img
+              src="/assets/a_footballsim_logo.jpg"
+              alt="Football Manager Sim Logo"
+              className="w-full h-full object-cover"
+            />
           </div>
 
-          {/* Editorial Release Kicker & CR27 Mod Switcher */}
-          <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-3 sm:mb-3.5 flex-wrap">
-            <button 
-              onClick={() => onShowAbout && onShowAbout()} 
-              className="inline-flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-white border border-[#E5E1D8] shadow-[0_2px_10px_rgba(24,25,31,0.04)] cursor-pointer hover:bg-[#FAF9F6] hover:border-[#CBC6BA] active:scale-[0.98] transition group"
-              title="Explore v3.5 Benelux Mod Leagues, 3D Arena Events, City-Scaled Away Ends & Patch Notes"
-            >
-              <span 
-                className="bg-[#18191F] text-white font-mono font-bold text-[10px] px-2 py-0.5 rounded-full tracking-wider shadow-2xs whitespace-nowrap shrink-0"
-              >
-                v 3.5
-              </span>
-              <span className="text-[#4B5563] group-hover:text-[#18191F] transition text-[11px] sm:text-xs font-semibold pr-0.5 sm:pr-1 tracking-tight flex items-center gap-1">
-                <span className="sm:hidden">Benelux, 3D Events &amp; Realism</span>
-                <span className="hidden sm:inline">Benelux Leagues, 3D Arena Events &amp; Matchday Realism</span>
-                <i className="fa-solid fa-chevron-right text-[10px] opacity-55 group-hover:opacity-100 group-hover:translate-x-0.5 transition"></i>
-              </span>
-            </button>
-
-            {/* CR27 Community Mod Toggle Button */}
-            <button
-              type="button"
-              onClick={() => setShowModModal(true)}
-              className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full border text-xs font-semibold cursor-pointer transition-all shadow-[0_2px_10px_rgba(24,25,31,0.04)] active:scale-95 ${
-                isModActive
-                  ? 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                  : 'border-[#E5E1D8] bg-white text-[#52525B] hover:text-[#18191F] hover:bg-[#FAF9F6] hover:border-[#CBC6BA]'
-              }`}
-              title="CR27_Footy Community Mod (Toggle & JSON Export/Import)"
-            >
-              <i className="fa-solid fa-shield-halved text-xs text-sky-700"></i>
-              <span className="text-[11px] font-bold">CR27</span>
-              <span className={`w-1.5 h-1.5 rounded-full ${isModActive ? 'bg-emerald-600 ring-2 ring-emerald-500/25' : 'bg-[#9A9890]'}`}></span>
-            </button>
-          </div>
-
-          <h1 className="text-[28px] sm:text-[44px] font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.06] mb-2 sm:mb-2.5 text-balance">
+          <h1 className="text-[30px] sm:text-[40px] font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.08] mb-8 sm:mb-9 text-balance">
             {t('Football Manager Sim', 'Fussball Manager Sim')}
           </h1>
-          <p className="text-[13px] sm:text-[15px] text-[#5E5D57] mb-3.5 sm:mb-4 font-normal max-w-xl mx-auto leading-snug sm:leading-relaxed">
-            {t(
-              'Free online football manager game. Take charge of 1,206 clubs across 21 nations with 3D stadiums, tactics, transfers, and 35-season careers.',
-              'Fuehre einen Verein ueber 35 Saisons. Stelle Trainer ein, scoute Talente und baue eine Dynastie auf.'
-            )}
-          </p>
 
-          {/* Compact Editorial Scale Strip */}
-          <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 sm:gap-x-4 gap-y-1 px-3 sm:px-4 py-1.5 sm:py-2 rounded-2xl bg-white/75 border border-[#E6E3DC] text-[10.5px] sm:text-[11px] font-semibold text-[#5E5D57] mb-4 sm:mb-5 shadow-[0_1px_2px_rgba(24,25,31,0.03)]">
-            <span className="inline-flex items-center gap-1 sm:gap-1.5">
-              <i className="fa-solid fa-earth-americas text-sky-700 text-[10px]" />
-              <span className="font-mono font-bold text-[#18191F]">1,206</span> Clubs · <span className="font-mono font-bold text-[#18191F]">21</span> Nations
-            </span>
-            <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 sm:gap-1.5">
-              <i className="fa-solid fa-landmark text-emerald-700 text-[10px]" />
-              <span className="font-mono font-bold text-[#18191F]">325</span> 3D Stadiums
-            </span>
-            <span className="text-[#D4CFC4]" aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1 sm:gap-1.5">
-              <i className="fa-solid fa-trophy text-amber-600 text-[10px]" />
-              <span className="font-mono font-bold text-[#18191F]">35</span>-Season Dynasty
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-4 max-w-xl mx-auto fade-in-delay-1 text-center">
+          <div className="grid grid-cols-2 gap-3 sm:gap-5 w-full max-w-[500px] mx-auto fade-in-delay-1">
             <button
               type="button"
               onClick={() => setMode('standard')}
-              className={`p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[164px] hover:-translate-y-0.5 active:scale-[0.98] ${
+              aria-pressed={mode === 'standard'}
+              className={`px-3.5 py-6 sm:px-7 sm:py-8 rounded-[26px] border transition-all duration-200 cursor-pointer relative flex flex-col items-center justify-start text-center min-h-[164px] sm:min-h-[184px] hover:-translate-y-0.5 active:scale-[0.98] ${
                 mode === 'standard'
-                  ? 'bg-white border-[#18191F] shadow-[0_12px_30px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
-                  : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
+                  ? 'bg-white border-[#18191F] shadow-[0_16px_36px_rgba(24,25,31,0.1)] ring-1 ring-[#18191F]/10'
+                  : 'bg-white/75 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.03)]'
               }`}
             >
               {mode === 'standard' && (
-                <>
-                  <span className="sm:hidden absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-[#18191F] text-white flex items-center justify-center shadow-xs" aria-label="Selected">
-                    <i className="fas fa-check text-[9px]" />
-                  </span>
-                  <span className="hidden sm:inline-flex absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider bg-[#18191F] text-white px-2.5 py-0.5 rounded-full">
-                    {isDe ? 'Aktiv' : 'Selected'}
-                  </span>
-                </>
+                <span
+                  className="absolute top-3 right-3 sm:top-3.5 sm:right-3.5 w-5 h-5 rounded-full bg-[#18191F] text-white flex items-center justify-center shadow-xs"
+                  aria-hidden="true"
+                >
+                  <i className="fas fa-check text-[9px]" />
+                </span>
               )}
-              <div className="flex flex-col items-center w-full">
-                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg mb-2 sm:mb-3 transition-colors ${
-                  mode === 'standard' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
-                }`}>
-                  <i className="fas fa-list"></i>
-                </div>
-                <div className="font-extrabold text-[#18191F] text-[13px] sm:text-base tracking-tight mb-0.5 sm:mb-1 leading-tight">
-                  {t('Pick Any Club', 'Freie Auswahl')}
-                </div>
-                <div className="text-[11px] sm:text-xs text-[#6B6A64] font-normal leading-snug sm:leading-relaxed max-w-[220px]">
-                  {t(
-                    'Choose any of the 1,206 clubs worldwide.',
-                    'Waehle einen beliebigen von 1.206 Vereinen weltweit.'
-                  )}
-                </div>
+              <div
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center text-base mb-4 shrink-0 transition-colors ${
+                  mode === 'standard'
+                    ? 'bg-[#18191F] text-white shadow-sm'
+                    : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
+                }`}
+              >
+                <i className="fas fa-list" aria-hidden="true"></i>
               </div>
-              <div className="pt-2 sm:pt-2.5 mt-2.5 sm:mt-3 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
-                <i className="fa-solid fa-earth-americas text-[10px] text-[#6B6A64]"></i>
-                <span className="truncate">{isDe ? '1.206 Vereine' : '1,206 clubs'}</span>
+              <div className="font-bold text-[#18191F] text-[13.5px] sm:text-base tracking-tight mb-1.5 leading-tight whitespace-nowrap">
+                {t('Pick Any Club', 'Freie Auswahl')}
+              </div>
+              <div className="text-[11.5px] sm:text-[13px] text-[#6B6A64] leading-snug">
+                {t('1,206 clubs worldwide', '1.206 Vereine weltweit')}
               </div>
             </button>
 
             <button
               type="button"
               onClick={() => setMode('realistic')}
-              className={`p-3.5 sm:p-5 rounded-[22px] sm:rounded-[26px] border transition-all duration-200 cursor-pointer relative overflow-hidden flex flex-col items-center text-center justify-between min-h-[146px] sm:min-h-[164px] hover:-translate-y-0.5 active:scale-[0.98] ${
+              aria-pressed={mode === 'realistic'}
+              className={`px-3.5 py-6 sm:px-7 sm:py-8 rounded-[26px] border transition-all duration-200 cursor-pointer relative flex flex-col items-center justify-start text-center min-h-[164px] sm:min-h-[184px] hover:-translate-y-0.5 active:scale-[0.98] ${
                 mode === 'realistic'
-                  ? 'bg-white border-[#18191F] shadow-[0_12px_30px_rgba(24,25,31,0.11)] ring-2 ring-[#18191F]/10'
-                  : 'bg-white/85 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
+                  ? 'bg-white border-[#18191F] shadow-[0_16px_36px_rgba(24,25,31,0.1)] ring-1 ring-[#18191F]/10'
+                  : 'bg-white/75 hover:bg-white border-[#E5E1D8] hover:border-[#CBC6BA] shadow-[0_4px_16px_rgba(24,25,31,0.03)]'
               }`}
             >
               {mode === 'realistic' && (
-                <>
-                  <span className="sm:hidden absolute top-2.5 right-2.5 w-5 h-5 rounded-full bg-[#18191F] text-white flex items-center justify-center shadow-xs" aria-label="Selected">
-                    <i className="fas fa-check text-[9px]" />
-                  </span>
-                  <span className="hidden sm:inline-flex absolute top-3.5 right-3.5 text-[10px] font-bold uppercase tracking-wider bg-[#18191F] text-white px-2.5 py-0.5 rounded-full">
-                    {isDe ? 'Aktiv' : 'Selected'}
-                  </span>
-                </>
+                <span
+                  className="absolute top-3 right-3 sm:top-3.5 sm:right-3.5 w-5 h-5 rounded-full bg-[#18191F] text-white flex items-center justify-center shadow-xs"
+                  aria-hidden="true"
+                >
+                  <i className="fas fa-check text-[9px]" />
+                </span>
               )}
-              <div className="flex flex-col items-center w-full">
-                <div className={`w-10 h-10 sm:w-11 sm:h-11 rounded-2xl flex items-center justify-center text-base sm:text-lg mb-2 sm:mb-3 transition-colors ${
-                  mode === 'realistic' ? 'bg-[#18191F] text-white font-bold shadow-sm' : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
-                }`}>
-                  <i className="fas fa-bolt"></i>
-                </div>
-                <div className="font-extrabold text-[#18191F] text-[13px] sm:text-base tracking-tight mb-0.5 sm:mb-1 leading-tight">
-                  {t('Realistic Career', 'Realistische Karriere')}
-                </div>
-                <div className="text-[11px] sm:text-xs text-[#6B6A64] font-normal leading-snug sm:leading-relaxed max-w-[220px]">
-                  {t(
-                    'Authentic job offers & board pressure.',
-                    'Authentische Job-Angebote & Vorstandsdruck.'
-                  )}
-                </div>
+              <div
+                className={`w-12 h-12 rounded-2xl flex items-center justify-center text-base mb-4 shrink-0 transition-colors ${
+                  mode === 'realistic'
+                    ? 'bg-[#18191F] text-white shadow-sm'
+                    : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
+                }`}
+              >
+                <i className="fas fa-bolt" aria-hidden="true"></i>
               </div>
-              <div className="pt-2 sm:pt-2.5 mt-2.5 sm:mt-3 border-t border-[#EAE7E0] text-[10px] sm:text-[11px] text-[#5E5D57] font-semibold flex items-center justify-center gap-1 sm:gap-1.5 w-full">
-                <i className="fa-solid fa-briefcase text-[10px] text-[#6B6A64]"></i>
-                <span className="truncate">{isDe ? 'Grassroots-Jobs' : 'Grassroots offers'}</span>
+              <div className="font-bold text-[#18191F] text-[13.5px] sm:text-base tracking-tight mb-1.5 leading-tight whitespace-nowrap">
+                {t('Realistic Career', 'Realistische Karriere')}
+              </div>
+              <div className="text-[11.5px] sm:text-[13px] text-[#6B6A64] leading-snug">
+                {t('Authentic job offers', 'Echte Job-Angebote')}
               </div>
             </button>
           </div>
 
-          <div className="mt-4 sm:mt-5 fade-in-delay-2 pb-4 sm:pb-4 flex flex-col items-center justify-center gap-2 sm:gap-2.5">
+          <div className="mt-8 sm:mt-10 fade-in-delay-2 w-full flex flex-col items-center justify-center gap-3.5">
             <button
               type="button"
               onClick={() => setStep(2)}
-              className="w-full sm:w-auto min-h-[48px] bg-[#18191F] hover:bg-[#2A2B33] text-white text-sm md:text-base font-bold py-3 sm:py-3 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_10px_28px_rgba(24,25,31,0.2)] cursor-pointer sm:min-w-[230px] flex items-center justify-center gap-2.5 group"
+              className="w-full max-w-[500px] sm:w-auto sm:min-w-[260px] min-h-[50px] bg-[#18191F] hover:bg-[#2A2B33] text-white text-[15px] font-bold py-3.5 px-10 rounded-2xl transition active:scale-[0.98] shadow-[0_12px_30px_rgba(24,25,31,0.18)] cursor-pointer flex items-center justify-center gap-2.5 group"
             >
               <span>{t('Continue', 'Weiter')}</span>
-              <i className="fa-solid fa-arrow-right text-xs group-hover:translate-x-0.5 transition-transform"></i>
+              <i className="fa-solid fa-arrow-right text-xs group-hover:translate-x-0.5 transition-transform" aria-hidden="true"></i>
             </button>
-            
-            <button 
+
+            <button
               type="button"
-              onClick={onShowLeaderboard} 
-              className="min-h-[38px] text-xs font-bold text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer flex items-center justify-center gap-2 mx-auto px-3 py-1.5 rounded-full hover:bg-white/80"
+              onClick={onShowLeaderboard}
+              className="min-h-[44px] text-[13px] font-semibold text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer inline-flex items-center justify-center gap-2 px-5 py-2 rounded-full hover:bg-white/80"
             >
-              <i className="fas fa-trophy text-xs text-amber-600"></i> {t('View Global Leaderboard', 'Globale Rangliste')}
+              <i className="fas fa-trophy text-xs text-amber-600" aria-hidden="true"></i>
+              <span>{t('Leaderboard', 'Rangliste')}</span>
             </button>
           </div>
         </div>
-        </>
       )}
 
       {/* STEP 2: Director Profile (Warm Editorial: 2A Heritage -> 2B Managerial DNA) */}
@@ -852,23 +784,23 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 className="fade-in"
               >
                 {/* Header Title with Editorial Kicker */}
-                <div className="text-center mb-8">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-[#E6E3DC] text-[#52525B] text-[11px] font-semibold tracking-wide mb-3 shadow-sm">
+                <div className="text-center mb-4 sm:mb-5">
+                  <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-[#52525B] text-[11px] font-semibold tracking-wide mb-2 shadow-sm">
                     <span>{t('Identity & Country', 'Identität & Land')}</span>
                   </div>
-                  <h1 className="text-3xl md:text-5xl font-bold text-[#18191F] tracking-tight">
+                  <h1 className="text-2xl md:text-4xl font-bold text-[#18191F] tracking-tight">
                     {t('Director Identity', 'Sportdirektor-Identität')}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#6B6A64] mt-2 max-w-lg mx-auto font-normal leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#6B6A64] mt-1 max-w-lg mx-auto font-normal leading-snug">
                     {t('Establish your managerial persona, inaugural era, and starting federation roots.', 'Definiere deinen Namen, deine Start-Ära und dein Heimatland.')}
                   </p>
                 </div>
 
                 {/* Mobile-First Bento Dual-Card Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-8 items-stretch">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-5 items-stretch">
                   {/* Card 1: Director Credentials (Left 6 Cols) */}
-                  <div className="lg:col-span-6 bg-white rounded-[24px] p-6 sm:p-7 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
-                    <div className="flex flex-col justify-between h-full space-y-6">
+                  <div className="lg:col-span-6 bg-white rounded-[24px] p-4 sm:p-5 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
+                    <div className="flex flex-col justify-between h-full space-y-4">
                       {/* Section Header */}
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2.5">
@@ -1002,8 +934,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   </div>
 
                   {/* Card 2: Federation Roots & Starting Country (Right 6 Cols) */}
-                  <div className="lg:col-span-6 bg-white rounded-[24px] p-6 sm:p-7 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
-                    <div className="flex flex-col justify-between h-full space-y-4">
+                  <div className="lg:col-span-6 bg-white rounded-[24px] p-4 sm:p-5 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
+                    <div className="flex flex-col justify-between h-full space-y-3">
                       {/* Section Header */}
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2.5">
@@ -1098,7 +1030,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                       </div>
 
                       {/* Country Chips (Horizontally scrolling on mobile, 3-col grid on sm+) */}
-                      <div className="flex sm:grid sm:grid-cols-3 overflow-x-auto hide-scrollbar sm:overflow-y-auto sm:max-h-36 gap-1.5 pb-1 sm:pr-1">
+                      <div className="flex sm:grid sm:grid-cols-3 overflow-x-auto hide-scrollbar sm:overflow-y-auto sm:max-h-32 gap-1.5 pb-1 sm:pr-1">
                         {Object.keys(COUNTRIES)
                           .filter((k) => {
                             if (!isModActive && MOD_ONLY_COUNTRIES.includes(k)) return false;
@@ -1191,19 +1123,19 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 className="fade-in"
               >
                 {/* Header Title with Editorial Kicker */}
-                <div className="text-center mb-7">
-                  <div className="inline-flex items-center gap-2 px-3.5 py-1 rounded-full bg-white border border-[#E6E3DC] text-[#52525B] text-[11px] font-semibold tracking-wide mb-3 shadow-sm">
+                <div className="text-center mb-2.5">
+                  <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-[#52525B] text-[10.5px] font-semibold tracking-wide mb-1 shadow-sm">
                     <span>{t('Career Path & Tactical Philosophy', 'Karrierepfad & Philosophie')}</span>
                   </div>
-                  <h1 className="text-3xl md:text-5xl font-bold text-[#18191F] tracking-tight">
+                  <h1 className="text-2xl md:text-3xl font-bold text-[#18191F] tracking-tight">
                     {t('Director Vision', 'Sportdirektor-Vision')}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#6B6A64] mt-2 max-w-xl mx-auto font-normal leading-relaxed">
+                  <p className="text-xs sm:text-[13px] text-[#6B6A64] mt-0.5 max-w-xl mx-auto font-normal leading-snug">
                     {t('Every great football project starts with an identity. Choose the story of your tenure.', 'Jedes erfolgreiche Vereinsprojekt beginnt mit einer klaren Vision. Wähle den Schwerpunkt deiner Ära.')}
                   </p>
 
                   {/* Director Credentials Breadcrumb Pill */}
-                  <div className="inline-flex items-center gap-2.5 mt-3 px-3.5 py-1.5 rounded-full bg-white border border-[#E6E3DC] text-xs text-[#52525B] shadow-sm">
+                  <div className="inline-flex items-center gap-2.5 mt-1.5 px-3 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-xs text-[#52525B] shadow-sm">
                     <span className="text-[#18191F] font-semibold">
                       {managerName.trim() || 'Director'}
                     </span>
@@ -1227,8 +1159,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
 
                 {/* 4 Story-Driven Career Blueprints */}
-                <div className="mb-6 text-left">
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div className="mb-2.5 text-left">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
                     {[
                       {
                         id: 'scout',
@@ -1292,15 +1224,15 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                             setArchetype(vision.id as any);
                             setTactic(vision.defaultTactic);
                           }}
-                          className={`p-5 rounded-[24px] border text-left transition-all duration-300 cursor-pointer flex flex-col justify-between group active:scale-[0.98] relative overflow-hidden ${
+                          className={`p-3 rounded-[20px] border text-left transition-all duration-300 cursor-pointer flex flex-col justify-between group active:scale-[0.98] relative overflow-hidden ${
                             isSelected
                               ? 'bg-white border-[#18191F] ring-2 ring-[#18191F]/10 shadow-[0_12px_32px_rgba(24,25,31,0.1)] scale-[1.01]'
                               : 'bg-white/80 hover:bg-white border-[#E6E3DC] hover:border-[#CBC7BC] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'
                           }`}
                         >
                           <div>
-                            <div className="flex items-center justify-between mb-4">
-                              <div className={`w-10 h-10 rounded-2xl flex items-center justify-center text-sm transition-colors ${
+                            <div className="flex items-center justify-between mb-1.5">
+                              <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs transition-colors ${
                                 isSelected
                                   ? 'bg-[#18191F] text-white shadow-sm'
                                   : 'bg-[#F6F5F1] border border-[#E6E3DC] text-[#18191F]'
@@ -1316,7 +1248,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                               </div>
                             </div>
 
-                            <div className={`inline-block text-[10px] font-semibold px-2.5 py-0.5 rounded-full mb-2 transition-colors ${
+                            <div className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full mb-1 transition-colors ${
                               isSelected
                                 ? 'bg-sky-50 text-sky-800 border border-sky-200'
                                 : 'bg-[#F6F5F1] text-[#6B6A64] border border-[#E6E3DC]'
@@ -1324,31 +1256,31 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                               {vision.badge}
                             </div>
 
-                            <h3 className="font-bold text-[#18191F] text-base tracking-tight mb-2">
+                            <h3 className="font-bold text-[#18191F] text-sm tracking-tight mb-1 leading-snug">
                               {vision.title}
                             </h3>
 
-                            <p className="text-[12px] text-[#6B6A64] font-normal leading-relaxed mb-4">
+                            <p className="text-[11px] text-[#6B6A64] font-normal leading-snug mb-2">
                               {vision.story}
                             </p>
                           </div>
 
                           <div>
-                            <div className={`text-[11px] font-semibold p-2.5 rounded-2xl border transition-colors leading-snug mb-3 ${
+                            <div className={`text-[10px] font-semibold p-1.5 rounded-xl border transition-colors leading-snug mb-1.5 ${
                               isSelected
                                 ? 'bg-[#F6F5F1] text-[#18191F] border-[#D4CFC4]'
                                 : 'bg-[#F6F5F1] text-[#52525B] border-[#EAE7E0]'
                             }`}>
-                              <i className="fa-solid fa-bolt text-[9px] mr-1.5 text-amber-600"></i>
+                              <i className="fa-solid fa-bolt text-[9px] mr-1 text-amber-600"></i>
                               <span>{vision.advantage}</span>
                             </div>
 
-                            <div className="text-[11px] text-[#6B6A64] flex items-center justify-between pt-2 border-t border-[#EAE7E0]">
-                              <span className="text-[10px] uppercase font-semibold tracking-wider text-[#9A9890]">
+                            <div className="text-[10px] text-[#6B6A64] flex items-center justify-between gap-2 pt-1.5 border-t border-[#EAE7E0]">
+                              <span className="text-[9.5px] uppercase font-semibold tracking-wider text-[#9A9890] shrink-0">
                                 {t('Tactical Style', 'Spielstil')}
                               </span>
-                              <span className={`font-semibold ${isSelected ? 'text-[#18191F]' : 'text-[#52525B]'}`}>
-                                {vision.tacticLabel}
+                              <span className={`font-semibold text-right truncate ${isSelected ? 'text-[#18191F]' : 'text-[#52525B]'}`} title={vision.tacticLabel}>
+                                {vision.defaultTactic}
                               </span>
                             </div>
                           </div>
@@ -1359,7 +1291,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
 
                 {/* Tactical Alignment Bar */}
-                <div className="bg-white border border-[#E6E3DC] rounded-[24px] p-4 sm:p-5 mb-8 text-left shadow-[0_6px_24px_rgba(24,25,31,0.06)]">
+                <div className="bg-white border border-[#E6E3DC] rounded-[20px] p-2.5 sm:p-3 mb-2.5 text-left shadow-[0_6px_24px_rgba(24,25,31,0.06)]">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 rounded-2xl bg-[#18191F] text-white flex items-center justify-center text-sm shadow-sm shrink-0">
@@ -1423,14 +1355,14 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 </div>
 
                 {/* Sticky Mobile Action Bar */}
-                <div className="sticky bottom-0 z-40 bg-[#F5F3EE] border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none flex items-center justify-center gap-2.5 sm:gap-3">
+                <div className="sticky bottom-0 z-40 bg-[#F5F3EE] border-t border-[#E6E3DC] px-4 py-2.5 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 sm:shadow-none flex items-center justify-center gap-2.5 sm:gap-3">
                   <button
                     type="button"
                     onClick={() => {
                       setSubStep2('2A');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="bg-white hover:bg-[#FAF9F6] text-[#18191F] text-xs sm:text-sm font-semibold py-3.5 px-4 sm:px-6 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
+                    className="bg-white hover:bg-[#FAF9F6] text-[#18191F] text-xs sm:text-sm font-semibold py-2.5 px-4 sm:px-6 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center justify-center gap-2 whitespace-nowrap shrink-0"
                   >
                     <i className="fa-solid fa-arrow-left text-xs"></i>
                     <span className="sm:hidden">{t('Back', 'Zurück')}</span>
@@ -1439,7 +1371,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   <button
                     type="button"
                     onClick={handleGoToStep3}
-                    className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-xs sm:text-sm font-semibold tracking-wide py-3.5 px-5 sm:px-10 rounded-2xl transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer flex-1 sm:flex-none sm:min-w-[240px] flex items-center justify-center gap-2 whitespace-nowrap"
+                    className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-xs sm:text-sm font-semibold tracking-wide py-2.5 px-5 sm:px-10 rounded-2xl transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer flex-1 sm:flex-none sm:min-w-[240px] flex items-center justify-center gap-2 whitespace-nowrap"
                   >
                     <span className="sm:hidden">{t('Choose Club', 'Verein wählen')}</span>
                     <span className="hidden sm:inline">{t('Continue to Club Selection', 'Weiter zur Vereinswahl')}</span>
@@ -1456,33 +1388,31 @@ export const Onboarding: React.FC<OnboardingProps> = ({
       {step === 3 && (
         <div className="max-w-5xl mx-auto fade-in text-center px-2 sm:px-4 pb-12">
           {/* Director Context Pill */}
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 mb-4 px-4 py-1.5 rounded-full bg-white border border-[#E6E3DC] text-xs font-medium shadow-sm">
+          <div className="inline-flex flex-wrap items-center justify-center gap-1.5 mb-1.5 px-3 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-[11px] font-medium shadow-sm">
             <span className="text-[#6B6A64]">{isDe ? 'Sportdirektor:' : 'Director:'}</span>
             <span className="text-[#18191F] font-semibold">{managerName.trim() || 'Director'}</span>
             <span className="text-[#D4CFC4]">•</span>
-            <span className="text-[#6B6A64]">{isDe ? 'Start:' : 'Start:'}</span>
             <span className="text-[#18191F] font-semibold tabular-nums">{startYear}</span>
             <span className="text-[#D4CFC4]">•</span>
-            <span className="text-[#6B6A64]">{isDe ? 'Philosophie:' : 'Philosophy:'}</span>
             <span className="text-sky-700 font-semibold">{tactic}</span>
           </div>
 
-          <h1 className="text-3xl md:text-4xl font-bold text-[#18191F] tracking-tight mb-2">
+          <h1 className="text-xl md:text-2xl font-bold text-[#18191F] tracking-tight mb-0.5">
             {mode === 'standard'
               ? t('Choose Your Club', 'Verein wählen')
               : t('Grassroots Job Offers', 'Offizielle Job-Angebote')}
           </h1>
-          <p className="text-[14px] md:text-[15px] font-normal text-[#6B6A64] max-w-xl mx-auto mb-6 leading-relaxed">
+          <p className="text-[11.5px] font-normal text-[#6B6A64] max-w-xl mx-auto mb-2 leading-snug">
             {mode === 'standard'
               ? t('Explore clubs by league division, search by name, or browse international powerhouses.', 'Wähle deinen Verein nach Liga, suche nach Namen oder starte bei einem Spitzenklub.')
               : t('Three clubs have submitted official managerial contract offers. Review their project and choose your club.', 'Drei Vereine bieten dir den Posten als Sportdirektor an. Wähle dein Einstiegsprojekt.')}
           </p>
 
           {/* CR27_Footy Real Name Pack Status & Responsive Toggle */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 max-w-5xl mx-auto mb-6 px-1">
-            <div className="inline-flex items-center gap-2 sm:gap-2.5 px-3.5 py-2 rounded-2xl bg-white border border-[#E6E3DC] text-xs shadow-sm min-w-0">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-1.5 max-w-5xl mx-auto mb-2 px-1">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-xl bg-white border border-[#E6E3DC] text-[11px] shadow-sm min-w-0">
               <span className={`w-2 h-2 rounded-full shrink-0 ${isModActive ? 'bg-emerald-600 ring-2 ring-emerald-500/25' : 'bg-[#9A9890]'}`} />
-              <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <span className="font-bold text-[#18191F] tracking-tight whitespace-nowrap shrink-0">CR27_Footy Pack</span>
                 <span className="text-[#D4CFC4] shrink-0">·</span>
                 <span className="text-[#52525B] font-medium truncate">
@@ -1500,9 +1430,9 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end gap-2.5">
+            <div className="flex items-center justify-end gap-2">
               {onToggleMod && (
-                <div className="flex items-center gap-2 bg-white border border-[#E6E3DC] px-3 py-1.5 rounded-2xl shadow-sm">
+                <div className="flex items-center gap-2 bg-white border border-[#E6E3DC] px-2.5 py-1 rounded-xl shadow-sm">
                   <span className="text-[11px] font-semibold text-[#52525B]">
                     {isModActive ? (isDe ? 'Echtnamen' : 'Real Names') : 'Standard'}
                   </span>
@@ -1511,14 +1441,14 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     role="switch"
                     aria-checked={isModActive}
                     onClick={() => onToggleMod(!isModActive)}
-                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none shadow-sm ${
+                    className={`relative inline-flex h-5 w-10 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none shadow-sm ${
                       isModActive ? 'bg-emerald-600' : 'bg-[#D4CFC4] hover:bg-[#B8B2A6]'
                     }`}
                     title={isModActive ? 'Disable Real Name Pack' : 'Enable Real Name Pack'}
                   >
                     <span className="sr-only">Toggle CR27 Real Name Pack</span>
                     <span
-                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                      className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
                         isModActive ? 'translate-x-5' : 'translate-x-0'
                       }`}
                     />
@@ -1528,10 +1458,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               <button
                 type="button"
                 onClick={() => setShowModModal(true)}
-                className="px-3.5 py-1.5 rounded-2xl text-xs font-semibold text-[#18191F] bg-white hover:bg-[#FAF9F6] border border-[#E6E3DC] transition cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-sm"
+                className="px-3 py-1 rounded-xl text-[11px] font-semibold text-[#18191F] bg-white hover:bg-[#FAF9F6] border border-[#E6E3DC] transition cursor-pointer active:scale-95 flex items-center gap-1.5 shadow-sm"
                 title="Open Database & Community Mods"
               >
-                <i className="fa-solid fa-sliders text-[11px] text-[#52525B]"></i>
+                <i className="fa-solid fa-sliders text-[10px] text-[#52525B]"></i>
                 <span>{isDe ? 'Optionen' : 'Options'}</span>
               </button>
             </div>
@@ -1659,196 +1589,49 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
           {/* STANDARD MODE: Clean Unified Editorial Explorer */}
           {mode === 'standard' && (
-            <div className="w-full max-w-5xl mx-auto mb-6 text-left space-y-4">
-              <div className="bg-white border border-[#E6E3DC] rounded-[24px] p-4 sm:p-5 shadow-[0_6px_24px_rgba(24,25,31,0.06)] space-y-3.5">
-                
-                {/* Search Bar */}
-                <div className="relative flex items-center">
-                  <i className="fas fa-search absolute left-4 text-[#9A9890] text-sm pointer-events-none"></i>
-                  <input
-                    ref={searchInputRef}
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => handleSearchChange(e.target.value)}
-                    placeholder={isDe ? 'Verein suchen...' : 'Search club name...'}
-                    enterKeyHint="search"
-                    autoComplete="off"
-                    autoCorrect="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    className="w-full bg-[#F6F5F1] hover:bg-[#EFECE4] focus:bg-white text-[#18191F] font-medium text-xs sm:text-sm pl-11 pr-24 py-3 rounded-2xl border border-[#E6E3DC] focus:border-[#18191F] focus:ring-2 focus:ring-[#18191F]/10 outline-none transition placeholder-[#9A9890]"
-                  />
-                  <div className="absolute right-3 flex items-center gap-2">
-                    {searchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSearchQuery('');
-                          if (searchInputRef.current) searchInputRef.current.focus();
-                        }}
-                        className="w-6 h-6 rounded-full bg-[#EAE7E0] hover:bg-[#D4CFC4] text-[#52525B] hover:text-[#18191F] flex items-center justify-center text-xs transition cursor-pointer"
-                      >
-                        <i className="fas fa-xmark"></i>
-                      </button>
-                    )}
-                    <span className="text-[10px] font-semibold text-[#52525B] bg-white px-2.5 py-1 rounded-full border border-[#E6E3DC] tabular-nums">
-                      {displayedClubs.length} {isDe ? 'Vereine' : 'clubs'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Country / League Quick Switch Strip */}
-                <div className="space-y-2 pt-2 border-t border-[#EAE7E0]">
-                  <div className="flex items-center justify-between text-xs px-0.5">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64]">
-                      {isDe ? 'Land / Wettbewerb' : 'Country / Region'}
-                    </span>
-                    {nationality !== 'ALL' && COUNTRIES[nationality] && (
-                      <span className="text-[#18191F] text-xs flex items-center gap-1 font-semibold">
-                        <span>{COUNTRIES[nationality].flag}</span>
-                        <span>{COUNTRIES[nationality].name}</span>
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar pb-0.5 custom-scrollbar -mx-1 px-1">
-                    {(['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'USA'] as const).map(code => {
-                      const country = COUNTRIES[code];
-                      if (!country) return null;
-                      const isSelected = nationality === code;
-                      return (
+            <div className="w-full max-w-5xl mx-auto mb-3 text-left">
+              <div className="bg-white border border-[#E6E3DC] rounded-[20px] p-2.5 sm:p-3 shadow-[0_6px_24px_rgba(24,25,31,0.06)] space-y-2">
+                {/* Inline Search + Sort Bar */}
+                <div className="flex flex-col md:flex-row md:items-center gap-2">
+                  <div className="relative flex items-center flex-1 min-w-0">
+                    <i className="fas fa-search absolute left-3 text-[#9A9890] text-[11px] pointer-events-none"></i>
+                    <input
+                      ref={searchInputRef}
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => handleSearchChange(e.target.value)}
+                      placeholder={isDe ? 'Verein suchen...' : 'Search club name...'}
+                      enterKeyHint="search"
+                      autoComplete="off"
+                      autoCorrect="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      className="w-full bg-[#F6F5F1] hover:bg-[#EFECE4] focus:bg-white text-[#18191F] font-medium text-xs pl-8 pr-20 py-1.5 rounded-xl border border-[#E6E3DC] focus:border-[#18191F] focus:ring-2 focus:ring-[#18191F]/10 outline-none transition placeholder-[#9A9890]"
+                    />
+                    <div className="absolute right-2 flex items-center gap-1.5">
+                      {searchQuery && (
                         <button
-                          key={code}
                           type="button"
                           onClick={() => {
-                            setNationality(code);
-                            setTierFilter(1);
-                            setShowAllClubs(false);
+                            setSearchQuery('');
+                            if (searchInputRef.current) searchInputRef.current.focus();
                           }}
-                          className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer ${
-                            isSelected
-                              ? 'bg-[#18191F] text-white shadow-sm'
-                              : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
-                          }`}
+                          className="w-5 h-5 rounded-full bg-[#EAE7E0] hover:bg-[#D4CFC4] text-[#52525B] hover:text-[#18191F] flex items-center justify-center text-[10px] transition cursor-pointer"
                         >
-                          <span>{country.flag}</span>
-                          <span>{country.name}</span>
+                          <i className="fas fa-xmark"></i>
                         </button>
-                      );
-                    })}
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNationality('ALL');
-                        setTierFilter('all');
-                        setShowAllClubs(false);
-                      }}
-                      className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer ${
-                        nationality === 'ALL'
-                          ? 'bg-[#18191F] text-white shadow-sm'
-                          : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
-                      }`}
-                    >
-                      <span>🌍</span>
-                      <span>{isDe ? 'Alle Länder' : 'All Countries'}</span>
-                    </button>
-
-                    <div className="relative shrink-0">
-                      <select
-                        value={['ALL', 'GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'USA'].includes(nationality) ? '' : nationality}
-                        onChange={(e) => {
-                          if (e.target.value) {
-                            setNationality(e.target.value);
-                            setTierFilter(1);
-                            setShowAllClubs(false);
-                          }
-                        }}
-                        className="bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4] rounded-xl px-3 py-1.5 text-xs font-semibold outline-none cursor-pointer pr-7 transition"
-                      >
-                        <option value="" disabled>
-                          {isDe ? '🌐 Weitere Länder...' : '🌐 More Nations...'}
-                        </option>
-                        {Object.keys(COUNTRIES)
-                          .filter(k => !['ALL', 'GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'USA'].includes(k))
-                          .filter(k => isModActive || !MOD_ONLY_COUNTRIES.includes(k))
-                          .map(k => (
-                            <option key={k} value={k} className="bg-white text-[#18191F]">
-                              {COUNTRIES[k]?.flag} {COUNTRIES[k]?.name}
-                            </option>
-                          ))}
-                      </select>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Division / Tier Tabs */}
-                {nationality !== 'ALL' && availableLeaguesForCountry.length > 0 && (
-                  <div className="pt-2 border-t border-[#EAE7E0] space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] px-0.5">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64]">
-                        {isDe ? 'Spielklasse wählen' : 'Select Division'}
-                      </span>
-                      <span className="text-[#52525B] text-xs font-medium">
-                        {COUNTRIES[nationality]?.flag} {COUNTRIES[nationality]?.name}
+                      )}
+                      <span className="text-[10px] font-semibold text-[#52525B] bg-white px-2 py-0.5 rounded-full border border-[#E6E3DC] tabular-nums">
+                        {displayedClubs.length} {isDe ? 'Vereine' : 'clubs'}
                       </span>
                     </div>
-
-                    <div className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar py-0.5 custom-scrollbar -mx-1 px-1">
-                      {availableLeaguesForCountry.map(({ tier, name }) => {
-                        const isSelected = tierFilter === tier;
-                        const tierClubsCount = clubsDb.filter(c => (c.country || 'GER') === nationality && c.tier === tier).length;
-                        return (
-                          <button
-                            key={tier}
-                            type="button"
-                            onClick={() => {
-                              setTierFilter(isSelected ? 'all' : tier);
-                              setShowAllClubs(false);
-                            }}
-                            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer ${
-                              isSelected
-                                ? 'bg-[#18191F] text-white shadow-sm'
-                                : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
-                            }`}
-                          >
-                            <span className="opacity-70 text-[10px] font-semibold">T{tier}</span>
-                            <span>{name}</span>
-                            {tierClubsCount > 0 && (
-                              <span className="text-[10px] opacity-70 ml-0.5 tabular-nums">({tierClubsCount})</span>
-                            )}
-                          </button>
-                        );
-                      })}
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTierFilter('all');
-                          setShowAllClubs(false);
-                        }}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-semibold shrink-0 transition-all cursor-pointer ${
-                          tierFilter === 'all'
-                            ? 'bg-[#18191F] text-white shadow-sm'
-                            : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
-                        }`}
-                      >
-                        {isDe ? 'Alle Ligen' : 'All Divisions'}
-                      </button>
-                    </div>
                   </div>
-                )}
 
-                {/* Sort Bar */}
-                <div className="pt-2 border-t border-[#EAE7E0] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex items-center gap-1 flex-wrap">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64] mr-1.5">
-                      {isDe ? 'Sortierung:' : 'Sort By:'}
-                    </span>
+                  <div className="flex items-center gap-1 flex-wrap shrink-0">
                     {(
                       [
-                        { id: 'tier', label: isDe ? 'Liga & Stärke' : 'Tier & Rating', icon: 'fa-layer-group' },
-                        { id: 'ovr', label: isDe ? 'Stärke (OVR)' : 'Overall OVR', icon: 'fa-bolt' },
+                        { id: 'tier', label: isDe ? 'Liga & Stärke' : 'Tier', icon: 'fa-layer-group' },
+                        { id: 'ovr', label: isDe ? 'OVR' : 'OVR', icon: 'fa-bolt' },
                         { id: 'budget', label: 'Budget', icon: 'fa-coins' },
                         { id: 'name', label: isDe ? 'Name' : 'A-Z', icon: 'fa-arrow-down-a-z' },
                       ] as const
@@ -1857,30 +1640,137 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         key={s.id}
                         type="button"
                         onClick={() => setSortBy(s.id)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 active:scale-95 ${
+                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer flex items-center gap-1 active:scale-95 ${
                           sortBy === s.id
                             ? 'bg-[#18191F] text-white shadow-sm'
-                            : 'text-[#6B6A64] hover:text-[#18191F] hover:bg-[#F6F5F1]'
+                            : 'text-[#6B6A64] hover:text-[#18191F] bg-[#F6F5F1] border border-[#E6E3DC] hover:bg-[#EFECE4]'
                         }`}
                       >
-                        <i className={`fa-solid ${s.icon} text-[10px]`}></i>
+                        <i className={`fa-solid ${s.icon} text-[9px]`}></i>
                         <span>{s.label}</span>
                       </button>
                     ))}
                   </div>
-
-                  {searchQuery && (
-                    <button
-                      type="button"
-                      onClick={() => setSearchQuery('')}
-                      className="text-sky-700 hover:text-sky-900 font-semibold flex items-center gap-1 cursor-pointer transition text-xs"
-                    >
-                      <i className="fas fa-xmark text-xs"></i>
-                      <span>{isDe ? 'Suche zurücksetzen' : 'Clear search'}</span>
-                    </button>
-                  )}
                 </div>
 
+                {/* Compact Country / League Quick Switch Strip */}
+                <div className="flex items-center gap-1.5 pt-1.5 border-t border-[#EAE7E0] overflow-x-auto hide-scrollbar pb-0.5">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64] shrink-0 mr-0.5 hidden sm:inline">
+                    {isDe ? 'Land:' : 'Country:'}
+                  </span>
+                  {(['GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'USA'] as const).map(code => {
+                    const country = COUNTRIES[code];
+                    if (!country) return null;
+                    const isSelected = nationality === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => {
+                          setNationality(code);
+                          setTierFilter(1);
+                          setShowAllClubs(false);
+                        }}
+                        className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#18191F] text-white shadow-sm'
+                            : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
+                        }`}
+                      >
+                        <span>{country.flag}</span>
+                        <span>{country.name}</span>
+                      </button>
+                    );
+                  })}
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNationality('ALL');
+                      setTierFilter('all');
+                      setShowAllClubs(false);
+                    }}
+                    className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all cursor-pointer ${
+                      nationality === 'ALL'
+                        ? 'bg-[#18191F] text-white shadow-sm'
+                        : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
+                    }`}
+                  >
+                    <span>🌍</span>
+                    <span>{isDe ? 'Alle' : 'All'}</span>
+                  </button>
+
+                  <select
+                    value={['ALL', 'GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'USA'].includes(nationality) ? '' : nationality}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        setNationality(e.target.value);
+                        setTierFilter(1);
+                        setShowAllClubs(false);
+                      }
+                    }}
+                    className="bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4] rounded-lg px-2 py-1 text-[11px] font-semibold outline-none cursor-pointer pr-5 transition shrink-0"
+                  >
+                    <option value="" disabled>
+                      {isDe ? '🌐 Mehr...' : '🌐 More...'}
+                    </option>
+                    {Object.keys(COUNTRIES)
+                      .filter(k => !['ALL', 'GER', 'ENG', 'ESP', 'ITA', 'FRA', 'POR', 'USA'].includes(k))
+                      .filter(k => isModActive || !MOD_ONLY_COUNTRIES.includes(k))
+                      .map(k => (
+                        <option key={k} value={k} className="bg-white text-[#18191F]">
+                          {COUNTRIES[k]?.flag} {COUNTRIES[k]?.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+
+                {/* Compact Division / Tier Strip */}
+                {nationality !== 'ALL' && availableLeaguesForCountry.length > 0 && (
+                  <div className="flex items-center gap-1 pt-1.5 border-t border-[#EAE7E0] overflow-x-auto hide-scrollbar pb-0.5">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64] shrink-0 mr-0.5 hidden sm:inline">
+                      {isDe ? 'Liga:' : 'Tier:'}
+                    </span>
+                    {availableLeaguesForCountry.map(({ tier, name }) => {
+                      const isSelected = tierFilter === tier;
+                      const tierClubsCount = clubsDb.filter(c => (c.country || 'GER') === nationality && c.tier === tier).length;
+                      return (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => {
+                            setTierFilter(isSelected ? 'all' : tier);
+                            setShowAllClubs(false);
+                          }}
+                          title={`${name} (${tierClubsCount})`}
+                          className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all cursor-pointer ${
+                            isSelected
+                              ? 'bg-[#18191F] text-white shadow-sm'
+                              : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
+                          }`}
+                        >
+                          <span className="opacity-70 text-[9.5px] font-bold">T{tier}</span>
+                          <span className="max-w-[110px] truncate">{name}</span>
+                        </button>
+                      );
+                    })}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTierFilter('all');
+                        setShowAllClubs(false);
+                      }}
+                      className={`px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all cursor-pointer ${
+                        tierFilter === 'all'
+                          ? 'bg-[#18191F] text-white shadow-sm'
+                          : 'bg-[#F6F5F1] text-[#52525B] hover:text-[#18191F] border border-[#E6E3DC] hover:bg-[#EFECE4]'
+                      }`}
+                    >
+                      {isDe ? 'Alle' : 'All'}
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -2139,10 +2029,14 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   </div>
                   <div className="flex items-center gap-2 tabular-nums">
                     <span className="text-[#6B7280]">Post-Hire Balance:</span>
-                    <span className="font-extrabold text-emerald-700">
-                      {formatMoney(previewBudget.openingBudget, clubCountry)}
-                    </span>
-                    {previewBudget.boardSubsidizedCoachK > 0 && (
+                    {selectedCoach ? (
+                      <span className="font-extrabold text-emerald-700">
+                        {formatMoney(previewBudget.openingBudget, clubCountry)}
+                      </span>
+                    ) : (
+                      <span className="font-semibold text-[#52525B]">Select a coach below</span>
+                    )}
+                    {selectedCoach && previewBudget.boardSubsidizedCoachK > 0 && (
                       <span className="text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-lg">
                         Board covers +{formatMoney(previewBudget.boardSubsidizedCoachK, clubCountry)} shortfall (Debt-Free Start)
                       </span>
@@ -2196,6 +2090,17 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                                  <i className="fa-solid fa-circle-check text-[9px] text-sky-600"></i>
                                  <span>Synergy</span>
                                </span>
+                            )}
+                            {coach.ovrBoost !== 0 && (
+                              <span
+                                className={`text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums border ${
+                                  coach.ovrBoost > 0
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : 'bg-rose-50 text-rose-700 border-rose-200'
+                                }`}
+                              >
+                                {coach.ovrBoost > 0 ? `+${coach.ovrBoost}` : coach.ovrBoost} OVR
+                              </span>
                             )}
                             {coach.trophyPedigree ? (
                               <span className="text-[11px] text-amber-700 font-semibold flex items-center gap-1">

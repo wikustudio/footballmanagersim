@@ -1170,9 +1170,16 @@ export const generateCoachMarket = (
       isModActive: options?.isModActive,
       usedClubNames: usedLastClubs,
     });
+    let fallbackName = generateName(country || 'ENG', false);
+    let fallbackAttempts = 0;
+    while (usedNames.has(fallbackName) && fallbackAttempts < 8) {
+      fallbackName = generateName(country || 'ENG', false);
+      fallbackAttempts++;
+    }
+    usedNames.add(fallbackName);
     market.push({
         id: 'coach_fallback',
-        name: 'Desperate Interim',
+        name: fallbackName,
         ovrBoost: 0,
         cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(3500 * staffFallbackDampener), country))),
         repReq: 0,

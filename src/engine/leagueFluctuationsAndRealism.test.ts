@@ -258,4 +258,139 @@ describe('League standings realism: fluctuations, title races, early breakaways 
       assert.equal(uRow.pts, pending.pts);
     }
   });
+
+  it('produces lively season-to-season variance in finish position, points, and scoreline margins', () => {
+    const club = ALL_CLUBS.find((c) => c.country === 'GER' && c.tier === 2)!;
+    const positions: number[] = [];
+    const points: number[] = [];
+    let bigMarginGames = 0;
+
+    for (let i = 0; i < 80; i++) {
+      const sim = calculateProbabilisticSeason(
+        {
+          club,
+          year: 2028,
+          budget: 5000,
+          reputation: 55,
+          tactic: 'Total Football',
+          archetype: 'tactics',
+          history: [],
+          ownership: { isOwned: false, clubValue: 18000, stakeOwned: 0 },
+        } as any,
+        ALL_CLUBS
+      );
+      positions.push(sim.pos);
+      points.push(sim.pts);
+      for (const m of sim.matchdaySchedule) {
+        if (Math.abs(m.userGoals - m.oppGoals) >= 3) bigMarginGames++;
+      }
+    }
+
+    const posSpread = Math.max(...positions) - Math.min(...positions);
+    const ptsSpread = Math.max(...points) - Math.min(...points);
+    assert.ok(posSpread >= 8, `Expected finish position spread >= 8, got ${posSpread} (${Math.min(...positions)}..${Math.max(...positions)})`);
+    assert.ok(ptsSpread >= 22, `Expected points spread >= 22, got ${ptsSpread} (${Math.min(...points)}..${Math.max(...points)})`);
+    assert.ok(bigMarginGames >= 20, `Expected varied 3+ goal football margins across 80 seasons, got ${bigMarginGames}`);
+  });
+
+  it('produces higher-scoring campaigns and 4+ goal wins for squads far above league average OVR', () => {
+    const baseClub = ALL_CLUBS.find((c) => c.country === 'GER' && c.tier === 2)!;
+    const avgClub = { ...baseClub, baseOvr: 70 };
+    const powerhouse = { ...baseClub, baseOvr: 92 };
+    let avgGfSum = 0;
+    let powerGfSum = 0;
+    let powerRoutWins = 0;
+
+    for (let i = 0; i < 40; i++) {
+      const avgSim = calculateProbabilisticSeason(
+        { club: avgClub, year: 2028, budget: 5000, reputation: 55, tactic: 'Total Football', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 18000, stakeOwned: 0 } } as any,
+        ALL_CLUBS
+      );
+      const powerSim = calculateProbabilisticSeason(
+        { club: powerhouse, year: 2028, budget: 50000, reputation: 90, tactic: 'Gegenpressing', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 200000, stakeOwned: 0 } } as any,
+        ALL_CLUBS
+      );
+      avgGfSum += avgSim.gf;
+      powerGfSum += powerSim.gf;
+      powerRoutWins += powerSim.matchdaySchedule.filter((m) => m.userGoals - m.oppGoals >= 4).length;
+    }
+
+    assert.ok(
+      powerGfSum / 40 >= avgGfSum / 40 + 20,
+      `Expected powerhouse GF avg (${(powerGfSum / 40).toFixed(1)}) to exceed average squad GF (${(avgGfSum / 40).toFixed(1)}) by >= 20`
+    );
+    assert.ok(
+      powerRoutWins >= 40,
+      `Expected dominant +20 OVR squad to record 4+ goal wins regularly across 40 seasons, got ${powerRoutWins}`
+    );
+  });
+
+  it('produces higher GA and 4+ goal defeats for heavily outmatched squads far below league average OVR', () => {
+    const baseClub = ALL_CLUBS.find((c) => c.country === 'GER' && c.tier === 2)!;
+    const avgClub = { ...baseClub, baseOvr: 70 };
+    const minnow = { ...baseClub, baseOvr: 50 };
+    let avgGaSum = 0;
+    let minnowGaSum = 0;
+    let minnowHeavyLosses = 0;
+
+    for (let i = 0; i < 40; i++) {
+      const avgSim = calculateProbabilisticSeason(
+        { club: avgClub, year: 2028, budget: 5000, reputation: 55, tactic: 'Balanced', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 18000, stakeOwned: 0 } } as any,
+        ALL_CLUBS
+      );
+      const minnowSim = calculateProbabilisticSeason(
+        { club: minnow, year: 2028, budget: 1000, reputation: 30, tactic: 'Balanced', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 5000, stakeOwned: 0 } } as any,
+        ALL_CLUBS
+      );
+      avgGaSum += avgSim.ga;
+      minnowGaSum += minnowSim.ga;
+      minnowHeavyLosses += minnowSim.matchdaySchedule.filter((m) => m.oppGoals - m.userGoals >= 4).length;
+    }
+
+    assert.ok(
+      minnowGaSum / 40 >= avgGaSum / 40 + 18,
+      `Expected outmatched GA avg (${(minnowGaSum / 40).toFixed(1)}) to exceed average squad GA (${(avgGaSum / 40).toFixed(1)}) by >= 18`
+    );
+    assert.ok(
+      minnowHeavyLosses >= 30,
+      `Expected heavily outmatched -20 OVR squad to suffer 4+ goal losses regularly across 40 seasons, got ${minnowHeavyLosses}`
+    );
+  });
+
+  it('differentiates GF, GA, and draw profiles by tactical philosophy and supports 100+ GF powerhouse seasons without early clustering', () => {
+    const baseClub = ALL_CLUBS.find((c) => c.country === 'GER' && c.tier === 2)!;
+    const sample = (ovr: number, tactic: string, n = 40) => {
+      let gf = 0, ga = 0, draws = 0, centurionCount = 0, earlyGoals = 0, lateGoals = 0;
+      const club = { ...baseClub, baseOvr: ovr };
+      for (let i = 0; i < n; i++) {
+        const sim = calculateProbabilisticSeason(
+          { club, year: 2028, budget: 25000, reputation: 70, tactic, archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 80000, stakeOwned: 0 } } as any,
+          ALL_CLUBS
+        );
+        const sched = sim.matchdaySchedule;
+        assert.equal(sched.reduce((s, m) => s + m.userGoals, 0), sim.gf);
+        assert.equal(sched.reduce((s, m) => s + m.oppGoals, 0), sim.ga);
+        assert.equal(sim.gf - sim.ga, sim.gd);
+        gf += sim.gf;
+        ga += sim.ga;
+        draws += sched.filter((m) => m.result === 'D').length;
+        if (sim.gf >= 100) centurionCount++;
+        earlyGoals += sched.slice(0, 6).reduce((s, m) => s + m.userGoals + m.oppGoals, 0);
+        lateGoals += sched.slice(28, 34).reduce((s, m) => s + m.userGoals + m.oppGoals, 0);
+      }
+      return { avgGf: gf / n, avgGa: ga / n, avgDraws: draws / n, centurionCount, earlyAvg: earlyGoals / (n * 6), lateAvg: lateGoals / (n * 6) };
+    };
+
+    const ggMid = sample(72, 'Gegenpressing');
+    const tkMid = sample(72, 'Tiki-Taka');
+    const defMid = sample(72, 'Defensive');
+    const ggPower = sample(92, 'Gegenpressing', 60);
+
+    assert.ok(ggMid.avgGf > defMid.avgGf + 14, `Gegenpressing GF (${ggMid.avgGf.toFixed(1)}) should dwarf Defensive (${defMid.avgGf.toFixed(1)})`);
+    assert.ok(ggMid.avgGa > defMid.avgGa + 12, `Gegenpressing GA (${ggMid.avgGa.toFixed(1)}) should exceed Defensive (${defMid.avgGa.toFixed(1)})`);
+    assert.ok(tkMid.avgGa < ggMid.avgGa - 6, `Tiki-Taka GA (${tkMid.avgGa.toFixed(1)}) should concede less than Gegenpressing (${ggMid.avgGa.toFixed(1)})`);
+    assert.ok(defMid.avgDraws > ggMid.avgDraws + 1.0, `Defensive draws (${defMid.avgDraws.toFixed(1)}) should exceed Gegenpressing (${ggMid.avgDraws.toFixed(1)})`);
+    assert.ok(ggPower.centurionCount >= 10, `Expected dominant 92 OVR Gegenpressing to hit 100+ GF regularly, got ${ggPower.centurionCount}/60`);
+    assert.ok(Math.abs(ggMid.earlyAvg - ggMid.lateAvg) < 0.8, `Expected even goal distribution across season, got early=${ggMid.earlyAvg.toFixed(2)} late=${ggMid.lateAvg.toFixed(2)}`);
+  });
 });

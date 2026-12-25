@@ -548,7 +548,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                   data-testid="ledger-debt-recovery-status"
                   className="pt-2 border-t border-[#E6E3DC] text-[11px] text-emerald-800 leading-relaxed flex items-start gap-2"
                 >
-                  <i className="fa-solid fa-shield-check text-emerald-600 text-xs mt-0.5 shrink-0"></i>
+                  <i className="fa-solid fa-shield-halved text-emerald-600 text-xs mt-0.5 shrink-0"></i>
                   <span>
                     <strong>Debt Recovery On Track:</strong> Treasury is back in the black ({fmt(currentBudget)}). Finishing the season solvent resets your {seasonsInDebt}/{maxDebtYears} insolvency counter.
                   </span>

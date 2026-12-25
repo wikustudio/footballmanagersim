@@ -18,6 +18,7 @@ import { buildDeterministicDivisionTable, resolveDivisionClubs } from '../engine
 import { computeRivalryStory } from '../engine/rivalryEngine';
 import { shouldAllowWrapupDismiss } from '../engine/seasonWrapupLifecycle';
 import { resolveSeasonGateRevenueK } from '../engine/facilityHelpers';
+import { buildSeasonCausalInsights } from '../engine/seasonInsightsEngine';
 import { safeVibrate } from '../utils/haptics';
 
 interface SeasonFinishModalProps {
@@ -104,7 +105,7 @@ interface SeasonFinishModalProps {
   isModActive?: boolean;
 }
 
-const AnimatedNumber = ({ from = 0, to, duration = 1.2, isMoney = false, prefix = '', suffix = '' }: { from?: number, to: number, duration?: number, isMoney?: boolean, prefix?: string, suffix?: string }) => {
+const AnimatedNumber = ({ from = 0, to, duration = 1.2, isMoney = false, country, prefix = '', suffix = '' }: { from?: number, to: number, duration?: number, isMoney?: boolean, country?: string, prefix?: string, suffix?: string }) => {
   const nodeRef = useRef<HTMLSpanElement>(null);
   
   useEffect(() => {
@@ -116,7 +117,7 @@ const AnimatedNumber = ({ from = 0, to, duration = 1.2, isMoney = false, prefix 
       ease: "easeOut",
       onUpdate(value) {
         if (isMoney) {
-          let fm = formatMoney(value);
+          let fm = formatMoney(value, country);
           if (value >= 0 && prefix === '+') fm = '+' + fm;
           node.textContent = `${fm}${suffix}`;
         } else {
@@ -126,11 +127,11 @@ const AnimatedNumber = ({ from = 0, to, duration = 1.2, isMoney = false, prefix 
     });
     
     return () => controls.stop();
-  }, [from, to, duration, isMoney, prefix, suffix]);
+  }, [from, to, duration, isMoney, country, prefix, suffix]);
   
   let initialText = '';
   if (isMoney) {
-    let fm = formatMoney(from);
+    let fm = formatMoney(from, country);
     if (from >= 0 && prefix === '+') fm = '+' + fm;
     initialText = fm + suffix;
   } else {
@@ -786,6 +787,10 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
     return universeMovementsList.filter(m => m.type === 'transfer_saga');
   }, [universeMovementsList]);
 
+  const macroChroniclesList = useMemo(() => {
+    return universeMovementsList.filter(m => m.type === 'coach_carousel' || m.type === 'legacy_milestone');
+  }, [universeMovementsList]);
+
   // Outcome banner styles (100% English - Warm Editorial Daylight)
   const outcomeBanner = useMemo(() => {
     if (isChamp) {
@@ -1354,6 +1359,99 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                   </div>
                 </div>
 
+                {/* Executive Debrief: What Moved the Needle */}
+                {(() => {
+                  const prevHistoryEntry = (state.history || [])
+                    .filter((h) => h.clubName === seasonData.clubName && h.year < seasonData.year)
+                    .slice(-1)[0];
+                  const isChampRow = seasonData.pos === 1;
+                  const isPromRow = Boolean(seasonData.nextLeague && seasonData.nextLeague < seasonData.tier);
+                  const isRelRow = Boolean(seasonData.nextLeague && seasonData.nextLeague > seasonData.tier);
+                  const debriefItems = buildSeasonCausalInsights({
+                    country,
+                    pos: seasonData.pos,
+                    targetPos: state.boardTargetFinish || 15,
+                    isChampion: isChampRow,
+                    isPromoted: isPromRow,
+                    isRelegated: isRelRow,
+                    ovrDelta,
+                    endOvr: seasonData.newBaseOvr || state.club.baseOvr,
+                    graduatedYouthsCount: (seasonData.graduatedYouths || []).length,
+                    transfersIn: seasonData.transfersIn || 0,
+                    transfersOut: seasonData.transfersOut || 0,
+                    coachName: seasonData.coachAtStartOfSim?.name || state.currentCoach?.name,
+                    coachBoost: seasonData.coachAtStartOfSim?.ovrBoost ?? state.currentCoach?.ovrBoost,
+                    decayReasons,
+                    avgAttendance,
+                    prevAttendance: prevHistoryEntry?.att,
+                    stadiumCapacity: state.club.stadium || 10000,
+                    fillPct: fillPercentage,
+                    stadiumPolicy: state.stadiumPolicy,
+                    isClosedDoors: seasonData.completedRareStadiumEvent?.type === 'stadium_ban',
+                    netProfitK: seasonData.netProfit,
+                    revenueK: seasonData.revenue,
+                    wagesK: seasonData.wages,
+                    matchdayIncomeK: seasonGateRevenueK,
+                    endBudgetK: seasonData.endBudget,
+                    boardTrustAfter: state.clubImpactScore ?? 50,
+                    trustDelta: seasonData.pressureVerdict?.boardTrustBonus,
+                    pointsDeducted: seasonData.pointsDeducted,
+                  });
+
+                  return (
+                    <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                            Executive Debrief
+                          </div>
+                          <h4 className="text-sm font-bold text-[#18191F] mt-0.5">
+                            What Moved the Needle This Season
+                          </h4>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        {debriefItems.map((item) => {
+                          const borderTone =
+                            item.tone === 'positive'
+                              ? 'border-emerald-200 bg-white'
+                              : item.tone === 'negative'
+                              ? 'border-rose-200 bg-rose-50/40'
+                              : item.tone === 'warning'
+                              ? 'border-amber-200 bg-amber-50/40'
+                              : 'border-[#E6E3DC] bg-white';
+                          const iconTone =
+                            item.tone === 'positive'
+                              ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                              : item.tone === 'negative'
+                              ? 'text-rose-700 bg-rose-50 border-rose-200'
+                              : item.tone === 'warning'
+                              ? 'text-amber-700 bg-amber-50 border-amber-200'
+                              : 'text-[#4B5563] bg-[#F6F5F1] border-[#E6E3DC]';
+                          return (
+                            <div key={item.id} className={`rounded-2xl border p-3 flex items-start gap-2.5 ${borderTone}`}>
+                              <div className={`w-7 h-7 rounded-xl border flex items-center justify-center shrink-0 text-[11px] ${iconTone}`}>
+                                <i className={`fa-solid ${item.icon}`} />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                                  {item.category}
+                                </div>
+                                <div className="text-xs font-bold text-[#18191F] tabular-nums leading-snug">
+                                  {item.headline}
+                                </div>
+                                <p className="text-[11px] text-[#4B5563] leading-snug mt-0.5">
+                                  {item.cause}
+                                </p>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {/* ================= STRATEGIC INTELLIGENCE & DYNASTY RADAR ================= */}
                 <div className="space-y-3 pt-2">
                   {/* Press & Board Pressure Verdict Card */}
@@ -1440,7 +1538,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       </div>
                       {seasonData.coachDepartureAlert.isPoached && seasonData.coachDepartureAlert.buyoutFeeK > 0 && (
                         <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold shrink-0 self-start sm:self-center">
-                          +{formatMoney(seasonData.coachDepartureAlert.buyoutFeeK)} Buyout
+                          +{formatMoney(seasonData.coachDepartureAlert.buyoutFeeK, country)} Buyout
                         </div>
                       )}
                     </div>
@@ -2079,7 +2177,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           Revenue
                         </span>
                         <span className="font-semibold text-emerald-700 tabular-nums">
-                          +{formatMoney(seasonData.revenue)}
+                          +{formatMoney(seasonData.revenue, country)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between p-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] text-xs">
@@ -2088,7 +2186,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           Expenses & Wages
                         </span>
                         <span className="font-semibold text-rose-700 tabular-nums">
-                          -{formatMoney(seasonData.wages)}
+                          -{formatMoney(seasonData.wages, country)}
                         </span>
                       </div>
                     </div>
@@ -2099,7 +2197,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           Net Profit
                         </div>
                         <div className={`text-2xl font-bold tracking-tight tabular-nums ${isPositiveNetProfit ? 'text-emerald-700' : 'text-rose-700'}`}>
-                          <AnimatedNumber from={0} to={seasonData.netProfit} isMoney duration={1.2} prefix={isPositiveNetProfit ? '+' : ''} />
+                          <AnimatedNumber from={0} to={seasonData.netProfit} isMoney country={country} duration={1.2} prefix={isPositiveNetProfit ? '+' : ''} />
                         </div>
                       </div>
                       <div className="text-right">
@@ -2107,7 +2205,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           Ending Treasury
                         </div>
                         <div className={`text-base font-bold tabular-nums ${seasonData.endBudget >= 0 ? 'text-[#18191F]' : 'text-rose-700'}`}>
-                          {formatMoney(seasonData.endBudget)}
+                          {formatMoney(seasonData.endBudget, country)}
                         </div>
                       </div>
                     </div>
@@ -2263,15 +2361,15 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       <p className="text-xs text-[#4B5563] mt-1 leading-relaxed">
                         {state.bankLoan && state.bankLoan.yearsLeft > 0 ? (
                           <span>
-                            Active bank debt requires <strong className="text-rose-700">{formatMoney(state.bankLoan.annualPayment)}/year</strong> in debt service ({state.bankLoan.yearsLeft} years left). Paying down debt early in the Ledger frees up cash flow for infrastructure development.
+                            Active bank debt requires <strong className="text-rose-700">{formatMoney(state.bankLoan.annualPayment, country)}/year</strong> in debt service ({state.bankLoan.yearsLeft} years left). Paying down debt early in the Ledger frees up cash flow for infrastructure development.
                           </span>
                         ) : seasonData.endBudget < 10000 ? (
                           <span>
-                            Treasury reserves stand at {formatMoney(seasonData.endBudget)}. Building a {formatMoney(10000, state.club.country)}+ cash buffer cushions wage inflation from high-OVR veterans and funds Level 5+ upgrades.
+                            Treasury reserves stand at {formatMoney(seasonData.endBudget, country)}. Building a {formatMoney(10000, country)}+ cash buffer cushions wage inflation from high-OVR veterans and funds Level 5+ upgrades.
                           </span>
                         ) : (
                           <span>
-                            Excellent financial cushion ({formatMoney(seasonData.endBudget)}). High cash liquidity enables fearless transitions and systemic facility investments.
+                            Excellent financial cushion ({formatMoney(seasonData.endBudget, country)}). High cash liquidity enables fearless transitions and systemic facility investments.
                           </span>
                         )}
                       </p>
@@ -2279,7 +2377,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                     {state.bankLoan && state.bankLoan.yearsLeft > 0 && (
                       <div className="shrink-0 bg-rose-50 border border-rose-200 p-3 rounded-xl sm:text-right">
                         <div className="text-[10px] text-[#6B7280] uppercase font-semibold">Active Bank Loan</div>
-                        <div className="text-sm font-bold text-rose-700 tabular-nums">-{formatMoney(state.bankLoan.annualPayment)}/yr</div>
+                        <div className="text-sm font-bold text-rose-700 tabular-nums">-{formatMoney(state.bankLoan.annualPayment, country)}/yr</div>
                         <div className="text-[10px] text-[#6B7280]">{state.bankLoan.yearsLeft} yrs remaining</div>
                       </div>
                     )}
@@ -2505,7 +2603,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                               <span className="font-semibold text-[#18191F] block">
                                 {isMaxed ? 'Max Contract Length (5 Yrs)' : 'Extend Contract (Max 5 Yrs)'}
                               </span>
-                              <span>{formatMoney(coach.cost)} / yr</span>
+                              <span>{formatMoney(coach.cost, country)} / yr</span>
                             </div>
                             <div className="flex gap-2">
                               <button
@@ -2554,7 +2652,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       </div>
                       {seasonData.coachDepartureAlert.isPoached && seasonData.coachDepartureAlert.buyoutFeeK > 0 && (
                         <span className="px-2.5 py-1 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold shrink-0">
-                          +{formatMoney(seasonData.coachDepartureAlert.buyoutFeeK)} Buyout Paid
+                          +{formatMoney(seasonData.coachDepartureAlert.buyoutFeeK, country)} Buyout Paid
                         </span>
                       )}
                     </div>
@@ -2945,6 +3043,49 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           </span>
                         </div>
                       ))}
+                    </div>
+                  </div>
+                )}
+                {/* Coaching Carousel & Club Legacy Milestones */}
+                {macroChroniclesList.length > 0 && (
+                  <div className="bg-white rounded-2xl sm:rounded-3xl p-4 sm:p-5 border border-[#E6E3DC] shadow-xs">
+                    <div className="flex items-center justify-between mb-3 border-b border-[#E6E3DC] pb-2">
+                      <span className="text-xs font-bold text-[#18191F] uppercase tracking-wider flex items-center gap-2">
+                        <i className="fa-solid fa-landmark text-emerald-700 text-xs"></i>
+                        Coaching Carousel & Club Eras
+                      </span>
+                      <span className="text-[10px] text-[#6B7280]">Around the Pyramid</span>
+                    </div>
+                    <div className="space-y-2">
+                      {macroChroniclesList.map((m) => {
+                        const isCoachMove = m.type === 'coach_carousel';
+                        return (
+                          <div
+                            key={m.id}
+                            className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                          >
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <div className={`w-8 h-8 rounded-lg border flex items-center justify-center font-bold shrink-0 ${
+                                isCoachMove
+                                  ? 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                                  : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                              }`}>
+                                <i className={`fa-solid ${isCoachMove ? 'fa-user-tie' : 'fa-landmark'} text-xs`}></i>
+                              </div>
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-[#18191F]">{m.reason}</div>
+                              </div>
+                            </div>
+                            <span className={`text-[10px] font-semibold border px-2.5 py-1 rounded-full self-start sm:self-auto shrink-0 ${
+                              isCoachMove
+                                ? 'text-indigo-700 bg-indigo-50 border-indigo-200'
+                                : 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                            }`}>
+                              {isCoachMove ? 'New Manager' : 'Milestone'}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 )}

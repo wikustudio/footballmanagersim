@@ -289,25 +289,19 @@ import { OvrModal } from './components/OvrModal';
 import { GlobalTourModal } from './components/GlobalTourModal';
 import { PrestigeModal } from './components/PrestigeModal';
 import { MarketingModal } from './components/MarketingModal';
-import { StadiumNamingModal } from './components/StadiumNamingModal';
 import { ArenaEvent3DModal } from './components/ArenaEvent3DModal';
-import { AttendanceAnalyticsModal } from './components/AttendanceAnalyticsModal';
-import { SupercupModal } from './components/SupercupModal';
-import { BankLoanModal } from './components/BankLoanModal';
+import { AppStatusModals } from './components/AppStatusModals';
+import { dispatchNotificationAction } from './engine/notificationDispatch';
 import { LeagueTableModal } from './components/LeagueTableModal';
 import { LedgerModal } from './components/LedgerModal';
 import { TransferModal } from './components/TransferModal';
 import { CupRunModal } from './components/CupRunModal';
 import DecisionDayModal from './components/DecisionDayModal';
-import { ManagerProfileModal } from './components/ManagerProfileModal';
-import { MoraleModal } from './components/MoraleModal';
 import { TeamBondingModal } from './components/TeamBondingModal';
 import { FanBondingModal } from './components/FanBondingModal';
 import { CoachMarketModal } from './components/CoachMarketModal';
 import { CoachDossierModal } from './components/CoachDossierModal';
 import { CoachPressReleaseModal } from './components/CoachPressReleaseModal';
-import { ShieldsModal } from './components/ShieldsModal';
-import { ClubProfileModal } from './components/ClubProfileModal';
 import { MidSeasonDilemmaModal } from './components/MidSeasonDilemmaModal';
 import { MidSeasonModal } from './components/MidSeasonModal';
 import { PressureMomentModal } from './components/PressureMomentModal';
@@ -323,7 +317,7 @@ import { FacilityModal } from './components/FacilityModal';
 import { ManagerSkillsModal } from './components/ManagerSkillsModal';
 import { StadiumModal } from './components/StadiumModal';
 import { NewBuildModal } from './components/NewBuildModal';
-import { ClubCustomizationModal, ClubCustomizationTab } from './components/ClubCustomizationModal';
+import type { ClubCustomizationTab } from './components/ClubCustomizationModal';
 import { getOfficialModClubSponsor } from './engine/clubKitEngine';
 import type { ClubKitConfig } from './types';
 import { ClubIntroModal } from './components/ClubIntroModal';
@@ -9236,12 +9230,22 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     }
 
     // 1. Calculate approximate position (1 to 18) realistically based on OVR difference, tactical quality, stadium impact & title defense pressure
-    let variance = effectiveOvrForSim < 75 ? rand(-4.0, 4.0) : rand(-3.5, 3.5);
-    // Elite teams are much more consistent, reducing random mid-table drops
+    const randFloat = (min: number, max: number) => min + Math.random() * (max - min);
+    let variance = effectiveOvrForSim < 75 ? randFloat(-4.8, 4.8) : randFloat(-4.0, 4.0);
+    // Elite teams are more consistent, reducing random mid-table drops while keeping season variety alive
     if (state.club.baseOvr >= 90) {
-      variance = rand(-1.0, 1.5);
+      variance = randFloat(-1.5, 2.6);
     } else if (state.club.baseOvr >= 85) {
-      variance = rand(-2.0, 2.5);
+      variance = randFloat(-2.6, 3.4);
+      if (Math.random() < 0.10) {
+        variance += Math.random() < 0.5 ? -randFloat(1.0, 2.2) : randFloat(1.0, 2.2);
+      }
+    } else {
+      const swingChance = effectiveOvrForSim < 75 ? 0.16 : 0.14;
+      if (Math.random() < swingChance) {
+        const mag = effectiveOvrForSim < 75 ? randFloat(2.0, 3.8) : randFloat(1.8, 3.2);
+        variance += Math.random() < 0.5 ? -mag : mag;
+      }
     }
     const coachStrength = state.currentCoach?.strength;
     const coachWeakness = state.currentCoach?.weakness;
@@ -17271,86 +17275,60 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         onDismissNotification={handleDismissNotification}
         onClearAllNotifications={handleClearAllNotifications}
         onRestoreNotifications={handleRestoreNotifications}
-        onNotificationSelect={(n) => {
-          if (shouldAutoDismissOnSelect(n)) {
-            handleDismissNotification(n);
-          }
-          handleViewModeChange('game');
-          if (n.actionTab) setActiveTab(n.actionTab);
-          if (n.actionId === 'season_wrapup') {
-            const pendingWrapup = seasonFinishData || latestGameStateRef.current?.pendingSeasonFinishData || gameState?.pendingSeasonFinishData;
-            if (pendingWrapup && !gameState?.isCareerOver) {
+        onNotificationSelect={(n) =>
+          dispatchNotificationAction(n, {
+            gameState,
+            latestGameState: latestGameStateRef.current,
+            seasonFinishData,
+            onDismissNotification: handleDismissNotification,
+            onShowGameView: () => handleViewModeChange('game'),
+            onSelectTab: (tab) => setActiveTab(tab),
+            onResetSeasonFinishClosingFlag: () => {
               seasonFinishClosingRef.current = false;
-              setActiveModal(null);
-              setSeasonFinishData(pendingWrapup);
-            }
-          } else if (n.actionId === 'intl_tournament') {
-            if (gameState?.pendingInternationalTournament) {
-              setInternationalTournament(gameState.pendingInternationalTournament);
-            }
-          } else if (n.actionId === 'transfer_saga') {
-            if (gameState?.activeTransferSaga) {
-              setActiveTransferSaga(gameState.activeTransferSaga);
-            } else {
-              setShowTransferModal(true);
-            }
-          } else if (n.actionId === 'media_heat') {
-            setPressureIsCrisisTrigger(false);
-            setShowPressureModal(true);
-          } else if (n.actionId === 'ledger') {
-            setShowLedgerModal(true);
-          } else if (n.actionId === 'naming_rights') {
-            setShowNamingRightsModal(true);
-          } else if (n.actionId === 'youth_academy') {
-            setShowYouthModal(true);
-          } else if (n.actionId === 'coach_market') {
-            setCoachMarketTab('market');
-            setShowCoachMarketModal(true);
-          } else if (n.actionId === 'coach_renew') {
-            setCoachMarketTab('staff');
-            setShowCoachMarketModal(true);
-          } else if (n.actionId === 'squad_roster') {
-            setShowSquadRegistrationModal(true);
-          } else if (n.actionId === 'bank_loan') {
-            setShowBankLoanModal(true);
-          } else if (n.actionId === 'board_impact') {
-            setShowImpactModal(true);
-          } else if (n.actionId === 'supercup') {
-            setShowSupercupModal(true);
-          } else if (n.actionId === 'manager_skills') {
-            setShowSkillsModal(true);
-          } else if (n.actionId === 'arena_events') {
-            setActiveTab('infrastructure');
-            if (typeof window !== 'undefined') {
-              window.setTimeout(() => {
-                const el = document.querySelector('[data-testid="infra-arena-events-section"]');
-                if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
-                  (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-              }, 80);
-            }
-          } else if (n.actionId === 'commercial_sponsors') {
-            setActiveTab('commercial');
-            if (typeof window !== 'undefined') {
-              window.setTimeout(() => {
-                const el = document.querySelector('[data-testid="sponsor-quota-badge"]');
-                if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
-                  (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
-                }
-              }, 80);
-            }
-          } else if (n.actionId === 'commercial_desk') {
-            setActiveTab('commercial');
-            if (typeof window !== 'undefined') {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          } else if (n.actionId === 'pending_event') {
-            const forced = latestGameStateRef.current?.pendingForcedEvent || gameState?.pendingForcedEvent;
-            if (forced) {
-              setEventQueue((prev) => (prev.some((e) => e.id === forced.id) ? prev : [forced, ...prev]));
-            }
-          }
-        }}
+            },
+            onClearActiveModal: () => setActiveModal(null),
+            onSetSeasonFinishData: (data) => setSeasonFinishData(data),
+            onSetInternationalTournament: (t) => setInternationalTournament(t),
+            onSetActiveTransferSaga: (saga) => setActiveTransferSaga(saga),
+            onOpenTransferModal: () => setShowTransferModal(true),
+            onOpenPressureModal: () => {
+              setPressureIsCrisisTrigger(false);
+              setShowPressureModal(true);
+            },
+            onOpenLedgerModal: () => setShowLedgerModal(true),
+            onOpenNamingRightsModal: () => setShowNamingRightsModal(true),
+            onOpenYouthModal: () => setShowYouthModal(true),
+            onOpenCoachMarketModal: (tab) => {
+              setCoachMarketTab(tab);
+              setShowCoachMarketModal(true);
+            },
+            onOpenSquadRegistrationModal: () => setShowSquadRegistrationModal(true),
+            onOpenBankLoanModal: () => setShowBankLoanModal(true),
+            onOpenImpactModal: () => setShowImpactModal(true),
+            onOpenSupercupModal: () => setShowSupercupModal(true),
+            onOpenSkillsModal: () => setShowSkillsModal(true),
+            onQueueForcedEvent: (forced) => {
+              setEventQueue((prev) =>
+                prev.some((e) => e.id === forced.id) ? prev : [forced, ...prev]
+              );
+            },
+            onScrollToSelector: (selector) => {
+              if (typeof window !== 'undefined') {
+                window.setTimeout(() => {
+                  const el = document.querySelector(selector);
+                  if (el && typeof (el as HTMLElement).scrollIntoView === 'function') {
+                    (el as HTMLElement).scrollIntoView({ behavior: 'smooth', block: 'center' });
+                  }
+                }, 80);
+              }
+            },
+            onScrollToTop: () => {
+              if (typeof window !== 'undefined') {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }
+            },
+          })
+        }
         quickActions={quickActions}
         onOpenManagerProfile={() => setShowProfileModal(true)}
         isSimulating={inlineSim.active}
@@ -17515,7 +17493,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
                   ? {
                       box: 'bg-emerald-50 border-emerald-200',
                       iconWrap: 'bg-emerald-100 text-emerald-800',
-                      icon: 'fa-shield-check',
+                      icon: 'fa-shield-halved',
                       title: 'text-emerald-900',
                       pill: 'bg-emerald-100 text-emerald-900 border-emerald-200',
                       body: 'text-emerald-800',
@@ -18490,24 +18468,62 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         </AnimatePresence>
       </React.Suspense>
 
-      <AnimatePresence>
-      {showCustomizationModal && gameState && (
-        <ClubCustomizationModal
-          key={`ClubCustomizationModal-${gameState?.year || Date.now()}-${customizationModalTab}`}
-          state={gameState}
+      {gameState && (
+        <AppStatusModals
+          gameState={gameState}
           lang={lang}
+          clubsDb={clubsDb}
           isModActive={isModActive}
-          initialTab={customizationModalTab}
-          sponsorName={
-            recentSponsorName ||
-            getOfficialModClubSponsor(gameState.club, isModActive) ||
-            gameState.stadiumNamingRights?.partnerName
-          }
-          onSave={handleSaveCustomization}
-          onClose={() => setShowCustomizationModal(false)}
+          financials={financials}
+          supercupEligibility={supercupEligibility}
+          recentSponsorName={recentSponsorName}
+          showCustomizationModal={showCustomizationModal}
+          customizationModalTab={customizationModalTab}
+          onSaveCustomization={handleSaveCustomization}
+          onCloseCustomization={() => setShowCustomizationModal(false)}
+          showProfileModal={showProfileModal}
+          onCloseProfile={() => setShowProfileModal(false)}
+          showClubProfileModal={showClubProfileModal}
+          onCloseClubProfile={() => setShowClubProfileModal(false)}
+          onOpenWorldCupHistory={() => setShowWorldCupHistory(true)}
+          onSelectIdentity={(identity) => {
+            const latest = latestGameStateRef.current || gameState;
+            if (!latest || latest.clubIdentity === identity) return;
+            if ((latest.skillPoints || 0) < 20) {
+              showToast('You need 20 Director Points (DP) to enact a new club identity.', 'error');
+              return;
+            }
+            setGameState((prev) => {
+              if (!prev || prev.clubIdentity === identity || (prev.skillPoints || 0) < 20) return prev;
+              const next = {
+                ...prev,
+                clubIdentity: identity,
+                skillPoints: Math.max(0, (prev.skillPoints || 0) - 20),
+              };
+              latestGameStateRef.current = next;
+              return next;
+            });
+            showToast(`Macro Club Identity updated to ${identity.toUpperCase()} (-20 DP)!`, 'success');
+          }}
+          showMoraleModal={showMoraleModal}
+          onCloseMorale={() => setShowMoraleModal(false)}
+          showShieldsModal={showShieldsModal}
+          onCloseShields={() => setShowShieldsModal(false)}
+          showNamingRightsModal={showNamingRightsModal}
+          onCloseNamingRights={() => setShowNamingRightsModal(false)}
+          onSignNamingRights={handleSignNamingRights}
+          onTerminateNamingRights={handleTerminateNamingRights}
+          showAttendanceModal={showAttendanceModal}
+          onCloseAttendance={() => setShowAttendanceModal(false)}
+          showSupercupModal={showSupercupModal}
+          onCloseSupercup={() => setShowSupercupModal(false)}
+          onCompleteSupercup={handleCompleteSupercup}
+          showBankLoanModal={showBankLoanModal}
+          onCloseBankLoan={() => setShowBankLoanModal(false)}
+          onPayoffBankLoan={handlePayoffBankLoan}
+          onTakeBankLoan={handleTakeBankLoan}
         />
       )}
-      </AnimatePresence>
 
       <AnimatePresence>
       {showModModal && (
@@ -18626,72 +18642,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       )}
       </AnimatePresence>
 
-      <AnimatePresence>
-      {showProfileModal && gameState && (
-        <ManagerProfileModal
-          key={`ManagerProfileModal-${gameState?.year || Date.now()}`}
-          state={gameState}
-          lang={lang}
-          isModActive={isModActive}
-          onClose={() => setShowProfileModal(false)}
-        />
-      )}
-      </AnimatePresence>
 
-      <AnimatePresence>
-      {showClubProfileModal && gameState && (
-        <ClubProfileModal
-          key={`ClubProfileModal-${gameState?.year || Date.now()}`}
-          state={gameState}
-          lang={lang}
-          clubsDb={clubsDb}
-          isModActive={isModActive}
-          onClose={() => setShowClubProfileModal(false)}
-          onOpenWorldCupHistory={() => setShowWorldCupHistory(true)}
-          onSelectIdentity={(identity) => {
-            const latest = latestGameStateRef.current || gameState;
-            if (!latest || latest.clubIdentity === identity) return;
-            if ((latest.skillPoints || 0) < 20) {
-              showToast('You need 20 Director Points (DP) to enact a new club identity.', 'error');
-              return;
-            }
-            setGameState((prev) => {
-              if (!prev || prev.clubIdentity === identity || (prev.skillPoints || 0) < 20) return prev;
-              const next = {
-                ...prev,
-                clubIdentity: identity,
-                skillPoints: Math.max(0, (prev.skillPoints || 0) - 20),
-              };
-              latestGameStateRef.current = next;
-              return next;
-            });
-            showToast(`Macro Club Identity updated to ${identity.toUpperCase()} (-20 DP)!`, 'success');
-          }}
-        />
-      )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-      {showMoraleModal && gameState && (
-        <MoraleModal
-          key={`MoraleModal-${gameState?.year || Date.now()}`}
-          state={gameState}
-          lang={lang}
-          onClose={() => setShowMoraleModal(false)}
-        />
-      )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-      {showShieldsModal && gameState && (
-        <ShieldsModal
-          key={`ShieldsModal-${gameState?.year || Date.now()}`}
-          state={gameState}
-          lang={lang}
-          onClose={() => setShowShieldsModal(false)}
-        />
-      )}
-      </AnimatePresence>
 
 
 
@@ -18819,103 +18770,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       </AnimatePresence>
 
 
-      <AnimatePresence>
-      {showNamingRightsModal && gameState && (
-        <StadiumNamingModal
-          isOpen={showNamingRightsModal}
-          onClose={() => setShowNamingRightsModal(false)}
-          club={gameState.club}
-          reputation={gameState.reputation ?? 50}
-          currentYear={gameState.year}
-          namingRightsSignedYear={gameState.namingRightsSignedYear}
-          currentDeal={gameState.stadiumNamingRights}
-          onSignDeal={handleSignNamingRights}
-          onTerminateDeal={handleTerminateNamingRights}
-          isModActive={isModActive}
-        />
-      )}
-      </AnimatePresence>
 
-      <AnimatePresence>
-      {showAttendanceModal && gameState && (
-        <AttendanceAnalyticsModal
-          isOpen={showAttendanceModal}
-          onClose={() => setShowAttendanceModal(false)}
-          club={gameState.club}
-          history={gameState.history || []}
-          currentAvgAtt={
-            ('expectedAtt' in financials && financials.expectedAtt != null)
-              ? financials.expectedAtt
-              : calculateExpectedAttendance({
-                  club: gameState.club,
-                  tier: gameState.club.tier,
-                  year: gameState.year,
-                  ownership: gameState.ownership,
-                  stadiumPolicy: gameState.stadiumPolicy,
-                  activeRareStadiumEvent: gameState.activeRareStadiumEvent,
-                })
-          }
-          annualMatchdayIncomeK={('matchdayIncomeK' in financials && financials.matchdayIncomeK != null) ? financials.matchdayIncomeK : Math.round((financials.estRevenue || 1000) * 0.35)}
-          policy={gameState.stadiumPolicy || 'balanced'}
-          stadiumNamingDisplay={gameState.stadiumNamingRights?.stadiumDisplayName}
-          isModActive={isModActive}
-        />
-      )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-      {showSupercupModal && gameState && supercupEligibility && (
-        <SupercupModal
-          isOpen={showSupercupModal}
-          gameState={gameState}
-          eligibility={supercupEligibility}
-          isModActive={isModActive}
-          onComplete={handleCompleteSupercup}
-          onClose={() => setShowSupercupModal(false)}
-        />
-      )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-      {showBankLoanModal && gameState && (() => {
-        const modalCreditLimit = getCreditLimitConst(gameState.club.tier, gameState.club.country || 'GER');
-        const modalHealth = evaluateClubFinancialHealth({
-          budget: gameState.budget,
-          creditLimit: modalCreditLimit,
-          estRevenue: financials.estRevenue,
-          net: financials.net,
-          bankLoanPrincipal: gameState.bankLoan?.principal || 0,
-          seasonsInDebt: gameState.seasonsInDebt || 0,
-          reputation: gameState.reputation,
-          isPublic: gameState.isPublic,
-        });
-        return (
-          <BankLoanModal
-            isOpen={showBankLoanModal}
-            onClose={() => setShowBankLoanModal(false)}
-            maxLoanAmount={getClubMaxBankLoan(gameState.club, gameState.budget, gameState.reputation)}
-            hasActiveLoan={Boolean(gameState.bankLoan && gameState.bankLoan.yearsLeft > 0)}
-            activeLoan={gameState.bankLoan}
-            onPayoffLoan={() => {
-              handlePayoffBankLoan();
-              setShowBankLoanModal(false);
-            }}
-            creditRating={modalHealth.rating}
-            creditLabel={modalHealth.label}
-            loanInterestMultiplier={modalHealth.loanInterestMultiplier}
-            loanSpreadLabel={modalHealth.loanSpreadLabel}
-            onConfirmLoan={(principal, years) => {
-              handleTakeBankLoan(principal, years);
-              setShowBankLoanModal(false);
-            }}
-            currentBudget={gameState.budget}
-            clubName={gameState.club.name}
-            country={gameState.club.country}
-            lang={lang}
-          />
-        );
-      })()}
-      </AnimatePresence>
 
       {arenaEvent3DPreview && gameState && (
         <ArenaEvent3DModal

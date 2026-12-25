@@ -126,11 +126,19 @@ export default defineConfig({
             if (id.includes('/three/')) return 'vendor-three';
             if (id.includes('chart.js') || id.includes('react-chartjs-2')) return 'vendor-charts';
             if (id.includes('@supabase')) return 'vendor-supabase';
+            if (id.includes('framer-motion') || id.includes('/motion/')) return 'vendor-motion';
+            if (id.includes('lucide-react')) return 'vendor-icons';
             return 'vendor';
           }
-          // Only split pure zero-import leaf data files so Rollup never creates circular app chunks
+          // Only split pure zero-runtime-import leaf data files so Rollup never creates circular app chunks
           if (id.includes('/src/mod-data/teams')) return 'mod-teams';
           if (id.includes('/src/data/clubsData')) return 'clubs-data';
+          if (
+            id.includes('/src/engine/iconicClubStadiumsGlobal') ||
+            id.includes('/src/engine/regionalStadiums')
+          ) {
+            return 'stadium-data';
+          }
         },
       },
     },

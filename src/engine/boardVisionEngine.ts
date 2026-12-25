@@ -846,3 +846,56 @@ export const updateBoardVisionSeasonEnd = (
     };
   }
 };
+
+/** True when a board objective stores monetary values in engine thousands (e.g., 20 = €20K). */
+export const isCurrencyBoardObjective = (obj: Pick<BoardObjective, 'type' | 'unit'>): boolean => {
+  if (obj.type === 'transfer_profit' || obj.type === 'hoard_cash') return true;
+  const trimmed = (obj.unit || '').trim();
+  return /^(€|£|\$|A\$|¥|₩|₹|₲|S\/|Rp|kr|CHF|zł|₺|R\$|AUD|CAD|COP|MXN|PLN|TRY|BRL|JPY|GBP|USD|EUR)$/i.test(trimmed);
+};
+
+/** Format a board objective target cleanly (e.g. "€20K", "Level 2", "2 Players", "1 Season"). */
+export const formatBoardObjectiveTarget = (
+  obj: Pick<BoardObjective, 'type' | 'targetValue' | 'unit'>,
+  clubCountry?: string
+): string => {
+  const target = Number(obj.targetValue) || 0;
+  if (isCurrencyBoardObjective(obj)) {
+    return formatMoney(target, clubCountry);
+  }
+  const unit = (obj.unit || '').trim();
+  if (!unit) return String(target);
+  if (unit.toLowerCase() === 'level') return `Level ${target}`;
+  const formattedUnit =
+    target === 1 && unit.endsWith('s') && !unit.endsWith('ss') ? unit.slice(0, -1) : unit;
+  return `${target} ${formattedUnit}`;
+};
+
+/** Format a board objective progress readout (e.g. "€12K of €20K", "Level 1 of 2", "1 of 2 Players"). */
+export const formatBoardObjectiveProgress = (
+  obj: Pick<BoardObjective, 'type' | 'currentValue' | 'targetValue' | 'unit'>,
+  clubCountry?: string
+): string => {
+  const current = Number(obj.currentValue) || 0;
+  const target = Number(obj.targetValue) || 0;
+  if (isCurrencyBoardObjective(obj)) {
+    return `${formatMoney(current, clubCountry)} of ${formatMoney(target, clubCountry)}`;
+  }
+  const unit = (obj.unit || '').trim();
+  if (!unit) return `${current} of ${target}`;
+  if (unit.toLowerCase() === 'level') return `Level ${current} of ${target}`;
+  const formattedUnit =
+    target === 1 && unit.endsWith('s') && !unit.endsWith('ss') ? unit.slice(0, -1) : unit;
+  return `${current} of ${target} ${formattedUnit}`;
+};
+
+/** Return clamped 0..100 completion percentage for a board objective. */
+export const getBoardObjectiveProgressPct = (
+  obj: Pick<BoardObjective, 'currentValue' | 'targetValue' | 'isCompleted'>
+): number => {
+  if (obj.isCompleted) return 100;
+  const target = Number(obj.targetValue) || 0;
+  if (target <= 0) return 0;
+  const current = Number(obj.currentValue) || 0;
+  return Math.max(0, Math.min(100, Math.round((current / target) * 100)));
+};

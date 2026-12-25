@@ -169,7 +169,13 @@ export function evaluatePerformancePressure(
   const tier = state.club?.tier || 1;
   const country = state.club?.country || 'GER';
   const leagueInfo = getLeagueInfo(tier, country);
-  const avgOvr = leagueInfo?.avgOvr || 65;
+  const tierPeers = Array.isArray(clubsDb)
+    ? clubsDb.filter((c) => (c.country || 'GER') === country && c.tier === tier)
+    : [];
+  const avgOvr =
+    tierPeers.length >= 6
+      ? Math.round((tierPeers.reduce((sum, c) => sum + (c.baseOvr || leagueInfo?.avgOvr || 65), 0) / tierPeers.length) * 10) / 10
+      : (state.pendingSeasonState?._meta?.leagueAvgOvr ?? leagueInfo?.avgOvr) || 65;
   const clubOvr = state.club?.baseOvr || 65;
   const ovrGap = clubOvr - avgOvr;
 
@@ -313,8 +319,9 @@ export function evaluatePerformancePressure(
     100
   );
 
+  const targetLabel = expectedRank === 1 ? '1st place' : `Top ${expectedRank}`;
   let headline = `${clubName} Cruising Under Quiet Skies`;
-  let subheadline = `Results are tracking alongside ${leagueName} expectations (Target: Top ${expectedRank}).`;
+  let subheadline = `Results are tracking alongside ${leagueName} expectations (Target: ${targetLabel}).`;
   let coachQuote = `${coachName}'s ${coachStyle} setup has kept the dressing room calm and focused.`;
   let coachTag = 'Secure';
   let gmQuote = `${managerName}'s squad planning faces minimal media friction right now.`;
@@ -336,7 +343,7 @@ export function evaluatePerformancePressure(
     headline = `CHAMPIONSHIP COLLAPSE: ${clubName} Slumps to #${actualRank}`;
     subheadline =
       actualRank >= 9
-        ? `Built to lift the ${leagueName} trophy (Top ${expectedRank} mandate), ${clubName} sits ${expectationGap} places off pace after ${matchdaysPlayed} games.`
+        ? `Built to lift the ${leagueName} trophy (${targetLabel} mandate), ${clubName} sits ${expectationGap} places off pace after ${matchdaysPlayed} games.`
         : `Title-chasing expectations have unraveled. Falling ${ptsGapFromTarget} points behind target pace has ignited a full-blown media storm.`;
     coachTag = state.currentCoach ? 'Under Siege' : 'Vacant Chaos';
     coachQuote = state.currentCoach
@@ -363,7 +370,7 @@ export function evaluatePerformancePressure(
     ];
   } else if (scenario === 'relegation_spiral') {
     headline = `RELEGATION SIRENS: ${clubName} Dragged Into #${actualRank} Dogfight`;
-    subheadline = `Expected to finish Top ${expectedRank}, ${clubName} is fighting for survival in ${leagueName} with ${pts} pts after ${matchdaysPlayed} matches.`;
+    subheadline = `Expected to finish ${targetLabel}, ${clubName} is fighting for survival in ${leagueName} with ${pts} pts after ${matchdaysPlayed} matches.`;
     coachTag = state.currentCoach ? 'Sack Watch' : 'Touchline Crisis';
     coachQuote = state.currentCoach
       ? `Leaky defending and late collapses leave ${coachName}'s position hanging by a thread.`
@@ -389,7 +396,7 @@ export function evaluatePerformancePressure(
     ];
   } else if (scenario === 'expectation_gap') {
     headline = `MOUNTING SCRUTINY: ${clubName} Stranded at #${actualRank}`;
-    subheadline = `Sitting ${expectationGap} places below the Top ${expectedRank} benchmark has started uncomfortable questions inside the press room.`;
+    subheadline = `Sitting ${expectationGap} places below the ${targetLabel} benchmark has started uncomfortable questions inside the press room.`;
     coachTag = 'Pressured';
     coachQuote = state.currentCoach
       ? `Reporters pressed ${coachName} on inconsistent performances and why the ${coachStyle} plan keeps stalling.`

@@ -397,6 +397,8 @@ export function resolveClubMatchVenueConfig(params: {
     ? 'Fierce Derby'
     : 'Knockout Tie';
 
+  const neutralSeatColors = isFinal ? resolveNeutralVenueSeatColors(venueName) : null;
+
   return {
     name: venueName,
     subtitle: [city, atmosphereTag, formatStadiumStyleLabel(stadiumStyle)].filter(Boolean).join(' · '),
@@ -409,10 +411,103 @@ export function resolveClubMatchVenueConfig(params: {
     scoreboardType: hw.scoreboardType,
     timeOfDay,
     atmosphereTag,
+    stadiumColor: neutralSeatColors?.primary,
+    stadiumSecondaryColor: neutralSeatColors?.secondary,
+    stadiumSeatPattern: isFinal ? 'classic' : undefined,
     stadiumPolicy: isFinal || isDerby ? 'ultras' : 'balanced',
     vipHospitalityActive: isFinal || isContinental || capacity >= 35000,
     useClubIdentity: false,
   };
+}
+
+/**
+ * Physical stadium chairs at neutral finals belong to the host arena, never either finalist
+ * (travelling fans' jerseys, scarves, flags, and banners still display both clubs' colors).
+ */
+export function resolveNeutralVenueSeatColors(venueName: string): {
+  primary: string;
+  secondary: string;
+} {
+  const v = (venueName || '').toLowerCase();
+  if (v.includes('olympiastadion') && !v.includes('rome') && !v.includes('roma')) {
+    return { primary: '#1D4ED8', secondary: '#334155' }; // Berlin royal blue & slate
+  }
+  if (v.includes('wembley')) {
+    return { primary: '#B91C1C', secondary: '#7F1D1D' }; // Wembley classic red seats
+  }
+  if (v.includes('stade de france')) {
+    return { primary: '#1E3A8A', secondary: '#E2E8F0' }; // Paris navy & silver-white
+  }
+  if (v.includes('olimpico') && (v.includes('rome') || v.includes('roma'))) {
+    return { primary: '#2563EB', secondary: '#475569' }; // Rome Olympic blue & grey
+  }
+  if (v.includes('la cartuja')) {
+    return { primary: '#15803D', secondary: '#334155' }; // Seville Andalusian green & slate
+  }
+  if (v.includes('allianz arena')) {
+    return { primary: '#64748B', secondary: '#334155' }; // Neutral silver-grey bowl
+  }
+  if (v.includes('bernabeu') || v.includes('bernabéu')) {
+    return { primary: '#1D4ED8', secondary: '#0F172A' }; // Madrid deep navy/blue
+  }
+  if (v.includes('camp nou')) {
+    return { primary: '#1E3A8A', secondary: '#7F1D1D' }; // Barcelona blaugrana bowl
+  }
+  if (v.includes('san siro') || v.includes('meazza')) {
+    return { primary: '#475569', secondary: '#64748B' }; // Neutral Milanese grey/slate
+  }
+  if (v.includes('metropolitano')) {
+    return { primary: '#B91C1C', secondary: '#E2E8F0' }; // Madrid red & white
+  }
+  if (v.includes('maracana') || v.includes('maracanã')) {
+    return { primary: '#1D4ED8', secondary: '#FACC15' }; // Rio blue & yellow
+  }
+  if (v.includes('azteca')) {
+    return { primary: '#15803D', secondary: '#991B1B' }; // Mexico City classic bowl
+  }
+  if (v.includes('rose bowl')) {
+    return { primary: '#334155', secondary: '#64748B' }; // Pasadena bowl neutral
+  }
+  if (v.includes('centenario')) {
+    return { primary: '#0284C7', secondary: '#334155' }; // Montevideo celeste & slate
+  }
+  if (v.includes('johan cruyff')) {
+    return { primary: '#B91C1C', secondary: '#E2E8F0' }; // Amsterdam red & white
+  }
+  if (v.includes('hampden')) {
+    return { primary: '#1E3A8A', secondary: '#334155' }; // Glasgow navy & slate
+  }
+  if (v.includes('principality') || v.includes('millennium')) {
+    return { primary: '#991B1B', secondary: '#334155' }; // Cardiff crimson & slate
+  }
+  if (v.includes('ataturk') || v.includes('atatürk')) {
+    return { primary: '#1E3A8A', secondary: '#B91C1C' }; // Istanbul blue & crimson
+  }
+  if (v.includes('narodowy')) {
+    return { primary: '#B91C1C', secondary: '#E2E8F0' }; // Warsaw red & white
+  }
+  if (v.includes('ernst-happel') || v.includes('ernst happel')) {
+    return { primary: '#2563EB', secondary: '#334155' }; // Vienna blue & slate
+  }
+  if (v.includes('parken')) {
+    return { primary: '#1D4ED8', secondary: '#E2E8F0' }; // Copenhagen blue & white
+  }
+  if (v.includes('national arena') || v.includes('friends arena')) {
+    return { primary: '#1E3A8A', secondary: '#EAB308' }; // Stockholm blue & gold
+  }
+  if (v.includes('king baudouin') || v.includes('heysel')) {
+    return { primary: '#334155', secondary: '#991B1B' }; // Brussels slate & dark red
+  }
+  if (v.includes('mane garrincha') || v.includes('mané garrincha')) {
+    return { primary: '#475569', secondary: '#94A3B8' }; // Brasília architectural grey
+  }
+  if (v.includes('kempes')) {
+    return { primary: '#0284C7', secondary: '#E2E8F0' }; // Córdoba light blue & white
+  }
+  if (v.includes('estadio nacional') || v.includes('estádio nacional')) {
+    return { primary: '#1E40AF', secondary: '#334155' }; // National stadium blue & slate
+  }
+  return { primary: '#475569', secondary: '#334155' };
 }
 
 const SUPERCUP_NEUTRAL_VENUES: Record<string, { name: string; capacity: number }> = {

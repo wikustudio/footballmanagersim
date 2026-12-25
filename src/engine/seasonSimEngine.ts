@@ -761,10 +761,10 @@ export function orderMatchdayOutcomesRealistically(
     else remL += 1;
   }
 
-  // Give each season/half a subtle natural pacing wave (hot start, slow start, or neutral)
+  // Give each season/half a natural pacing wave (hot start, slow start, boom-bust, or neutral)
   const waveRoll = rng();
-  const waveMode: 'hot_start' | 'slow_start' | 'neutral' =
-    waveRoll < 0.30 ? 'hot_start' : waveRoll < 0.58 ? 'slow_start' : 'neutral';
+  const waveMode: 'hot_start' | 'slow_start' | 'boom_bust' | 'neutral' =
+    waveRoll < 0.25 ? 'hot_start' : waveRoll < 0.50 ? 'slow_start' : waveRoll < 0.70 ? 'boom_bust' : 'neutral';
 
   const ordered: ('W' | 'D' | 'L')[] = [];
   let prev: 'W' | 'D' | 'L' | null = null;
@@ -784,22 +784,26 @@ export function orderMatchdayOutcomesRealistically(
     let waveWMult = 1;
     let waveLMult = 1;
     if (waveMode === 'hot_start') {
-      waveWMult = progress < 0.40 ? 1.48 : progress > 0.70 ? 0.78 : 1.0;
-      waveLMult = progress < 0.40 ? 0.68 : progress > 0.70 ? 1.25 : 1.0;
+      waveWMult = progress < 0.40 ? 1.52 : progress > 0.70 ? 0.76 : 1.0;
+      waveLMult = progress < 0.40 ? 0.66 : progress > 0.70 ? 1.28 : 1.0;
     } else if (waveMode === 'slow_start') {
-      waveWMult = progress < 0.35 ? 0.70 : progress > 0.55 ? 1.38 : 1.0;
-      waveLMult = progress < 0.35 ? 1.42 : progress > 0.55 ? 0.74 : 1.0;
+      waveWMult = progress < 0.35 ? 0.68 : progress > 0.55 ? 1.42 : 1.0;
+      waveLMult = progress < 0.35 ? 1.45 : progress > 0.55 ? 0.72 : 1.0;
+    } else if (waveMode === 'boom_bust') {
+      const midPhase = progress >= 0.30 && progress <= 0.65;
+      waveWMult = midPhase ? 0.72 : 1.32;
+      waveLMult = midPhase ? 1.38 : 0.76;
     }
 
     let wWeight = remW * winOppMult * waveWMult;
     let dWeight = remD * 1.0;
     let lWeight = remL * lossOppMult * waveLMult;
 
-    // Gentle streak momentum (3-4 game runs feel lifelike without locking out variance)
-    if (prev && streakLen < 4) {
-      if (prev === 'W' && remW > 0) wWeight *= 1.45;
-      else if (prev === 'L' && remL > 0) lWeight *= 1.45;
-      else if (prev === 'D' && remD > 0 && streakLen < 2) dWeight *= 1.2;
+    // Streak momentum (up to 5-game runs feel vivid and authentic)
+    if (prev && streakLen < 5) {
+      if (prev === 'W' && remW > 0) wWeight *= 1.52;
+      else if (prev === 'L' && remL > 0) lWeight *= 1.52;
+      else if (prev === 'D' && remD > 0 && streakLen < 2) dWeight *= 1.22;
     }
 
     const totalW = wWeight + dWeight + lWeight;
@@ -836,7 +840,9 @@ export function orderMatchdayOutcomesRealistically(
 function buildExactFootballScorelines(
   outcomes: ('W' | 'D' | 'L')[],
   targetGf: number,
-  targetGa: number
+  targetGa: number,
+  ovrDiff: number = 0,
+  tactic: string = 'Balanced'
 ): { userGoals: number; oppGoals: number }[] {
   const n = outcomes.length;
   if (n === 0) return [];
@@ -878,12 +884,55 @@ function buildExactFootballScorelines(
     else lossIndices.push(idx);
   });
 
-  const winMargins = winIndices.map(() => (Math.random() < 0.65 ? 1 : 2));
-  const lossMargins = lossIndices.map(() => (Math.random() < 0.65 ? 1 : 2));
+  const rollWinMargin = (): number => {
+    const r = Math.random();
+    if (ovrDiff >= 12) {
+      if (r < 0.28) return 1;
+      if (r < 0.56) return 2;
+      if (r < 0.80) return 3;
+      if (r < 0.94) return 4;
+      return 5;
+    }
+    if (ovrDiff >= 6) {
+      if (r < 0.38) return 1;
+      if (r < 0.68) return 2;
+      if (r < 0.88) return 3;
+      return 4;
+    }
+    if (r < 0.52) return 1;
+    if (r < 0.80) return 2;
+    if (r < 0.94) return 3;
+    return 4;
+  };
+  const rollLossMargin = (): number => {
+    const r = Math.random();
+    if (ovrDiff <= -12) {
+      if (r < 0.28) return 1;
+      if (r < 0.56) return 2;
+      if (r < 0.80) return 3;
+      if (r < 0.94) return 4;
+      return 5;
+    }
+    if (ovrDiff <= -6) {
+      if (r < 0.38) return 1;
+      if (r < 0.68) return 2;
+      if (r < 0.88) return 3;
+      return 4;
+    }
+    if (r < 0.52) return 1;
+    if (r < 0.80) return 2;
+    if (r < 0.94) return 3;
+    return 4;
+  };
+  const winMargins = winIndices.map(rollWinMargin);
+  const lossMargins = lossIndices.map(rollLossMargin);
 
-  const maxWinMargin = targetGf - targetGa > winIndices.length * 2.4 ? 5 : 4;
+  const maxWinMargin =
+    ovrDiff >= 12 || targetGf - targetGa > winIndices.length * 2.4 ? 6 : ovrDiff >= 6 ? 5 : 4;
+  const maxLossMargin =
+    ovrDiff <= -12 || targetGa - targetGf > lossIndices.length * 2.4 ? 6 : ovrDiff <= -6 ? 5 : 4;
   // Ensure targetGf and targetGa are feasible with at least +1 margin per Win and -1 margin per Loss
-  const minGd = winIndices.length * 1 - lossIndices.length * 4;
+  const minGd = winIndices.length * 1 - lossIndices.length * maxLossMargin;
   const maxGd = winIndices.length * maxWinMargin - lossIndices.length * 1;
   const clampedGd = Math.max(minGd, Math.min(maxGd, targetGf - targetGa));
   const effectiveGa = Math.max(lossIndices.length, targetGa);
@@ -925,9 +974,9 @@ function buildExactFootballScorelines(
         break;
       }
     } else {
-      // Need lower GD: decrease a win margin (down to 1) or increase a loss margin (up to 4)
+      // Need lower GD: decrease a win margin (down to 1) or increase a loss margin (up to maxLossMargin)
       const canDecWin = winMargins.some((m) => m > 1);
-      const canIncLoss = lossMargins.some((m) => m < 4);
+      const canIncLoss = lossMargins.some((m) => m < maxLossMargin);
       if (canDecWin && (!canIncLoss || Math.random() < 0.6)) {
         const candidates: number[] = [];
         winMargins.forEach((m, i) => {
@@ -939,9 +988,10 @@ function buildExactFootballScorelines(
           currentGd--;
         }
       } else if (canIncLoss) {
+        const cap = lossMargins.some((m) => m < 4) ? 4 : maxLossMargin;
         const candidates: number[] = [];
         lossMargins.forEach((m, i) => {
-          if (m < 4) candidates.push(i);
+          if (m < cap) candidates.push(i);
         });
         if (candidates.length > 0) {
           const idx = candidates[Math.floor(Math.random() * candidates.length)];
@@ -967,29 +1017,54 @@ function buildExactFootballScorelines(
 
   // Now sum(oppGoals) = sum(lossMargins). Every time we add +1 to BOTH userGoals and oppGoals on any match,
   // GD stays identical and both GF and GA increase by +1!
+  // Distribute across a shuffled round-robin so extra goals never cluster on Matchday 1.
+  const isDefStyle =
+    tactic === 'Defensive' || tactic === 'Catenaccio' || tactic === 'Park the Bus';
+  const isAttackingStyle = tactic === 'Gegenpressing' || tactic === 'Total Football';
+  const softCap = isDefStyle ? 2 : isAttackingStyle ? 3 : 2;
+  const midCap = isDefStyle ? 3 : isAttackingStyle ? 4 : 3;
+  const highCap = isAttackingStyle ? 5 : 4;
+
+  const shuffledIndices = Array.from({ length: n }, (_, i) => i);
+  for (let i = shuffledIndices.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = shuffledIndices[i];
+    shuffledIndices[i] = shuffledIndices[j];
+    shuffledIndices[j] = tmp;
+  }
+
   let currentGa = finalScores.reduce((acc, s) => acc + s.oppGoals, 0);
   let sharedToAdd = Math.max(0, effectiveGa - currentGa);
-  let sharedGuard = 0;
-  while (sharedToAdd > 0 && sharedGuard < 600) {
-    sharedGuard++;
-    const idx = Math.floor(Math.random() * n);
-    // Keep realistic football scorelines (avoid 6-5 hockey scores)
-    if (finalScores[idx].userGoals < 4 && finalScores[idx].oppGoals < 4) {
-      finalScores[idx].userGoals += 1;
-      finalScores[idx].oppGoals += 1;
-      sharedToAdd -= 1;
-    } else {
-      const anyIdx = finalScores.findIndex((s) => s.userGoals < 5 && s.oppGoals < 5);
-      if (anyIdx !== -1) {
-        finalScores[anyIdx].userGoals += 1;
-        finalScores[anyIdx].oppGoals += 1;
-        sharedToAdd -= 1;
-      } else {
-        finalScores[0].userGoals += 1;
-        finalScores[0].oppGoals += 1;
-        sharedToAdd -= 1;
+  const addPass = (cap: number) => {
+    let addedInPass = true;
+    while (sharedToAdd > 0 && addedInPass) {
+      addedInPass = false;
+      for (const idx of shuffledIndices) {
+        if (sharedToAdd <= 0) break;
+        const s = finalScores[idx];
+        // Slight natural bias for defensive teams to preserve 0-0 / 1-0 clean sheets
+        if (isDefStyle && s.oppGoals === 0 && cap <= softCap && Math.random() < 0.35) {
+          continue;
+        }
+        if (s.userGoals < cap && s.oppGoals < cap) {
+          s.userGoals += 1;
+          s.oppGoals += 1;
+          sharedToAdd -= 1;
+          addedInPass = true;
+        }
       }
     }
+  };
+  addPass(softCap);
+  addPass(midCap);
+  addPass(highCap);
+  let cursor = 0;
+  while (sharedToAdd > 0 && cursor < 600) {
+    const idx = shuffledIndices[cursor % n];
+    finalScores[idx].userGoals += 1;
+    finalScores[idx].oppGoals += 1;
+    sharedToAdd -= 1;
+    cursor++;
   }
 
   return finalScores;
@@ -1055,7 +1130,34 @@ export function calculateProbabilisticSeason(
     return existing;
   }
 
-  const league = getLeagueInfo(seasonLeague, clubCountry);
+  // Build canonical 17 division opponents via single shared roster resolver so league avgOvr
+  // reflects the actual active division (vanilla, mod, or custom DB) instead of a stale static table.
+  const safeDb =
+    Array.isArray(clubsDb) && clubsDb.length > 0
+      ? clubsDb
+      : isModActive
+      ? getBaseModClubs()
+      : ALL_CLUBS;
+  const rawDivisionOpponents = resolveDivisionClubs({
+    clubsDb: safeDb,
+    country: clubCountry,
+    tier: seasonLeague,
+    year,
+    userClub: state.club,
+    excludeUserClub: true,
+    isModActive,
+    rivalClub: state.currentRival,
+  });
+  const baseLeague = getLeagueInfo(seasonLeague, clubCountry);
+  const divisionOvrSum =
+    rawDivisionOpponents.reduce((sum, opp) => sum + (opp.baseOvr || baseLeague.avgOvr), 0) +
+    currentOvr;
+  const divisionClubCount = rawDivisionOpponents.length + 1;
+  const realAvgOvr =
+    rawDivisionOpponents.length >= 6
+      ? Math.round((divisionOvrSum / divisionClubCount) * 10) / 10
+      : baseLeague.avgOvr;
+  const league = { ...baseLeague, avgOvr: realAvgOvr };
   const tacticInfo = TACTICS[currentTactic] || TACTICS['Total Football'];
 
   // 1. Philosophy, Coach, Synergy, and Tactical Wheel Modifiers (100% Engine Parity)
@@ -1220,9 +1322,24 @@ export function calculateProbabilisticSeason(
     }
   }
 
-  let variance = effectiveOvrForSim < 75 ? rand(-3.0, 3.0) : rand(-2.5, 2.5);
-  if (currentOvr >= 90) variance = rand(-1.0, 1.5);
-  else if (currentOvr >= 85) variance = rand(-1.5, 2.0);
+  const randFloat = (min: number, max: number): number => min + Math.random() * (max - min);
+  let variance =
+    effectiveOvrForSim < 75 ? randFloat(-4.8, 4.8) : randFloat(-4.0, 4.0);
+  if (currentOvr >= 90) {
+    variance = randFloat(-1.5, 2.6);
+  } else if (currentOvr >= 85) {
+    variance = randFloat(-2.6, 3.4);
+    if (Math.random() < 0.10) {
+      variance += Math.random() < 0.5 ? -randFloat(1.0, 2.2) : randFloat(1.0, 2.2);
+    }
+  } else {
+    // Occasional football breakout or slump season (surprise promotion push or injury-hit dip)
+    const swingChance = effectiveOvrForSim < 75 ? 0.16 : 0.14;
+    if (Math.random() < swingChance) {
+      const mag = effectiveOvrForSim < 75 ? randFloat(2.0, 3.8) : randFloat(1.8, 3.2);
+      variance += Math.random() < 0.5 ? -mag : mag;
+    }
+  }
 
   const coachStrength = state.currentCoach?.strength;
   const coachWeakness = state.currentCoach?.weakness;
@@ -1266,7 +1383,7 @@ export function calculateProbabilisticSeason(
 
   const { curve: seasonCurve } = buildSeasonArchetypeCurve(year, clubCountry, seasonLeague);
   const archetypeBasePts = seasonCurve[approxPos] ?? 45;
-  const targetPts = Math.max(10, Math.min(94, archetypeBasePts + rand(-1, 1)));
+  const targetPts = Math.max(10, Math.min(94, archetypeBasePts + rand(-3, 3)));
   let totalWins = Math.min(34, Math.max(1, Math.floor(targetPts / 3)));
   let totalDraws = targetPts - totalWins * 3;
   if (totalDraws < 5 && totalWins > 2) {
@@ -1283,25 +1400,56 @@ export function calculateProbabilisticSeason(
     currentTactic === 'Defensive' ||
     currentTactic === 'Catenaccio' ||
     currentTactic === 'Park the Bus';
+  const isAttackingTactic =
+    currentTactic === 'Gegenpressing' || currentTactic === 'Total Football';
+
+  // Align W/D/L profile with tactical identity while keeping points anchored to season performance:
+  // - Defensive / Catenaccio grinds out more draws (0-0 / 1-1 / 1-0)
+  // - Gegenpressing / Total Football plays more open, decisive end-to-end matches
+  if (isDefTactic && totalWins >= 2 && totalLosses >= 2 && totalDraws <= 11) {
+    const grindPairs = Math.min(2, Math.random() < 0.65 ? 2 : 1, Math.floor((totalWins - 1) / 2), Math.floor((totalLosses - 1) / 2));
+    if (grindPairs > 0) {
+      totalWins -= grindPairs;
+      totalLosses -= grindPairs;
+      totalDraws += grindPairs * 2;
+    }
+  } else if (isAttackingTactic && totalDraws >= 6) {
+    const swingPairs = Math.min(1, Math.random() < 0.6 ? 1 : 0);
+    if (swingPairs > 0) {
+      totalDraws -= swingPairs * 2;
+      totalWins += swingPairs;
+      totalLosses += swingPairs;
+    }
+  }
+
   const baseGf = Math.round(
-    74 - (approxPos - 1) * 2.55 + Math.max(-5, Math.min(8, ovrDiff * 0.45)) + rand(-3, 3)
+    74 - (approxPos - 1) * 2.55 + Math.max(-6, Math.min(28, ovrDiff * 0.78)) + rand(-6, 7)
   );
   const gfStyleMultiplier =
-    currentTactic === 'Total Football'
-      ? 1.11
-      : currentTactic === 'Gegenpressing'
-      ? 1.13
-      : isDefTactic
-      ? 0.88
+    currentTactic === 'Gegenpressing'
+      ? 1.20
+      : currentTactic === 'Total Football'
+      ? 1.16
+      : currentTactic === 'Direct Counter'
+      ? 1.05
       : currentTactic === 'Tiki-Taka'
-      ? 1.02
-      : 1.02;
+      ? 0.97
+      : isDefTactic
+      ? 0.78
+      : 1.01;
 
   let gf = Math.round(baseGf * gfStyleMultiplier);
+  // Allow rare 100+ GF landmark seasons when a dominant squad + attacking philosophy all click
+  if (isAttackingTactic && approxPos <= 2 && ovrDiff >= 10 && Math.random() < 0.50) {
+    gf += rand(5, 11);
+  } else if (currentTactic === 'Tiki-Taka' && approxPos === 1 && ovrDiff >= 14 && Math.random() < 0.25) {
+    gf += rand(4, 8);
+  }
   if (coachStrength === 'Chaos Magnet') {
     gf += rand(3, 6);
   }
-  gf = Math.max(24, Math.min(108, gf));
+  const seasonGfCap = isAttackingTactic ? 128 : 122;
+  gf = Math.max(isDefTactic ? 20 : 24, Math.min(seasonGfCap, gf));
 
   // Realistic Goals Against (34 matches): anchored to losses, draws, league position, squad dominance & tactic
   const rawGa =
@@ -1311,15 +1459,17 @@ export function calculateProbabilisticSeason(
     totalDraws * 0.72 +
     totalWins * 0.35 -
     Math.max(-5, Math.min(6, ovrDiff * 0.4)) +
-    rand(-2, 2);
+    rand(-4, 4);
   const gaStyleMultiplier = isDefTactic
-    ? 0.84
+    ? 0.70
     : currentTactic === 'Tiki-Taka'
-    ? 0.90
+    ? 0.84
     : currentTactic === 'Direct Counter'
-    ? 0.95
+    ? 0.92
+    : currentTactic === 'Total Football'
+    ? 1.05
     : currentTactic === 'Gegenpressing'
-    ? 1.06
+    ? 1.12
     : 1.01;
   let ga = Math.max(15, Math.min(88, Math.round(rawGa * gaStyleMultiplier)));
 
@@ -1343,7 +1493,7 @@ export function calculateProbabilisticSeason(
         : Math.max(8, Math.round((totalWins - totalLosses) * 1.45));
     if (gf - ga < minTopGd) {
       if (effectiveOvrForSim >= league.avgOvr + 6) {
-        const neededGf = Math.min(108, ga + minTopGd);
+        const neededGf = Math.min(seasonGfCap, ga + minTopGd);
         gf = Math.max(gf, neededGf);
         if (gf - ga < minTopGd) {
           ga = Math.max(15, totalLosses, gf - minTopGd);
@@ -1355,39 +1505,24 @@ export function calculateProbabilisticSeason(
   } else if (approxPos >= 14 && totalLosses > totalWins) {
     const minBottomDeficit = Math.max(6, Math.round((totalLosses - totalWins) * 1.25));
     if (ga - gf < minBottomDeficit) {
-      ga = Math.min(88, gf + minBottomDeficit);
+      ga = Math.min(ovrDiff <= -12 ? 105 : 88, gf + minBottomDeficit);
     }
   }
-  const minFeasibleGd = totalWins * 1 - totalLosses * 4;
-  const maxFeasibleGd = totalWins * 5 - totalLosses * 1;
+  const winMarginCap = ovrDiff >= 12 ? 6 : ovrDiff >= 6 ? 5 : 4;
+  const lossMarginCap = ovrDiff <= -12 ? 6 : ovrDiff <= -6 ? 5 : 4;
+  const minFeasibleGd = totalWins * 1 - totalLosses * lossMarginCap;
+  const maxFeasibleGd = totalWins * winMarginCap - totalLosses * 1;
   if (gf - ga > maxFeasibleGd) {
     if (approxPos <= 2 && effectiveOvrForSim >= league.avgOvr + 6) {
-      gf = Math.max(totalWins + totalDraws, Math.min(108, ga + maxFeasibleGd));
+      gf = Math.max(totalWins + totalDraws, Math.min(seasonGfCap, ga + maxFeasibleGd));
     } else {
       ga = Math.max(15, gf - maxFeasibleGd);
     }
   } else if (gf - ga < minFeasibleGd) {
-    gf = Math.min(108, ga + minFeasibleGd);
+    gf = Math.min(seasonGfCap, ga + minFeasibleGd);
   }
 
-  // Build canonical 17 division opponents via single shared roster resolver,
-  // then arrange deterministically per season so derbies land cleanly mid-half (MD 4–14 & 21–31)
-  const safeDb =
-    Array.isArray(clubsDb) && clubsDb.length > 0
-      ? clubsDb
-      : isModActive
-      ? getBaseModClubs()
-      : ALL_CLUBS;
-  const rawDivisionOpponents = resolveDivisionClubs({
-    clubsDb: safeDb,
-    country: clubCountry,
-    tier: seasonLeague,
-    year,
-    userClub: state.club,
-    excludeUserClub: true,
-    isModActive,
-    rivalClub: state.currentRival,
-  });
+  // Arrange canonical 17 division opponents deterministically per season so derbies land cleanly mid-half (MD 4–14 & 21–31)
   const divisionOpponents = arrangeDivisionFixtureOrder(
     rawDivisionOpponents,
     state.club.name,
@@ -1435,8 +1570,8 @@ export function calculateProbabilisticSeason(
     const fhGf = lockedFirstHalf.reduce((s, m) => s + m.userGoals, 0);
     const fhGa = lockedFirstHalf.reduce((s, m) => s + m.oppGoals, 0);
 
-    // Second half targets scaled from current OVR/morale/tactic
-    const shTargetPts = Math.max(4, Math.min(51, Math.round(targetPts / 2)));
+    // Second half targets scaled from current OVR/morale/tactic with realistic swing
+    const shTargetPts = Math.max(4, Math.min(51, Math.round(targetPts / 2) + rand(-3, 3)));
     let shWins = Math.min(17, Math.max(0, Math.floor(shTargetPts / 3)));
     let shDraws = shTargetPts - shWins * 3;
     if (shDraws < 2 && shWins > 1) {
@@ -1448,12 +1583,12 @@ export function calculateProbabilisticSeason(
 
     const projectedFinalPts = lockedFirstHalf[16].runningPts + shWins * 3 + shDraws;
 
-    let shGf = Math.max(shWins + shDraws, Math.round(gf / 2 + rand(-2, 2)));
-    let shGa = Math.max(shLosses + Math.floor(shDraws * 0.5), Math.round(ga / 2 + rand(-2, 2)));
+    let shGf = Math.max(shWins + shDraws, Math.round(gf / 2 + rand(-4, 4)));
+    let shGa = Math.max(shLosses + Math.floor(shDraws * 0.5), Math.round(ga / 2 + rand(-4, 4)));
 
     // Keep combined (1st half + 2nd half) defensive & GD numbers realistic for dominant top-2 contenders
-    const shMinGd = shWins * 1 - shLosses * 4;
-    const shMaxGd = shWins * 4 - shLosses * 1;
+    const shMinGd = shWins * 1 - shLosses * lossMarginCap;
+    const shMaxGd = shWins * winMarginCap - shLosses * 1;
     if (projectedFinalPts >= 68 && effectiveOvrForSim >= league.avgOvr + 6) {
       const eliteTotalGaCap = projectedFinalPts >= 76 ? 34 : 37;
       const maxAllowedShGa = Math.max(shLosses, eliteTotalGaCap - fhGa);
@@ -1462,7 +1597,7 @@ export function calculateProbabilisticSeason(
       const eliteMinTotalGd = projectedFinalPts >= 76 ? 34 : 30;
       const neededShGf = (fhGa + shGa + eliteMinTotalGd) - fhGf;
       shGf = Math.max(shGf, neededShGf);
-      shGf = Math.min(shGf, Math.min(72, shGa + shMaxGd));
+      shGf = Math.min(shGf, Math.min(isAttackingTactic && ovrDiff >= 12 ? 80 : 74, shGa + shMaxGd));
     }
 
     if (shGf - shGa > shMaxGd) {
@@ -1490,7 +1625,7 @@ export function calculateProbabilisticSeason(
       18
     );
 
-    const shScores = buildExactFootballScorelines(shOutcomesPool, shGf, shGa);
+    const shScores = buildExactFootballScorelines(shOutcomesPool, shGf, shGa, ovrDiff, currentTactic);
 
     let rPts = fhWins * 3 + fhDraws;
     let rW = fhWins;
@@ -1572,7 +1707,7 @@ export function calculateProbabilisticSeason(
       1
     );
 
-    const allScores = buildExactFootballScorelines(outcomesPool, gf, ga);
+    const allScores = buildExactFootballScorelines(outcomesPool, gf, ga, ovrDiff, currentTactic);
 
     let rPts = 0;
     let rW = 0;

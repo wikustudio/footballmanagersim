@@ -8048,9 +8048,9 @@ export function buildStadiumWebGLScene(
         spidercamCableGeo,
         trackMat(
           new THREE.LineBasicMaterial({
-            color: '#E2E8F0',
+            color: '#94A3B8',
             transparent: true,
-            opacity: 0.58,
+            opacity: 0.22,
           })
         )
       );

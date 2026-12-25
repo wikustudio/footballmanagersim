@@ -7,7 +7,9 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
   const tier = state.club.tier;
   const clubCountry = state.club.country || 'GER';
   const cal = getMidSeasonCalendarLabels(clubCountry);
-  const avgOvr = getLeagueInfo(tier, clubCountry).avgOvr;
+  const avgOvr =
+    state.pendingSeasonState?._meta?.leagueAvgOvr ??
+    getLeagueInfo(tier, clubCountry).avgOvr;
   const isRelegationBattle = state.club.baseOvr < avgOvr - 2;
 
   if (isRelegationBattle && Math.random() < 0.6) {

@@ -46,6 +46,7 @@ import {
   computeUltrasSectionTierScale,
   isCommercializedGoalLightShowAllowed,
   resolveLive3DGoalSide,
+  resolveScorePillTone,
 } from '../engine/stadiumWebGLCrowd';
 import { buildStadiumAtmosphereScene } from '../engine/stadiumAtmosphereEngine';
 import type { WorldCupAtmosphereConfig } from '../engine/stadiumWebGLBuilder';
@@ -1386,8 +1387,13 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     [awayHostClub, club, displayHomeKit, isModActive, effectiveAwayKit]
   );
   const displaySponsorName = useMemo(
-    () => (awayHostClub ? getOfficialModClubSponsor(awayHostClub, Boolean(isModActive)) : effectiveSponsorName),
-    [awayHostClub, isModActive, effectiveSponsorName]
+    () =>
+      isNeutralFinalSplit
+        ? ''
+        : awayHostClub
+        ? getOfficialModClubSponsor(awayHostClub, Boolean(isModActive))
+        : effectiveSponsorName,
+    [isNeutralFinalSplit, awayHostClub, isModActive, effectiveSponsorName]
   );
   const displayOutcome = useMemo<MatchdayOutcome | undefined>(() => {
     if (!currentOutcome || !awayHostClub) return currentOutcome;
@@ -1578,10 +1584,17 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const homeStandHalfV = standGeom.isSemiProGround ? Math.round(P_V * 0.82) : straightHalfV;
   const vipSpanHalfU = Math.max(64, Math.min(132, topStandHalfU - 8));
 
-  // Perimeter LED board copy reflecting active Fan Strategy (or custom World Cup branding)
+  // Perimeter LED board copy reflecting active Fan Strategy (or neutral final / World Cup branding)
+  const neutralBoardLabel = (
+    worldCupMode?.stageLabel ||
+    worldCupMode?.competitionLed?.title ||
+    'CHAMPIONSHIP FINAL'
+  ).toUpperCase();
   const topBoardText =
     customTopBoardText ||
-    (stadiumPolicy === 'commercial'
+    (isNeutralFinalSplit
+      ? neutralBoardLabel
+      : stadiumPolicy === 'commercial'
       ? `${(namingRights?.partnerName || activeSponsorName || club.name).toUpperCase()} · VIP HOSPITALITY`
       : stadiumPolicy === 'family'
       ? `${club.name.toUpperCase()} · FAMILY STAND`
@@ -1589,11 +1602,13 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   const bottomBoardText = (customBottomBoardText || stadiumName).toUpperCase();
   const homeBoardText =
     customHomeBoardText ||
-    buildBehindGoalBoardCopy(
-      club.name,
-      stadiumPolicy,
-      isReserveClub(club.name)
-    );
+    (isNeutralFinalSplit
+      ? club.name.toUpperCase().slice(0, 22)
+      : buildBehindGoalBoardCopy(
+          club.name,
+          stadiumPolicy,
+          isReserveClub(club.name)
+        ));
   const awayBoardText =
     customAwayBoardText ||
     (isMatchdayActive && effectiveOppName
@@ -6762,8 +6777,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             shootoutActive: shootoutState?.active,
             shootoutScored: shootoutState?.scored,
             shootoutTaker: shootoutState?.taker,
-            outcomeUserGoals: currentOutcome?.userGoals ?? userGoals,
-            outcomeOppGoals: currentOutcome?.oppGoals ?? oppGoals,
+            outcomeUserGoals: isViewingAwayStadium
+              ? (currentOutcome?.oppGoals ?? oppGoals)
+              : (currentOutcome?.userGoals ?? userGoals),
+            outcomeOppGoals: isViewingAwayStadium
+              ? (currentOutcome?.userGoals ?? userGoals)
+              : (currentOutcome?.oppGoals ?? oppGoals),
             subTick,
           })}
           isDaytime={isDaytime}
@@ -7561,8 +7580,12 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             shootoutActive: shootoutState?.active,
             shootoutScored: shootoutState?.scored,
             shootoutTaker: shootoutState?.taker,
-            outcomeUserGoals: currentOutcome?.userGoals ?? userGoals,
-            outcomeOppGoals: currentOutcome?.oppGoals ?? oppGoals,
+            outcomeUserGoals: isViewingAwayStadium
+              ? (currentOutcome?.oppGoals ?? oppGoals)
+              : (currentOutcome?.userGoals ?? userGoals),
+            outcomeOppGoals: isViewingAwayStadium
+              ? (currentOutcome?.userGoals ?? userGoals)
+              : (currentOutcome?.oppGoals ?? oppGoals),
             subTick,
           })}
           isDaytime={isDaytime}
@@ -7699,14 +7722,14 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         {isInteractiveMatchMode ? (
           <div
             data-testid="stadium-matchup-hud"
-            className={`pointer-events-auto w-full bg-white/95 rounded-2xl px-2.5 py-2 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-2 transition-colors duration-200 ${
+            className={`pointer-events-auto w-full bg-white/95 rounded-2xl px-2 py-1.5 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-1.5 @[440px]:gap-2 transition-colors duration-200 ${
               isLive && derbyBanner
                 ? 'border border-amber-400 ring-2 ring-amber-400/30'
                 : 'border border-white/85 ring-1 ring-black/[0.04]'
             }`}
           >
             {/* Unified Broadcast Scoreline + Quiet Venue Context */}
-            <div className="min-w-0 flex-1 space-y-1">
+            <div className="min-w-0 flex-1 space-y-0.5 @[440px]:space-y-1">
               {/* Row 1: Single Non-Duplicated Scorebug */}
               <div
                 data-testid="stadium-scoreboard-hud"
@@ -7724,19 +7747,38 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   </span>
                 </div>
 
-                <div
-                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-mono text-xs @[480px]:text-sm font-black tabular-nums leading-none shrink-0 transition-colors ${
-                    matchPhase === 'goal'
-                      ? 'bg-emerald-600 text-white'
-                      : isLive && derbyBanner
-                      ? 'bg-amber-500 text-white'
-                      : 'bg-[#F3F1EC] text-[#18191F]'
-                  }`}
-                >
-                  <span>{userGoals}</span>
-                  <span className="opacity-50 text-[10px]">–</span>
-                  <span>{oppGoals}</span>
-                </div>
+                {(() => {
+                  const scorePillIsPitchFlipped = userSideOnPitch === 'away';
+                  const pillGoalSide = resolveLive3DGoalSide({
+                    isGoal: matchPhase === 'goal',
+                    forcedGoalSide: scorePillIsPitchFlipped ? displayForcedGoalSide : forcedGoalSide,
+                    shootoutActive: shootoutState?.active,
+                    shootoutScored: shootoutState?.scored,
+                    shootoutTaker: shootoutState?.taker,
+                    outcomeUserGoals: currentOutcome?.userGoals ?? userGoals,
+                    outcomeOppGoals: currentOutcome?.oppGoals ?? oppGoals,
+                    subTick,
+                  });
+                  const pillStyle = resolveScorePillTone({
+                    matchPhase,
+                    isLive,
+                    isDerby: Boolean(derbyBanner),
+                    userGoals,
+                    oppGoals,
+                    userSideOnPitch: scorePillIsPitchFlipped ? 'away' : 'home',
+                    goalSide: pillGoalSide,
+                  });
+                  return (
+                    <div
+                      data-testid="live-score-pill"
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-mono text-xs @[480px]:text-sm font-black tabular-nums leading-none shrink-0 transition-colors ${pillStyle.pillClassName}`}
+                    >
+                      <span>{userGoals}</span>
+                      <span className="opacity-50 text-[10px]">–</span>
+                      <span>{oppGoals}</span>
+                    </div>
+                  );
+                })()}
 
                 <div className="flex items-center justify-end gap-1.5 min-w-0">
                   <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[122px] @[480px]:max-w-[144px] leading-tight text-right @[440px]:text-left">
@@ -7756,24 +7798,40 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               </div>
 
               {/* Row 2: Unboxed Quiet Venue & Matchday Metadata */}
+              {(() => {
+                const statusPillIsPitchFlipped = userSideOnPitch === 'away';
+                const statusGoalSide = resolveLive3DGoalSide({
+                  isGoal: matchPhase === 'goal',
+                  forcedGoalSide: statusPillIsPitchFlipped ? displayForcedGoalSide : forcedGoalSide,
+                  shootoutActive: shootoutState?.active,
+                  shootoutScored: shootoutState?.scored,
+                  shootoutTaker: shootoutState?.taker,
+                  outcomeUserGoals: currentOutcome?.userGoals ?? userGoals,
+                  outcomeOppGoals: currentOutcome?.oppGoals ?? oppGoals,
+                  subTick,
+                });
+                const statusStyle = resolveScorePillTone({
+                  matchPhase,
+                  isLive,
+                  isDerby: Boolean(derbyBanner),
+                  userGoals,
+                  oppGoals,
+                  userSideOnPitch: statusPillIsPitchFlipped ? 'away' : 'home',
+                  goalSide: statusGoalSide,
+                });
+                return (
               <div className="flex items-center gap-1.5 text-[10px] text-[#6B7280] min-w-0 leading-tight">
                 <span
-                  className={`inline-flex items-center gap-1 font-extrabold shrink-0 ${
-                    isLive && derbyBanner
-                      ? 'text-amber-700'
-                      : matchPhase === 'goal' || isLive
-                      ? 'text-emerald-700'
-                      : 'text-[#4B5563]'
-                  }`}
+                  className={`inline-flex items-center gap-1 font-extrabold shrink-0 ${statusStyle.statusTextClassName}`}
                 >
                   {isLive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    <span className={`w-1.5 h-1.5 rounded-full ${statusStyle.dotClassName}`} />
                   )}
                   <span>
-                    {isLive && derbyBanner
+                    {isLive && derbyBanner && matchPhase !== 'goal'
                       ? 'Derby'
                       : matchPhase === 'goal'
-                      ? 'Goal'
+                      ? statusStyle.goalLabel
                       : statusBadgeText}
                   </span>
                 </span>
@@ -7800,6 +7858,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   · {userRecord} vs {oppRecord}
                 </span>
               </div>
+                );
+              })()}
             </div>
 
             {/* Right Action Cluster: Single Focused CTA / Speed Control */}
@@ -7868,7 +7928,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   type="button"
                   onClick={onSimulateSeason}
                   data-testid="simulate-season-btn"
-                  className="min-h-[34px] @[440px]:min-h-[32px] px-3 py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap w-full @[440px]:w-auto"
+                  className="min-h-[30px] @[440px]:min-h-[32px] px-3 py-1 @[440px]:py-1.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] active:scale-95 text-white text-[10.5px] @[440px]:text-[11px] font-extrabold transition cursor-pointer flex items-center justify-center gap-1.5 shadow-xs whitespace-nowrap w-full @[440px]:w-auto"
                 >
                   <i className="fa-solid fa-play text-[9px] shrink-0" />
                   <span>

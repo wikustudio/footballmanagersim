@@ -583,7 +583,7 @@ export const StadiumWebGL3D = React.memo(
           return;
         }
         renderer.setPixelRatio(
-          isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 2)
+          isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, isMobileTouch ? 1.25 : 1.5)
         );
         renderer.outputColorSpace = THREE.SRGBColorSpace;
         renderer.toneMapping = THREE.NoToneMapping;
@@ -870,7 +870,6 @@ export const StadiumWebGL3D = React.memo(
         if (!isSoftwareGl) {
           const cur = liveRef.current;
           const isPowerSaveIdle =
-            cur.emptyBowl &&
             !cur.isLive &&
             !userInteracting &&
             !transitionRef.current.active &&
@@ -880,7 +879,7 @@ export const StadiumWebGL3D = React.memo(
               if (!disposed && isInViewport && isTabVisible && !isModalCovering) {
                 rafId = window.requestAnimationFrame(next);
               }
-            }, isMobileTouch ? 42 : 34);
+            }, cur.emptyBowl ? (isMobileTouch ? 48 : 38) : (isMobileTouch ? 42 : 34));
           } else {
             rafId = window.requestAnimationFrame(next);
           }
@@ -2090,12 +2089,14 @@ export const StadiumWebGL3D = React.memo(
       }
 
       // Dynamically re-frame camera frustum to match the new stadium's real capacity & footprint (1k -> 150k)
-      const frustumHalf = computeStadiumFrustumHalf(rig.dims);
-      frustumHalfRef.current = frustumHalf;
-      const frustumScale = frustumHalf / 27;
       const w = Math.max(container.clientWidth || 640, 320);
       const h = Math.max(container.clientHeight || 400, 240);
       const asp = w / h;
+      const baseFrustumHalf = computeStadiumFrustumHalf(rig.dims);
+      const venueAspectPad = cur.emptyBowl && asp < 1.32 ? Math.min(1.24, 1.36 / Math.max(0.88, asp)) : 1;
+      const frustumHalf = baseFrustumHalf * venueAspectPad;
+      frustumHalfRef.current = frustumHalf;
+      const frustumScale = frustumHalf / 27;
       orthoCam.left = -frustumHalf * asp;
       orthoCam.right = frustumHalf * asp;
       orthoCam.top = frustumHalf;
