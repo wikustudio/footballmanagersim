@@ -69,6 +69,7 @@ export const CompetitionLogo: React.FC<CompetitionLogoProps> = ({
       loading="eager"
       className={className}
       data-testid={testId}
+      data-export-fallback={fallback && fallback.startsWith('data:image/') ? fallback : undefined}
       onError={() => {
         if (!useFallback && fallback && fallback !== primary) {
           setUseFallback(true);

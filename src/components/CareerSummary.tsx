@@ -1,5 +1,5 @@
 import React, { useRef, useState, useEffect } from 'react';
-import * as htmlToImage from 'html-to-image';
+import { exportElementToPngBlob } from '../utils/exportCardImage';
 import confetti from 'canvas-confetti';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { Line } from 'react-chartjs-2';
@@ -16,7 +16,12 @@ import {
 } from 'chart.js';
 import { Club, GameState, Language, WorldCupCampaignHistoryRecord } from '../types';
 import { NATIONAL_TEAMS } from '../engine/internationalEngine';
-import { getContinentalCupNames } from '../utils/regionHelpers';
+import {
+  getContinentalCupNames,
+  getClubWorldCupName,
+  getLeagueCupName,
+  getSupercupDisplayName,
+} from '../utils/regionHelpers';
 import { getTrophyImage, getTrophyFilter } from '../utils/trophyHelpers';
 import { 
   MAX_SEASONS,
@@ -107,6 +112,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
     effectiveModActive
   );
   const [activeTab, setActiveTab] = useState<SummaryTab>('card');
+  const [cardFormat, setCardFormat] = useState<'feed' | 'story'>('feed');
   const [isDownloading, setIsDownloading] = useState(false);
   const [aiSummary, setAiSummary] = useState<string | null>(null);
   const [isAiLoading, setIsAiLoading] = useState(true);
@@ -190,50 +196,33 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
           const matches = state.totals?.matches || 0;
           const wins = state.totals?.wins || 0;
           const winPct = matches > 0 ? Math.round((wins / matches) * 100) : 0;
-          const managerName = resolvedManagerName;
+          const clWon = state.history?.reduce((acc, h) => acc + (h.trophiesThisYear?.cl || 0), 0) || 0;
+          const seasonWord = seasons === 1 ? 'season' : 'seasons';
+          const trophyWord = trophies === 1 ? 'trophy' : 'trophies';
+          const clWord = clWon === 1 ? 'European Cup' : 'European Cups';
           const clubsSnippet = safeManagedClubs.slice(0, 3).join(', ');
+          const finalClubLabel = resolvedCurrentClub.name;
 
-          const earlyQuits = [
-            `After a mere ${seasons} seasons across clubs like ${clubsSnippet}, ${managerName} packed their bags, proving they simply couldn't handle the heat.`,
-            `${managerName} throws in the towel after just ${seasons} seasons, stepping away from the technical area.`,
-            `Fleeing management after ${seasons} seasons, ${managerName} leaves behind an intriguing tactical legacy at ${state.club.name}.`
-          ];
+          let verdict = '';
+          if (clWon >= 3 && winPct >= 58) {
+            verdict = `${resolvedManagerName} built a generational dynasty: ${trophies} ${trophyWord}, ${clWon} ${clWord}, and a ${winPct}% win rate across ${seasons} ${seasonWord}. Statues outside ${finalClubLabel} feel inevitable.`;
+          } else if (trophies >= 10 && winPct >= 58) {
+            verdict = `${seasons === 1 ? 'One whirlwind season' : `${seasons} ruthless ${seasonWord}`}, ${trophies} ${trophyWord}, and a ${winPct}% win rate. ${finalClubLabel}’s trophy room may never be the same.`;
+          } else if (seasons <= 3 && trophies === 0 && winPct < 45) {
+            verdict = `${seasons} ${seasonWord}, zero silverware, and a rough ${winPct}% win rate at ${finalClubLabel}. The board thanked ${resolvedManagerName} for the memories and changed the locks.`;
+          } else if (seasons <= 3 && winPct >= 55) {
+            verdict = `Short spell, sharp impact: ${seasons} ${seasonWord}, a ${winPct}% win rate, and ${trophies} ${trophyWord} at ${finalClubLabel}. Left fans wanting an encore.`;
+          } else if (trophies >= 8) {
+            verdict = `Silverware followed ${resolvedManagerName} everywhere — ${trophies} ${trophyWord} across ${seasons} ${seasonWord} and ${clubsSnippet}.`;
+          } else if (winPct >= 52) {
+            verdict = `Sharp and consistent over ${seasons} ${seasonWord}: ${wins} wins (${winPct}%) and ${trophies} ${trophyWord} with ${finalClubLabel}.`;
+          } else if (trophies === 0) {
+            verdict = `${seasons} ${seasonWord} across ${clubsSnippet} with pure touchline drama, a ${winPct}% win rate, and an empty cabinet.`;
+          } else {
+            verdict = `A hard-fought ${seasons}-season run through ${clubsSnippet}, finishing at ${finalClubLabel} with ${trophies} ${trophyWord} and a ${winPct}% win rate.`;
+          }
 
-          const endlessCareers = [
-            `Stepping through ${seasons} campaigns at clubs like ${clubsSnippet}, ${managerName} has basically become part of modern football folklore.`,
-            `After ${seasons} seasons at the highest level, ${managerName} concludes a historic and enduring managerial reign.`,
-            `${seasons} seasons, ${matches} matches. ${managerName}'s tenure stands as an indelible landmark.`
-          ];
-
-          const standardCareers = [
-            `${managerName} calls time on a textbook ${seasons}-season stint across clubs like ${clubsSnippet}, stepping away from the touchline with distinction.`,
-            `The ${managerName} era comes to an end after ${seasons} campaigns of refined sporting direction and high-stakes football.`,
-            `After ${seasons} seasons of tactical mastery and roster management, ${managerName} bids farewell to the supporters of ${state.club.name}.`
-          ];
-
-          const frauds = [
-            `Despite a ${winPct}% win rate, they depart with an empty trophy cabinet and the elusive title of a purist theoretician.`,
-            `Zero trophies across ${matches} matches leaves an appetite for silverware unfulfilled.`,
-            `They leave with 0 pieces of silverware, demonstrating that stylistic football alone doesn't always guarantee medals.`
-          ];
-
-          const cheatCodes = [
-            `A glittering haul of ${trophies} trophies elevates this career into an untouchable golden pantheon.`,
-            `Collecting ${trophies} pieces of silverware along the journey, this director effectively mastered every level of competition.`,
-            `With ${trophies} trophies secured, they leave behind an era of undisputed supremacy.`
-          ];
-
-          const averages = [
-            `Walking away with ${trophies} pieces of silverware, they leave behind a respectable and hard-earned legacy.`,
-            `Securing ${trophies} major trophies provided plenty of indelible memories for loyal supporters.`,
-            `With ${trophies} trophies in the cabinet, they will be remembered fondly across every club they guided.`
-          ];
-
-          const randomPick = (arr: string[]) => arr[Math.floor(Math.random() * arr.length)];
-          let s1 = seasons < 35 ? randomPick(earlyQuits) : seasons > 35 ? randomPick(endlessCareers) : randomPick(standardCareers);
-          let s2 = trophies === 0 ? randomPick(frauds) : trophies >= (seasons * 0.5) ? randomPick(cheatCodes) : randomPick(averages);
-
-          setAiSummary(`${s1} ${s2}`);
+          setAiSummary(verdict);
           setAiError(null);
         }
       } finally {
@@ -260,7 +249,13 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
   const clubReputation = Math.min(100, Math.max(1, calculateClubReputation(state.club.baseOvr, state.club.tier)));
 
   const finalCountry = state.club.country || 'GER';
-  const { cl: clTitle, el: elTitle, ecl: eclTitle } = getContinentalCupNames(finalCountry);
+  const { cl: clTitle, el: elTitle, ecl: eclTitle } = getContinentalCupNames(finalCountry, effectiveModActive);
+  const wcTitle = effectiveModActive ? 'FIFA World Cup Champion' : 'World Cup Champion';
+  const cwcTitle = getClubWorldCupName(effectiveModActive);
+  const finalLeagueTitle = getLeagueInfo(1, finalCountry).name || t('League Titles', 'Liga-Titel');
+  const finalCupTitle = getDomesticCupInfo(finalCountry, 1, state.club.name, state.club.id).name || t('Domestic Trophies', 'Nationale Pokale');
+  const finalLeagueCupTitle = getLeagueCupName(finalCountry, effectiveModActive);
+  const finalSupercupTitle = getSupercupDisplayName(finalCountry, effectiveModActive);
 
   const clubStats: Record<
     string,
@@ -457,22 +452,87 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
     };
   }
 
+  const sortedYears = history.map((h) => h.year).filter((y): y is number => typeof y === 'number' && y > 0).sort((a, b) => a - b);
+  const careerSpanLabel =
+    sortedYears.length >= 2 && sortedYears[0] !== sortedYears[sortedYears.length - 1]
+      ? `${sortedYears[0]}–${sortedYears[sortedYears.length - 1]}`
+      : sortedYears.length === 1
+      ? `${sortedYears[0]}`
+      : `${state.year || 2026}`;
+  const startTier = history.length > 0 ? (history[0]?.tier || state.club.tier) : state.club.tier;
+  const endTier = state.club.tier;
+  const tierJourneyLabel =
+    startTier > endTier
+      ? `Tier ${startTier} → Tier ${endTier}`
+      : startTier < endTier
+      ? `Tier ${startTier} → Tier ${endTier}`
+      : `Tier ${endTier}`;
+  const startOvr = history.length > 0 ? history[0]?.ovr : undefined;
+  const endOvr = state.club.baseOvr;
+  const ovrJourneyLabel =
+    typeof startOvr === 'number' && startOvr !== endOvr
+      ? `${startOvr} → ${endOvr} OVR`
+      : `${endOvr} OVR`;
+  const clubsCount = Math.max(1, Object.keys(clubStats).length);
+  const hasWorldCup = totalTrophyCounts.wc > 0 || (state.internationalTrophies || 0) > 0;
+
+  const careerArchetype = (() => {
+    if (totalTrophyCounts.cl >= 3 && winPct >= 58) return { label: 'Dynasty Builder', icon: 'fa-crown', tone: 'text-amber-300 border-amber-400/40 bg-amber-500/15' };
+    if (hasWorldCup) return { label: 'World Champion', icon: 'fa-earth-americas', tone: 'text-amber-300 border-amber-400/40 bg-amber-500/15' };
+    if (startTier >= 3 && endTier === 1) return { label: 'Lower-League Alchemist', icon: 'fa-arrow-trend-up', tone: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/15' };
+    if (totalTrophies >= 10) return { label: 'Trophy Magnet', icon: 'fa-trophy', tone: 'text-amber-300 border-amber-400/40 bg-amber-500/15' };
+    if (clubsCount >= 4) return { label: 'Journeyman Boss', icon: 'fa-compass', tone: 'text-sky-300 border-sky-400/40 bg-sky-500/15' };
+    if (history.length >= 10 && clubsCount === 1) return { label: 'Club Icon', icon: 'fa-shield-halved', tone: 'text-sky-300 border-sky-400/40 bg-sky-500/15' };
+    if (winPct >= 60) return { label: 'The Tactician', icon: 'fa-chess-king', tone: 'text-sky-300 border-sky-400/40 bg-sky-500/15' };
+    if (winPct < 42 && totalTrophies === 0) return { label: 'Touchline Survivor', icon: 'fa-fire', tone: 'text-rose-300 border-rose-400/40 bg-rose-500/15' };
+    if (history.length <= 3) return { label: 'Rising Director', icon: 'fa-bolt', tone: 'text-emerald-300 border-emerald-400/40 bg-emerald-500/15' };
+    return { label: 'Sporting Director', icon: 'fa-star', tone: 'text-sky-300 border-sky-400/40 bg-sky-500/15' };
+  })();
+
+  const buildShareCaption = () => {
+    const sWord = history.length === 1 ? 'season' : 'seasons';
+    const tWord = totalTrophies === 1 ? 'trophy' : 'trophies';
+    const scoreStr = (state.careerScore || 0).toLocaleString();
+    const journeyPart = startTier !== endTier ? ` (${tierJourneyLabel})` : '';
+    return `${careerArchetype.label} at ${resolvedCurrentClub.name}${journeyPart}: ${totalTrophies} ${tWord}, ${winPct}% win rate across ${history.length} ${sWord} — Score: ${scoreStr}. Can you beat it? https://footballmanagersim.com`;
+  };
+
+  const copyShareCaption = async () => {
+    const caption = buildShareCaption();
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(caption);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = caption;
+        ta.setAttribute('readonly', 'true');
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      onShowToast(t('Share caption copied!', 'Teilen-Text kopiert!'), 'success');
+    } catch {
+      onShowToast(t('Could not copy caption', 'Text konnte nicht kopiert werden'), 'error');
+    }
+  };
+
   const shareCard = async () => {
     if (!cardRef.current || isDownloading) return;
     setIsDownloading(true);
     
     try {
-      const blob = await htmlToImage.toBlob(cardRef.current, {
-        quality: 1.0,
-        backgroundColor: '#FAF9F6',
-        style: { transform: 'scale(1)', transformOrigin: 'top left' },
-        filter: () => true,
+      const blob = await exportElementToPngBlob(cardRef.current, {
+        backgroundColor: '#111318',
       });
       if (!blob) throw new Error('Failed to create image blob');
       
-      const filename = `career-legacy-${state.club.name.replace(/\s+/g, '-')}.png`;
+      const slug = resolvedCurrentClub.name.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'club';
+      const filename = `football-manager-sim-${slug}-${cardFormat}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
-      const text = `I completed a ${history.length}-season career with ${state.club.name} and won ${totalTrophies} trophies!`;
+      const text = buildShareCaption();
       
       const fallbackDownload = () => {
         const url = URL.createObjectURL(blob);
@@ -481,12 +541,13 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
         link.href = url;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 100);
+        onShowToast(t('Director card downloaded!', 'Direktor-Karte heruntergeladen!'), 'success');
       };
 
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
-            title: 'Sporting Director Legacy',
+            title: `${resolvedCurrentClub.name} — Football Manager Sim`,
             text: text,
             files: [file]
           });
@@ -814,138 +875,170 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
         {/* Tab 1: Director Share Card & Legacy */}
         {/* ========================================================================= */}
         {activeTab === 'card' && (
-          <div className="flex flex-col items-center w-full max-w-md mx-auto mb-8 animate-fadeIn">
+          <div className="flex flex-col items-center w-full max-w-[460px] mx-auto mb-8 animate-fadeIn">
+            {/* Compact Social Format Switcher */}
+            <div className="flex items-center gap-1 bg-[#EFECE4] border border-[#E6E3DC] p-1 rounded-xl mb-4">
+              <button
+                type="button"
+                onClick={() => setCardFormat('feed')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                  cardFormat === 'feed'
+                    ? 'bg-[#18191F] text-white shadow-xs'
+                    : 'text-[#4B5563] hover:text-[#18191F]'
+                }`}
+              >
+                <i className="fas fa-square text-[10px]"></i>
+                <span>Feed (4:5)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setCardFormat('story')}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition cursor-pointer flex items-center gap-1.5 ${
+                  cardFormat === 'story'
+                    ? 'bg-[#18191F] text-white shadow-xs'
+                    : 'text-[#4B5563] hover:text-[#18191F]'
+                }`}
+              >
+                <i className="fas fa-mobile-screen text-[10px]"></i>
+                <span>Story (9:16)</span>
+              </button>
+            </div>
+
             <div className="w-full flex flex-col">
               <div
                 ref={cardRef}
                 id="marketing-share-card"
-                className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-[32px] p-6 sm:p-7 shadow-[0_20px_50px_rgba(24,25,31,0.12)] flex flex-col items-center justify-between relative overflow-hidden w-full min-h-[500px] sm:min-h-[530px]"
+                className={`bg-gradient-to-b from-[#1A1F2B] via-[#111318] to-[#0B0D11] border border-white/15 rounded-[28px] shadow-[0_24px_60px_rgba(0,0,0,0.35)] flex flex-col justify-between relative overflow-hidden w-full text-white ${
+                  cardFormat === 'story'
+                    ? 'p-6 sm:p-7 min-h-[720px]'
+                    : 'p-5 sm:p-6 min-h-[520px]'
+                }`}
               >
-                {/* Subtle Editorial Accent */}
-                <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-[#18191F] via-sky-600 to-amber-500" />
+                {/* Top Metallic Accent Strip */}
+                <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-amber-400 via-sky-400 to-emerald-400" />
+                {/* Subtle Editorial Radial Glow */}
+                <div className="pointer-events-none absolute -top-24 left-1/2 -translate-x-1/2 w-[380px] h-[220px] rounded-full bg-sky-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 right-0 w-[260px] h-[180px] rounded-full bg-amber-500/10 blur-3xl" />
 
-                {/* Card Header */}
-                <div className="w-full text-center z-10 pt-1">
-                  <div className="flex items-center justify-center gap-1.5 text-[10px] text-sky-700 font-semibold uppercase tracking-widest mb-1.5">
-                    <i className="fas fa-crown text-amber-600 text-xs"></i>
-                    <span>Sporting Director Legend</span>
-                  </div>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-[#18191F] tracking-tight break-words">
-                    {(state.managerName || (lang === 'de' ? 'Der Manager' : 'The Manager'))}
-                  </h2>
-                </div>
-
-                {/* Center Club Badge & Rep Badges (Protected Crest Plate) */}
-                <div className="flex flex-col items-center z-10 my-3 w-full">
-                  <div className="relative mb-2 w-20 h-20 rounded-2xl bg-white border border-[#E6E3DC] p-2 shadow-sm flex items-center justify-center">
-                    <ClubLogo
-                      name={resolvedCurrentClub.name}
-                      id={state.club.id}
-                      color={resolvedCurrentClub.color || state.club.color}
-                      logo={resolvedCurrentClub.logo}
-                      fallbackLogo={resolvedCurrentClub.fallbackLogo}
-                      isModActive={effectiveModActive}
-                      className="w-full h-full object-contain"
-                      fallbackClassName="w-16 h-16 text-2xl rounded-xl shadow-sm border border-[#E6E3DC] flex items-center justify-center font-bold text-white shrink-0"
+                {/* Top Brand Bar */}
+                <div className="relative z-10 flex items-center justify-between gap-2 pb-3 border-b border-white/10">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <img
+                      src="/icon-192.png"
+                      alt="Football Manager Sim"
+                      className="w-6 h-6 rounded-md object-contain bg-white/10 shrink-0"
                     />
+                    <span className="text-[10px] font-black tracking-[0.14em] uppercase text-white/90 truncate">
+                      Football Manager Sim
+                    </span>
                   </div>
-                  <div className="text-sm font-bold text-[#18191F] tracking-wide mb-2.5 text-center">
-                    {resolvedCurrentClub.name}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[10px] font-bold tracking-wider uppercase text-white/65 tabular-nums">
+                      {careerSpanLabel}
+                    </span>
+                    <span className="text-[9px] font-black tracking-wider uppercase px-1.5 py-0.5 rounded bg-white/10 text-white/85 border border-white/15">
+                      {finalCountry}
+                    </span>
                   </div>
-
-                  {/* Refined Stat Chips */}
-                  <div className="flex items-center gap-2 flex-wrap justify-center w-full">
-                    <div className="bg-white border border-[#E6E3DC] rounded-xl px-3 py-1 flex items-center gap-2 shadow-sm">
-                      <span className="text-[9px] font-semibold text-[#6B7280] uppercase tracking-wider">
-                        Final OVR
-                      </span>
-                      <span className="text-xs font-bold tabular-nums text-[#18191F]">
-                        {state.club.baseOvr}
-                      </span>
-                    </div>
-
-                    <div className="bg-sky-50 border border-sky-200 rounded-xl px-3 py-1 flex items-center gap-2">
-                      <span className="text-[9px] font-semibold text-sky-700 uppercase tracking-wider">
-                        {t('Director Rep', 'Direktor-Ansehen')}
-                      </span>
-                      <span className="text-xs font-bold tabular-nums text-sky-800">
-                        {managerReputation}/100
-                      </span>
-                    </div>
-
-                    <div className="bg-purple-50 border border-purple-200 rounded-xl px-3 py-1 flex items-center gap-2">
-                      <span className="text-[9px] font-semibold text-purple-700 uppercase tracking-wider">
-                        {t('Club Rep', 'Vereins-Ansehen')}
-                      </span>
-                      <span className="text-xs font-bold tabular-nums text-purple-800">
-                        {clubReputation}/100
-                      </span>
-                    </div>
-
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-1 flex items-center gap-2">
-                      <span className="text-[9px] font-semibold text-emerald-700 uppercase tracking-wider">
-                        {t('Career Score', 'Karriere-Punkte')}
-                      </span>
-                      <span className="text-xs font-bold tabular-nums text-emerald-800">
-                        {(state.careerScore || 0).toLocaleString()}
-                      </span>
-                    </div>
-                  </div>
-                  
-                  {/* Final Head Coach card */}
-                  {state.currentCoach && (
-                    <div className="mt-3 bg-white border border-[#E6E3DC] rounded-2xl p-3 w-full max-w-sm flex justify-between items-center z-10 shadow-sm">
-                      <div className="text-left">
-                        <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
-                          {t('Final Head Coach', 'Letzter Cheftrainer')}
-                        </div>
-                        <div className="text-sm font-bold text-[#18191F]">{state.currentCoach.name}</div>
-                        <div className="text-[11px] text-sky-700 font-medium">{state.currentCoach.style}</div>
-                      </div>
-                      <div className="text-right">
-                        <div className="text-emerald-700 font-extrabold text-base tabular-nums">+{state.currentCoach.ovrBoost}</div>
-                        <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider">OVR Boost</div>
-                      </div>
-                    </div>
-                  )}
                 </div>
 
-                {/* Bento Stat Badges */}
-                <div className="grid grid-cols-3 w-full gap-2 z-10 my-2">
-                  <div className="bg-white rounded-2xl p-2.5 border border-[#E6E3DC] text-center flex flex-col items-center justify-center">
-                    <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
-                      {t('Seasons', 'Saisons')}
-                    </div>
-                    <div className="text-base font-extrabold text-[#18191F] tabular-nums">{history.length}</div>
+                {/* Hero Identity Block */}
+                <div className={`relative z-10 flex flex-col items-center text-center ${cardFormat === 'story' ? 'my-6' : 'my-3.5'}`}>
+                  <div className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-[10px] font-black uppercase tracking-[0.14em] mb-3 ${careerArchetype.tone}`}>
+                    <i className={`fas ${careerArchetype.icon} text-[9px]`}></i>
+                    <span>{careerArchetype.label}</span>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-2.5 border border-[#E6E3DC] text-center flex flex-col items-center justify-center">
-                    <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
+                  <div className="flex items-center justify-center gap-3.5 w-full max-w-[380px]">
+                    <div className={`${cardFormat === 'story' ? 'w-20 h-20' : 'w-16 h-16'} rounded-2xl bg-white border border-white/25 p-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0`}>
+                      <ClubLogo
+                        name={resolvedCurrentClub.name}
+                        id={state.club.id}
+                        color={resolvedCurrentClub.color || state.club.color}
+                        logo={resolvedCurrentClub.logo}
+                        fallbackLogo={resolvedCurrentClub.fallbackLogo}
+                        isModActive={effectiveModActive}
+                        className="w-full h-full object-contain"
+                        fallbackClassName="w-full h-full text-xl rounded-xl flex items-center justify-center font-black text-white shrink-0"
+                      />
+                    </div>
+                    <div className="text-left min-w-0 flex-1">
+                      <h2 className={`${cardFormat === 'story' ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'} font-black text-white leading-tight tracking-tight truncate`}>
+                        {(state.managerName || (lang === 'de' ? 'Der Manager' : 'The Manager'))}
+                      </h2>
+                      <div className="text-sm font-bold text-white/85 truncate mt-0.5">
+                        {resolvedCurrentClub.name}
+                      </div>
+                      <div className="flex items-center flex-wrap gap-1.5 mt-1.5 text-[10px] font-bold text-white/65">
+                        <span className="px-1.5 py-0.5 rounded bg-white/8 border border-white/10 text-emerald-300 tabular-nums">
+                          {tierJourneyLabel}
+                        </span>
+                        <span className="px-1.5 py-0.5 rounded bg-white/8 border border-white/10 text-sky-300 tabular-nums">
+                          {ovrJourneyLabel}
+                        </span>
+                        {clubsCount > 1 && (
+                          <span className="px-1.5 py-0.5 rounded bg-white/8 border border-white/10 text-white/75 tabular-nums">
+                            {clubsCount} Clubs
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* High-Impact 4-Stat Brag Grid */}
+                <div className="relative z-10 grid grid-cols-4 gap-2 my-2">
+                  <div className="bg-white/[0.06] border border-amber-400/30 rounded-2xl py-2.5 px-1.5 text-center">
+                    <div className="text-[8.5px] font-extrabold uppercase tracking-wider text-amber-300/85">
+                      {t('Trophies', 'Titel')}
+                    </div>
+                    <div className="text-xl sm:text-2xl font-black text-amber-300 tabular-nums leading-tight mt-0.5">
+                      {totalTrophies}
+                    </div>
+                  </div>
+
+                  <div className="bg-white/[0.06] border border-white/12 rounded-2xl py-2.5 px-1.5 text-center">
+                    <div className="text-[8.5px] font-extrabold uppercase tracking-wider text-white/60">
                       Win %
                     </div>
-                    <div className="text-base font-extrabold text-sky-700 tabular-nums">{winPct}%</div>
+                    <div className="text-xl sm:text-2xl font-black text-sky-300 tabular-nums leading-tight mt-0.5">
+                      {winPct}%
+                    </div>
                   </div>
 
-                  <div className="bg-white rounded-2xl p-2.5 border border-[#E6E3DC] text-center flex flex-col items-center justify-center">
-                    <div className="text-[9px] text-[#6B7280] font-semibold uppercase tracking-wider mb-0.5">
-                      {t('Wins', 'Siege')}
+                  <div className="bg-white/[0.06] border border-white/12 rounded-2xl py-2.5 px-1.5 text-center">
+                    <div className="text-[8.5px] font-extrabold uppercase tracking-wider text-white/60">
+                      {t('Seasons', 'Saisons')}
                     </div>
-                    <div className="text-base font-extrabold text-[#18191F] tabular-nums">{wins}</div>
+                    <div className="text-xl sm:text-2xl font-black text-white tabular-nums leading-tight mt-0.5">
+                      {history.length}
+                    </div>
+                  </div>
+
+                  <div className="bg-white/[0.06] border border-emerald-400/25 rounded-2xl py-2.5 px-1.5 text-center">
+                    <div className="text-[8.5px] font-extrabold uppercase tracking-wider text-emerald-300/85">
+                      {t('Score', 'Punkte')}
+                    </div>
+                    <div className="text-lg sm:text-xl font-black text-emerald-300 tabular-nums leading-tight mt-1">
+                      {(state.careerScore || 0).toLocaleString()}
+                    </div>
                   </div>
                 </div>
-                
-                {/* Total Trophy Cabinet Showcase */}
-                <div className="bg-white rounded-2xl p-3.5 border border-[#E6E3DC] flex flex-col gap-2.5 my-2 w-full">
-                  <div className="text-[10px] text-[#6B7280] font-semibold uppercase tracking-widest text-center flex items-center justify-center gap-1.5">
-                    <i className="fas fa-trophy text-amber-600"></i>
-                    <span>{t('Total Trophy Cabinet', 'Gesamter Trophäenschrank')}</span>
-                    <span className="text-[#18191F] font-bold tabular-nums">({totalTrophies})</span>
+
+                {/* Trophy Cabinet Showcase (Protected White Plates for Official Emblems) */}
+                <div className={`relative z-10 bg-white/[0.05] rounded-2xl border border-white/12 px-3.5 ${cardFormat === 'story' ? 'py-4 my-3' : 'py-3 my-2'} flex flex-col gap-2.5 w-full`}>
+                  <div className="flex items-center justify-between text-[9.5px] font-extrabold uppercase tracking-[0.14em] text-amber-300">
+                    <span className="flex items-center gap-1.5">
+                      <i className="fas fa-trophy text-[9px]"></i>
+                      <span>{t('Silverware Cabinet', 'Trophäenschrank')}</span>
+                    </span>
+                    <span className="text-white/65 tabular-nums">{wins}W / {matches}M</span>
                   </div>
 
                   {totalTrophies === 0 ? (
-                    <div className="text-center text-xs text-[#6B7280] italic py-2">{t('No titles won', 'Keine Titel gewonnen')}</div>
+                    <div className="text-center text-xs text-white/55 italic py-2">{t('No silverware won', 'Keine Titel gewonnen')}</div>
                   ) : (
-                    <div className="flex flex-wrap items-center justify-center gap-2.5">
+                    <div className="flex flex-wrap items-center justify-center gap-2">
                       {(totalTrophyCounts.wc > 0 || (state.internationalTrophies || 0) > 0) && (
                         <button
                           onClick={(e) => {
@@ -953,14 +1046,21 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                             onOpenWorldCupHistory?.();
                           }}
                           className="relative cursor-pointer group hover:scale-105 transition-transform"
-                          title="World Cup Champion (Click to view World Cup Archive)"
+                          title={`${wcTitle} (Click to view World Cup Archive)`}
                         >
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-300 via-yellow-400 to-amber-500 border border-amber-400 flex items-center justify-center shadow-sm z-10">
-                            <i className="fas fa-trophy text-amber-950 text-base"></i>
+                          <div className={`${effectiveModActive ? 'w-16 px-1.5' : 'w-10 p-1'} h-10 rounded-xl bg-white border border-amber-300 flex items-center justify-center shadow-sm z-10`}>
+                            <CompetitionLogo
+                              kind="world_cup"
+                              competitionId="wc"
+                              country={finalCountry}
+                              isModActive={effectiveModActive}
+                              alt={effectiveModActive ? 'FIFA World Cup' : 'World Cup'}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {Math.max(totalTrophyCounts.wc, state.internationalTrophies || 0) > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{Math.max(totalTrophyCounts.wc, state.internationalTrophies || 0)}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{Math.max(totalTrophyCounts.wc, state.internationalTrophies || 0)}
                             </span>
                           )}
                         </button>
@@ -968,12 +1068,19 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                       {totalTrophyCounts.cl > 0 && (
                         <div className="relative" title={clTitle}>
-                          <div className="w-9 h-9 rounded-xl bg-slate-200 border border-slate-300 flex items-center justify-center shadow-sm z-10">
-                            <i className="fas fa-trophy text-slate-800 text-base"></i>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-white/30 flex items-center justify-center shadow-sm z-10 p-1">
+                            <CompetitionLogo
+                              kind="continental"
+                              competitionId="cl"
+                              country={finalCountry}
+                              isModActive={effectiveModActive}
+                              alt={clTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.cl > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.cl}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.cl}
                             </span>
                           )}
                         </div>
@@ -981,12 +1088,19 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                       {totalTrophyCounts.el > 0 && (
                         <div className="relative" title={elTitle}>
-                          <div className="w-9 h-9 rounded-xl bg-amber-600 border border-amber-500 flex items-center justify-center shadow-sm z-10">
-                            <i className="fas fa-trophy text-amber-100 text-base"></i>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-amber-300/70 flex items-center justify-center shadow-sm z-10 p-1">
+                            <CompetitionLogo
+                              kind="continental"
+                              competitionId="el"
+                              country={finalCountry}
+                              isModActive={effectiveModActive}
+                              alt={elTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.el > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.el}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.el}
                             </span>
                           )}
                         </div>
@@ -994,77 +1108,112 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                       {totalTrophyCounts.ecl > 0 && (
                         <div className="relative" title={eclTitle}>
-                          <div className="w-9 h-9 rounded-xl bg-emerald-600 border border-emerald-500 flex items-center justify-center shadow-sm z-10">
-                            <i className="fas fa-trophy text-emerald-100 text-base"></i>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-emerald-300/70 flex items-center justify-center shadow-sm z-10 p-1">
+                            <CompetitionLogo
+                              kind="continental"
+                              competitionId="ecl"
+                              country={finalCountry}
+                              isModActive={effectiveModActive}
+                              alt={eclTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.ecl > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.ecl}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.ecl}
                             </span>
                           )}
                         </div>
                       )}
 
                       {totalTrophyCounts.cwc > 0 && (
-                        <div className="relative" title="Global Club Cup">
-                          <div className="w-9 h-9 rounded-xl bg-sky-800 border border-sky-700 flex items-center justify-center z-10">
-                            <i className="fas fa-globe text-yellow-400 text-base"></i>
+                        <div className="relative" title={cwcTitle}>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-sky-300/70 flex items-center justify-center shadow-sm z-10 p-1">
+                            <CompetitionLogo
+                              kind="continental"
+                              competitionId="cwc"
+                              country={finalCountry}
+                              isModActive={effectiveModActive}
+                              alt={cwcTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.cwc > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.cwc}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.cwc}
                             </span>
                           )}
                         </div>
                       )}
 
                       {totalTrophyCounts.bl > 0 && (
-                        <div className="relative" title={t('League Titles', 'Liga-Titel')}>
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-400 to-amber-600 border border-amber-300 flex items-center justify-center shadow-sm z-10">
-                            <i className="fas fa-medal text-white text-base"></i>
+                        <div className="relative" title={finalLeagueTitle}>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-white/30 flex items-center justify-center shadow-sm z-10 p-1">
+                            <CompetitionLogo
+                              kind="league"
+                              country={finalCountry}
+                              tier={1}
+                              isModActive={effectiveModActive}
+                              alt={finalLeagueTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.bl > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.bl}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.bl}
                             </span>
                           )}
                         </div>
                       )}
 
                       {totalTrophyCounts.dfb > 0 && (
-                        <div className="relative" title={t('Domestic Trophies', 'Nationale Pokale')}>
-                          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-200 to-slate-300 border border-slate-300 flex items-center justify-center shadow-sm z-10">
-                            <i className="fas fa-trophy text-slate-700 text-base"></i>
+                        <div className="relative" title={finalCupTitle}>
+                          <div className="w-10 h-10 rounded-xl bg-white border border-white/30 flex items-center justify-center shadow-sm z-10 p-1">
+                            <CompetitionLogo
+                              kind="cup"
+                              competitionId="dfb"
+                              country={finalCountry}
+                              tier={1}
+                              isModActive={effectiveModActive}
+                              alt={finalCupTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.dfb > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.dfb}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.dfb}
                             </span>
                           )}
                         </div>
                       )}
 
                       {totalTrophyCounts.efl > 0 && (
-                        <div className="relative" title="League Cup">
-                          <div className="w-8 h-8 rounded-lg bg-emerald-100 border border-emerald-300 flex items-center justify-center z-10">
-                            <i className="fas fa-award text-emerald-800 text-xs"></i>
+                        <div className="relative" title={finalLeagueCupTitle}>
+                          <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-300 flex items-center justify-center z-10">
+                            <i className="fas fa-award text-emerald-700 text-sm"></i>
                           </div>
                           {totalTrophyCounts.efl > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.efl}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.efl}
                             </span>
                           )}
                         </div>
                       )}
 
                       {totalTrophyCounts.supercup > 0 && (
-                        <div className="relative" title="Supercup">
-                          <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-300 flex items-center justify-center z-10">
-                            <i className="fas fa-shield-alt text-amber-700 text-xs"></i>
+                        <div className="relative" title={finalSupercupTitle}>
+                          <div className="w-9 h-9 rounded-xl bg-white border border-amber-300 flex items-center justify-center shadow-xs z-10 p-1">
+                            <CompetitionLogo
+                              kind="supercup"
+                              country={finalCountry}
+                              isModActive={effectiveModActive}
+                              alt={finalSupercupTitle}
+                              className="w-full h-full object-contain"
+                            />
                           </div>
                           {totalTrophyCounts.supercup > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.supercup}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.supercup}
                             </span>
                           )}
                         </div>
@@ -1072,12 +1221,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                       {totalTrophyCounts.lower > 0 && (
                         <div className="relative" title="Lower League Title">
-                          <div className="w-8 h-8 rounded-lg bg-[#EFECE4] border border-[#E6E3DC] flex items-center justify-center z-10">
-                            <i className="fas fa-medal text-[#4B5563] text-xs"></i>
+                          <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center z-10">
+                            <i className="fas fa-medal text-slate-700 text-sm"></i>
                           </div>
                           {totalTrophyCounts.lower > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.lower}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.lower}
                             </span>
                           )}
                         </div>
@@ -1085,12 +1234,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                       {totalTrophyCounts.reg > 0 && (
                         <div className="relative" title={getDomesticCupInfo(state?.club?.country || 'GER', 4, state?.club?.name, state?.club?.id).name || 'Regional Cup'}>
-                          <div className="w-8 h-8 rounded-lg bg-amber-100 border border-amber-300 flex items-center justify-center z-10">
-                            <i className="fas fa-shield-halved text-amber-800 text-xs"></i>
+                          <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-center z-10">
+                            <i className="fas fa-shield-halved text-amber-700 text-sm"></i>
                           </div>
                           {totalTrophyCounts.reg > 1 && (
-                            <span className="absolute -top-1.5 -right-1.5 bg-[#18191F] text-white text-[9px] font-bold px-1.5 py-0.5 rounded-md border border-white z-20 tabular-nums">
-                              x{totalTrophyCounts.reg}
+                            <span className="absolute -top-1.5 -right-1.5 bg-amber-400 text-[#111318] text-[9px] font-black px-1.5 py-0.5 rounded-md shadow-xs z-20 tabular-nums">
+                              ×{totalTrophyCounts.reg}
                             </span>
                           )}
                         </div>
@@ -1099,72 +1248,107 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                   )}
                 </div>
 
-                {/* AI Career Analysis Card */}
-                <div className="w-full bg-white rounded-2xl p-4 my-2 border border-[#E6E3DC] relative overflow-hidden">
-                  <div className="absolute top-0 left-0 w-full h-[2px] bg-gradient-to-r from-sky-500 via-indigo-500 to-sky-500 opacity-70" />
-                  <div className="text-[10px] text-sky-700 font-semibold uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
-                    <i className="fas fa-wand-magic-sparkles text-sky-600 text-xs"></i>
-                    <span>{t('Career Analysis', 'Karriere-Analyse')}</span>
-                  </div>
-                  <div className="text-xs sm:text-sm text-[#18191F] leading-relaxed font-normal">
-                    {isAiLoading ? (
-                      <div className="flex items-center gap-2 text-[#6B7280]">
-                        <i className="fas fa-circle-notch fa-spin text-xs text-sky-600"></i>
-                        <span>Analyzing career legacy...</span>
+                {/* Extra Story Mode Highlight Row */}
+                {cardFormat === 'story' && (
+                  <div className="relative z-10 grid grid-cols-2 gap-2 my-2">
+                    <div className="bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-center">
+                      <div className="text-[8.5px] font-bold uppercase tracking-wider text-white/55">
+                        {t('Director Rep', 'Direktor-Ansehen')}
                       </div>
-                    ) : aiError === 'KEY_MISSING' ? (
-                      <div className="text-[#6B7280] italic text-xs">
-                        API Key not found. Add your Gemini API Key in Settings &gt; Secrets to enable the AI Pundit.
+                      <div className="text-sm font-black text-sky-300 tabular-nums mt-0.5">
+                        {managerReputation}/100
+                      </div>
+                    </div>
+                    <div className="bg-white/[0.04] border border-white/10 rounded-xl px-3 py-2 text-center">
+                      <div className="text-[8.5px] font-bold uppercase tracking-wider text-white/55">
+                        {t('Club Rep', 'Vereins-Ansehen')}
+                      </div>
+                      <div className="text-sm font-black text-purple-300 tabular-nums mt-0.5">
+                        {clubReputation}/100
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* Punchy Verdict Quote */}
+                <div className="relative z-10 w-full bg-white/[0.05] rounded-2xl px-3.5 py-3 my-1.5 border border-white/10 border-l-2 border-l-amber-400">
+                  <div className="text-[11.5px] sm:text-xs text-white/90 leading-snug font-medium">
+                    {isAiLoading ? (
+                      <div className="flex items-center gap-2 text-white/55">
+                        <i className="fas fa-circle-notch fa-spin text-[10px] text-amber-300"></i>
+                        <span>Writing final verdict...</span>
                       </div>
                     ) : aiError ? (
-                      <div className="text-[#6B7280] italic text-xs">Analyzing offline...</div>
+                      <span>{`${history.length} ${history.length === 1 ? 'season' : 'seasons'}, ${totalTrophies} ${totalTrophies === 1 ? 'trophy' : 'trophies'}, and a ${winPct}% win rate at ${resolvedCurrentClub.name}.`}</span>
                     ) : (
                       aiSummary
                     )}
                   </div>
                 </div>
 
-                {/* Footer Watermark */}
-                <div className="w-full text-center mt-3 z-10">
-                  <div className="text-[9px] font-semibold text-[#9A9890] tracking-widest uppercase">
-                    Sporting Director Legend • Career Legacy
+                {/* Branded Growth Footer */}
+                <div className="relative z-10 flex items-center justify-between gap-2 pt-3 mt-2 border-t border-white/10">
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-black tracking-tight text-white">
+                      footballmanagersim.com
+                    </div>
+                    <div className="text-[9px] font-semibold text-white/55">
+                      Free to play • Can you beat my legacy?
+                    </div>
+                  </div>
+                  <div className="shrink-0 bg-white/[0.08] border border-white/15 rounded-lg px-2 py-1 text-right">
+                    <div className="text-[8px] font-bold uppercase tracking-wider text-white/55 leading-none">
+                      REP
+                    </div>
+                    <div className="text-[11px] font-black text-amber-300 tabular-nums leading-tight">
+                      {managerReputation}/100
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
 
             {/* Editorial Actions Grid */}
-            <div className="flex flex-col gap-3 mt-6 w-full">
+            <div className="flex flex-col gap-3 mt-5 w-full">
               {!onClose && (
                 <button 
                   onClick={onShowLeaderboard}
-                  className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold py-3.5 px-6 rounded-2xl shadow-sm transition active:scale-[0.99] flex items-center justify-center gap-2 text-sm cursor-pointer"
+                  className="w-full bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 font-bold py-3 px-6 rounded-2xl shadow-sm transition active:scale-[0.99] flex items-center justify-center gap-2 text-sm cursor-pointer"
                 >
                   <i className="fas fa-crown text-base text-amber-600"></i>
                   <span>{t('View Global Leaderboard', 'Globale Rangliste')}</span>
                 </button>
               )}
 
-              <div className="flex flex-col sm:flex-row gap-3 w-full">
+              <div className="flex flex-col sm:flex-row gap-2.5 w-full">
                 <button
                   onClick={shareCard}
                   disabled={isDownloading}
-                  className="w-full sm:flex-1 bg-[#18191F] hover:bg-[#2A2C35] active:scale-[0.99] disabled:opacity-60 text-white font-semibold py-3.5 px-6 rounded-2xl transition shadow-sm flex items-center justify-center gap-2 text-sm cursor-pointer"
+                  className="w-full sm:flex-1 bg-[#18191F] hover:bg-[#2A2C35] active:scale-[0.99] disabled:opacity-60 text-white font-semibold py-3 px-5 rounded-2xl transition shadow-sm flex items-center justify-center gap-2 text-sm cursor-pointer"
                 >
                   {isDownloading ? <i className="fas fa-circle-notch fa-spin"></i> : <i className="fas fa-share-nodes"></i>}
-                  <span>{isDownloading ? t('Processing...', 'Wird erstellt...') : t('Share Director Card', 'Direktor-Karte Teilen')}</span>
+                  <span>{isDownloading ? t('Exporting...', 'Wird erstellt...') : t('Share / Save PNG', 'Teilen / PNG')}</span>
                 </button>
-                
-                {!onClose && (
-                  <button
-                    onClick={onReset}
-                    className="w-full sm:flex-1 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold py-3.5 px-6 rounded-2xl shadow-sm transition flex items-center justify-center gap-2 text-sm cursor-pointer"
-                  >
-                    <i className="fas fa-redo"></i>
-                    <span>{t('Start New Career', 'Neue Karriere')}</span>
-                  </button>
-                )}
+
+                <button
+                  type="button"
+                  onClick={copyShareCaption}
+                  className="w-full sm:w-auto bg-white hover:bg-[#EFECE4] active:scale-[0.99] text-[#18191F] border border-[#E6E3DC] font-semibold py-3 px-4 rounded-2xl transition shadow-xs flex items-center justify-center gap-2 text-sm cursor-pointer shrink-0"
+                >
+                  <i className="fas fa-copy text-xs text-[#6B7280]"></i>
+                  <span>{t('Copy Caption', 'Text kopieren')}</span>
+                </button>
               </div>
+
+              {!onClose && (
+                <button
+                  onClick={onReset}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-semibold py-3 px-6 rounded-2xl shadow-sm transition flex items-center justify-center gap-2 text-sm cursor-pointer"
+                >
+                  <i className="fas fa-redo"></i>
+                  <span>{t('Start New Career', 'Neue Karriere')}</span>
+                </button>
+              )}
               
               {!onClose && (
                 <button
@@ -1501,7 +1685,11 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                 const clubCountry = c.country || matchClub?.country || 'GER';
                 const clubLeagueTitle = getLeagueInfo(1, clubCountry).name;
                 const clubCupTitle = getDomesticCupInfo(clubCountry, 1, c.name, matchClub?.id).name || 'National Cup';
-                const { cl: clubClTitle, el: clubElTitle, ecl: clubEclTitle } = getContinentalCupNames(clubCountry);
+                const { cl: clubClTitle, el: clubElTitle, ecl: clubEclTitle } = getContinentalCupNames(clubCountry, effectiveModActive);
+                const clubCwcTitle = getClubWorldCupName(effectiveModActive);
+                const clubCwcShort = getClubWorldCupName(effectiveModActive, true);
+                const clubLeagueCupTitle = getLeagueCupName(clubCountry, effectiveModActive);
+                const clubSupercupTitle = getSupercupDisplayName(clubCountry, effectiveModActive);
 
                 return (
                   <div
@@ -1517,7 +1705,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                             color={c.color}
                             logo={c.logo || matchClub?.logo}
                             fallbackLogo={matchClub?.fallbackLogo}
-                            isModActive={isModActive}
+                            isModActive={effectiveModActive}
                             className="w-full h-full object-contain shrink-0"
                             fallbackClassName="w-full h-full text-lg rounded-lg flex items-center justify-center font-bold text-white shrink-0"
                           />
@@ -1570,7 +1758,14 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                           {c.trophyCounts.cl > 0 && (
                             <div className="relative group flex flex-col items-center">
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubClTitle}>
-                                <i className="fas fa-trophy text-2xl text-slate-600"></i>
+                                <CompetitionLogo
+                                  kind="continental"
+                                  competitionId="cl"
+                                  country={clubCountry}
+                                  isModActive={effectiveModActive}
+                                  alt={clubClTitle}
+                                  className="w-8 h-8 object-contain"
+                                />
                                 {c.trophyCounts.cl > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.cl}
@@ -1584,7 +1779,14 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                           {c.trophyCounts.el > 0 && (
                             <div className="relative group flex flex-col items-center">
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubElTitle}>
-                                <i className="fas fa-trophy text-2xl text-amber-600"></i>
+                                <CompetitionLogo
+                                  kind="continental"
+                                  competitionId="el"
+                                  country={clubCountry}
+                                  isModActive={effectiveModActive}
+                                  alt={clubElTitle}
+                                  className="w-8 h-8 object-contain"
+                                />
                                 {c.trophyCounts.el > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.el}
@@ -1598,7 +1800,14 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                           {c.trophyCounts.ecl > 0 && (
                             <div className="relative group flex flex-col items-center">
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubEclTitle}>
-                                <i className="fas fa-trophy text-2xl text-emerald-600"></i>
+                                <CompetitionLogo
+                                  kind="continental"
+                                  competitionId="ecl"
+                                  country={clubCountry}
+                                  isModActive={effectiveModActive}
+                                  alt={clubEclTitle}
+                                  className="w-8 h-8 object-contain"
+                                />
                                 {c.trophyCounts.ecl > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.ecl}
@@ -1611,15 +1820,22 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                           {c.trophyCounts.cwc > 0 && (
                             <div className="relative group flex flex-col items-center">
-                              <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title="Global Club Cup">
-                                <i className="fas fa-globe text-2xl text-amber-600"></i>
+                              <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubCwcTitle}>
+                                <CompetitionLogo
+                                  kind="continental"
+                                  competitionId="cwc"
+                                  country={clubCountry}
+                                  isModActive={effectiveModActive}
+                                  alt={clubCwcTitle}
+                                  className="w-8 h-8 object-contain"
+                                />
                                 {c.trophyCounts.cwc > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.cwc}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">Club Cup</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubCwcShort}</div>
                             </div>
                           )}
 
@@ -1631,7 +1847,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                                   country={clubCountry}
                                   tier={1}
                                   isModActive={effectiveModActive}
-                                  alt="League"
+                                  alt={clubLeagueTitle}
                                   className="w-8 h-8 object-contain"
                                 />
                                 {c.trophyCounts.bl > 1 && (
@@ -1647,7 +1863,15 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                           {c.trophyCounts.dfb > 0 && (
                             <div className="relative group flex flex-col items-center">
                               <div className="w-10 h-10 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubCupTitle}>
-                                <i className="fas fa-trophy text-2xl text-slate-600"></i>
+                                <CompetitionLogo
+                                  kind="cup"
+                                  competitionId="dfb"
+                                  country={clubCountry}
+                                  tier={1}
+                                  isModActive={effectiveModActive}
+                                  alt={clubCupTitle}
+                                  className="w-8 h-8 object-contain"
+                                />
                                 {c.trophyCounts.dfb > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.dfb}
@@ -1660,7 +1884,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
                           {c.trophyCounts.efl > 0 && (
                             <div className="relative group flex flex-col items-center">
-                              <div className="w-9 h-9 flex items-center justify-center relative" title="League Cup">
+                              <div className="w-9 h-9 flex items-center justify-center relative" title={clubLeagueCupTitle}>
                                 <i className="fas fa-award text-xl text-emerald-700"></i>
                                 {c.trophyCounts.efl > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
@@ -1668,21 +1892,27 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">League Cup</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubLeagueCupTitle}</div>
                             </div>
                           )}
 
                           {c.trophyCounts.supercup > 0 && (
                             <div className="relative group flex flex-col items-center">
-                              <div className="w-9 h-9 flex items-center justify-center relative" title="Supercup">
-                                <i className="fas fa-shield-alt text-xl text-amber-600"></i>
+                              <div className="w-9 h-9 flex items-center justify-center relative transition-transform group-hover:scale-105" title={clubSupercupTitle}>
+                                <CompetitionLogo
+                                  kind="supercup"
+                                  country={clubCountry}
+                                  isModActive={effectiveModActive}
+                                  alt={clubSupercupTitle}
+                                  className="w-8 h-8 object-contain"
+                                />
                                 {c.trophyCounts.supercup > 1 && (
                                   <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                     x{c.trophyCounts.supercup}
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">Supercup</div>
+                              <div className="text-[10px] text-[#4B5563] text-center mt-1 font-semibold max-w-[78px] truncate">{clubSupercupTitle}</div>
                             </div>
                           )}
 
@@ -1804,10 +2034,17 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                         <div className="flex flex-col items-center justify-center gap-1.5 pt-1">
                           <div className="relative group/trophy flex flex-col items-center">
                             <div
-                              className="w-11 h-11 flex items-center justify-center relative transition-transform group-hover/trophy:scale-110"
-                              title="FIFA World Cup Champion"
+                              className={`${effectiveModActive ? 'w-28 h-10' : 'w-11 h-11'} flex items-center justify-center relative transition-transform group-hover/trophy:scale-110`}
+                              title={wcTitle}
                             >
-                              <i className="fas fa-trophy text-3xl text-amber-600"></i>
+                              <CompetitionLogo
+                                kind="world_cup"
+                                competitionId="wc"
+                                country={nat.code || finalCountry}
+                                isModActive={effectiveModActive}
+                                alt={effectiveModActive ? 'FIFA World Cup' : 'World Cup'}
+                                className="w-full h-full object-contain"
+                              />
                               {nat.trophiesCount > 1 && (
                                 <span className="absolute -bottom-1 -right-1 bg-[#18191F] text-white text-[10px] leading-none font-extrabold px-1.5 py-0.5 rounded-md shadow-xs tabular-nums">
                                   x{nat.trophiesCount}
@@ -1815,7 +2052,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                               )}
                             </div>
                             <div className="text-[10px] text-amber-800 text-center mt-1 font-bold">
-                              {t('World Cup Champion', 'Weltmeister')}
+                              {effectiveModActive ? wcTitle : t('World Cup Champion', 'Weltmeister')}
                             </div>
                           </div>
                           {sortedYears.length > 0 && (

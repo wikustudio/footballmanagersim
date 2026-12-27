@@ -180,6 +180,7 @@ export interface StadiumWebGL3DProps {
   matchdayWeather?: MatchdayWeatherType;
   seasonProgress?: number;
   isLegendTestimonial?: boolean;
+  stadiumCondition?: number;
   onOrbitHudChange?: (snapshot: StadiumWebGLOrbitHudSnapshot) => void;
   onWebGLUnavailable?: (reason: string) => void;
 }
@@ -1825,6 +1826,7 @@ export const StadiumWebGL3D = React.memo(
               trophiesWon: cur.trophiesWon ?? 0,
               isExpansionShowcase:
                 Boolean(cur.isExpansionShowcase) || performance.now() < recentExpansionUntilRef.current,
+              stadiumCondition: cur.stadiumCondition ?? 100,
             },
             maxAnisoRef.current
           );
@@ -1874,6 +1876,7 @@ export const StadiumWebGL3D = React.memo(
         cur.worldCupMode?.active ? 1 : 0,
         cur.activeRareStadiumEvent?.type || 'none',
         awayClubId,
+        Math.round(cur.stadiumCondition ?? 100),
       ].join('|');
 
       if (!canReuseExistingRig || lastLightingKeyRef.current !== lightingKey) {
@@ -1912,6 +1915,7 @@ export const StadiumWebGL3D = React.memo(
           worldCupMode: cur.worldCupMode,
           rareStadiumEvent: cur.activeRareStadiumEvent,
           awayClub: cur.awayClub,
+          stadiumCondition: cur.stadiumCondition ?? 100,
         });
         lastCrowdKeyRef.current = crowdKey;
       }
@@ -2215,6 +2219,7 @@ export const StadiumWebGL3D = React.memo(
         props.worldCupMode?.active ? 1 : 0,
         props.activeRareStadiumEvent?.type || 'none',
         awayClubId,
+        Math.round(props.stadiumCondition ?? 100),
       ].join('|');
       if (lastAwayKeyRef.current !== awayKey) {
         rig.updateAwayTeamColors(props.opponentColor, props.awayClub);
@@ -2233,6 +2238,7 @@ export const StadiumWebGL3D = React.memo(
           worldCupMode: props.worldCupMode,
           rareStadiumEvent: props.activeRareStadiumEvent,
           awayClub: props.awayClub,
+          stadiumCondition: props.stadiumCondition ?? 100,
         });
         lastCrowdKeyRef.current = crowdKey;
       }
@@ -2278,6 +2284,7 @@ export const StadiumWebGL3D = React.memo(
       props.worldCupMode?.active,
       props.worldCupMode?.isFinal,
       props.stadiumPolicy,
+      props.stadiumCondition,
       props.activeRareStadiumEvent?.id,
       props.activeRareStadiumEvent?.type,
       props.emptyBowl,

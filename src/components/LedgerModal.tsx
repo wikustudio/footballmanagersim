@@ -382,6 +382,20 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 </div>
               )}
             </div>
+
+            {((fin as any).dynastyWageInflationK || 0) > 0 && (
+              <div className="flex justify-between text-xs mb-1.5 flex-wrap" data-testid="ledger-dynasty-wage-inflation">
+                <span className="text-amber-800 font-medium">
+                  Dynasty Wage Inflation (+{(fin as any).dynastyWageInflationPct || 0}%)
+                </span>
+                <span className="text-amber-800 tabular-nums font-semibold">
+                  -{fmt((fin as any).dynastyWageInflationK)}
+                </span>
+                <div className="w-full text-[10px] text-[#6B7280] mt-0.5">
+                  Tier 1 streak &amp; elite retention: +2.5% per title after 1st (cap +15%) plus +2%/OVR at 92–94+ while defending.
+                </div>
+              </div>
+            )}
             
             {(fin as any).luxuryTax > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
@@ -395,6 +409,20 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               <span className="text-[#18191F] tabular-nums font-semibold">-{fmt(stadiumTotal)}</span>
               {fin.venueRentFee > 0 && <div className="w-full text-[10px] text-amber-700 mt-0.5">{tr('Includes Venue Lease Deficit Fee', 'Enthaelt Stadion-Ausweichmiete')}</div>}
             </div>
+
+            {((fin as any).stadiumAgingUpkeepK || 0) > 0 && (
+              <div className="flex justify-between text-xs mb-1.5 flex-wrap" data-testid="ledger-stadium-aging-upkeep">
+                <span className="text-amber-800 font-medium">
+                  Aging Stadium Maintenance ({Math.round((fin as any).stadiumCondition ?? 100)}%)
+                </span>
+                <span className="text-amber-800 tabular-nums font-semibold">
+                  -{fmt((fin as any).stadiumAgingUpkeepK)}
+                </span>
+                <div className="w-full text-[10px] text-[#6B7280] mt-0.5">
+                  Below 85% raises upkeep (up to +60%); below 70% trims attendance (up to -35%). Below 30%: sections physically close with tarps and visible seat decay. Refurbish in the Venue tab or expand to reset to 100%.
+                </div>
+              </div>
+            )}
 
             {fanCultureCostK > 0 && (
               <div className="flex justify-between text-xs mb-1.5">

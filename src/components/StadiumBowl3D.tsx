@@ -218,6 +218,7 @@ interface StadiumBowl3DProps {
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   trophiesWon?: number;
   isExpansionShowcase?: boolean;
+  stadiumCondition?: number;
   containerClassName?: string;
 }
 
@@ -302,6 +303,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   activeRareStadiumEvent = null,
   trophiesWon = 0,
   isExpansionShowcase = false,
+  stadiumCondition,
   containerClassName,
 }) => {
   const [internalCam, setInternalCam] = useState<CameraAngle>('isometric');
@@ -4108,6 +4110,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               isDerby={isDerbyFixture}
               worldCupMode={worldCupMode}
               activeRareStadiumEvent={isViewingAwayStadium ? null : activeRareStadiumEvent}
+              stadiumCondition={isViewingAwayStadium ? 100 : (stadiumCondition ?? 100)}
               showTacticalOverlay={showTacticalOverlay}
               matchdayWeather={matchdayWeather}
               seasonProgress={Math.max(0, Math.min(1, (currentMatchday || 1) / Math.max(1, totalMatchdays || 38)))}
@@ -8043,6 +8046,19 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 }
               />
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* SEVERE STADIUM DECAY / CLOSED SECTIONS BADGE (<30% condition only, never on away stadiums) */}
+      {!isViewingAwayStadium && typeof stadiumCondition === 'number' && Math.round(stadiumCondition) < 30 && (
+        <div
+          data-testid="stadium-closed-sections-badge"
+          className="pointer-events-none absolute top-[62px] left-2 @[440px]:top-[68px] @[440px]:left-3 z-20"
+        >
+          <div className="px-2.5 py-1 rounded-lg bg-[#23150B]/95 border border-amber-400/90 shadow-[0_6px_16px_rgba(15,23,42,0.35)] flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wider text-amber-200 whitespace-nowrap">
+            <i className="fas fa-triangle-exclamation text-amber-400 text-[10px]"></i>
+            <span>Closed Sections · {Math.round(Math.max(10, stadiumCondition))}%</span>
           </div>
         </div>
       )}

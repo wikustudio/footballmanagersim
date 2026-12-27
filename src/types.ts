@@ -449,6 +449,55 @@ export interface GameState {
     title: string;
     legendName?: string;
   }>;
+  dynastyStreak?: number;
+  stadiumCondition?: number;
+  lastStadiumRefurbYear?: number;
+  lastLateEraEventYear?: number;
+  rivalSurge?: {
+    clubId: number;
+    clubName: string;
+    country: string;
+    tier: number;
+    archetype: 'sovereign_backed' | 'billionaire_syndicate' | 'golden_academy' | 'tactical_wave';
+    label: string;
+    ovrBoost: number;
+    baseOvrBeforeSurge: number;
+    startedYear: number;
+    yearsRemaining: number;
+  } | null;
+  activeLateEraEvent?: {
+    id: string;
+    type:
+      | 'rival_surge_response'
+      | 'ownership_takeover_bid'
+      | 'stadium_refurbishment'
+      | 'naming_rights_renewal'
+      | 'golden_era_transition'
+      | 'hegemony_fatigue';
+    year: number;
+    title: string;
+    badge: string;
+    summary: string;
+    rivalClubId?: number;
+    rivalClubName?: string;
+    refurbCostK?: number;
+    namingOfferAnnualK?: number;
+    choices: Array<{
+      id: string;
+      label: string;
+      effectTag: string;
+      description: string;
+      costK?: number;
+      tone: 'emerald' | 'amber' | 'sky' | 'rose' | 'slate';
+    }>;
+  } | null;
+  lateEraEventHistory?: Array<{
+    year: number;
+    type: string;
+    title: string;
+    choiceLabel: string;
+    summary: string;
+  }>;
   glassCeilingCursed?: boolean;
   billionaireTakeoverYear?: number;
   wonderkidOvrBoost?: number;

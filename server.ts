@@ -117,6 +117,143 @@ async function startServer() {
     legacyHeaders: false,
     message: { error: 'Too many career summary requests. Please wait a moment.' },
   });
+  const imageProxyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 150,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many image requests. Please wait a moment.' },
+  });
+
+  // Strict allowlist for same-origin image proxying (used to embed real crests/trophies into exported PNG cards)
+  const ALLOWED_IMAGE_PROXY_HOSTS = new Set([
+    'upload.wikimedia.org',
+    'thumb.wikimedia.org',
+    'commons.wikimedia.org',
+    'en.wikipedia.org',
+    'de.wikipedia.org',
+    'cdn.jsdelivr.net',
+  ]);
+  const ALLOWED_IMAGE_CONTENT_TYPES = new Set([
+    'image/png',
+    'image/jpeg',
+    'image/jpg',
+    'image/webp',
+    'image/gif',
+    'image/svg+xml',
+  ]);
+  const MAX_PROXY_IMAGE_BYTES = 2 * 1024 * 1024;
+  const IMAGE_PROXY_CACHE_TTL_MS = 60 * 60 * 1000;
+  const IMAGE_PROXY_CACHE_MAX = 120;
+  const imageProxyCache = new Map<string, { data: Buffer; contentType: string; expiresAt: number }>();
+
+  const validateAllowedImageUrl = (raw: string): URL | null => {
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol !== 'https:') return null;
+      if (parsed.username || parsed.password) return null;
+      if (parsed.port && parsed.port !== '443') return null;
+      const host = parsed.hostname.toLowerCase();
+      if (!ALLOWED_IMAGE_PROXY_HOSTS.has(host)) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  };
+
+  app.get('/api/image-proxy', imageProxyLimiter, async (req, res) => {
+    const rawUrl = typeof req.query.url === 'string' ? req.query.url.trim() : '';
+    const initialUrl = validateAllowedImageUrl(rawUrl);
+    if (!initialUrl) {
+      return res.status(400).json({ error: 'Unsupported image URL' });
+    }
+
+    const cacheKey = initialUrl.toString();
+    const cached = imageProxyCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Content-Type', cached.contentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      return res.send(cached.data);
+    }
+
+    try {
+      let currentUrl: URL = initialUrl;
+      let upstream: Response | null = null;
+      for (let hop = 0; hop < 4; hop++) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          upstream = await fetch(currentUrl.toString(), {
+            method: 'GET',
+            redirect: 'manual',
+            headers: {
+              'User-Agent': 'FootballManagerSim/3.5 (card-export)',
+              Accept: 'image/png,image/webp,image/jpeg,image/svg+xml,image/*;q=0.8',
+            },
+            signal: controller.signal,
+          });
+        } finally {
+          clearTimeout(timer);
+        }
+
+        if (upstream.status >= 300 && upstream.status < 400) {
+          const location = upstream.headers.get('location');
+          if (!location) {
+            return res.status(502).json({ error: 'Invalid redirect from image host' });
+          }
+          const nextUrl = validateAllowedImageUrl(new URL(location, currentUrl).toString());
+          if (!nextUrl) {
+            return res.status(403).json({ error: 'Redirect target not allowed' });
+          }
+          currentUrl = nextUrl;
+          continue;
+        }
+        break;
+      }
+
+      if (!upstream || !upstream.ok) {
+        return res.status(502).json({ error: 'Upstream image fetch failed' });
+      }
+
+      const rawContentType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+      if (!ALLOWED_IMAGE_CONTENT_TYPES.has(rawContentType)) {
+        return res.status(415).json({ error: 'Unsupported image content type' });
+      }
+
+      const declaredLen = Number(upstream.headers.get('content-length') || 0);
+      if (declaredLen > MAX_PROXY_IMAGE_BYTES) {
+        return res.status(413).json({ error: 'Image exceeds maximum size' });
+      }
+
+      const arrBuf = await upstream.arrayBuffer();
+      if (arrBuf.byteLength === 0 || arrBuf.byteLength > MAX_PROXY_IMAGE_BYTES) {
+        return res.status(413).json({ error: 'Invalid image payload size' });
+      }
+
+      const buf = Buffer.from(arrBuf);
+      const safeContentType = rawContentType === 'image/jpg' ? 'image/jpeg' : rawContentType;
+
+      if (imageProxyCache.size >= IMAGE_PROXY_CACHE_MAX) {
+        const oldestKey = imageProxyCache.keys().next().value;
+        if (oldestKey) imageProxyCache.delete(oldestKey);
+      }
+      imageProxyCache.set(cacheKey, {
+        data: buf,
+        contentType: safeContentType,
+        expiresAt: Date.now() + IMAGE_PROXY_CACHE_TTL_MS,
+      });
+
+      res.setHeader('Content-Type', safeContentType);
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Content-Security-Policy', 'sandbox');
+      return res.send(buf);
+    } catch {
+      return res.status(504).json({ error: 'Image proxy request timed out' });
+    }
+  });
 
   // Stripe webhook requires raw body for signature verification
   app.post('/api/stripe-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
@@ -672,27 +809,27 @@ async function startServer() {
       const safeRep = Math.max(0, Math.min(100, Math.round(Number(managerRep) || 50)));
       const safeMorale = Math.max(0, Math.min(100, Math.round(Number(morale) || 75)));
 
-      let summary = "";
-      if (safeSeasons < 5) {
-          summary = `After a mere ${safeSeasons} seasons across clubs like ${clubsList}, ${resolvedManager} packed their bags. A short-lived managerial stint that left fans scratching their heads. Their final days at ${safeClub} were marred by a dressing room morale of ${safeMorale}/100, proving they couldn't handle the heat of top-flight football.
+      const seasonWord = safeSeasons === 1 ? 'season' : 'seasons';
+      const trophyWord = safeTrophies === 1 ? 'trophy' : 'trophies';
+      const clWord = safeClTrophies === 1 ? 'European Cup' : 'European Cups';
+      let summary = '';
 
-Whether they pursue a career in television punditry or simply fade into obscurity, the streets won't remember this ${safeWinPct}% win rate legacy.`;
-      } else if (safeClTrophies >= 3 && safeWinPct > 60) {
-          summary = `${resolvedManager} retires as an undisputed legend of the game. Delivering ${safeTrophies} total trophies—including an incredible ${safeClTrophies} Champions League titles—they built an absolute dynasty. Finishing at ${safeClub} with a ${safeWinPct}% win rate and a peak manager reputation of ${safeRep}/100, their name will be sung in the terraces for decades.
-
-Leaving behind a pristine dressing room atmosphere (Morale: ${safeMorale}/100), the tactical genius steps away at the absolute pinnacle of world football. Pundits and fans alike agree: we may never see a maestro like ${resolvedManager} again.`;
-      } else if (safeTrophies >= 10) {
-          summary = `A glittering, silverware-laden career comes to an end! ${resolvedManager} steps down after ${safeSeasons} grueling seasons, having collected an impressive ${safeTrophies} pieces of silverware. They depart ${safeClub} leaving behind a rock-solid legacy and a dressing room morale of ${safeMorale}/100.
-
-While they had their critics over the years, a ${safeWinPct}% career win rate speaks for itself. ${resolvedManager} leaves the dugout with their head held high and a well-deserved reputation of ${safeRep}/100.`;
-      } else if (safeWinPct >= 50) {
-          summary = `A highly respectable managerial run concludes. Over ${safeSeasons} seasons and ${safeMatches} matches, ${resolvedManager} secured ${safeWins} victories (${safeWinPct}% win rate). While they may not have shattered every historical record, their steady hand at ${safeClub} leaves the club in a respectable position.
-
-They walk away with ${safeTrophies} trophies in the cabinet and a dressing room morale sitting at ${safeMorale}/100. ${resolvedManager} will be remembered as a pragmatic, dependable manager who always put the club first.`;
+      if (safeClTrophies >= 3 && safeWinPct >= 58) {
+        summary = `${resolvedManager} built a generational dynasty: ${safeTrophies} ${trophyWord}, ${safeClTrophies} ${clWord}, and a ${safeWinPct}% win rate across ${safeSeasons} ${seasonWord}. Statues outside ${safeClub} feel inevitable.`;
+      } else if (safeTrophies >= 10 && safeWinPct >= 58) {
+        summary = `${safeSeasons === 1 ? 'One whirlwind season' : `${safeSeasons} ruthless ${seasonWord}`}, ${safeTrophies} ${trophyWord}, and a ${safeWinPct}% win rate. ${safeClub}’s trophy room may never be the same.`;
+      } else if (safeSeasons <= 3 && safeTrophies === 0 && safeWinPct < 45) {
+        summary = `${safeSeasons} ${seasonWord}, zero silverware, and a rough ${safeWinPct}% win rate at ${safeClub}. The boardroom thanked ${resolvedManager} for the memories and changed the locks.`;
+      } else if (safeSeasons <= 3 && safeWinPct >= 55) {
+        summary = `Short spell, sharp impact: ${safeSeasons} ${seasonWord}, a ${safeWinPct}% win rate, and ${safeTrophies} ${trophyWord} at ${safeClub}. Left the dugout with fans wanting an encore.`;
+      } else if (safeTrophies >= 8) {
+        summary = `Silverware followed ${resolvedManager} everywhere — ${safeTrophies} ${trophyWord} across ${safeSeasons} ${seasonWord} and ${clubsList}. Closed the book at ${safeClub} with a ${safeRep}/100 legacy.`;
+      } else if (safeWinPct >= 52) {
+        summary = `Dependable and sharp over ${safeSeasons} ${seasonWord}: ${safeWins} wins (${safeWinPct}%), ${safeTrophies} ${trophyWord}, and steady progress at ${safeClub}.`;
+      } else if (safeTrophies === 0) {
+        summary = `${safeSeasons} ${seasonWord} across ${clubsList} with plenty of drama, a ${safeWinPct}% win rate, and an empty cabinet. Football rarely forgets a chaotic ride.`;
       } else {
-          summary = `It was a bumpy, turbulent ride. ${resolvedManager} closes out a ${safeSeasons}-season career with a somewhat challenging ${safeWinPct}% win rate. Despite the struggles and only ${safeTrophies} trophies to show for it, the rollercoaster journey across clubs like ${clubsList} won't be easily forgotten.
-
-Walking out of the ${safeClub} facilities for the final time, the dressing room morale lingers at ${safeMorale}/100. It wasn't always pretty, but ${resolvedManager} undeniably brought drama to the touchline.`;
+        summary = `A hard-fought ${safeSeasons}-season run through ${clubsList}, finishing at ${safeClub} with ${safeTrophies} ${trophyWord} and a ${safeWinPct}% win rate.`;
       }
 
       res.json({ text: summary });

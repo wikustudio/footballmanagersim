@@ -9,6 +9,12 @@
 
 import * as THREE from 'three';
 import {
+  computeStadiumDecayProfile,
+  isSeatInClosedDecayBay,
+  isSeatMissingDueToDecay,
+  isSeatOnClosedBayFrontEdge,
+} from './stadiumDecayVisuals';
+import {
   ActiveRareStadiumEvent,
   Club,
   ClubKitVariant,
@@ -181,6 +187,7 @@ export interface StadiumWebGLStructuralConfig {
   worldCupMode?: WorldCupAtmosphereConfig;
   trophiesWon?: number;
   isExpansionShowcase?: boolean;
+  stadiumCondition?: number;
 }
 
 export interface StadiumWebGLLiveCrowdState {
@@ -200,6 +207,8 @@ export interface StadiumWebGLLiveCrowdState {
   excludeSeatsBehindX?: number;
   /** Non-matchday arena showcase mode: hides football ultra props/stewards/scarves and styles event crowd. */
   nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null;
+  /** Stadium physical condition (10–100). Below 30% renders closed tarped bays, barriers, and missing seats. */
+  stadiumCondition?: number;
 }
 
 export interface WavingFlagHandle {
@@ -9410,6 +9419,149 @@ export function buildStadiumWebGLScene(
   let currentSeatSecondaryHex = initialPalette.seatSecondaryHex;
   let currentSeatPattern: StadiumSeatPattern = normalizeStadiumSeatPattern(config.stadiumSeatPattern);
   let currentUltrasStanding = Boolean(config.ultrasStandingSection);
+  let currentStadiumCondition =
+    typeof config.stadiumCondition === 'number' && Number.isFinite(config.stadiumCondition)
+      ? Math.round(config.stadiumCondition)
+      : 100;
+
+  // Lightweight instanced overlays for severe stadium decay (<30% condition only).
+  let maxSeatAbsX = 8;
+  for (let i = 0; i < layout.count; i++) {
+    const ax = Math.abs(layout.x[i]);
+    if (ax > maxSeatAbsX) maxSeatAbsX = ax;
+  }
+  const decayTarpGeo = new THREE.BoxGeometry(0.76, 0.14, 0.68);
+  const decayTarpMat = makeToon('#FFFFFF');
+  const maxDecayTarps = Math.max(1, Math.ceil(layout.count * 0.45));
+  const decayTarpMesh = new THREE.InstancedMesh(decayTarpGeo, decayTarpMat, maxDecayTarps);
+  decayTarpMesh.frustumCulled = false;
+  decayTarpMesh.visible = false;
+  decayTarpMesh.count = 0;
+
+  const decayBarrierGeo = new THREE.BoxGeometry(0.96, 0.34, 0.30);
+  const decayBarrierMat = makeToon('#FFFFFF');
+  const maxDecayBarriers = Math.max(1, Math.ceil(layout.count * 0.14));
+  const decayBarrierMesh = new THREE.InstancedMesh(decayBarrierGeo, decayBarrierMat, maxDecayBarriers);
+  decayBarrierMesh.frustumCulled = false;
+  decayBarrierMesh.visible = false;
+  decayBarrierMesh.count = 0;
+
+  const decayWeatheredConcreteCol = new THREE.Color('#4B5563');
+  const decayDarkSlateCol = new THREE.Color('#374151');
+  const decayTarpPalette = [
+    new THREE.Color('#334155'),
+    new THREE.Color('#475569'),
+    new THREE.Color('#28313E'),
+    new THREE.Color('#3F4A59'),
+  ];
+  const decayBarrierAmberCol = new THREE.Color('#F59E0B');
+  const decayBarrierDarkCol = new THREE.Color('#18191F');
+  const decayTempCol = new THREE.Color();
+
+  const applyDecayWeatheringPass = () => {
+    const decayProfile = computeStadiumDecayProfile(currentStadiumCondition);
+    if ((!decayProfile.isDecayed && decayProfile.patinaFactor <= 0) || !seatMesh.instanceColor) return;
+    for (let i = 0; i < layout.count; i++) {
+      seatMesh.getColorAt(i, decayTempCol);
+      if (decayProfile.isDecayed) {
+        const sec = layout.section[i] as CrowdSection;
+        const inClosed = isSeatInClosedDecayBay({
+          sec,
+          x: layout.x[i],
+          rowFrac: layout.rowFrac[i],
+          isWing: layout.isWing[i],
+          condition: currentStadiumCondition,
+          maxAbsX: maxSeatAbsX,
+        });
+        if (inClosed) {
+          decayTempCol.lerp(decayDarkSlateCol, Math.min(0.88, decayProfile.weatheringFactor + 0.25));
+        } else {
+          decayTempCol.lerp(decayWeatheredConcreteCol, decayProfile.weatheringFactor * 0.42);
+        }
+      } else {
+        // Gentle sun-fade/patina on aging open bowls (30%–84%), slightly stronger on higher rows.
+        const rowWear = 0.72 + layout.rowFrac[i] * 0.56;
+        decayTempCol.lerp(decayWeatheredConcreteCol, Math.min(0.32, decayProfile.patinaFactor * rowWear));
+      }
+      seatMesh.setColorAt(i, decayTempCol);
+    }
+    seatMesh.instanceColor.needsUpdate = true;
+  };
+
+  const applyDecayOverlays = (condition: number) => {
+    const decayProfile = computeStadiumDecayProfile(condition);
+    if (!decayProfile.isDecayed) {
+      decayTarpMesh.visible = false;
+      decayTarpMesh.count = 0;
+      decayBarrierMesh.visible = false;
+      decayBarrierMesh.count = 0;
+      return;
+    }
+
+    let tarpCount = 0;
+    let barrierCount = 0;
+    for (let i = 0; i < layout.count; i++) {
+      const sec = layout.section[i] as CrowdSection;
+      const x = layout.x[i];
+      const y = layout.y[i];
+      const z = layout.z[i];
+      const rowFrac = layout.rowFrac[i];
+      const rotY = layout.rotY[i];
+
+      if (
+        tarpCount < maxDecayTarps &&
+        isSeatInClosedDecayBay({
+          sec,
+          x,
+          rowFrac,
+          isWing: layout.isWing[i],
+          condition,
+          maxAbsX: maxSeatAbsX,
+        })
+      ) {
+        dummy.position.set(x, y + FAN_3D_METRICS.seatOffsetY + 0.16, z);
+        dummy.rotation.set(0, rotY, 0);
+        // Slightly expand horizontally to form a continuous draped safety sheet across adjacent seats.
+        dummy.scale.set(Math.max(1.02, layout.seatScaleX[i] * 1.18), 1, 1.14);
+        dummy.updateMatrix();
+        decayTarpMesh.setMatrixAt(tarpCount, dummy.matrix);
+        decayTarpMesh.setColorAt(tarpCount, decayTarpPalette[Math.abs(Math.floor(x * 0.4 + z * 0.4)) % decayTarpPalette.length]);
+        tarpCount++;
+      }
+
+      if (
+        barrierCount < maxDecayBarriers &&
+        isSeatOnClosedBayFrontEdge({
+          sec,
+          x,
+          rowFrac,
+          condition,
+          maxAbsX: maxSeatAbsX,
+        })
+      ) {
+        dummy.position.set(x, y + FAN_3D_METRICS.seatOffsetY + 0.38, z);
+        dummy.rotation.set(0, rotY, 0);
+        dummy.scale.set(Math.max(1.04, layout.seatScaleX[i] * 1.18), 1, 1);
+        dummy.updateMatrix();
+        decayBarrierMesh.setMatrixAt(barrierCount, dummy.matrix);
+        decayBarrierMesh.setColorAt(
+          barrierCount,
+          barrierCount % 2 === 0 ? decayBarrierAmberCol : decayBarrierDarkCol
+        );
+        barrierCount++;
+      }
+    }
+
+    decayTarpMesh.count = tarpCount;
+    decayTarpMesh.visible = tarpCount > 0;
+    decayTarpMesh.instanceMatrix.needsUpdate = true;
+    if (decayTarpMesh.instanceColor) decayTarpMesh.instanceColor.needsUpdate = true;
+
+    decayBarrierMesh.count = barrierCount;
+    decayBarrierMesh.visible = barrierCount > 0;
+    decayBarrierMesh.instanceMatrix.needsUpdate = true;
+    if (decayBarrierMesh.instanceColor) decayBarrierMesh.instanceColor.needsUpdate = true;
+  };
 
   // Physical stadium chairs always belong to the host venue — the guest section's
   // plastic seats NEVER adopt the visiting team's color (only travelling fans' jerseys,
@@ -9454,6 +9606,7 @@ export function buildStadiumWebGLScene(
         );
         seatMesh.setColorAt(i, confettiSeatColors[idx]);
       }
+      applyDecayWeatheringPass();
       if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
       return;
     }
@@ -9480,6 +9633,7 @@ export function buildStadiumWebGLScene(
         );
         seatMesh.setColorAt(i, pixelClubSeatColors[idx % pixelClubSeatColors.length]);
       }
+      applyDecayWeatheringPass();
       if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
       return;
     }
@@ -9515,6 +9669,7 @@ export function buildStadiumWebGLScene(
         seatMesh.setColorAt(i, layout.seatBlock[i] === 1 ? seatAltBlockColor : seatBaseColor);
       }
     }
+    applyDecayWeatheringPass();
     if (seatMesh.instanceColor) seatMesh.instanceColor.needsUpdate = true;
   };
 
@@ -9540,8 +9695,30 @@ export function buildStadiumWebGLScene(
     if (policyRails) {
       policyRails.visible = !currentUltrasStanding;
     }
+    const decayProfile = computeStadiumDecayProfile(currentStadiumCondition);
     for (let i = 0; i < layout.count; i++) {
-      if (isBaseSeatOnStandingTerrace(i, currentUltrasStanding)) {
+      const sec = layout.section[i] as CrowdSection;
+      const hiddenByStanding = isBaseSeatOnStandingTerrace(i, currentUltrasStanding);
+      const hiddenByDecay =
+        !hiddenByStanding &&
+        decayProfile.isDecayed &&
+        !isSeatInClosedDecayBay({
+          sec,
+          x: layout.x[i],
+          rowFrac: layout.rowFrac[i],
+          isWing: layout.isWing[i],
+          condition: currentStadiumCondition,
+          maxAbsX: maxSeatAbsX,
+        }) &&
+        isSeatMissingDueToDecay({
+          index: i,
+          sec,
+          x: layout.x[i],
+          z: layout.z[i],
+          rowFrac: layout.rowFrac[i],
+          condition: currentStadiumCondition,
+        });
+      if (hiddenByStanding || hiddenByDecay) {
         dummy.position.set(layout.x[i], layout.y[i] + FAN_3D_METRICS.seatOffsetY, layout.z[i]);
         dummy.rotation.set(0, layout.rotY[i], 0);
         dummy.scale.set(0, 0, 0);
@@ -9586,6 +9763,7 @@ export function buildStadiumWebGLScene(
   if (fanHeadMesh.instanceColor) fanHeadMesh.instanceColor.needsUpdate = true;
   applySeatMatricesForStanding(currentUltrasStanding);
   applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, currentSeatPattern);
+  applyDecayOverlays(currentStadiumCondition);
 
   const applyStadiumPolicyVisuals = (
     policy: string,
@@ -9616,7 +9794,7 @@ export function buildStadiumWebGLScene(
   };
   applyStadiumPolicyVisuals(config.stadiumPolicy || 'balanced', null);
 
-  scene.add(seatMesh, fanTorsoMesh, fanHeadMesh, scarfMesh);
+  scene.add(seatMesh, fanTorsoMesh, fanHeadMesh, scarfMesh, decayTarpMesh, decayBarrierMesh);
 
   const totalFanSlots = layout.count + standingExtra.count + awayStandingExtra.count;
   const occupiedFlags = new Uint8Array(totalFanSlots);
@@ -9845,6 +10023,22 @@ export function buildStadiumWebGLScene(
       typeof state.excludeSeatsBehindX === 'number' && Number.isFinite(state.excludeSeatsBehindX)
         ? state.excludeSeatsBehindX
         : null;
+    const nextCond =
+      typeof state.stadiumCondition === 'number' && Number.isFinite(state.stadiumCondition)
+        ? Math.round(state.stadiumCondition)
+        : 100;
+    const prevDecay = computeStadiumDecayProfile(currentStadiumCondition);
+    const nextDecay = computeStadiumDecayProfile(nextCond);
+    if (nextCond !== currentStadiumCondition) {
+      currentStadiumCondition = nextCond;
+      if (prevDecay.isDecayed || nextDecay.isDecayed) {
+        applySeatMatricesForStanding(currentUltrasStanding);
+        applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, currentSeatPattern);
+        applyDecayOverlays(currentStadiumCondition);
+      } else if (prevDecay.patinaFactor !== nextDecay.patinaFactor) {
+        applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, currentSeatPattern);
+      }
+    }
     applyStadiumPolicyVisuals(state.stadiumPolicy, rareEvt, nonMatchdayEvent);
 
     const isWC = Boolean(state.worldCupMode?.active || config.worldCupMode?.active);
@@ -9970,10 +10164,30 @@ export function buildStadiumWebGLScene(
     occupiedScarfCount = 0;
     const standingCurvaMetrics = computeStandingFanMetrics(CrowdSection.HomeCurva, true);
 
+    const activeDecayProfile = computeStadiumDecayProfile(currentStadiumCondition);
     for (let i = 0; i < layout.count; i++) {
       const blockedByStage = excludeBehindX !== null && layout.x[i] < excludeBehindX;
+      const blockedByDecay =
+        activeDecayProfile.isDecayed &&
+        (isSeatInClosedDecayBay({
+          sec: layout.section[i] as CrowdSection,
+          x: layout.x[i],
+          rowFrac: layout.rowFrac[i],
+          isWing: layout.isWing[i],
+          condition: currentStadiumCondition,
+          maxAbsX: maxSeatAbsX,
+        }) ||
+          isSeatMissingDueToDecay({
+            index: i,
+            sec: layout.section[i] as CrowdSection,
+            x: layout.x[i],
+            z: layout.z[i],
+            rowFrac: layout.rowFrac[i],
+            condition: currentStadiumCondition,
+          }));
       const occ =
         !blockedByStage &&
+        !blockedByDecay &&
         isSeatOccupied(
           layout,
           i,

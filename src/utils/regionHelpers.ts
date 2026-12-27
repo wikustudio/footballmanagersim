@@ -10,8 +10,37 @@ export const getRegion = (country: string) => {
   return 'UEFA';
 };
 
-export const getContinentalCupNames = (country: string) => {
-    const region = getRegion(country);
+export const getContinentalCupNames = (country: string, isModActive: boolean = false) => {
+  const region = getRegion(country);
+  if (isModActive) {
+    switch (region) {
+      case 'CONMEBOL':
+        return {
+          cl: 'CONMEBOL Libertadores',
+          el: 'CONMEBOL Sudamericana',
+          ecl: 'CONMEBOL Recopa',
+        };
+      case 'CONCACAF':
+        return {
+          cl: 'CONCACAF Champions Cup',
+          el: 'Leagues Cup',
+          ecl: 'Campeones Cup',
+        };
+      case 'AFC':
+        return {
+          cl: 'AFC Champions League Elite',
+          el: 'AFC Champions League Two',
+          ecl: 'AFC Challenge League',
+        };
+      case 'UEFA':
+      default:
+        return {
+          cl: 'UEFA Champions League',
+          el: 'UEFA Europa League',
+          ecl: 'UEFA Conference League',
+        };
+    }
+  }
   switch (region) {
     case 'CONMEBOL':
       return {
@@ -39,6 +68,67 @@ export const getContinentalCupNames = (country: string) => {
         ecl: 'Euro Challenge Cup',
       };
   }
+};
+
+const OFFICIAL_SUPERCUP_NAMES: Record<string, string> = {
+  GER: 'DFL-Supercup',
+  ENG: 'FA Community Shield',
+  ESP: 'Supercopa de España',
+  ITA: 'Supercoppa Italiana',
+  FRA: 'Trophée des Champions',
+  POR: 'Supertaça Cândido de Oliveira',
+  NED: 'Johan Cruyff Shield',
+  BEL: 'Belgian Super Cup',
+  TUR: 'TFF Süper Kupa',
+  SCO: 'Scottish Charity Shield',
+  WAL: 'Welsh Super Cup',
+  BRA: 'Supercopa do Brasil',
+  ARG: 'Supercopa Argentina',
+  POL: 'Superpuchar Polski',
+  AUT: 'Austrian Supercup',
+  SUI: 'Swiss Supercup',
+  AUS: 'Australian Charity Shield',
+  ECU: 'Supercopa Ecuador',
+  COL: 'Superliga Colombiana',
+  MEX: 'Campeón de Campeones',
+  USA: 'US Super Cup',
+  CAN: 'Canadian Super Cup',
+  JPN: 'Japanese Super Cup',
+  KOR: 'Korean Super Cup',
+  DEN: 'Danish Super Cup',
+  NOR: 'Norwegian Super Cup',
+  SWE: 'Swedish Super Cup',
+  CRO: 'Croatian Super Cup',
+  GRE: 'Greek Super Cup',
+  SVK: 'Slovak Super Cup',
+  IND: 'Indian Super Cup Shield',
+  IDN: 'Indonesian Charity Shield',
+  PER: 'Supercopa Peruana',
+  PAR: 'Supercopa Paraguay',
+  BOL: 'Supercopa de Bolivia',
+  CHI: 'Supercopa de Chile',
+  URU: 'Supercopa Uruguaya',
+};
+
+export const getSupercupDisplayName = (country: string = 'GER', isModActive: boolean = false): string => {
+  if (!isModActive) return 'Supercup';
+  const code = (country || 'GER').trim().toUpperCase();
+  return OFFICIAL_SUPERCUP_NAMES[code] || 'Supercup';
+};
+
+export const getLeagueCupName = (country: string = 'GER', isModActive: boolean = false): string => {
+  if (!isModActive) return 'League Cup';
+  const code = (country || 'GER').trim().toUpperCase();
+  if (code === 'ENG') return 'EFL Carabao Cup';
+  if (code === 'POR') return 'Taça da Liga';
+  if (code === 'SCO') return 'Scottish League Cup';
+  if (code === 'JPN') return 'J.League Cup';
+  return 'League Cup';
+};
+
+export const getClubWorldCupName = (isModActive: boolean = false, short: boolean = false): string => {
+  if (isModActive) return short ? 'Club World Cup' : 'FIFA Club World Cup';
+  return short ? 'Club Cup' : 'Global Club Cup';
 };
 
 export interface RegionalLegend {

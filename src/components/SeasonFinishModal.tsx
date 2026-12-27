@@ -5,7 +5,7 @@ import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getCompetitionLogo } from '../utils/competitionLogos';
 import { motion, animate } from 'motion/react';
 import confetti from 'canvas-confetti';
-import * as htmlToImage from 'html-to-image';
+import { exportElementToPngBlob } from '../utils/exportCardImage';
 import { ActiveRareStadiumEvent, Club, FanCultureIncident, GameState, Language, PressureSeasonVerdict, TrophiesObj, UniverseMovement } from '../types';
 import { getLeagueInfo, getDomesticCupInfo, TOURNAMENT_LOGOS, formatMoney, getCountryCurrency, isReserveClub, getLeagueMaxAttendance, calculateExpectedAttendance, getLeagueScaledVal, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
@@ -96,6 +96,13 @@ interface SeasonFinishModalProps {
     fanCultureIncident?: FanCultureIncident | null;
     upcomingRareStadiumEvent?: ActiveRareStadiumEvent | null;
     completedRareStadiumEvent?: ActiveRareStadiumEvent | null;
+    lateEraSeasonReport?: {
+      arenaWearPct?: number;
+      stadiumCondition?: number;
+      newSurge?: { clubName: string; label: string; ovrBoost: number; yearsRemaining: number };
+      expiredSurgeName?: string;
+      pendingDecisionTitle?: string;
+    } | null;
     att?: number;
   };
   lang?: Language;
@@ -689,28 +696,13 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
     const elem = cardRef.current;
     if (!elem) return;
 
-    let originalOverflow = '';
-    let originalMaxHeight = '';
-    let originalHeight = '';
-
     try {
       setIsDownloading(true);
 
-      // Temporarily expand scrollable container so htmlToImage renders the complete content without cropping or blank canvases
-      originalOverflow = elem.style.overflow;
-      originalMaxHeight = elem.style.maxHeight;
-      originalHeight = elem.style.height;
-
-      elem.classList.remove('overflow-y-auto', 'overscroll-contain');
-      elem.style.overflow = 'visible';
-      elem.style.maxHeight = 'none';
-      elem.style.height = 'auto';
-
-      const blob = await htmlToImage.toBlob(elem, {
-        quality: 1.0,
+      const blob = await exportElementToPngBlob(elem, {
         backgroundColor: '#F5F3EE',
-        style: { transform: 'scale(1)', transformOrigin: 'top left' },
-        filter: (node) => node.tagName !== 'BUTTON' && node.tagName !== 'NAV'
+        expandScrollable: true,
+        filter: (node) => node.tagName !== 'BUTTON' && node.tagName !== 'NAV',
       });
       if (!blob) return;
 
@@ -738,12 +730,6 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
     } catch (err) {
       console.warn('Failed to export season wrap card', err);
     } finally {
-      if (elem) {
-        elem.classList.add('overflow-y-auto', 'overscroll-contain');
-        elem.style.overflow = originalOverflow;
-        elem.style.maxHeight = originalMaxHeight;
-        elem.style.height = originalHeight;
-      }
       setIsDownloading(false);
     }
   };
@@ -1836,6 +1822,40 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       <p className="text-[11px] font-medium text-[#6B7280] mt-1">
                         {seasonData.upcomingRareStadiumEvent.triggerReason}
                       </p>
+                    </div>
+                  )}
+
+                  {seasonData.lateEraSeasonReport && (
+                    <div
+                      data-testid="season-finish-late-era-report"
+                      className="bg-amber-50/70 border border-amber-200 rounded-2xl p-3.5 sm:p-4 shadow-xs space-y-1.5"
+                    >
+                      <div className="text-[10px] uppercase font-extrabold tracking-wider text-amber-900">
+                        Dynasty &amp; Arena Update
+                      </div>
+                      <div className="flex flex-wrap gap-1.5 text-[11px] font-semibold text-[#18191F]">
+                        {seasonData.lateEraSeasonReport.newSurge && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200">
+                            New Threat: {seasonData.lateEraSeasonReport.newSurge.clubName} (+{seasonData.lateEraSeasonReport.newSurge.ovrBoost} OVR · {seasonData.lateEraSeasonReport.newSurge.yearsRemaining}y)
+                          </span>
+                        )}
+                        {seasonData.lateEraSeasonReport.expiredSurgeName && (
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            Rival Surge Ended: {seasonData.lateEraSeasonReport.expiredSurgeName}
+                          </span>
+                        )}
+                        {typeof seasonData.lateEraSeasonReport.arenaWearPct === 'number' &&
+                          seasonData.lateEraSeasonReport.arenaWearPct > 0 && (
+                            <span className="px-2 py-0.5 rounded-full bg-white text-[#374151] border border-amber-200 tabular-nums">
+                              Arena Condition: {seasonData.lateEraSeasonReport.stadiumCondition}% (-{seasonData.lateEraSeasonReport.arenaWearPct}%)
+                            </span>
+                          )}
+                      </div>
+                      {seasonData.lateEraSeasonReport.pendingDecisionTitle && (
+                        <p className="text-[11px] text-amber-900">
+                          Board decision awaiting on Overview: <span className="font-bold">{seasonData.lateEraSeasonReport.pendingDecisionTitle}</span>
+                        </p>
+                      )}
                     </div>
                   )}
 

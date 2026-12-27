@@ -262,6 +262,19 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
   );
 
   if (isImageValid) {
+    const corsAlternate = sources.find(
+      (u) => typeof u === 'string' && (u.startsWith('data:image/') || /^https:\/\/cdn\.jsdelivr\.net\//i.test(u))
+    );
+    const escXml = (s: string) =>
+      String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    const safePrimary = escXml(config.pColor || pColor);
+    const safeSecondary = escXml(config.sColor || '#0f172a');
+    const safeTextColor = escXml(tColor);
+    const safeInit = escXml(displayInitials.slice(0, 3));
+    const exportFallbackSvg = `data:image/svg+xml;utf8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><path d="M10 10C10 7.5 12 6 14.5 6h35C52 6 54 7.5 54 10v23c0 13.5-10 21-22 25-12-4-22-11.5-22-25V10z" fill="${safePrimary}" stroke="${safeSecondary}" stroke-width="3"/><text x="32" y="36" text-anchor="middle" fill="${safeTextColor}" font-family="system-ui,sans-serif" font-size="${safeInit.length > 2 ? 17 : 21}" font-weight="900">${safeInit}</text></svg>`
+    )}`;
+
     return (
       <div 
         style={sizeStyle}
@@ -290,6 +303,8 @@ export const ClubLogo: React.FC<ClubLogoProps> = React.memo(({
           decoding="async"
           loading={isLoaded ? 'eager' : 'lazy'}
           alt={alt || name}
+          data-export-cors-src={corsAlternate && corsAlternate !== currentSrc ? corsAlternate : undefined}
+          data-export-fallback={exportFallbackSvg}
           onLoad={() => {
             if (currentSrc) {
               markUrlLoaded(currentSrc);

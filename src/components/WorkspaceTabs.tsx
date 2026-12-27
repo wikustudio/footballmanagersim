@@ -109,6 +109,7 @@ import {
   getNationCoefficientSummary,
   getNonMatchdayArenaEvents,
 } from '../engine/macroRealismEngine';
+import { buildDynastyPulseSummary, computeStadiumAgingStep } from '../engine/lateEraEventsEngine';
 import { ExecutiveRoleId } from '../types';
 import {
   MOBILE_SUBTABS_BY_WORKSPACE,
@@ -149,6 +150,10 @@ interface WorkspaceTabsProps {
     parachuteIncome?: number;
     multiYearSponsorIncome?: number;
     cSuiteSalary?: number;
+    dynastyWageInflationK?: number;
+    dynastyWageInflationPct?: number;
+    stadiumAgingUpkeepK?: number;
+    stadiumCondition?: number;
   };
   actionCosts: {
     stadium: number;
@@ -226,6 +231,8 @@ interface WorkspaceTabsProps {
   onHireCSuite?: (roleId: ExecutiveRoleId) => void;
   onBookArenaEvent?: (eventId: string) => void;
   onViewArenaEvent3D?: (eventId: string) => void;
+  onResolveLateEraEvent?: (choiceId: string) => void;
+  onRefurbishStadium?: () => void;
   onResign: () => void;
   recentSponsorName?: string;
 }
@@ -305,6 +312,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onHireCSuite,
   onBookArenaEvent,
   onViewArenaEvent3D,
+  onResolveLateEraEvent,
+  onRefurbishStadium,
   onResign,
   recentSponsorName,
 }) => {
@@ -450,12 +459,14 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   }, [state.club.id]);
   const [selectedSnapshotHistoryIdx, setSelectedSnapshotHistoryIdx] = useState<number | null>(null);
   const [snapshotYearMenuOpen, setSnapshotYearMenuOpen] = useState(false);
+  const [dynastyDetailsOpen, setDynastyDetailsOpen] = useState(false);
   const snapshotYearMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Reset selected snapshot season and unpaid architecture preview whenever a new season starts or club changes
   useEffect(() => {
     setSelectedSnapshotHistoryIdx(null);
     setSnapshotYearMenuOpen(false);
+    setDynastyDetailsOpen(false);
     setPendingRemodelStyle(null);
   }, [state.year, state.club.id]);
 
@@ -837,7 +848,82 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           .toUpperCase()
       : 'HC';
 
+    const dynastyPulse = buildDynastyPulseSummary({ state, tier: state.club.tier || 1 });
+    const activeLateEraEvent = state.activeLateEraEvent || null;
+    const pulseBadgeClasses =
+      dynastyPulse.stageTone === 'amber'
+        ? 'bg-amber-50 text-amber-800 border-amber-200'
+        : dynastyPulse.stageTone === 'emerald'
+        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+        : dynastyPulse.stageTone === 'sky'
+        ? 'bg-sky-50 text-sky-700 border-sky-200'
+        : dynastyPulse.stageTone === 'rose'
+        ? 'bg-rose-50 text-rose-700 border-rose-200'
+        : 'bg-[#F6F5F1] text-[#4B5563] border-[#E6E3DC]';
+
     return (
+      <div className="space-y-3">
+        {activeLateEraEvent && onResolveLateEraEvent && (
+          <div
+            data-testid="late-era-event-card"
+            className="editorial-card p-3.5 sm:p-4 border-l-4 border-l-amber-500 bg-gradient-to-r from-amber-50/70 via-white to-white"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-2 mb-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-200">
+                    {activeLateEraEvent.badge}
+                  </span>
+                  <h3 className="text-sm font-black text-[#18191F] leading-tight">
+                    {activeLateEraEvent.title}
+                  </h3>
+                </div>
+                <p className="text-xs text-[#4B5563] mt-1 leading-snug max-w-4xl">
+                  {activeLateEraEvent.summary}
+                </p>
+              </div>
+              <span className="text-[10px] font-bold text-[#6B7280] shrink-0">
+                Board Decision
+              </span>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mt-2.5">
+              {activeLateEraEvent.choices.map((choice) => {
+                const btnStyle =
+                  choice.tone === 'emerald'
+                    ? 'border-emerald-200 hover:border-emerald-500 hover:bg-emerald-50/70'
+                    : choice.tone === 'sky'
+                    ? 'border-sky-200 hover:border-sky-500 hover:bg-sky-50/70'
+                    : choice.tone === 'amber'
+                    ? 'border-amber-200 hover:border-amber-500 hover:bg-amber-50/70'
+                    : choice.tone === 'rose'
+                    ? 'border-rose-200 hover:border-rose-500 hover:bg-rose-50/70'
+                    : 'border-[#E6E3DC] hover:border-[#18191F] hover:bg-[#F6F5F1]';
+                return (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    data-testid={`late-era-choice-${choice.id}`}
+                    onClick={() => onResolveLateEraEvent(choice.id)}
+                    className={`text-left p-2.5 rounded-xl bg-white border transition cursor-pointer flex flex-col justify-between gap-1 ${btnStyle}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-[#18191F] truncate">
+                        {choice.label}
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-bold text-[#4B5563]">
+                      {choice.effectTag}
+                    </div>
+                    <div className="text-[10px] text-[#6B7280] leading-snug">
+                      {choice.description}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="overview-3col-grid">
         {/* ROW 1 · LEFT (Season Snapshot + Treasury — pairs 2-up on portrait tablet, aligns Row 1 bottom flush on desktop) */}
         <div
@@ -1246,6 +1332,21 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             className="w-4 h-4 shrink-0"
                           />
                           <span className="truncate text-[11px] font-bold">{row.name}</span>
+                          {!standingsCardData.isHistorical &&
+                            dynastyPulse.activeSurge &&
+                            (standingsCardData.country === dynastyPulse.activeSurge.country || !dynastyPulse.activeSurge.country) &&
+                            standingsCardData.tier === dynastyPulse.activeSurge.tier &&
+                            row.id === dynastyPulse.activeSurge.clubId &&
+                            row.name.trim().toLowerCase() ===
+                              dynastyPulse.activeSurge.clubName.trim().toLowerCase() && (
+                              <span
+                                data-testid="standings-rival-surge-tag"
+                                title={`${dynastyPulse.activeSurge.label}: +${dynastyPulse.activeSurge.ovrBoost} OVR for ${dynastyPulse.activeSurge.yearsRemaining} more season${dynastyPulse.activeSurge.yearsRemaining === 1 ? '' : 's'}`}
+                                className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-[9px] font-extrabold text-rose-700 leading-none shrink-0 tabular-nums"
+                              >
+                                +{dynastyPulse.activeSurge.ovrBoost}
+                              </span>
+                            )}
                         </div>
                         <div className="flex items-center gap-3 tabular-nums text-[11px] shrink-0">
                           <span className={`w-8 text-right ${row.isUser ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
@@ -1411,6 +1512,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       fanCultureInvestment={normalizeFanCultureInvestment(state.fanCultureInvestment)}
                       vipHospitalityActive={Boolean(state.vipHospitality || state.stadiumPolicy === 'commercial')}
                       activeRareStadiumEvent={state.activeRareStadiumEvent}
+                      stadiumCondition={state.stadiumCondition}
                       attendance={displayedAttendance}
                       capacity={maxAtt}
                       isLive={inlineSim.active}
@@ -1921,6 +2023,179 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
           </div>
         </div>
+      </div>
+
+      {dynastyPulse.showPulse && (
+        <div
+          data-testid="dynasty-pulse-strip"
+          className="editorial-card px-3.5 py-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className={`text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full border shrink-0 ${pulseBadgeClasses}`}>
+                {dynastyPulse.stageLabel}
+              </span>
+              {dynastyPulse.consecutiveTitles >= 1 && (
+                <span className="text-[11px] font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
+                  {dynastyPulse.consecutiveTitles}× Streak
+                </span>
+              )}
+              {dynastyPulse.activeSurge && (
+                <span
+                  data-testid="dynasty-rival-surge-badge"
+                  className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 whitespace-nowrap"
+                >
+                  Threat: {dynastyPulse.activeSurge.clubName} +{dynastyPulse.activeSurge.ovrBoost} OVR ({dynastyPulse.activeSurge.yearsRemaining}y)
+                </span>
+              )}
+              {dynastyPulse.dynastyWageInflationPct > 0 && (
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap tabular-nums">
+                  Wage Inflation +{dynastyPulse.dynastyWageInflationPct}%
+                </span>
+              )}
+              <span className="text-[11px] text-[#6B7280] truncate hidden xl:inline">
+                {dynastyPulse.headlineNote}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold text-[#6B7280] whitespace-nowrap">
+                  Arena
+                </span>
+                <div className="w-16 h-1.5 rounded-full bg-[#EAE7E0] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${
+                      dynastyPulse.stadiumCondition >= 80
+                        ? 'bg-emerald-500'
+                        : dynastyPulse.stadiumCondition >= 65
+                        ? 'bg-amber-500'
+                        : 'bg-rose-500'
+                    }`}
+                    style={{ width: `${dynastyPulse.stadiumCondition}%` }}
+                  />
+                </div>
+                <span
+                  data-testid="dynasty-arena-condition"
+                  className="text-[11px] font-extrabold text-[#18191F] tabular-nums whitespace-nowrap"
+                >
+                  {dynastyPulse.stadiumCondition}%
+                </span>
+              </div>
+              {dynastyPulse.needsRefurb && (
+                <button
+                  type="button"
+                  data-testid="dynasty-open-venue-btn"
+                  onClick={() => {
+                    onSelectTab('infrastructure');
+                    window.scrollTo(0, 0);
+                  }}
+                  className="px-2.5 py-1 rounded-full bg-[#18191F] hover:bg-[#2A2C35] text-white text-[10px] font-bold transition cursor-pointer whitespace-nowrap"
+                >
+                  Refurbish in Venue →
+                </button>
+              )}
+              <button
+                type="button"
+                data-testid="dynasty-details-toggle"
+                onClick={() => setDynastyDetailsOpen((prev) => !prev)}
+                className="px-2.5 py-1 rounded-full bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] text-[#18191F] text-[10px] font-bold transition cursor-pointer whitespace-nowrap"
+              >
+                {dynastyDetailsOpen ? 'Hide details' : 'Details'}
+              </button>
+            </div>
+          </div>
+
+          {dynastyDetailsOpen && (
+            <div
+              data-testid="dynasty-details-panel"
+              className="mt-3 pt-3 border-t border-[#EFECE4] space-y-3"
+            >
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[11px]">
+                <div className="editorial-well p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#18191F]">Dynasty Wage Inflation</span>
+                    <span className="font-extrabold text-amber-800 tabular-nums">
+                      +{dynastyPulse.dynastyWageInflationPct}%
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-[#6B7280] leading-snug">
+                    Active only in Tier 1: +2.5% per consecutive title after the 1st (cap +15%), plus +2% per OVR at 92–94+ when defending the title.
+                  </p>
+                  {((financials as any).dynastyWageInflationK || 0) > 0 && (
+                    <div className="text-[10px] font-bold text-amber-800 tabular-nums">
+                      Current season cost: -{formatMoney((financials as any).dynastyWageInflationK)}
+                    </div>
+                  )}
+                </div>
+
+                <div className="editorial-well p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#18191F]">Arena Wear &amp; Upkeep</span>
+                    <span className="font-extrabold text-[#18191F] tabular-nums">
+                      {dynastyPulse.stadiumCondition}%
+                    </span>
+                  </div>
+                  <p className="text-[10px] text-[#6B7280] leading-snug">
+                    Wear begins after 4 years without refurbishment or expansion. Below 85% raises upkeep (up to +60%); below 70% trims demand (up to -35%). Below 30%: sections physically close with tarps and visible seat decay. Refurbish in the Venue tab or expand to reset to 100%.
+                  </p>
+                  <div className="text-[10px] font-bold text-[#4B5563] tabular-nums">
+                    {dynastyPulse.upkeepSurchargePct > 0 || dynastyPulse.attendanceDragPct > 0
+                      ? `Now: +${dynastyPulse.upkeepSurchargePct}% upkeep${dynastyPulse.attendanceDragPct > 0 ? ` · -${dynastyPulse.attendanceDragPct}% demand` : ''}`
+                      : 'Now: No aging penalty active'}
+                  </div>
+                </div>
+
+                <div className="editorial-well p-2.5 space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-[#18191F]">Rival Surge</span>
+                    <span className="font-extrabold text-rose-700 tabular-nums">
+                      {dynastyPulse.activeSurge ? `+${dynastyPulse.activeSurge.ovrBoost} OVR` : 'Inactive'}
+                    </span>
+                  </div>
+                  {dynastyPulse.activeSurge ? (
+                    <>
+                      <p className="text-[10px] text-[#6B7280] leading-snug">
+                        <span className="font-bold text-[#18191F]">{dynastyPulse.activeSurge.clubName}</span> · {dynastyPulse.activeSurge.label}. Started {dynastyPulse.activeSurge.startedYear}; expires in {dynastyPulse.activeSurge.yearsRemaining} season{dynastyPulse.activeSurge.yearsRemaining === 1 ? '' : 's'}.
+                      </p>
+                      <div className="text-[10px] font-bold text-rose-700">
+                        Boost reverses when the surge ends.
+                      </div>
+                    </>
+                  ) : (
+                    <p className="text-[10px] text-[#6B7280] leading-snug">
+                      After 2+ straight Tier 1 titles, a same-league rival can launch a temporary 3-season investment surge (+2 to +4 OVR).
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {Array.isArray(state.lateEraEventHistory) && state.lateEraEventHistory.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
+                    Recent Board Decisions
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                    {state.lateEraEventHistory.slice(-4).reverse().map((entry, idx) => (
+                      <div
+                        key={`${entry.year}-${entry.type}-${idx}`}
+                        className="px-2.5 py-1.5 rounded-lg bg-[#FAF9F6] border border-[#E6E3DC] flex items-start justify-between gap-2 text-[10px]"
+                      >
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#18191F] truncate">
+                            {entry.year} · {entry.choiceLabel}
+                          </div>
+                          <div className="text-[#6B7280] leading-snug">{entry.summary}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
       </div>
     );
   }
@@ -2960,6 +3235,74 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
     const homeSeatedPctForBar = Math.max(0, 100 - awayPctForBar - ultrasPctForBar);
     const hasFanSectionScalers =
       fanAllocPolicy.awaySectionAllowed || fanAllocPolicy.ultrasAllocationAllowed;
+    const venuePulse = buildDynastyPulseSummary({ state, tier: state.club.tier || 1 });
+    const venueCondition = venuePulse.stadiumCondition;
+    const isVenueDecayed = venueCondition < 30;
+    const canRefurbishVenue = Boolean(onRefurbishStadium && venueCondition < 95);
+    const venueAgingUpkeepK = (financials as any).stadiumAgingUpkeepK || 0;
+    const venueLastWorkYear =
+      typeof state.lastStadiumRefurbYear === 'number'
+        ? state.lastStadiumRefurbYear
+        : state.startYear || state.year;
+    const venueAgingPreview = computeStadiumAgingStep({
+      stadium: state.club.stadium || maxAtt,
+      lastRefurbYear: state.lastStadiumRefurbYear,
+      year: state.year,
+      currentCondition: venueCondition,
+      yearsAtCurrentClub: state.yearsAtCurrentClub || Math.max(1, (state.year || 2026) - (state.startYear || 2026) + 1),
+      tier: state.club.tier || 1,
+      country: state.club.country,
+    });
+    const venueStatusMeta =
+      venueCondition < 30
+        ? {
+            label: 'Closed Sections',
+            shortLabel: 'Closed',
+            bar: 'bg-rose-500',
+            card: 'bg-rose-50 border-rose-200',
+            text: 'text-rose-700',
+            pill: 'bg-rose-600 text-white border-rose-600',
+            headerPill: 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100',
+          }
+        : venueCondition < 50
+        ? {
+            label: 'Heavy Wear',
+            shortLabel: 'Worn',
+            bar: 'bg-orange-500',
+            card: 'bg-orange-50/80 border-orange-200',
+            text: 'text-orange-700',
+            pill: 'bg-orange-500 text-white border-orange-500',
+            headerPill: 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100',
+          }
+        : venueCondition < 85
+        ? {
+            label: 'Aging',
+            shortLabel: 'Aging',
+            bar: 'bg-amber-500',
+            card: 'bg-amber-50/70 border-amber-200',
+            text: 'text-amber-800',
+            pill: 'bg-amber-100 text-amber-800 border-amber-300',
+            headerPill: 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100',
+          }
+        : venueCondition < 95
+        ? {
+            label: 'Good',
+            shortLabel: 'Good',
+            bar: 'bg-emerald-500',
+            card: 'bg-[#F6F5F1] border-[#E6E3DC]',
+            text: 'text-emerald-700',
+            pill: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            headerPill: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+          }
+        : {
+            label: 'Pristine',
+            shortLabel: 'Pristine',
+            bar: 'bg-emerald-500',
+            card: 'bg-[#F6F5F1] border-[#E6E3DC]',
+            text: 'text-emerald-700',
+            pill: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+            headerPill: 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100',
+          };
 
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch" data-testid="infrastructure-grid">
@@ -2987,6 +3330,87 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 <div className="text-[10px] font-medium text-[#6B7280] tabular-nums">
                   Avg {formatNum(avgAtt)} ({Math.round((avgAtt / maxAtt) * 100)}% full)
                 </div>
+              </div>
+            </div>
+
+            {/* Arena Condition & Maintenance (Always visible across pristine, aging, worn, and closed states) */}
+            <div
+              id="venue-condition-section"
+              data-testid="venue-condition-card"
+              className={`mb-3 p-3 rounded-2xl border transition-colors ${venueStatusMeta.card}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-[11px] font-extrabold text-[#18191F] whitespace-nowrap">
+                    Arena Condition
+                  </span>
+                  <span
+                    data-testid="venue-condition-status-badge"
+                    className={`text-[9px] font-extrabold uppercase tracking-wider px-1.5 py-0.5 rounded-md border whitespace-nowrap shrink-0 ${venueStatusMeta.pill}`}
+                  >
+                    {venueStatusMeta.label}
+                  </span>
+                </div>
+                <span
+                  data-testid="venue-condition-pct"
+                  className={`text-xs font-black tabular-nums whitespace-nowrap ${venueStatusMeta.text}`}
+                >
+                  {venueCondition}%
+                </span>
+              </div>
+
+              <div className="mt-1.5 w-full h-2 rounded-full bg-black/10 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${venueStatusMeta.bar}`}
+                  style={{ width: `${Math.max(0, Math.min(100, venueCondition))}%` }}
+                />
+              </div>
+
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[10px] text-[#6B7280] tabular-nums">
+                <span>Last work: {venueLastWorkYear}</span>
+                <span>
+                  {venueAgingPreview.wearApplied > 0
+                    ? `Annual wear: -${venueAgingPreview.wearApplied}%/yr`
+                    : 'No wear next season'}
+                </span>
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-[10px] text-[#4B5563] leading-snug min-w-0 flex-1">
+                  {venuePulse.upkeepSurchargePct > 0 || venuePulse.attendanceDragPct > 0 ? (
+                    <span className="font-bold text-[#18191F] tabular-nums">
+                      +{venuePulse.upkeepSurchargePct}% upkeep
+                      {venuePulse.attendanceDragPct > 0 ? ` · -${venuePulse.attendanceDragPct}% demand` : ''}
+                      {venueAgingUpkeepK > 0 ? ` (-${formatMoney(venueAgingUpkeepK)}/yr)` : ''}
+                    </span>
+                  ) : (
+                    <span>Below 85% adds upkeep · Below 30% closes sections</span>
+                  )}
+                  {isVenueDecayed && (
+                    <div className="text-rose-700 font-semibold mt-0.5">
+                      Tarped bays &amp; missing seats clear after refurbishing or expanding.
+                    </div>
+                  )}
+                </div>
+
+                {canRefurbishVenue ? (
+                  <button
+                    type="button"
+                    data-testid="venue-refurbish-btn"
+                    onClick={onRefurbishStadium}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                      isVenueDecayed
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-xs'
+                        : 'bg-[#18191F] hover:bg-[#2A2C35] text-white'
+                    }`}
+                  >
+                    Refurbish ({formatMoney(venuePulse.refurbCostK)})
+                  </button>
+                ) : (
+                  <span className="text-[10px] font-extrabold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg whitespace-nowrap shrink-0">
+                    Up to date
+                  </span>
+                )}
               </div>
             </div>
 
@@ -3486,6 +3910,19 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     ? `Preview · ${formatNum(infraPreviewCap)} seats`
                     : `${formatNum(maxAtt)} seats`}
                 </span>
+                <button
+                  type="button"
+                  data-testid="venue-header-condition-pill"
+                  onClick={() => {
+                    setMobileSubTab('design');
+                    requestAnimationFrame(() => {
+                      document.getElementById('venue-condition-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                    });
+                  }}
+                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold tabular-nums transition cursor-pointer whitespace-nowrap ${venueStatusMeta.headerPill}`}
+                >
+                  {venueStatusMeta.shortLabel} · {venueCondition}%
+                </button>
                 {infraPreviewCap !== null && (
                   <button
                     type="button"
@@ -3559,6 +3996,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 cameraAngle={cameraAngle}
                 onCameraChange={onCameraChange}
                 trophiesWon={totalTrophiesCount}
+                stadiumCondition={state.stadiumCondition}
                 isExpansionShowcase={Boolean(infraPreviewCap && infraPreviewCap > maxAtt)}
               />
             </div>

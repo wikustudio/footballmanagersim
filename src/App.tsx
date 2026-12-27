@@ -71,6 +71,14 @@ import {
   shouldSuppressUltrasHomeEdge,
 } from './engine/rareStadiumEventEngine';
 import {
+  applyLateEraChoice,
+  computeDynastyStreak,
+  computeStadiumAgingStep,
+  computeStadiumRefurbCostK,
+  evaluateLateEraEvent,
+  evaluateRivalSurge,
+} from './engine/lateEraEventsEngine';
+import {
   getStadiumFanAllocationPolicy,
   getStadiumSeatPatternMeta,
   normalizeStadiumSeatPattern,
@@ -6703,6 +6711,8 @@ export default function App() {
       facilitySpend: (latest.facilitySpend || 0) + cost,
       stadiumExpandedThisSeason: (latest.stadiumExpandedThisSeason || 0) + 1,
       facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      stadiumCondition: 100,
+      lastStadiumRefurbYear: latest.year,
       boardVision: nextVision || latest.boardVision,
       club: {
         ...latest.club,
@@ -7028,6 +7038,8 @@ export default function App() {
       facilitySpend: (latest.facilitySpend || 0) + cost,
       stadiumExpandedThisSeason: (latest.stadiumExpandedThisSeason || 0) + 1,
       facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      stadiumCondition: 100,
+      lastStadiumRefurbYear: latest.year,
       boardVision: nextVision || latest.boardVision,
       club: {
         ...latest.club,
@@ -7083,6 +7095,8 @@ export default function App() {
       facilitySpend: (latest.facilitySpend || 0) + cost,
       stadiumExpandedThisSeason: (latest.stadiumExpandedThisSeason || 0) + 1,
       facilitiesUpgradedThisSeason: (latest.facilitiesUpgradedThisSeason || 0) + 1,
+      stadiumCondition: 100,
+      lastStadiumRefurbYear: latest.year,
       boardVision: nextVision || latest.boardVision,
       club: {
         ...latest.club,
@@ -7116,6 +7130,123 @@ export default function App() {
         : `Stadium expanded! +${seats.toLocaleString()} seats (-${formatMoney(cost, latest.club.country)}).`,
       'success'
     );
+  };
+
+  const handleRefurbishStadium = () => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const condition = typeof latest.stadiumCondition === 'number' ? latest.stadiumCondition : 100;
+    if (condition >= 95) {
+      showToast('Stadium condition is already near pristine.', 'info');
+      return;
+    }
+    const costK = computeStadiumRefurbCostK({
+      stadium: latest.club.stadium || 25000,
+      tier: latest.club.tier || 1,
+      country: latest.club.country,
+      condition,
+    });
+    const creditLimit = getCreditLimitConst(latest.club.tier || 1, latest.club.country || 'GER');
+    if (latest.budget - costK < -creditLimit) {
+      showToast(`Insufficient funds for refurbishment (${formatMoney(costK, latest.club.country)}).`, 'warning');
+      return;
+    }
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -costK),
+      facilitySpend: (latest.facilitySpend || 0) + costK,
+      stadiumCondition: 100,
+      lastStadiumRefurbYear: latest.year,
+      club: {
+        ...latest.club,
+        morale: Math.min(100, (latest.club.morale ?? 80) + 3),
+      },
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+    trackEvent('stadium_refurbished', { cost: costK, prev_condition: condition });
+    showToast(`Arena refurbished to 100% (-${formatMoney(costK, latest.club.country)}).`, 'success');
+  };
+
+  const handleResolveLateEraEvent = (choiceId: string) => {
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || !latest.activeLateEraEvent) return;
+    const activeEvt = latest.activeLateEraEvent;
+    const outcome = applyLateEraChoice(latest, activeEvt as any, choiceId);
+
+    const nextOvr = Math.max(40, Math.min(99, (latest.club.baseOvr || 70) + outcome.ovrDelta));
+    const nextMorale = Math.max(0, Math.min(100, (latest.club.morale ?? 80) + outcome.moraleDelta));
+    const nextFans = Math.max(500, (latest.club.fanBase || 0) + outcome.fanDelta);
+    const nextPressure = Math.max(0, Math.min(100, (latest.mediaPressure ?? 0) + outcome.pressureDelta));
+    const nextRep = Math.max(0, Math.min(100, (latest.reputation || 50) + outcome.reputationDelta));
+    const nextImpact = Math.max(0, Math.min(100, (latest.clubImpactScore ?? 50) + outcome.boardTrustDelta));
+
+    let nextSurge = latest.rivalSurge ? { ...latest.rivalSurge } : null;
+    if (outcome.rivalSurgeAdjust === 'countered' && nextSurge) {
+      const reducedBoost = Math.max(1, nextSurge.ovrBoost - 1);
+      const boostDelta = nextSurge.ovrBoost - reducedBoost;
+      nextSurge = { ...nextSurge, ovrBoost: reducedBoost };
+      if (boostDelta > 0) {
+        const surgeClubId = nextSurge.clubId;
+        setClubsDb((prevDb) =>
+          prevDb.map((c) =>
+            c.id === surgeClubId
+              ? { ...c, baseOvr: Math.max(40, (c.baseOvr || 70) - boostDelta) }
+              : c
+          )
+        );
+      }
+    } else if (outcome.rivalSurgeAdjust === 'cleared') {
+      nextSurge = null;
+    }
+
+    const prevHist = Array.isArray(latest.lateEraEventHistory) ? latest.lateEraEventHistory : [];
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, outcome.budgetDeltaK),
+      reputation: nextRep,
+      mediaPressure: nextPressure,
+      clubImpactScore: nextImpact,
+      ownership: outcome.ownershipUpdate ?? latest.ownership,
+      stadiumCondition: outcome.stadiumCondition ?? latest.stadiumCondition,
+      lastStadiumRefurbYear: outcome.lastStadiumRefurbYear ?? latest.lastStadiumRefurbYear,
+      stadiumNamingRights:
+        outcome.namingRightsUpdate !== undefined
+          ? outcome.namingRightsUpdate
+          : latest.stadiumNamingRights,
+      rivalSurge: nextSurge,
+      activeLateEraEvent: null,
+      lastLateEraEventYear: latest.year,
+      lateEraEventHistory: [
+        ...prevHist,
+        {
+          year: latest.year,
+          type: activeEvt.type,
+          title: activeEvt.title,
+          choiceLabel: outcome.choiceLabel,
+          summary: outcome.summaryText,
+        },
+      ].slice(-20),
+      club: {
+        ...latest.club,
+        baseOvr: nextOvr,
+        morale: nextMorale,
+        fanBase: nextFans,
+      },
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+    if (outcome.ovrDelta !== 0 || outcome.fanDelta !== 0) {
+      setClubsDb((prevDb) =>
+        prevDb.map((c) =>
+          matchesClubSafely(c, latest.club)
+            ? { ...c, baseOvr: nextOvr, fanBase: nextFans }
+            : c
+        )
+      );
+    }
+    trackEvent('late_era_decision', { event_type: activeEvt.type, choice_id: choiceId });
+    showToast(outcome.summaryText, 'success');
   };
 
   const handleSelectStadiumPolicy = (policy: StadiumPolicy) => {
@@ -7995,6 +8126,12 @@ export default function App() {
       updated.ultrasOvrBonusDelta = 0;
       updated.activeRareStadiumEvent = null;
       updated.lastRareStadiumEventYear = undefined;
+      updated.dynastyStreak = 0;
+      updated.stadiumCondition = 100;
+      updated.lastStadiumRefurbYear = updated.year;
+      updated.lastLateEraEventYear = undefined;
+      updated.rivalSurge = null;
+      updated.activeLateEraEvent = null;
       updated.trophyDrought = 0;
       updated.isPublic = false;
       updated.stockPrice = undefined;
@@ -13296,6 +13433,102 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       } catch (rareEvtErr) {
         console.warn('Non-fatal evaluateRareStadiumEventForNewSeason error:', rareEvtErr);
       }
+
+      // Late-Era Dynasty Depth: Streak tracking, Cyclical Stadium Aging, Rival Surge & Strategic Decisions
+      var lateEraSeasonReport: {
+        arenaWearPct?: number;
+        stadiumCondition?: number;
+        newSurge?: { clubName: string; label: string; ovrBoost: number; yearsRemaining: number };
+        expiredSurgeName?: string;
+        pendingDecisionTitle?: string;
+      } | null = null;
+      try {
+        const upcomingYear = completedSeasonYear + 1;
+        const upcomingSeasonCount = Math.max(
+          (state.history?.length || 1) + 1,
+          (state.seasonCount || 1) + 1
+        );
+        const streakStats = computeDynastyStreak(state.history, state.club.name);
+        state.dynastyStreak = streakStats.consecutiveTitles;
+
+        const aging = computeStadiumAgingStep({
+          stadium: state.club.stadium || 25000,
+          lastRefurbYear: state.lastStadiumRefurbYear,
+          year: upcomingYear,
+          currentCondition: state.stadiumCondition,
+          yearsAtCurrentClub: streakStats.yearsAtClub,
+          tier: nextTier,
+          country: clubCountry,
+        });
+        state.stadiumCondition = aging.nextCondition;
+
+        const prevSurge = state.rivalSurge || null;
+        const surgeOutcome = evaluateRivalSurge({
+          clubs: cleanNewClubsDb,
+          userClub: { ...state.club, tier: nextTier, country: clubCountry },
+          year: upcomingYear,
+          dynastyStreak: streakStats.consecutiveTitles,
+          existingSurge: prevSurge,
+        });
+
+        // Apply/revert bounded OVR boost strictly inside the simulation DB
+        if (surgeOutcome.expiredSurge) {
+          const expClub = cleanNewClubsDb.find((c) => c.id === surgeOutcome.expiredSurge!.clubId);
+          if (expClub) {
+            expClub.baseOvr = Math.max(
+              40,
+              Math.min(expClub.baseOvr || 70, surgeOutcome.expiredSurge.baseOvrBeforeSurge + 1)
+            );
+          }
+        }
+        if (surgeOutcome.triggeredNew && surgeOutcome.nextSurge) {
+          const targetClub = cleanNewClubsDb.find((c) => c.id === surgeOutcome.nextSurge!.clubId);
+          if (targetClub) {
+            targetClub.baseOvr = Math.min(98, (targetClub.baseOvr || 75) + surgeOutcome.nextSurge.ovrBoost);
+          }
+        }
+        state.rivalSurge = surgeOutcome.nextSurge;
+
+        const newLateEraEvent = evaluateLateEraEvent({
+          state,
+          year: upcomingYear,
+          dynastyStreak: streakStats.consecutiveTitles,
+          stadiumCondition: aging.nextCondition,
+          rivalSurge: surgeOutcome.nextSurge,
+          triggeredNewSurge: surgeOutcome.triggeredNew,
+          seasonCount: upcomingSeasonCount,
+          yearsAtClub: streakStats.yearsAtClub,
+          seasonsAtPeakOvr: streakStats.seasonsAtPeakOvr,
+        });
+        if (newLateEraEvent) {
+          state.activeLateEraEvent = newLateEraEvent;
+        }
+
+        if (
+          aging.wearApplied > 0 ||
+          surgeOutcome.triggeredNew ||
+          surgeOutcome.expiredSurge ||
+          newLateEraEvent
+        ) {
+          lateEraSeasonReport = {
+            arenaWearPct: aging.wearApplied > 0 ? aging.wearApplied : undefined,
+            stadiumCondition: Math.round(aging.nextCondition),
+            newSurge:
+              surgeOutcome.triggeredNew && surgeOutcome.nextSurge
+                ? {
+                    clubName: surgeOutcome.nextSurge.clubName,
+                    label: surgeOutcome.nextSurge.label,
+                    ovrBoost: surgeOutcome.nextSurge.ovrBoost,
+                    yearsRemaining: surgeOutcome.nextSurge.yearsRemaining,
+                  }
+                : undefined,
+            expiredSurgeName: surgeOutcome.expiredSurge?.clubName,
+            pendingDecisionTitle: newLateEraEvent?.title,
+          };
+        }
+      } catch (lateErr) {
+        console.warn('Non-fatal late-era dynasty update error:', lateErr);
+      }
     }
 
     // Set Season Finish Modal Data for completed season and persist on state so reload re-hydrates cleanly
@@ -13306,6 +13539,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       fanCultureIncident: fanCultureIncidentThisSeason,
       upcomingRareStadiumEvent,
       completedRareStadiumEvent,
+      lateEraSeasonReport: typeof lateEraSeasonReport !== 'undefined' ? lateEraSeasonReport : null,
       att: expectedAtt,
       moraleDelta: (state.club.morale ?? newMorale) - currentMorale,
       isSackedRelegation: !!(isSackedRelegation || sackedJobOffer),
@@ -17691,6 +17925,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onHireCSuite={handleHireCSuite}
               onBookArenaEvent={handleBookArenaEvent}
               onViewArenaEvent3D={handleViewArenaEvent3D}
+              onResolveLateEraEvent={handleResolveLateEraEvent}
+              onRefurbishStadium={handleRefurbishStadium}
               recentSponsorName={
                 recentSponsorName ||
                 getOfficialModClubSponsor(gameState.club, isModActive) ||
