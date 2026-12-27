@@ -162,6 +162,7 @@ interface StadiumBowl3DProps {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  stadiumSectionSeating?: Partial<Record<'home_end' | 'north' | 'south' | 'east_end' | 'corners', 'standing' | 'seated'>>;
   awaySectionAllocationPct?: number;
   ultrasSectionAllocationPct?: number;
   stadiumPolicy?: StadiumPolicy;
@@ -249,6 +250,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   stadiumSecondaryColor,
   stadiumSeatPattern,
   ultrasStandingSection,
+  stadiumSectionSeating,
   awaySectionAllocationPct,
   ultrasSectionAllocationPct,
   stadiumPolicy = 'balanced',
@@ -4061,6 +4063,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               stadiumSecondaryColor={isViewingAwayStadium ? undefined : stadiumSecondaryColor}
               stadiumSeatPattern={displaySeatPattern}
               ultrasStandingSection={displayUltrasStanding}
+              stadiumSectionSeating={isViewingAwayStadium ? undefined : stadiumSectionSeating}
               awaySectionAllocationPct={isViewingAwayStadium ? undefined : awaySectionAllocationPct}
               ultrasSectionAllocationPct={isViewingAwayStadium ? undefined : ultrasSectionAllocationPct}
               vipHospitalityActive={displayVipHospitality}

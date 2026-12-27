@@ -688,20 +688,22 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
               ·
             </span>
 
-            <CompetitionLogo
-              kind={competitionKind}
-              competitionId={competitionId}
-              country={country}
-              tier={tier}
-              isModActive={isModActive}
-              alt={competitionName}
-              showTierBadgeFallback={true}
-              className="w-5 h-5 sm:w-6 sm:h-6 object-contain shrink-0 drop-shadow-sm"
-              data-testid={`${testIdPrefix}-comp-logo`}
-            />
+            <div className="w-6 h-6 rounded-md bg-white/95 p-0.5 shadow-sm ring-1 ring-white/25 flex items-center justify-center shrink-0">
+              <CompetitionLogo
+                kind={competitionKind}
+                competitionId={competitionId}
+                country={country}
+                tier={tier}
+                isModActive={isModActive}
+                alt={competitionName}
+                showTierBadgeFallback={true}
+                className="w-full h-full object-contain"
+                data-testid={`${testIdPrefix}-comp-logo`}
+              />
+            </div>
 
             <span
-              className="text-[11px] sm:text-xs font-extrabold text-white truncate max-w-[175px] sm:max-w-[240px] tracking-tight"
+              className="hidden sm:inline text-xs font-extrabold text-white truncate max-w-[240px] tracking-tight"
               data-testid={`${testIdPrefix}-venue-label`}
             >
               {competitionName}
@@ -789,16 +791,18 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
                 {leftClub.ovr} OVR
               </div>
             </div>
-            <ClubLogo
-              name={leftClub.name}
-              id={leftClub.id}
-              color={leftClub.color}
-              logo={leftClub.logo}
-              fallbackLogo={leftClub.fallbackLogo}
-              isModActive={isModActive}
-              className="w-7 h-7 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-sm"
-              fallbackClassName="w-7 h-7 sm:w-10 sm:h-10 text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold text-white shrink-0"
-            />
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-white/95 p-1 sm:p-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.3)] ring-1 ring-white/30 flex items-center justify-center shrink-0">
+              <ClubLogo
+                name={leftClub.name}
+                id={leftClub.id}
+                color={leftClub.color}
+                logo={leftClub.logo}
+                fallbackLogo={leftClub.fallbackLogo}
+                isModActive={isModActive}
+                className="w-full h-full object-contain"
+                fallbackClassName="w-7 h-7 sm:w-8 sm:h-8 text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold text-white shrink-0"
+              />
+            </div>
           </div>
 
           {/* Center Competition-Branded Scorebug */}
@@ -828,16 +832,18 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
 
           {/* Visitor / Right Club */}
           <div className="relative z-10 flex items-center justify-start gap-1.5 sm:gap-2.5 min-w-0">
-            <ClubLogo
-              name={rightClub.name}
-              id={rightClub.id}
-              color={rightClub.color}
-              logo={rightClub.logo}
-              fallbackLogo={rightClub.fallbackLogo}
-              isModActive={isModActive}
-              className="w-7 h-7 sm:w-10 sm:h-10 object-contain shrink-0 drop-shadow-sm"
-              fallbackClassName="w-7 h-7 sm:w-10 sm:h-10 text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold text-white shrink-0"
-            />
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-white/95 p-1 sm:p-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.3)] ring-1 ring-white/30 flex items-center justify-center shrink-0">
+              <ClubLogo
+                name={rightClub.name}
+                id={rightClub.id}
+                color={rightClub.color}
+                logo={rightClub.logo}
+                fallbackLogo={rightClub.fallbackLogo}
+                isModActive={isModActive}
+                className="w-full h-full object-contain"
+                fallbackClassName="w-7 h-7 sm:w-8 sm:h-8 text-[10px] sm:text-xs rounded-full flex items-center justify-center font-bold text-white shrink-0"
+              />
+            </div>
             <div className="text-left min-w-0">
               <div className="text-[11px] sm:text-sm font-black text-white line-clamp-2 sm:truncate leading-tight">
                 {rightClub.name}

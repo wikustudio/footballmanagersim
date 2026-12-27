@@ -369,9 +369,9 @@ export const EventUI: React.FC<EventUIProps> = ({ event, lang, isModActive, onRe
                   )}
 
                   {/* Contract Sign Call to Action */}
-                  <div className="flex items-center justify-between w-full mt-3 pt-3 border-t border-[#E6E3DC]">
-                    <span className="text-[11px] text-[#6B6A64] font-medium flex items-center gap-1.5">
-                      <i className="fa-solid fa-file-signature text-[#52525B] text-[11px]"></i>
+                  <div className="flex flex-wrap items-center justify-between gap-2 w-full mt-3 pt-3 border-t border-[#E6E3DC]">
+                    <span className="text-[11px] text-[#6B6A64] font-medium flex items-center gap-1.5 min-w-0">
+                      <i className="fa-solid fa-file-signature text-[#52525B] text-[11px] shrink-0"></i>
                       {t('Official Appointment Ready', 'Vertrag liegt bereit')}
                     </span>
                     <button

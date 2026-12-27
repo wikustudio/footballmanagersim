@@ -183,6 +183,8 @@ interface WorkspaceTabsProps {
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
   onSelectStadiumSeatPattern?: (pattern: StadiumSeatPattern) => void;
   onToggleUltrasStandingSection?: (enabled: boolean) => void;
+  onChangeStandSectionSeating?: (sectionId: 'home_end' | 'north' | 'south' | 'east_end' | 'corners', mode: 'standing' | 'seated', costK: number) => void;
+  onSetAllStandSections?: (mode: 'standing' | 'seated', costK: number) => void;
   onSelectAwaySectionAllocation?: (pct: number) => void;
   onSelectUltrasSectionAllocation?: (pct: number) => void;
   onSelectStadiumPolicy: (policy: StadiumPolicy) => void;
@@ -264,6 +266,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onSelectStadiumColor,
   onSelectStadiumSeatPattern,
   onToggleUltrasStandingSection,
+  onChangeStandSectionSeating,
+  onSetAllStandSections,
   onSelectAwaySectionAllocation,
   onSelectUltrasSectionAllocation,
   onSelectStadiumPolicy,
@@ -1506,6 +1510,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       stadiumSecondaryColor={state.stadiumSecondaryColor}
                       stadiumSeatPattern={state.stadiumSeatPattern}
                       ultrasStandingSection={state.ultrasStandingSection}
+                      stadiumSectionSeating={state.stadiumSectionSeating}
                       awaySectionAllocationPct={state.awaySectionAllocationPct}
                       ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                       stadiumPolicy={state.stadiumPolicy || 'balanced'}
@@ -3982,6 +3987,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 stadiumSecondaryColor={state.stadiumSecondaryColor}
                 stadiumSeatPattern={state.stadiumSeatPattern}
                 ultrasStandingSection={state.ultrasStandingSection}
+                stadiumSectionSeating={state.stadiumSectionSeating}
                 awaySectionAllocationPct={state.awaySectionAllocationPct}
                 ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                 stadiumPolicy={selectedPolicy}
@@ -4018,6 +4024,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 stadiumSecondaryColor={state.stadiumSecondaryColor}
                 stadiumSeatPattern={state.stadiumSeatPattern}
                 ultrasStandingSection={state.ultrasStandingSection}
+                stadiumSectionSeating={state.stadiumSectionSeating}
                 awaySectionAllocationPct={state.awaySectionAllocationPct}
                 ultrasSectionAllocationPct={state.ultrasSectionAllocationPct}
                 infraPreviewCap={infraPreviewCap}
@@ -4031,6 +4038,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 onSelectStadiumColor={onSelectStadiumColor}
                 onSelectStadiumSeatPattern={onSelectStadiumSeatPattern}
                 onToggleUltrasStandingSection={onToggleUltrasStandingSection}
+                onChangeStandSectionSeating={onChangeStandSectionSeating}
+                onSetAllStandSections={onSetAllStandSections}
                 onSelectAwaySectionAllocation={onSelectAwaySectionAllocation}
                 onSelectUltrasSectionAllocation={onSelectUltrasSectionAllocation}
                 onChangePreviewCap={setInfraPreviewCap}

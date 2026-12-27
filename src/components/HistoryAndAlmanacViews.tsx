@@ -450,7 +450,7 @@ export const ChampionsAlmanacView: React.FC<ChampionsAlmanacViewProps> = ({
             [
               { id: 'league', label: 'League Pyramid' },
               { id: 'domestic-cup', label: domesticCupName },
-              ...(maxTierForCountry >= 2 ? [{ id: 'regional-cup' as CompetitionFilterType, label: regionalCupName }] : []),
+              ...(maxTierForCountry >= 3 ? [{ id: 'regional-cup' as CompetitionFilterType, label: regionalCupName }] : []),
               { id: 'continental-1', label: continentalC1Name },
               { id: 'continental-2', label: continentalC2Name },
               { id: 'global-club-cup', label: 'Global Club Cup' },

@@ -515,31 +515,35 @@ export const YouthChampionshipModal: React.FC<Props> = ({ state, lang, clubsDb, 
                           <span className="tabular-nums">{(playerMatch.att ?? 0).toLocaleString()} Fans</span>
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 w-full">
+                        <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4 w-full">
                           {/* Player T1 */}
-                          <div className="flex-1 min-w-0 flex flex-col items-center gap-2">
-                            <ClubLogo name={playerMatch.t1.baseName} id={playerMatch.t1.id} color={playerMatch.t1.color} logo={playerMatch.t1.logo} fallbackLogo={playerMatch.t1.fallbackLogo} isModActive={isModActive} className="w-12 h-12 sm:w-16 sm:h-16 object-contain drop-shadow-sm" fallbackClassName="w-12 h-12 sm:w-16 sm:h-16 text-sm rounded-2xl flex items-center justify-center font-bold text-white" />
-                            <div className={`text-xs sm:text-sm font-bold truncate w-full text-center ${playerMatch.t1.isPlayer ? 'text-emerald-800' : 'text-[#18191F]'}`}>{playerMatch.t1.name}</div>
+                          <div className="min-w-0 flex flex-col items-center text-center">
+                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                              <ClubLogo name={playerMatch.t1.baseName} id={playerMatch.t1.id} color={playerMatch.t1.color} logo={playerMatch.t1.logo} fallbackLogo={playerMatch.t1.fallbackLogo} isModActive={isModActive} className="w-full h-full object-contain" fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-xl flex items-center justify-center font-bold text-white" />
+                            </div>
+                            <div className={`text-xs sm:text-sm font-bold leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words ${playerMatch.t1.isPlayer ? 'text-emerald-800' : 'text-[#18191F]'}`}>{playerMatch.t1.name}</div>
                           </div>
 
                           {/* Scoreboard */}
-                          <div className="shrink-0 flex flex-col items-center justify-center min-w-[84px] sm:min-w-[90px]">
-                            <div className="bg-white border border-[#E6E3DC] rounded-2xl px-3 sm:px-4 py-2 flex items-center justify-center gap-2 shadow-sm">
+                          <div className="shrink-0 flex flex-col items-center justify-center">
+                            <div className="bg-white border border-[#E6E3DC] rounded-2xl px-3.5 sm:px-5 py-2 flex items-center justify-center gap-2 shadow-sm whitespace-nowrap">
                               <span className={`text-2xl sm:text-3xl font-black tabular-nums tracking-tight ${playerMatch.winner.id === playerMatch.t1.id ? 'text-[#18191F]' : 'text-[#9A9890]'}`}>{playerMatch.t1Score}</span>
                               <span className="text-[#C7C4BC] font-bold text-lg leading-none">–</span>
                               <span className={`text-2xl sm:text-3xl font-black tabular-nums tracking-tight ${playerMatch.winner.id === playerMatch.t2.id ? 'text-[#18191F]' : 'text-[#9A9890]'}`}>{playerMatch.t2Score}</span>
                             </div>
                             {playerMatch.isPenalties && (
-                              <div className="mt-2 text-[10px] font-bold uppercase tracking-widest text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full tabular-nums">
-                                {playerMatch.t1PenScore} - {playerMatch.t2PenScore} Pens
+                              <div className="mt-2 text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full tabular-nums whitespace-nowrap">
+                                Pens ({playerMatch.t1PenScore}–{playerMatch.t2PenScore})
                               </div>
                             )}
                           </div>
 
                           {/* Player T2 */}
-                          <div className="flex-1 min-w-0 flex flex-col items-center gap-2">
-                            <ClubLogo name={playerMatch.t2.baseName} id={playerMatch.t2.id} color={playerMatch.t2.color} logo={playerMatch.t2.logo} fallbackLogo={playerMatch.t2.fallbackLogo} isModActive={isModActive} className="w-12 h-12 sm:w-16 sm:h-16 object-contain drop-shadow-sm" fallbackClassName="w-12 h-12 sm:w-16 sm:h-16 text-sm rounded-2xl flex items-center justify-center font-bold text-white" />
-                            <div className={`text-xs sm:text-sm font-bold truncate w-full text-center ${playerMatch.t2.isPlayer ? 'text-emerald-800' : 'text-[#18191F]'}`}>{playerMatch.t2.name}</div>
+                          <div className="min-w-0 flex flex-col items-center text-center">
+                            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                              <ClubLogo name={playerMatch.t2.baseName} id={playerMatch.t2.id} color={playerMatch.t2.color} logo={playerMatch.t2.logo} fallbackLogo={playerMatch.t2.fallbackLogo} isModActive={isModActive} className="w-full h-full object-contain" fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-xl flex items-center justify-center font-bold text-white" />
+                            </div>
+                            <div className={`text-xs sm:text-sm font-bold leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words ${playerMatch.t2.isPlayer ? 'text-emerald-800' : 'text-[#18191F]'}`}>{playerMatch.t2.name}</div>
                           </div>
                         </div>
 
@@ -580,7 +584,7 @@ export const YouthChampionshipModal: React.FC<Props> = ({ state, lang, clubsDb, 
 
                           {m.isPenalties && (
                             <div className="text-[10px] text-amber-800 font-bold uppercase tracking-wider mt-2 pt-2 border-t border-[#E6E3DC] tabular-nums">
-                              {m.winner.baseName} wins on pens ({m.t1PenScore}-{m.t2PenScore})
+                              {m.winner.baseName} wins · Pens ({m.t1PenScore}–{m.t2PenScore})
                             </div>
                           )}
                         </div>

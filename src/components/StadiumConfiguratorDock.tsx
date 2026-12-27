@@ -19,6 +19,17 @@ import {
   shouldDefaultUltrasStanding,
 } from '../engine/stadiumSeatPatternEngine';
 import {
+  type PartialStadiumSectionSeatingMap,
+  type StadiumStandSectionId,
+  STADIUM_STAND_SECTIONS,
+  computeSectionSeatConversionCostK,
+  getAvailableStandSections,
+  resolveSectionSeatingMap,
+  summarizeStandingSections,
+} from '../engine/stadiumStandingSections';
+import { computeStadiumDimensions3D } from '../engine/stadiumWebGLCrowd';
+import { computeStadiumArchitecture } from '../engine/liveSimVisualEngine';
+import {
   STADIUM_COLOR_PRESETS,
   STADIUM_FLOODLIGHT_OPTIONS,
   STADIUM_ROOF_OPTIONS,
@@ -71,6 +82,7 @@ interface StadiumConfiguratorDockProps {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  stadiumSectionSeating?: PartialStadiumSectionSeatingMap;
   awaySectionAllocationPct?: number;
   ultrasSectionAllocationPct?: number;
   infraPreviewCap: number | null;
@@ -84,6 +96,8 @@ interface StadiumConfiguratorDockProps {
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
   onSelectStadiumSeatPattern?: (pattern: StadiumSeatPattern) => void;
   onToggleUltrasStandingSection?: (enabled: boolean) => void;
+  onChangeStandSectionSeating?: (sectionId: StadiumStandSectionId, mode: 'standing' | 'seated', costK: number) => void;
+  onSetAllStandSections?: (mode: 'standing' | 'seated', costK: number) => void;
   onSelectAwaySectionAllocation?: (pct: number) => void;
   onSelectUltrasSectionAllocation?: (pct: number) => void;
   onChangePreviewCap: (cap: number | null) => void;
@@ -114,6 +128,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   stadiumSecondaryColor,
   stadiumSeatPattern = 'classic',
   ultrasStandingSection = false,
+  stadiumSectionSeating,
   awaySectionAllocationPct,
   ultrasSectionAllocationPct,
   infraPreviewCap,
@@ -127,6 +142,8 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   onSelectStadiumColor,
   onSelectStadiumSeatPattern,
   onToggleUltrasStandingSection,
+  onChangeStandSectionSeating,
+  onSetAllStandSections,
   onSelectAwaySectionAllocation,
   onSelectUltrasSectionAllocation,
   onChangePreviewCap,
@@ -224,11 +241,34 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     if (pendingRemodelBlueprintId !== null) onChangePendingBlueprint?.(null);
   };
 
+  const resolvedSeatingMap = resolveSectionSeatingMap(
+    stadiumSectionSeating,
+    ultrasStandingSection,
+    club.country
+  );
+  const effectiveBowlArch = computeStadiumArchitecture(effectiveCapForCurated, explicitStyle || resolvedAuto);
+  const effectiveBowlDims = computeStadiumDimensions3D(effectiveBowlArch, false);
+  const availableStandSections = getAvailableStandSections(effectiveBowlDims);
+  const seatingSummary = summarizeStandingSections(resolvedSeatingMap, availableStandSections);
+  const countryMult = getCountryMult(club.country || 'GER');
+  const convertAllToSeatsCostK = availableStandSections.reduce(
+    (sum, id) =>
+      sum +
+      (resolvedSeatingMap[id] === 'standing'
+        ? computeSectionSeatConversionCostK(id, maxAtt, club.tier || 4, countryMult)
+        : 0),
+    0
+  );
+
   const colorTabSummary =
-    normalizedSeatPattern !== 'classic'
-      ? activeSeatPatternMeta.shortName
-      : ultrasStandingSection
+    seatingSummary.isAllStanding
       ? 'Standing'
+      : seatingSummary.standingCount > 1
+      ? `${seatingSummary.standingCount}/${seatingSummary.totalCount} Std`
+      : seatingSummary.standingCount === 1
+      ? 'Standing'
+      : normalizedSeatPattern !== 'classic'
+      ? activeSeatPatternMeta.shortName
       : activeColorMeta.shortName;
 
   const bowlTabValue = pendingBlueprintMeta
@@ -709,44 +749,141 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
             </div>
           </div>
 
-          {/* Ultras Safe-Standing Terrace Toggle */}
-          <div className="px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2.5">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[11px] font-extrabold text-[#18191F]">
-                  Ultras Safe-Standing Terrace
-                </span>
-                <span
-                  className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
-                    ultrasStandingSection
-                      ? 'bg-[#18191F] text-white'
-                      : 'bg-[#EAE7E0] text-[#6B7280]'
-                  }`}
-                >
-                  {ultrasStandingSection ? 'Standing Active' : 'All-Seater'}
-                </span>
+          {/* Stand-by-Stand Standing Terraces & Seat Conversion */}
+          <div
+            className="px-3 py-2.5 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC] space-y-2.5"
+            data-testid="infra-standing-sections-panel"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] font-extrabold text-[#18191F]">
+                    Standing Terraces &amp; Seating
+                  </span>
+                  <span
+                    data-testid="infra-seating-status-badge"
+                    className={`text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-md ${
+                      seatingSummary.standingCount > 0
+                        ? 'bg-[#18191F] text-white'
+                        : 'bg-[#EAE7E0] text-[#6B7280]'
+                    }`}
+                  >
+                    {seatingSummary.isAllStanding
+                      ? 'All-Standing · Standing Active'
+                      : seatingSummary.standingCount > 0
+                      ? `${seatingSummary.statusLabel} · Standing Active`
+                      : 'All-Seater'}
+                  </span>
+                </div>
+                <div className="text-[10px] text-[#6B7280] mt-0.5">
+                  {seatingSummary.atmosphereLabel} · Ticket comfort bonus:{' '}
+                  <span className="font-bold text-[#18191F] tabular-nums">
+                    +{seatingSummary.comfortTicketBonusPct}%
+                  </span>
+                  {fanAllocPolicy.awayAlwaysStanding
+                    ? ' · Away pocket stays standing by league rule.'
+                    : ''}
+                </div>
               </div>
-              <div className="text-[10px] text-[#6B7280] mt-0.5">
-                Replaces Home Curva chairs with stepped concrete terracing, steel crush-barrier rails &amp; standing supporters.
-                {fanAllocPolicy.awayAlwaysStanding
-                  ? ' Away section is always standing terracing in this country.'
-                  : ''}
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="infra-all-standing-btn"
+                  disabled={seatingSummary.isAllStanding}
+                  onClick={() => onSetAllStandSections?.('standing', 0)}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold border border-[#D8D4CA] bg-white hover:bg-[#EAE7E0] disabled:opacity-45 disabled:cursor-not-allowed text-[#18191F] transition cursor-pointer whitespace-nowrap"
+                >
+                  All-Standing
+                </button>
+                <button
+                  type="button"
+                  data-testid="infra-all-seater-btn"
+                  disabled={seatingSummary.isAllSeater || availableLiquidity < convertAllToSeatsCostK}
+                  onClick={() => onSetAllStandSections?.('seated', convertAllToSeatsCostK)}
+                  className="px-2.5 py-1 rounded-lg text-[10px] font-extrabold border border-[#18191F] bg-[#18191F] hover:bg-[#2A2C35] disabled:opacity-45 disabled:cursor-not-allowed text-white transition cursor-pointer tabular-nums whitespace-nowrap"
+                >
+                  {seatingSummary.isAllSeater
+                    ? 'All-Seater'
+                    : `Seat All · ${formatMoney(convertAllToSeatsCostK)}`}
+                </button>
               </div>
             </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={Boolean(ultrasStandingSection)}
-              data-testid="infra-ultras-standing-toggle"
-              onClick={() => onToggleUltrasStandingSection?.(!ultrasStandingSection)}
-              className={`px-3 py-1.5 rounded-lg text-[11px] font-extrabold transition cursor-pointer whitespace-nowrap shrink-0 border ${
-                ultrasStandingSection
-                  ? 'bg-[#18191F] hover:bg-[#2A2C35] border-[#18191F] text-white'
-                  : 'bg-white hover:bg-[#EAE7E0] border-[#D8D4CA] text-[#18191F]'
+
+            <div
+              className={`grid gap-1.5 ${
+                availableStandSections.length <= 1
+                  ? 'grid-cols-1 sm:grid-cols-2'
+                  : availableStandSections.length === 2
+                  ? 'grid-cols-2'
+                  : availableStandSections.length === 3
+                  ? 'grid-cols-2 sm:grid-cols-3'
+                  : availableStandSections.length === 4
+                  ? 'grid-cols-2 sm:grid-cols-4'
+                  : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-5'
               }`}
             >
-              {ultrasStandingSection ? 'Switch to Seated' : 'Install Standing Section'}
-            </button>
+              {STADIUM_STAND_SECTIONS.filter((sec) => availableStandSections.includes(sec.id)).map((sec) => {
+                const isStanding = resolvedSeatingMap[sec.id] === 'standing';
+                const seatCostK = computeSectionSeatConversionCostK(
+                  sec.id,
+                  maxAtt,
+                  club.tier || 4,
+                  countryMult
+                );
+                const canAfford = !isStanding || availableLiquidity >= seatCostK;
+                const isHomeEnd = sec.id === 'home_end';
+
+                return (
+                  <button
+                    key={sec.id}
+                    type="button"
+                    role="switch"
+                    aria-checked={isStanding}
+                    aria-label={`${sec.label} ${isStanding ? 'standing terrace — convert to seats' : 'seated — convert to standing'}`}
+                    data-testid={isHomeEnd ? 'infra-ultras-standing-toggle' : `infra-stand-section-btn-${sec.id}`}
+                    data-mode={isStanding ? 'standing' : 'seated'}
+                    disabled={isStanding && !canAfford}
+                    onClick={() => {
+                      const nextMode: 'standing' | 'seated' = isStanding ? 'seated' : 'standing';
+                      if (onChangeStandSectionSeating) {
+                        onChangeStandSectionSeating(sec.id, nextMode, isStanding ? seatCostK : 0);
+                      } else if (isHomeEnd) {
+                        onToggleUltrasStandingSection?.(nextMode === 'standing');
+                      }
+                    }}
+                    className={`text-left p-2 rounded-lg border transition cursor-pointer flex flex-col justify-between min-h-[60px] disabled:opacity-50 disabled:cursor-not-allowed ${
+                      isStanding
+                        ? 'bg-[#18191F] border-[#18191F] text-white hover:bg-[#2A2C35]'
+                        : 'bg-white border-[#E6E3DC] text-[#18191F] hover:bg-[#F1EFEA]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span className="text-[11px] font-extrabold leading-tight truncate">
+                        {sec.label}
+                      </span>
+                      <span
+                        className={`text-[8.5px] font-extrabold uppercase tracking-wide px-1 py-0.5 rounded shrink-0 ${
+                          isStanding ? 'bg-amber-400/20 text-amber-200' : 'bg-emerald-50 text-emerald-700'
+                        }`}
+                      >
+                        {isStanding ? 'Terrace' : 'Seats'}
+                      </span>
+                    </div>
+                    <span
+                      className={`text-[9.5px] font-semibold mt-1 tabular-nums leading-tight ${
+                        isStanding ? 'text-white/75' : 'text-[#6B7280]'
+                      }`}
+                    >
+                      {isStanding
+                        ? canAfford
+                          ? `Install Seats · ${formatMoney(seatCostK)}`
+                          : `Need ${formatMoney(seatCostK)}`
+                        : 'Switch to Terrace'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {/* Seat & Bowl Color Palette */}

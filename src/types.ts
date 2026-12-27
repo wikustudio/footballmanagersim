@@ -651,6 +651,7 @@ export interface GameState {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  stadiumSectionSeating?: Partial<Record<'home_end' | 'north' | 'south' | 'east_end' | 'corners', 'standing' | 'seated'>>;
   awaySectionAllocationPct?: number;
   ultrasSectionAllocationPct?: number;
   stadiumNamingRights?: StadiumNamingRightsDeal | null;

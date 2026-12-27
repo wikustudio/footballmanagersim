@@ -628,7 +628,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         return cCountry === country && c.tier <= 4;
       }
       if (cupRun.id === 'reg' || cupRun.id === 'lower') {
-        return cCountry === country && c.tier >= 3;
+        return cCountry === country && Number(c.tier) >= 3;
       }
       if (['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id)) {
         const isForeign = cCountry !== country;
@@ -746,13 +746,18 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         selectedName = c.name;
         selectedOvr = Math.min(99, Math.max(40, (c.baseOvr ?? 70) + (r === 'final' ? 2 : (r === 'quarter' ? -2 : 0))));
       } else {
-        const fallback = dbSource.find(cl => cl.id !== gameState.club.id && !isReserveTeam(cl.name))
-          || dbSource.find(cl => cl.id !== gameState.club.id)
-          || CLUBS[0]
-          || { id: 9999, name: country === 'GER' ? 'Traditionsklub FC' : 'Metropolitan FC', baseOvr: 70, color: '#3b82f6', tier: 3 };
+        const tier3FallbackSameCountry = dbSource.find(
+          (cl) => cl.id !== gameState.club.id && !isReserveTeam(cl.name, cl) && (cl.country || 'GER') === country && Number(cl.tier) >= 3
+        );
+        const tier3FallbackAnyCountry = dbSource.find(
+          (cl) => cl.id !== gameState.club.id && !isReserveTeam(cl.name, cl) && Number(cl.tier) >= 3
+        );
+        const fallback: Club = tier3FallbackSameCountry
+          || tier3FallbackAnyCountry
+          || { id: 9999, name: country === 'GER' ? 'Regional SC' : 'District FC', baseOvr: Math.max(45, Math.min(72, (gameState.club.baseOvr || 62) - 2)), color: '#3b82f6', tier: 3, country };
         pickedClub = fallback;
         selectedName = fallback.name;
-        selectedOvr = Math.min(99, Math.max(40, fallback.baseOvr ?? 70));
+        selectedOvr = Math.min(99, Math.max(40, fallback.baseOvr ?? 64));
       }
     } else if (['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id)) {
       const allPlayed = new Set([...playedOpponentsRef.current, ...playedOpponents]);
@@ -1768,7 +1773,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         exit={{ scale: 0.98, opacity: 0 }}
         transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
         data-competition-brand={liveBrand.id}
-        className={`w-full ${stage === 'match' ? 'max-w-3xl p-2 sm:p-3' : 'max-w-2xl bg-white border-[#E6E3DC] p-3.5 sm:p-5 max-h-[92vh] overflow-y-auto overscroll-contain'} rounded-[20px] sm:rounded-[32px] border my-auto shadow-[0_24px_64px_rgba(24,25,31,0.22)] relative text-left shrink-0`}
+        className={`w-full ${stage === 'match' ? 'max-w-3xl p-2 sm:p-3' : stage === 'result' ? 'max-w-xl bg-white border-[#E6E3DC] p-3.5 sm:p-5 max-h-[92vh] overflow-y-auto overscroll-contain' : 'max-w-2xl bg-white border-[#E6E3DC] p-3.5 sm:p-5 max-h-[92vh] overflow-y-auto overscroll-contain'} rounded-[20px] sm:rounded-[32px] border my-auto shadow-[0_24px_64px_rgba(24,25,31,0.22)] relative text-left shrink-0`}
         style={
           stage === 'match'
             ? {
@@ -1838,25 +1843,27 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                       </>
                     )}
                   </div>
-                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-tight flex items-center justify-center sm:justify-start gap-2">
-                    <CompetitionLogo
-                      kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
-                      competitionId={cupRun.id}
-                      country={effectiveCountry}
-                      tier={gameState.club.tier}
-                      isModActive={isModActive}
-                      alt={displayNameEn}
-                      showTierBadgeFallback={true}
-                      className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.5)]"
-                      data-testid="cup-run-comp-logo"
-                    />
+                  <h2 className="text-lg sm:text-xl font-extrabold text-white tracking-tight leading-tight flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white/95 p-1 shadow-sm ring-1 ring-white/25 inline-flex items-center justify-center shrink-0">
+                      <CompetitionLogo
+                        kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
+                        competitionId={cupRun.id}
+                        country={effectiveCountry}
+                        tier={gameState.club.tier}
+                        isModActive={isModActive}
+                        alt={displayNameEn}
+                        showTierBadgeFallback={true}
+                        className="w-full h-full object-contain"
+                        data-testid="cup-run-comp-logo"
+                      />
+                    </span>
                     <span className="break-words">{displayNameEn}</span>
                   </h2>
-                  <p className="text-xs text-white/75 flex items-center justify-center sm:justify-start gap-1.5 mt-0.5 font-normal">
-                    <i className="fa-solid fa-location-dot text-[10px]" style={{ color: liveBrand.accentLightHex }} />
-                    <span className="truncate">{stadium.name}</span>
+                  <p className="text-xs text-white/75 flex flex-wrap items-center justify-center sm:justify-start gap-x-1.5 gap-y-0.5 mt-0.5 font-normal">
+                    <i className="fa-solid fa-location-dot text-[10px] shrink-0" style={{ color: liveBrand.accentLightHex }} />
+                    <span className="truncate max-w-[190px] sm:max-w-none">{stadium.name}</span>
                     <span className="text-white/35" aria-hidden="true">·</span>
-                    <span className="tabular-nums text-white/90 font-medium">{(stadium?.capacity ?? 15000).toLocaleString()}</span> capacity
+                    <span className="tabular-nums text-white/90 font-medium whitespace-nowrap">{(stadium?.capacity ?? 15000).toLocaleString()} capacity</span>
                     {round === 'final' && (
                       <>
                         <span className="text-white/35" aria-hidden="true">·</span>
@@ -1881,34 +1888,36 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
 
             {/* Arch Rival Derby Alert */}
             {opponent.isDerby && (
-              <div className="w-full flex items-center justify-center gap-2 px-3.5 py-1.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 font-semibold text-xs">
-                <i className="fas fa-fire text-rose-600 text-xs" aria-hidden="true" />
+              <div className="w-full flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 px-3.5 py-1.5 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 font-semibold text-xs text-center">
+                <i className="fas fa-fire text-rose-600 text-xs shrink-0" aria-hidden="true" />
                 <span>Arch Rival Derby</span>
-                <span className="text-rose-300" aria-hidden="true">·</span>
+                <span className="text-rose-300 hidden sm:inline" aria-hidden="true">·</span>
                 <span className="text-rose-700 font-medium">Heightened matchday intensity &amp; atmosphere</span>
               </div>
             )}
 
             {/* Matchup Card */}
             <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3 sm:p-5 shadow-sm space-y-2 sm:space-y-3 relative overflow-hidden">
-              <div className="grid grid-cols-7 items-center relative z-10">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4 relative z-10">
                 {/* User Team */}
-                <div className="col-span-3 flex flex-col items-center text-center">
-                  <ClubLogo
-                    name={club.name}
-                    id={club.id}
-                    color={club.color}
-                    logo={club.logo}
-                    fallbackLogo={club.fallbackLogo}
-                    isModActive={isModActive}
-                    className="w-11 h-11 sm:w-16 sm:h-16 object-contain mb-1.5 drop-shadow-sm"
-                    fallbackClassName="w-11 h-11 sm:w-16 sm:h-16 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                  />
-                  <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[125px] sm:max-w-[165px] py-0.5 leading-normal">{club.name}</div>
-                  <div className="flex items-center justify-center gap-1.5 text-xs mt-0.5">
-                    <span className="font-extrabold text-emerald-700 tabular-nums">{playerOvr} OVR</span>
-                    <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
-                    <span className="text-[11px] text-[#6B7280] font-medium truncate max-w-[90px]">{gameState.tactic}</span>
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                    <ClubLogo
+                      name={club.name}
+                      id={club.id}
+                      color={club.color}
+                      logo={club.logo}
+                      fallbackLogo={club.fallbackLogo}
+                      isModActive={isModActive}
+                      className="w-full h-full object-contain"
+                      fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
+                    />
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{club.name}</div>
+                  <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-xs mt-0.5">
+                    <span className="font-extrabold text-emerald-700 tabular-nums whitespace-nowrap">{playerOvr} OVR</span>
+                    <span className="text-[#C7C4BC] hidden sm:inline" aria-hidden="true">·</span>
+                    <span className="text-[11px] text-[#6B7280] font-medium truncate max-w-[110px]">{gameState.tactic}</span>
                   </div>
                   {hasTacticalGeniusPerk && (
                     <span className="text-[10px] font-semibold text-amber-800 mt-0.5">
@@ -1918,7 +1927,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 </div>
 
                 {/* VS Centerpiece */}
-                <div className="col-span-1 flex flex-col items-center justify-center">
+                <div className="flex flex-col items-center justify-center shrink-0">
                   <div className="w-9 h-9 rounded-full bg-white border border-[#E6E3DC] flex items-center justify-center text-[11px] font-black text-[#4B5563] shadow-2xs">
                     VS
                   </div>
@@ -1928,22 +1937,24 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 </div>
 
                 {/* Opponent Team */}
-                <div className="col-span-3 flex flex-col items-center text-center">
-                  <ClubLogo
-                    name={opponent.name}
-                    id={opponent.id}
-                    color={opponent.color}
-                    logo={opponent.logo}
-                    fallbackLogo={opponent.fallbackLogo}
-                    isModActive={isModActive}
-                    className="w-11 h-11 sm:w-16 sm:h-16 object-contain mb-1.5 drop-shadow-sm"
-                    fallbackClassName="w-11 h-11 sm:w-16 sm:h-16 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                  />
-                  <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[125px] sm:max-w-[165px] py-0.5 leading-normal">{opponent.name}</div>
-                  <div className="flex items-center justify-center gap-1.5 text-xs mt-0.5">
-                    <span className="font-extrabold text-rose-700 tabular-nums">{opponent.ovr} OVR</span>
-                    <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
-                    <span className="text-[11px] text-[#6B7280] font-medium truncate max-w-[90px]">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                    <ClubLogo
+                      name={opponent.name}
+                      id={opponent.id}
+                      color={opponent.color}
+                      logo={opponent.logo}
+                      fallbackLogo={opponent.fallbackLogo}
+                      isModActive={isModActive}
+                      className="w-full h-full object-contain"
+                      fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
+                    />
+                  </div>
+                  <div className="text-xs sm:text-sm font-bold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{opponent.name}</div>
+                  <div className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-xs mt-0.5">
+                    <span className="font-extrabold text-rose-700 tabular-nums whitespace-nowrap">{opponent.ovr} OVR</span>
+                    <span className="text-[#C7C4BC] hidden sm:inline" aria-hidden="true">·</span>
+                    <span className="text-[11px] text-[#6B7280] font-medium truncate max-w-[110px]">
                       {canSeeOdds ? opponent.tactic : 'Scout Locked'}
                     </span>
                   </div>
@@ -1953,7 +1964,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               {/* Compact Scout & Readiness Footer inside Matchup Card */}
               <div className="pt-2.5 border-t border-[#E6E3DC] flex flex-col gap-1.5 text-xs">
                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                  <span className="text-[#4B5563] flex items-center gap-1.5 text-[11px]">
+                  <span className="text-[#4B5563] flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px]">
                     <span>Identity: <strong className="text-[#18191F] font-semibold">{gameState.tactic || 'Total Football'}</strong></span>
                     <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
                     <span>Coach: <strong className="text-sky-700 font-semibold">{gameState.currentCoach?.style || 'Interim'}</strong></span>
@@ -1997,11 +2008,11 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
             {/* Tactical Directives / Recommendations Panel */}
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between text-xs px-0.5 gap-2 flex-wrap">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                   <span className="font-bold text-[#18191F]">
                     Director Tactical Directive
                   </span>
-                  <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
+                  <span className="text-[#C7C4BC] hidden sm:inline" aria-hidden="true">·</span>
                   <span className="text-[#6B7280] text-[11px] font-medium">
                     {isTacticalDuel ? 'Counter System' : 'Gameplan Approach'}
                   </span>
@@ -2036,7 +2047,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Beats Tiki-Taka · Vulnerable to Counter</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Gegenpressing')}`}>
-                        {canSeeOdds ? `${getRpsWinProb('Gegenpressing')}%` : '???'}
+                        {canSeeOdds ? `${getRpsWinProb('Gegenpressing')}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2053,7 +2064,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Beats Gegenpress · Vulnerable to Catenaccio</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Direct Counter')}`}>
-                        {canSeeOdds ? `${getRpsWinProb('Direct Counter')}%` : '???'}
+                        {canSeeOdds ? `${getRpsWinProb('Direct Counter')}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2070,7 +2081,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Beats Direct Counter · Vulnerable to Tiki-Taka</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Catenaccio')}`}>
-                        {canSeeOdds ? `${getRpsWinProb('Catenaccio')}%` : '???'}
+                        {canSeeOdds ? `${getRpsWinProb('Catenaccio')}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2087,7 +2098,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Beats Catenaccio · Vulnerable to Gegenpress</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Tiki-Taka')}`}>
-                        {canSeeOdds ? `${getRpsWinProb('Tiki-Taka')}%` : '???'}
+                        {canSeeOdds ? `${getRpsWinProb('Tiki-Taka')}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2104,7 +2115,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Fluid positional play · Scales with club philosophy &amp; coach synergy</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${getRpsColor('Total Football')}`}>
-                        {canSeeOdds ? `${getRpsWinProb('Total Football')}% Win` : '???% Odds'}
+                        {canSeeOdds ? `${getRpsWinProb('Total Football')}% Win` : '???'}
                       </div>
                     </button>
                   </>
@@ -2120,7 +2131,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">{gameState.tactic || 'Club Identity'} &amp; coach synergy</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
-                        {canSeeOdds ? `${netSafe}%` : '???'}
+                        {canSeeOdds ? `${netSafe}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2134,7 +2145,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Gegenpressing line · Clashes with Low Block</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
-                        {canSeeOdds ? `${netPress}%` : '???'}
+                        {canSeeOdds ? `${netPress}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2148,7 +2159,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Offensive overload · Possession &amp; Total setups</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
-                        {canSeeOdds ? `${netAttack}%` : '???'}
+                        {canSeeOdds ? `${netAttack}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2162,7 +2173,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-[#6B7280] mt-0.5 leading-snug">Catenaccio block · Clashes with High Press</div>
                       </div>
                       <div className={`text-xs tabular-nums font-bold px-2.5 py-1 rounded-lg bg-white border border-[#E6E3DC] shrink-0 whitespace-nowrap ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
-                        {canSeeOdds ? `${netBus}%` : '???'}
+                        {canSeeOdds ? `${netBus}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2176,7 +2187,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-emerald-700 mt-0.5 leading-snug">Underdog edge on corners &amp; free-kicks</div>
                       </div>
                       <div className="text-xs tabular-nums font-bold text-emerald-800 px-2.5 py-1 rounded-lg bg-white border border-emerald-200 shrink-0 whitespace-nowrap">
-                        {canSeeOdds ? `${setPiecePct}%` : '???'}
+                        {canSeeOdds ? `${setPiecePct}% Win` : '???'}
                       </div>
                     </button>
 
@@ -2194,7 +2205,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                         <div className="text-[11px] text-amber-800 mt-0.5 leading-snug">+12 OVR tactical blueprint boost</div>
                       </div>
                       <div className="text-xs tabular-nums font-bold text-amber-900 px-2.5 py-1 rounded-lg bg-white border border-amber-200 whitespace-nowrap shrink-0">
-                        {canSeeOdds ? `${calcCupAdvanceProb(12)}%` : '???'}
+                        {canSeeOdds ? `${calcCupAdvanceProb(12)}% Win` : '???'}
                       </div>
                     </button>
                   </>
@@ -2278,11 +2289,21 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         {/* ========================================================================= */}
         {/* STAGE 3: RESULT SUMMARY                                                   */}
         {/* ========================================================================= */}
-        {stage === 'result' && matchResult && opponent && (
-          <div className="flex flex-col gap-4 animate-in zoom-in duration-300 relative z-10">
-            {/* Competition-Branded Full-Time Broadcast Header */}
+        {stage === 'result' && matchResult && opponent && (() => {
+          const descLines = matchResult.description.split('\n').map(s => s.trim()).filter(Boolean);
+          const matchNarrative = descLines.length > 1 ? descLines.slice(1).join(' ') : descLines[0] || '';
+          const scoreMain = matchResult.score.includes(' ')
+            ? matchResult.score.split(' ')[0].replace('-', ' – ')
+            : matchResult.score.replace('-', ' – ');
+          const scoreExtra = matchResult.score.includes(' ')
+            ? matchResult.score.substring(matchResult.score.indexOf(' ') + 1)
+            : '';
+
+          return (
+          <div className="flex flex-col gap-3.5 sm:gap-4 animate-in zoom-in duration-300 relative z-10">
+            {/* Competition-Branded Full-Time Broadcast Hero */}
             <div
-              className="relative overflow-hidden rounded-2xl border px-4 py-3.5 sm:px-5 sm:py-4 text-white shadow-md"
+              className="relative overflow-hidden rounded-2xl border px-3.5 py-3.5 sm:px-6 sm:py-5 text-white shadow-md"
               style={{
                 background: `linear-gradient(135deg, ${liveBrand.topBarBgHex} 0%, ${liveBrand.shellBgHex} 62%, ${liveBrand.accentDarkHex} 100%)`,
                 borderColor: liveBrand.borderHex,
@@ -2292,114 +2313,149 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 className="absolute -right-12 -top-12 w-44 h-44 rounded-full blur-2xl pointer-events-none opacity-30"
                 style={{ background: liveBrand.accentHex }}
               />
-              <div className="relative z-10 flex items-center justify-between gap-2 mb-3.5 text-[11px]">
+              {/* Top Broadcast Meta Strip */}
+              <div className="relative z-10 flex items-center justify-between gap-2 pb-3 mb-3.5 border-b border-white/12 text-[11px]">
                 <div className="flex items-center gap-2 min-w-0">
-                  <CompetitionLogo
-                    kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
-                    competitionId={cupRun.id}
-                    country={effectiveCountry}
-                    tier={gameState.club.tier}
-                    isModActive={isModActive}
-                    alt={displayNameEn}
-                    showTierBadgeFallback={true}
-                    className="w-5 h-5 object-contain shrink-0"
-                  />
-                  <span className="font-bold text-white truncate">{displayNameEn}</span>
-                  <span className="text-white/35" aria-hidden="true">·</span>
-                  <span className="text-white/80 font-medium whitespace-nowrap">
+                  <div className="w-7 h-7 sm:w-6 sm:h-6 rounded-lg bg-white/95 p-1 shadow-sm ring-1 ring-white/25 flex items-center justify-center shrink-0">
+                    <CompetitionLogo
+                      kind={['cl', 'el', 'ecl', 'cwc'].includes(cupRun.id) ? 'continental' : 'cup'}
+                      competitionId={cupRun.id}
+                      country={effectiveCountry}
+                      tier={gameState.club.tier}
+                      isModActive={isModActive}
+                      alt={displayNameEn}
+                      showTierBadgeFallback={true}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <span className="hidden sm:inline font-bold text-white truncate">{displayNameEn}</span>
+                  <span className="hidden sm:inline text-white/35" aria-hidden="true">·</span>
+                  <span className="text-white/90 font-semibold whitespace-nowrap">
                     {round === 'quarter' ? 'Quarter-Final' : round === 'semi' ? 'Semi-Final' : 'Grand Final'}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
                   {isModActive && (
                     <div className="bg-black/45 border border-white/15 rounded-md px-1.5 py-0.5 inline-flex items-center">
                       <BroadcastBadge country={effectiveCountry} competitionId={broadcastComp} isModActive={isModActive} tier={gameState.club.tier} />
                     </div>
                   )}
-                  <span className="font-mono font-bold uppercase tracking-wider text-[10px]" style={{ color: liveBrand.accentLightHex }}>
+                  <span
+                    className="font-mono font-bold uppercase tracking-wider text-[10px] px-2 py-0.5 rounded-md bg-white/12 border border-white/15 whitespace-nowrap"
+                    style={{ color: liveBrand.accentLightHex }}
+                  >
                     Full-Time
                   </span>
                 </div>
               </div>
 
-              {/* Broadcast Full-Time Scoreboard Row */}
-              <div className="relative z-10 grid grid-cols-7 items-center gap-2">
-                <div className="col-span-3 flex flex-col items-center text-center">
-                  <ClubLogo
-                    name={club.name}
-                    id={club.id}
-                    color={club.color}
-                    logo={club.logo}
-                    fallbackLogo={club.fallbackLogo}
-                    isModActive={isModActive}
-                    className="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.4)] mb-1.5"
-                    fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                  />
-                  <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[125px] sm:max-w-[160px]">{club.name}</span>
+              {/* Balanced 3-Column Scoreboard (zero name collisions on mobile & desktop) */}
+              <div className="relative z-10 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-5">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/95 p-1.5 sm:p-2 shadow-[0_8px_20px_rgba(0,0,0,0.3)] ring-1 ring-white/30 flex items-center justify-center mb-2">
+                    <ClubLogo
+                      name={club.name}
+                      id={club.id}
+                      color={club.color}
+                      logo={club.logo}
+                      fallbackLogo={club.fallbackLogo}
+                      isModActive={isModActive}
+                      className="w-full h-full object-contain"
+                      fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
+                    />
+                  </div>
+                  <span className="text-xs sm:text-sm font-bold text-white leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">
+                    {club.name}
+                  </span>
                 </div>
 
-                <div className="col-span-1 flex flex-col items-center justify-center">
+                <div className="flex flex-col items-center justify-center shrink-0">
                   <div
-                    className="border rounded-xl px-3.5 sm:px-5 py-1.5 sm:py-2 text-2xl sm:text-3xl font-black tabular-nums text-white tracking-wider whitespace-nowrap shadow-sm"
+                    className="border rounded-2xl px-3.5 sm:px-5 py-2 sm:py-2.5 text-2xl sm:text-3xl font-black tabular-nums text-white tracking-wider whitespace-nowrap shadow-md"
                     style={{
                       backgroundColor: liveBrand.scoreboardBgHex,
                       borderColor: liveBrand.scorebugBorderHex,
                     }}
                   >
-                    {matchResult.score.includes(' ') ? matchResult.score.split(' ')[0].replace('-', ' – ') : matchResult.score.replace('-', ' – ')}
+                    {scoreMain}
                   </div>
-                  {matchResult.score.includes(' ') && (
-                    <span className="text-[10px] font-semibold text-white/85 mt-1 whitespace-nowrap">
-                      {matchResult.score.substring(matchResult.score.indexOf(' ') + 1)}
+                  {scoreExtra && (
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-white/85 mt-1.5 whitespace-nowrap">
+                      {scoreExtra}
                     </span>
                   )}
                 </div>
 
-                <div className="col-span-3 flex flex-col items-center text-center">
-                  <ClubLogo
-                    name={opponent.name}
-                    id={opponent.id}
-                    color={opponent.color}
-                    logo={opponent.logo}
-                    fallbackLogo={opponent.fallbackLogo}
-                    isModActive={isModActive}
-                    className="w-12 h-12 sm:w-14 sm:h-14 object-contain drop-shadow-[0_4px_10px_rgba(0,0,0,0.4)] mb-1.5"
-                    fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                  />
-                  <span className="text-xs sm:text-sm font-bold text-white truncate max-w-[125px] sm:max-w-[160px]">{opponent.name}</span>
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white/95 p-1.5 sm:p-2 shadow-[0_8px_20px_rgba(0,0,0,0.3)] ring-1 ring-white/30 flex items-center justify-center mb-2">
+                    <ClubLogo
+                      name={opponent.name}
+                      id={opponent.id}
+                      color={opponent.color}
+                      logo={opponent.logo}
+                      fallbackLogo={opponent.fallbackLogo}
+                      isModActive={isModActive}
+                      className="w-full h-full object-contain"
+                      fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
+                    />
+                  </div>
+                  <span className="text-xs sm:text-sm font-bold text-white leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">
+                    {opponent.name}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Result Verdict Body */}
-            <div className="flex flex-col items-center text-center px-2 pb-2">
-              <div className={`text-xs font-bold uppercase tracking-wider mb-1 ${matchResult.won ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {matchResult.won ? 'Tie Won · Progression Confirmed' : 'Knockout Exit'}
+            {/* Structured Result Verdict & Match Summary */}
+            <div className="flex flex-col items-center text-center gap-3 sm:gap-3.5 px-0.5 sm:px-1 pb-0.5">
+              <div>
+                <div
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest mb-1 ${
+                    matchResult.won ? 'text-emerald-700' : 'text-rose-700'
+                  }`}
+                >
+                  <i className={`fa-solid ${matchResult.won ? 'fa-circle-check' : 'fa-circle-xmark'} text-[11px]`} aria-hidden="true" />
+                  <span>{matchResult.won ? 'Tie Won · Advancing' : 'Knockout Exit'}</span>
+                </div>
+                <h3 className="text-lg sm:text-2xl font-extrabold text-[#18191F] tracking-tight leading-snug">
+                  {matchResult.won
+                    ? (round === 'quarter' && cupRun.endRound === 'quarter'
+                        ? (isDe ? `${club.name} bucht das Halbfinal-Ticket!` : `${club.name} Books Semi-Final Ticket`)
+                        : (isDe ? `${club.name} triumphiert!` : `${club.name} Advances!`))
+                    : (isDe ? `Aus gegen ${opponent.name}` : `Eliminated by ${opponent.name}`)}
+                </h3>
               </div>
 
-              <h3 className="text-xl sm:text-2xl font-extrabold text-[#18191F] mb-2 tracking-tight">
-                {matchResult.won
-                  ? (round === 'quarter' && cupRun.endRound === 'quarter'
-                      ? (isDe ? `${club.name} bucht das Halbfinal-Ticket!` : `${club.name} Books Semi-Final Ticket!`)
-                      : (isDe ? `${club.name} triumphiert!` : `${club.name} Prevails!`))
-                  : (isDe ? `${opponent.name} gewinnt` : `${opponent.name} Takes Victory`)}
-              </h3>
-
               {matchResult.won && round === 'quarter' && cupRun.endRound === 'quarter' && (
-                <div className="bg-sky-50 border border-sky-200 rounded-xl px-4 py-2 text-xs text-sky-900 mb-3 flex items-center justify-center gap-2 max-w-md">
-                  <i className="fa-solid fa-calendar-check text-sky-600" aria-hidden="true"></i>
-                  <span>{isDe ? 'Viertelfinale gewonnen! Das Halbfinale wird nach der zweiten Saisonhälfte ausgetragen.' : 'Quarter-Final won! The Semi-Final will be played after the second half of the season.'}</span>
+                <div className="w-full bg-sky-50 border border-sky-200 rounded-xl px-3.5 py-2 text-xs text-sky-900 flex items-center justify-center gap-2">
+                  <i className="fa-solid fa-calendar-check text-sky-600 shrink-0" aria-hidden="true"></i>
+                  <span className="leading-snug">{isDe ? 'Viertelfinale gewonnen! Das Halbfinale wird nach der zweiten Saisonhälfte ausgetragen.' : 'Quarter-Final won! The Semi-Final will be played after the second half of the season.'}</span>
                 </div>
               )}
 
-              <p className="text-xs sm:text-sm max-w-md whitespace-pre-line mb-5 font-normal leading-relaxed text-[#4B5563]">
-                {matchResult.description}
-              </p>
+              {/* Structured Match Report Card */}
+              <div className="w-full bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 text-center space-y-2.5">
+                {matchNarrative && (
+                  <p className="text-xs sm:text-sm font-medium leading-relaxed text-[#18191F]">
+                    {matchNarrative}
+                  </p>
+                )}
+                <div className="pt-2.5 border-t border-[#E6E3DC] flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold text-[#6B7280]">
+                  <span className="inline-flex items-center gap-1.5 min-w-0">
+                    <i className="fa-solid fa-location-dot text-[10px] text-[#9A9890] shrink-0" aria-hidden="true" />
+                    <span className="truncate max-w-[220px] sm:max-w-[280px]">{stadium?.name || 'Stadium'}</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap">
+                    <i className="fa-solid fa-users text-[10px] text-[#9A9890] shrink-0" aria-hidden="true" />
+                    <span>{(stadium?.capacity ?? 15000).toLocaleString()} fans</span>
+                  </span>
+                </div>
+              </div>
 
               <button
                 type="button"
                 onClick={handleNext}
-                className={`px-8 py-3 sm:py-3.5 rounded-xl font-bold text-sm tracking-wide transition-all cursor-pointer shadow-sm shrink-0 active:scale-[0.98] ${theme.primaryBtnClass}`}
+                className={`w-full sm:w-auto sm:min-w-[220px] px-8 py-3 sm:py-3.5 rounded-xl font-bold text-sm tracking-wide transition-all cursor-pointer shadow-sm shrink-0 active:scale-[0.98] ${theme.primaryBtnClass}`}
               >
                 {matchResult.won
                   ? (round === 'quarter'
@@ -2413,7 +2469,8 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               </button>
             </div>
           </div>
-        )}
+          );
+        })()}
 
         {/* ========================================================================= */}
         {/* STAGE 4: CELEBRATION (CHAMPIONSHIP / TROPHY PRESENTATION)                  */}
@@ -2432,8 +2489,8 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 className="absolute inset-x-0 top-1/2 -translate-y-1/2 mx-auto w-56 h-56 rounded-full blur-3xl pointer-events-none opacity-35"
                 style={{ background: liveBrand.accentHex }}
               />
-              <div className="relative z-10 flex items-center justify-center gap-2 text-[11px] font-semibold mb-3">
-                <span style={{ color: liveBrand.accentLightHex }} className="uppercase tracking-widest font-bold">
+              <div className="relative z-10 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] font-semibold mb-3 text-center">
+                <span style={{ color: liveBrand.accentLightHex }} className="uppercase tracking-widest font-bold leading-snug">
                   {displayNameEn} Champions
                 </span>
                 {isModActive && (
@@ -2458,7 +2515,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 {club.name} Lift the Trophy
               </h2>
               <p className="relative z-10 text-xs sm:text-sm text-white/80 max-w-sm mt-1.5 leading-relaxed">
-                A historic triumph! {club.name} are crowned {displayNameEn} winners at {stadium.name}.
+                A historic triumph! {club.name} are crowned {displayNameEn} winners at {stadium?.name || 'Stadium'}.
               </p>
             </div>
 
@@ -2502,14 +2559,16 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               </h2>
             </div>
 
-            <p className="text-sm text-[#4B5563] max-w-sm leading-relaxed">
-              Your campaign in the {displayNameEn} ends at the {round === 'quarter' ? 'Quarter-Final' : round === 'semi' ? 'Semi-Final' : 'Final'} stage. Your supporters will remember the fight.
-            </p>
+            <div className="w-full bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 text-center">
+              <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed">
+                Your campaign in the {displayNameEn} ends at the {round === 'quarter' ? 'Quarter-Final' : round === 'semi' ? 'Semi-Final' : 'Final'} stage. Your supporters will remember the fight.
+              </p>
+            </div>
 
             <button
               type="button"
               onClick={handleNext}
-              className="bg-[#18191F] hover:bg-[#2A2C35] text-white px-8 py-3 rounded-xl font-bold text-xs tracking-wide transition cursor-pointer shadow-sm active:scale-[0.98]"
+              className="w-full sm:w-auto sm:min-w-[220px] bg-[#18191F] hover:bg-[#2A2C35] text-white px-8 py-3 rounded-xl font-bold text-xs tracking-wide transition cursor-pointer shadow-sm active:scale-[0.98]"
             >
               Complete Season
             </button>

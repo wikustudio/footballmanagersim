@@ -138,6 +138,15 @@ import {
   resolveAwaySectionAllocationPct,
   resolveUltrasSectionAllocationPct,
 } from './clubCurvaScale';
+import {
+  type PartialStadiumSectionSeatingMap,
+  type StadiumSectionSeatingMap,
+  type StadiumStandSectionId,
+  areSectionSeatingMapsEqual,
+  classifySeatToStandSection,
+  isSeatOnAnyStandingSection,
+  resolveSectionSeatingMap,
+} from './stadiumStandingSections';
 
 export interface CompetitionLedBoardConfig {
   title: string;
@@ -175,6 +184,7 @@ export interface StadiumWebGLStructuralConfig {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  stadiumSectionSeating?: PartialStadiumSectionSeatingMap;
   awaySectionAllocationPct?: number;
   ultrasSectionAllocationPct?: number;
   stadiumPolicy?: string;
@@ -412,7 +422,11 @@ export interface StadiumWebGLSceneRig {
   updateHomeKit: (kit?: ClubKitVariant | null) => void;
   updateAwayKit: (kit?: ClubKitVariant | null, fallbackAwayHex?: string) => void;
   updateStadiumColors: (primary?: string, secondary?: string) => void;
-  updateSeatAppearance: (pattern: StadiumSeatPattern, ultrasStanding: boolean) => void;
+  updateSeatAppearance: (
+    pattern: StadiumSeatPattern,
+    ultrasStanding: boolean,
+    sectionSeating?: PartialStadiumSectionSeatingMap
+  ) => void;
   exteriorAmenityTier: ExteriorAmenityTier;
   exteriorAmenityCount: number;
   getActiveExteriorWalkerCount: () => number;
@@ -9418,11 +9432,67 @@ export function buildStadiumWebGLScene(
   let currentSeatPrimaryHex = initialPalette.seatPrimaryHex;
   let currentSeatSecondaryHex = initialPalette.seatSecondaryHex;
   let currentSeatPattern: StadiumSeatPattern = normalizeStadiumSeatPattern(config.stadiumSeatPattern);
-  let currentUltrasStanding = Boolean(config.ultrasStandingSection);
+  let currentSectionSeating: StadiumSectionSeatingMap = resolveSectionSeatingMap(
+    config.stadiumSectionSeating,
+    config.ultrasStandingSection,
+    config.club.country
+  );
+  let currentUltrasStanding = currentSectionSeating.home_end === 'standing';
   let currentStadiumCondition =
     typeof config.stadiumCondition === 'number' && Number.isFinite(config.stadiumCondition)
       ? Math.round(config.stadiumCondition)
       : 100;
+
+  // Classify every seat into its convertible stand section once per bowl build.
+  const seatStandSections: StadiumStandSectionId[] = new Array(layout.count);
+  for (let i = 0; i < layout.count; i++) {
+    seatStandSections[i] = classifySeatToStandSection(
+      layout.section[i] as CrowdSection,
+      layout.x[i],
+      layout.z[i],
+      dims,
+      layout.inHomeStandingTerrace[i] === 1
+    );
+  }
+
+  // Lightweight instanced concrete step risers & galvanized steel crush barriers
+  // rendered cleanly over ANY stand set to 'standing' outside homeStandingFootprint.
+  const terraceStepGeo = trackGeo(new THREE.BoxGeometry(0.68, 0.14, 0.58));
+  const terraceStepMat = makeToon('#FFFFFF');
+  const terraceStepMesh = new THREE.InstancedMesh(
+    terraceStepGeo,
+    terraceStepMat,
+    Math.max(1, layout.count)
+  );
+  terraceStepMesh.frustumCulled = false;
+  terraceStepMesh.visible = false;
+  terraceStepMesh.count = 0;
+
+  const terraceRailGeo = trackGeo(new THREE.BoxGeometry(0.68, 0.068, 0.068));
+  const terraceRailMat = makeToon('#E2E8F0');
+  const terraceRailMesh = new THREE.InstancedMesh(
+    terraceRailGeo,
+    terraceRailMat,
+    Math.max(1, Math.ceil(layout.count * 0.65))
+  );
+  terraceRailMesh.frustumCulled = false;
+  terraceRailMesh.visible = false;
+  terraceRailMesh.count = 0;
+
+  const terracePostGeo = trackGeo(new THREE.BoxGeometry(0.062, 0.34, 0.062));
+  const terracePostMat = makeToon('#334155');
+  const terracePostMesh = new THREE.InstancedMesh(
+    terracePostGeo,
+    terracePostMat,
+    Math.max(1, Math.ceil(layout.count * 0.45))
+  );
+  terracePostMesh.frustumCulled = false;
+  terracePostMesh.visible = false;
+  terracePostMesh.count = 0;
+
+  const terraceConcreteLightCol = new THREE.Color('#748194');
+  const terraceConcreteDarkCol = new THREE.Color('#5A6577');
+  scene.add(terraceStepMesh, terraceRailMesh, terracePostMesh);
 
   // Lightweight instanced overlays for severe stadium decay (<30% condition only).
   let maxSeatAbsX = 8;
@@ -9675,14 +9745,25 @@ export function buildStadiumWebGLScene(
 
   const isBaseSeatOnStandingTerrace = (seatIdx: number, ultrasStanding: boolean): boolean => {
     const sec = layout.section[seatIdx] as CrowdSection;
-    if (awaySectionAlwaysStanding && sec === CrowdSection.AwayEnd) return true;
-    if (!ultrasStanding) return false;
-    if (layout.inHomeStandingTerrace[seatIdx] === 1) return true;
-    return isStandingSectionSeat(sec, true);
+    const effectiveMap: StadiumSectionSeatingMap =
+      currentSectionSeating.home_end === (ultrasStanding ? 'standing' : 'seated')
+        ? currentSectionSeating
+        : { ...currentSectionSeating, home_end: ultrasStanding ? 'standing' : 'seated' };
+    return isSeatOnAnyStandingSection(
+      sec,
+      seatStandSections[seatIdx],
+      layout.inHomeStandingTerrace[seatIdx] === 1,
+      effectiveMap,
+      awaySectionAlwaysStanding
+    );
   };
 
   const applySeatMatricesForStanding = (ultrasStanding: boolean) => {
     currentUltrasStanding = Boolean(ultrasStanding);
+    currentSectionSeating = {
+      ...currentSectionSeating,
+      home_end: currentUltrasStanding ? 'standing' : 'seated',
+    };
     ultrasStandingGroup.visible = currentUltrasStanding && dims.hasHomeEndStand;
     ultrasSeatedFrameGroup.visible =
       !currentUltrasStanding &&
@@ -9696,6 +9777,12 @@ export function buildStadiumWebGLScene(
       policyRails.visible = !currentUltrasStanding;
     }
     const decayProfile = computeStadiumDecayProfile(currentStadiumCondition);
+    let stepIdx = 0;
+    let railIdx = 0;
+    let postIdx = 0;
+    const stepCap = terraceStepMesh.instanceMatrix.count;
+    const railCap = terraceRailMesh.instanceMatrix.count;
+    const postCap = terracePostMesh.instanceMatrix.count;
     for (let i = 0; i < layout.count; i++) {
       const sec = layout.section[i] as CrowdSection;
       const hiddenByStanding = isBaseSeatOnStandingTerrace(i, currentUltrasStanding);
@@ -9729,8 +9816,70 @@ export function buildStadiumWebGLScene(
       }
       dummy.updateMatrix();
       seatMesh.setMatrixAt(i, dummy.matrix);
+
+      // Render raw concrete terrace risers + steel crush barriers for standing seats
+      // outside the dedicated Home Curva slab (which already draws its own solid concrete deck).
+      const needsGenericTerraceMesh =
+        hiddenByStanding &&
+        !(currentUltrasStanding && layout.inHomeStandingTerrace[i] === 1) &&
+        !(awaySectionAlwaysStanding && sec === CrowdSection.AwayEnd);
+      if (needsGenericTerraceMesh) {
+        const sx = layout.x[i];
+        const sy = layout.y[i];
+        const sz = layout.z[i];
+        const rotY = layout.rotY[i];
+        const rowBand = Math.round(layout.rowFrac[i] * 14);
+        if (stepIdx < stepCap) {
+          dummy.position.set(sx, sy + 0.03, sz);
+          dummy.rotation.set(0, rotY, 0);
+          dummy.scale.set(Math.max(1.0, layout.seatScaleX[i] * 1.08), 1, 1);
+          dummy.updateMatrix();
+          terraceStepMesh.setMatrixAt(stepIdx, dummy.matrix);
+          terraceStepMesh.setColorAt(
+            stepIdx,
+            rowBand % 2 === 0 ? terraceConcreteLightCol : terraceConcreteDarkCol
+          );
+          stepIdx++;
+        }
+        // Place galvanized steel crush-barrier rails every ~2 rows for authentic terrace rhythm
+        if (rowBand % 2 === 1 && railIdx < railCap) {
+          const sinR = Math.sin(rotY);
+          const cosR = Math.cos(rotY);
+          const fwdOff = 0.22;
+          const rx = sx + sinR * fwdOff;
+          const rz = sz + cosR * fwdOff;
+          dummy.position.set(rx, sy + 0.31, rz);
+          dummy.rotation.set(0, rotY, 0);
+          dummy.scale.set(Math.max(0.95, layout.seatScaleX[i] * 1.06), 1, 1);
+          dummy.updateMatrix();
+          terraceRailMesh.setMatrixAt(railIdx, dummy.matrix);
+          railIdx++;
+
+          if (i % 2 === 0 && postIdx < postCap) {
+            dummy.position.set(rx, sy + 0.16, rz);
+            dummy.rotation.set(0, rotY, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            terracePostMesh.setMatrixAt(postIdx, dummy.matrix);
+            postIdx++;
+          }
+        }
+      }
     }
     seatMesh.instanceMatrix.needsUpdate = true;
+
+    terraceStepMesh.count = stepIdx;
+    terraceStepMesh.visible = stepIdx > 0;
+    terraceStepMesh.instanceMatrix.needsUpdate = true;
+    if (terraceStepMesh.instanceColor) terraceStepMesh.instanceColor.needsUpdate = true;
+
+    terraceRailMesh.count = railIdx;
+    terraceRailMesh.visible = railIdx > 0;
+    terraceRailMesh.instanceMatrix.needsUpdate = true;
+
+    terracePostMesh.count = postIdx;
+    terracePostMesh.visible = postIdx > 0;
+    terracePostMesh.instanceMatrix.needsUpdate = true;
   };
 
   for (let i = 0; i < layout.count; i++) {
@@ -13145,25 +13294,35 @@ export function buildStadiumWebGLScene(
     stairWalkersRig.updateClubColors(pal.accentPrimary, pal.accentSecondary);
   };
 
-  const updateSeatAppearance = (pattern: StadiumSeatPattern, ultrasStanding: boolean) => {
+  const updateSeatAppearance = (
+    pattern: StadiumSeatPattern,
+    ultrasStanding: boolean,
+    sectionSeating?: PartialStadiumSectionSeatingMap
+  ) => {
     const nextPattern = normalizeStadiumSeatPattern(pattern);
-    const nextStanding = Boolean(ultrasStanding);
-    const standingChanged = nextStanding !== currentUltrasStanding;
+    const nextMap = resolveSectionSeatingMap(
+      sectionSeating,
+      ultrasStanding,
+      config.club.country
+    );
+    const nextStanding = nextMap.home_end === 'standing';
+    const standingChanged =
+      nextStanding !== currentUltrasStanding ||
+      !areSectionSeatingMapsEqual(nextMap, currentSectionSeating);
+    currentSectionSeating = nextMap;
     applySeatMatricesForStanding(nextStanding);
     applySeatColorsInPlace(currentSeatPrimaryHex, currentSeatSecondaryHex, nextPattern);
-    // When toggling Safe-Standing ON/OFF, immediately spawn or hide dense standing-terrace supporters in-place!
+    // When toggling Safe-Standing or any stand section ON/OFF, immediately spawn/hide standing supporters in-place!
     if (standingChanged && lastCrowdState) {
       updateCrowdInPlace(lastCrowdState);
       return;
     }
-    // Otherwise refresh standing fan poses for any already-occupied Home Curva fans
+    // Otherwise refresh standing fan poses for any already-occupied supporters across all stands
     if (occupiedCount > 0) {
       for (let k = 0; k < occupiedCount; k++) {
         const mIdx = occupiedIndices[k];
         if (mIdx >= layout.count) continue;
         const sec = layout.section[mIdx] as CrowdSection;
-        const onTerrace = layout.inHomeStandingTerrace[mIdx] === 1 || sec === CrowdSection.HomeCurva;
-        if (!onTerrace) continue;
         const standMetrics = isBaseSeatOnStandingTerrace(mIdx, currentUltrasStanding)
           ? computeStandingFanMetrics(CrowdSection.HomeCurva, true)
           : computeStandingFanMetrics(sec, false);

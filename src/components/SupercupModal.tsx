@@ -420,26 +420,25 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
                 style={{ background: supercupBrand.accentHex }}
               />
               <div className="relative z-10 flex items-center gap-3 min-w-0">
-                <CompetitionLogo
-                  kind="supercup"
-                  country={effectiveCountry}
-                  isModActive={isModActive}
-                  alt={eligibility.cupName}
-                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 drop-shadow-[0_2px_8px_rgba(0,0,0,0.5)]"
-                  data-testid="supercup-comp-logo"
-                />
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-white/95 p-1.5 shadow-sm ring-1 ring-white/25 flex items-center justify-center shrink-0">
+                  <CompetitionLogo
+                    kind="supercup"
+                    country={effectiveCountry}
+                    isModActive={isModActive}
+                    alt={eligibility.cupName}
+                    className="w-full h-full object-contain"
+                    data-testid="supercup-comp-logo"
+                  />
+                </div>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 flex-wrap mb-0.5">
-                    <span
-                      className={`text-[9px] sm:text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full border ${supercupBrand.badgeBgClass} ${supercupBrand.badgeTextClass}`}
-                    >
+                  <div className="flex items-center gap-1.5 flex-wrap mb-0.5 text-[10px] font-semibold uppercase tracking-wider text-white/80">
+                    <span className={`font-bold ${supercupBrand.badgeTextClass}`}>
                       {supercupBrand.tagline}
                     </span>
-                    <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-white/90 bg-white/12 border border-white/20 px-2 py-0.5 rounded-full">
-                      Pre-Season Curtain Raiser
-                    </span>
+                    <span className="hidden sm:inline text-white/30" aria-hidden="true">·</span>
+                    <span className="hidden sm:inline text-white/85">Pre-Season Curtain Raiser</span>
                     {isModActive && (
-                      <div className="bg-black/45 border border-white/15 rounded-lg px-2 py-0.5 inline-flex items-center shrink-0">
+                      <div className="bg-black/45 border border-white/15 rounded-md px-1.5 py-0.5 inline-flex items-center shrink-0">
                         <BroadcastBadge
                           country={effectiveCountry}
                           competitionId="supercup"
@@ -449,7 +448,7 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
                       </div>
                     )}
                   </div>
-                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-tight break-words">
+                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-snug break-words">
                     {eligibility.cupName}
                   </h2>
                 </div>
@@ -468,32 +467,34 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
 
             <div className="p-4 sm:p-6 space-y-5 flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
               {/* Matchup Crest Header */}
-              <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-4 flex items-center justify-between gap-3">
-                <div className="flex flex-col items-center text-center flex-1 min-w-0">
-                  <ClubLogo
-                    club={gameState.club}
-                    size={52}
-                    isModActive={isModActive}
-                    className="w-12 h-12 sm:w-14 sm:h-14"
-                  />
-                  <div className="text-xs sm:text-sm font-extrabold text-[#18191F] mt-2 break-words">
+              <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-5 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                    <ClubLogo
+                      club={gameState.club}
+                      size={52}
+                      isModActive={isModActive}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="text-xs sm:text-sm font-extrabold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">
                     {gameState.club.name}
                   </div>
-                  <div className="text-[11px] font-bold text-[#6B7280] tabular-nums">
+                  <div className="text-[11px] font-bold text-[#6B7280] tabular-nums mt-0.5">
                     {gameState.club.baseOvr} OVR
                   </div>
                   {eligibility.userQualificationLabel && (
-                    <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                    <div className="mt-1.5 text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md max-w-full leading-tight">
                       {eligibility.userQualificationLabel}
                     </div>
                   )}
                 </div>
 
-                <div className="flex flex-col items-center px-3 shrink-0">
+                <div className="flex flex-col items-center justify-center px-1 sm:px-2 shrink-0">
                   {result ? (
                     <div className="text-center">
                       <div
-                        className="px-4 py-1.5 rounded-2xl border text-2xl sm:text-3xl font-black text-white tabular-nums shadow-sm"
+                        className="px-3.5 sm:px-5 py-1.5 sm:py-2 rounded-2xl border text-2xl sm:text-3xl font-black text-white tabular-nums shadow-sm whitespace-nowrap"
                         style={{
                           backgroundColor: supercupBrand.scoreboardBgHex,
                           borderColor: supercupBrand.scorebugBorderHex,
@@ -502,14 +503,14 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
                         {result.ourScore} – {result.oppScore}
                       </div>
                       {result.decidedOnPens && (
-                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 mt-1.5">
+                        <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-700 mt-1.5 whitespace-nowrap">
                           Pens ({result.ourPenScore}–{result.oppPenScore})
                         </div>
                       )}
                     </div>
                   ) : (
                     <div
-                      className="px-3.5 py-1 rounded-full text-white text-xs font-black tracking-wider border shadow-sm"
+                      className="px-3.5 py-1.5 rounded-full text-white text-xs font-black tracking-wider border shadow-sm whitespace-nowrap"
                       style={{
                         backgroundColor: supercupBrand.topBarBgHex,
                         borderColor: supercupBrand.scorebugBorderHex,
@@ -519,30 +520,32 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
                     </div>
                   )}
                   {!result && (
-                    <div className="text-[10px] font-bold text-emerald-700 mt-1.5 tabular-nums">
-                      Win Odds: {supercupOdds.winProbPct}%
+                    <div className="text-[10px] font-bold text-emerald-700 mt-1.5 tabular-nums whitespace-nowrap">
+                      {supercupOdds.winProbPct}% Win
                     </div>
                   )}
-                  <div className="text-[10px] font-semibold text-[#6B7280] mt-1 tabular-nums">
-                    Prize Pool: {formatMoney(eligibility.prizeK)}
+                  <div className="text-[10px] font-semibold text-[#6B7280] mt-1 tabular-nums text-center whitespace-nowrap">
+                    Prize: {formatMoney(eligibility.prizeK)}
                   </div>
                 </div>
 
-                <div className="flex flex-col items-center text-center flex-1 min-w-0">
-                  <ClubLogo
-                    club={eligibility.opponent}
-                    size={52}
-                    isModActive={isModActive}
-                    className="w-12 h-12 sm:w-14 sm:h-14"
-                  />
-                  <div className="text-xs sm:text-sm font-extrabold text-[#18191F] mt-2 break-words">
+                <div className="flex flex-col items-center text-center min-w-0">
+                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                    <ClubLogo
+                      club={eligibility.opponent}
+                      size={52}
+                      isModActive={isModActive}
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="text-xs sm:text-sm font-extrabold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">
                     {eligibility.opponent.name}
                   </div>
-                  <div className="text-[11px] font-bold text-[#6B7280] tabular-nums">
+                  <div className="text-[11px] font-bold text-[#6B7280] tabular-nums mt-0.5">
                     {eligibility.opponent.baseOvr} OVR
                   </div>
                   {eligibility.opponentQualificationLabel && (
-                    <div className="mt-1 text-[10px] font-bold uppercase tracking-wider text-[#4B5563] bg-white border border-[#E6E3DC] px-2 py-0.5 rounded-md">
+                    <div className="mt-1.5 text-[9.5px] sm:text-[10px] font-bold uppercase tracking-wider text-[#4B5563] bg-white border border-[#E6E3DC] px-2 py-0.5 rounded-md max-w-full leading-tight">
                       {eligibility.opponentQualificationLabel}
                     </div>
                   )}
@@ -591,7 +594,7 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
                               : undefined
                           }
                         >
-                          <div className="text-xs font-extrabold whitespace-nowrap">{opt.title}</div>
+                          <div className="text-xs font-extrabold leading-tight">{opt.title}</div>
                           <div
                             className={`text-[10.5px] leading-snug mt-1 ${
                               stance === opt.id ? 'text-white/80' : 'text-[#6B7280]'
@@ -619,23 +622,40 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
               ) : (
                 <div className="space-y-4">
                   <div
-                    className={`rounded-2xl p-4 border text-center ${
+                    className={`rounded-2xl p-4 border text-center space-y-2.5 ${
                       result.won
-                        ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                        ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
+                        : 'bg-[#F6F5F1] border-[#E6E3DC] text-[#18191F]'
                     }`}
                   >
-                    <div className="text-sm font-black uppercase tracking-wider">
+                    <div
+                      className={`inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-widest ${
+                        result.won ? 'text-emerald-700' : 'text-amber-700'
+                      }`}
+                    >
+                      <i className={`fa-solid ${result.won ? 'fa-trophy' : 'fa-medal'} text-[11px]`} aria-hidden="true" />
+                      <span>{result.won ? 'Silverware Won' : 'Runners-Up'}</span>
+                    </div>
+                    <div className="text-base sm:text-lg font-extrabold tracking-tight leading-snug">
                       {result.won
                         ? `${eligibility.cupName} Champions!`
-                        : `Runners-Up · ${eligibility.cupName}`}
+                        : `${eligibility.cupName} Runner-Up`}
                     </div>
-                    <div className="text-xs font-semibold mt-1 tabular-nums">
-                      {result.won
-                        ? `Silverware lifted in front of ${formatNum(
-                            Math.round((gameState.club.stadium || 40000) * 0.94)
-                          )} supporters · +${formatMoney(result.prizeK)} trophy bonus awarded`
-                        : `Appearance purse +${formatMoney(result.prizeK)} credited to Treasury.`}
+                    <div
+                      className={`pt-2.5 border-t flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[11px] font-semibold tabular-nums ${
+                        result.won ? 'border-emerald-200/80 text-emerald-800' : 'border-[#E6E3DC] text-[#6B7280]'
+                      }`}
+                    >
+                      {result.won && (
+                        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                          <i className="fa-solid fa-users text-[10px] opacity-75" aria-hidden="true" />
+                          <span>{formatNum(Math.round((gameState.club.stadium || 40000) * 0.94))} fans</span>
+                        </span>
+                      )}
+                      <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                        <i className="fa-solid fa-coins text-[10px] opacity-75" aria-hidden="true" />
+                        <span>+{formatMoney(result.prizeK)} {result.won ? 'trophy bonus' : 'appearance purse'}</span>
+                      </span>
                     </div>
                   </div>
 

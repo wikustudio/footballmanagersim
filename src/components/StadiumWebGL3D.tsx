@@ -134,6 +134,7 @@ export interface StadiumWebGL3DProps {
   stadiumSecondaryColor?: string;
   stadiumSeatPattern?: StadiumSeatPattern;
   ultrasStandingSection?: boolean;
+  stadiumSectionSeating?: Partial<Record<'home_end' | 'north' | 'south' | 'east_end' | 'corners', 'standing' | 'seated'>>;
   awaySectionAllocationPct?: number;
   ultrasSectionAllocationPct?: number;
   vipHospitalityActive: boolean;
@@ -1804,6 +1805,7 @@ export const StadiumWebGL3D = React.memo(
               stadiumSecondaryColor: cur.stadiumSecondaryColor,
               stadiumSeatPattern: cur.stadiumSeatPattern,
               ultrasStandingSection: cur.ultrasStandingSection,
+              stadiumSectionSeating: cur.stadiumSectionSeating,
               awaySectionAllocationPct: cur.awaySectionAllocationPct,
               ultrasSectionAllocationPct: cur.ultrasSectionAllocationPct,
               stadiumPolicy: cur.stadiumPolicy,
@@ -1970,6 +1972,10 @@ export const StadiumWebGL3D = React.memo(
       container.setAttribute('data-stadium-color', cur.stadiumColor || 'club');
       container.setAttribute('data-seat-pattern', cur.stadiumSeatPattern || 'classic');
       container.setAttribute('data-ultras-standing', cur.ultrasStandingSection ? 'true' : 'false');
+      const initStandingKeys = (['home_end', 'north', 'south', 'east_end', 'corners'] as const).filter(
+        (k) => cur.stadiumSectionSeating?.[k] === 'standing' || (k === 'home_end' && !cur.stadiumSectionSeating?.home_end && Boolean(cur.ultrasStandingSection))
+      );
+      container.setAttribute('data-standing-sections', initStandingKeys.length > 0 ? initStandingKeys.join(',') : 'none');
       container.setAttribute('data-away-standing', rig.awayAlwaysStanding ? 'true' : 'false');
       container.setAttribute(
         'data-away-allocation-pct',
@@ -2379,20 +2385,30 @@ export const StadiumWebGL3D = React.memo(
       forceRenderRef.current?.();
     }, [props.stadiumColor, props.stadiumSecondaryColor]);
 
-    // 2c. Seat Layout Pattern (Classic / Pixelated / Confetti) & Ultras Safe-Standing Terrace (Zero-teardown)
+    // 2c. Seat Layout Pattern (Classic / Pixelated / Confetti) & Stand-by-Stand Standing Terraces (Zero-teardown)
+    const sectionSeatingKey = (['home_end', 'north', 'south', 'east_end', 'corners'] as const)
+      .map((k) => `${k}:${props.stadiumSectionSeating?.[k] ?? 'auto'}`)
+      .join('|');
     useEffect(() => {
       if (lastStructuralSwapCommitRef.current === commitSeq) return;
       const rig = rigRef.current;
       if (!rig) return;
       const pattern = props.stadiumSeatPattern || 'classic';
       const standing = Boolean(props.ultrasStandingSection);
-      rig.updateSeatAppearance(pattern, standing);
+      rig.updateSeatAppearance(pattern, standing, props.stadiumSectionSeating);
       if (mountRef.current) {
         mountRef.current.setAttribute('data-seat-pattern', pattern);
-        mountRef.current.setAttribute('data-ultras-standing', standing ? 'true' : 'false');
+        const effHomeStanding = props.stadiumSectionSeating?.home_end
+          ? props.stadiumSectionSeating.home_end === 'standing'
+          : standing;
+        mountRef.current.setAttribute('data-ultras-standing', effHomeStanding ? 'true' : 'false');
+        const standingKeys = (['home_end', 'north', 'south', 'east_end', 'corners'] as const).filter(
+          (k) => props.stadiumSectionSeating?.[k] === 'standing' || (k === 'home_end' && !props.stadiumSectionSeating?.home_end && standing)
+        );
+        mountRef.current.setAttribute('data-standing-sections', standingKeys.length > 0 ? standingKeys.join(',') : 'none');
       }
       forceRenderRef.current?.();
-    }, [props.stadiumSeatPattern, props.ultrasStandingSection]);
+    }, [props.stadiumSeatPattern, props.ultrasStandingSection, sectionSeatingKey]);
 
     // 2d. Home Matchday Kit (Custom or Official Mod Kit — zero-teardown CanvasTexture & material update)
     const effectiveHomeKit =

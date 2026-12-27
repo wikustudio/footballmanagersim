@@ -1517,22 +1517,22 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                 ) : knockoutPhase === 'prep' && pendingOpponent ? (
                   <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-3xl p-5 space-y-4">
                     {/* Matchup Header */}
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 py-2 border-b border-[#E6E3DC]">
-                      <div className="flex flex-col items-center gap-1 min-w-0">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4 py-2 border-b border-[#E6E3DC]">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
                         <span className="text-4xl sm:text-5xl">{selectedTeam.flag}</span>
-                        <span className="font-black text-sm sm:text-base text-[#18191F] truncate max-w-full">{selectedTeam.name}</span>
+                        <span className="font-black text-xs sm:text-base text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{selectedTeam.name}</span>
                         <span className="text-xs font-mono text-amber-800 font-bold tabular-nums">{effectiveUserOvr} Eff. OVR</span>
                       </div>
-                      <div className="flex flex-col items-center px-3 text-center">
+                      <div className="flex flex-col items-center px-2 sm:px-3 text-center shrink-0">
                         <span className="text-[10px] font-bold uppercase tracking-widest text-amber-800 mb-0.5">{currentStage}</span>
                         <span className="text-xl sm:text-2xl font-black text-[#6B7280]">VS</span>
-                        <span className="text-[10px] font-semibold text-[#6B7280] mt-0.5">
+                        <span className="text-[10px] font-semibold text-[#6B7280] mt-0.5 leading-tight max-w-[120px] sm:max-w-[160px]">
                           {knockoutVenue.name}, {knockoutVenue.city}
                         </span>
                       </div>
-                      <div className="flex flex-col items-center gap-1 min-w-0">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
                         <span className="text-4xl sm:text-5xl">{pendingOpponent.flag}</span>
-                        <span className="font-black text-sm sm:text-base text-[#18191F] truncate max-w-full">{pendingOpponent.name}</span>
+                        <span className="font-black text-xs sm:text-base text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{pendingOpponent.name}</span>
                         <span className="text-xs font-mono text-[#4B5563] font-bold tabular-nums">{pendingOpponent.ovr} OVR</span>
                       </div>
                     </div>
@@ -1596,45 +1596,56 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                     </button>
                   </div>
                 ) : currentMatch ? (
-                  <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-3xl p-6 text-center space-y-4">
-                    <div className="text-[11px] font-bold uppercase tracking-widest text-amber-800">
-                      {currentMatch.stage} · {knockoutVenue.name}, {knockoutVenue.city} · Full-Time Result
+                  <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-3xl p-4 sm:p-6 text-center space-y-4">
+                    <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E6E3DC] text-[11px]">
+                      <span className="font-bold uppercase tracking-widest text-amber-800 whitespace-nowrap">
+                        {currentMatch.stage}
+                      </span>
+                      <span className="font-mono font-bold uppercase tracking-wider text-[10px] px-2 py-0.5 rounded-md bg-white border border-[#E6E3DC] text-[#4B5563] whitespace-nowrap">
+                        Full-Time
+                      </span>
                     </div>
 
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-5 my-2 w-full max-w-md mx-auto">
-                      <div className="flex flex-col items-center gap-1 min-w-0">
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-5 my-2 w-full max-w-md mx-auto">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
                         <span className="text-4xl sm:text-5xl">{selectedTeam.flag}</span>
-                        <span className="font-black text-xs sm:text-base text-[#18191F] truncate max-w-full">{selectedTeam.name}</span>
+                        <span className="font-black text-xs sm:text-base text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{selectedTeam.name}</span>
                       </div>
                       <div className="flex flex-col items-center shrink-0">
-                        <div className="bg-white border border-[#E6E3DC] rounded-2xl px-5 sm:px-6 py-2.5 font-mono font-black text-2xl sm:text-4xl text-[#18191F] whitespace-nowrap tabular-nums inline-flex items-center justify-center tracking-wide shadow-xs">
+                        <div className="bg-white border border-[#E6E3DC] rounded-2xl px-4 sm:px-6 py-2.5 font-mono font-black text-2xl sm:text-4xl text-[#18191F] whitespace-nowrap tabular-nums inline-flex items-center justify-center tracking-wide shadow-xs">
                           <span>{currentMatch.teamGoals}</span>
-                          <span className="mx-2.5 text-[#C7C4BC] font-sans text-xl sm:text-2xl">–</span>
+                          <span className="mx-2 sm:mx-2.5 text-[#C7C4BC] font-sans text-xl sm:text-2xl">–</span>
                           <span>{currentMatch.oppGoals}</span>
                         </div>
                         {currentMatch.pens && (
-                          <span className="text-[11px] font-mono font-bold text-amber-800 mt-1.5 tabular-nums">
-                            ({currentMatch.teamPenGoals} : {currentMatch.oppPenGoals} Penalties)
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full mt-2 tabular-nums whitespace-nowrap">
+                            Pens ({currentMatch.teamPenGoals}–{currentMatch.oppPenGoals})
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-col items-center gap-1 min-w-0">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
                         <span className="text-4xl sm:text-5xl">{currentMatch.opponent.flag}</span>
-                        <span className="font-black text-xs sm:text-base text-[#18191F] truncate max-w-full">{currentMatch.opponent.name}</span>
+                        <span className="font-black text-xs sm:text-base text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{currentMatch.opponent.name}</span>
                       </div>
                     </div>
 
-                    <p className="text-xs sm:text-sm text-[#4B5563] font-medium max-w-lg mx-auto leading-relaxed">
-                      {currentMatch.summary}
-                    </p>
+                    <div className="bg-white border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 space-y-2.5 text-center">
+                      <p className="text-xs sm:text-sm text-[#18191F] font-medium max-w-lg mx-auto leading-relaxed">
+                        {currentMatch.summary}
+                      </p>
+                      <div className="pt-2.5 border-t border-[#E6E3DC] flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] font-semibold text-[#6B7280]">
+                        <i className="fa-solid fa-location-dot text-[10px] text-[#9A9890] shrink-0" aria-hidden="true" />
+                        <span>{knockoutVenue.name}, {knockoutVenue.city}</span>
+                      </div>
+                    </div>
 
-                    <div className="pt-3 border-t border-[#E6E3DC]">
+                    <div className="pt-1">
                       {currentMatch.won ? (
                         <button
                           onClick={handleProceedAfterKnockout}
                           className="w-full min-h-[48px] py-3.5 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white font-black text-xs sm:text-sm uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center justify-center gap-2"
                         >
-                          <span>{currentMatch.stage === 'Quarter-Final' ? 'Advance to Semi-Final ⚽' : 'Advance to World Cup Grand Final 🏆'}</span>
+                          <span>{currentMatch.stage === 'Quarter-Final' ? 'Advance to Semi-Final' : 'Advance to World Cup Grand Final'}</span>
                           <i className="fas fa-arrow-right"></i>
                         </button>
                       ) : (
@@ -1673,16 +1684,16 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
 
                 {finalPhase === 'prep' ? (
                   <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-3xl p-5 space-y-4">
-                    <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3 py-2 border-b border-[#E6E3DC]">
-                      <div className="flex flex-col items-center gap-1 min-w-0">
-                        <span className="text-5xl">{selectedTeam.flag}</span>
-                        <span className="font-black text-base text-[#18191F] truncate max-w-full">{selectedTeam.name}</span>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4 py-2 border-b border-[#E6E3DC]">
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
+                        <span className="text-4xl sm:text-5xl">{selectedTeam.flag}</span>
+                        <span className="font-black text-xs sm:text-base text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{selectedTeam.name}</span>
                         <span className="text-xs font-mono text-amber-800 font-bold tabular-nums">{effectiveUserOvr} Eff. OVR</span>
                       </div>
-                      <div className="text-xl sm:text-2xl font-black text-amber-700 px-3">VS</div>
-                      <div className="flex flex-col items-center gap-1 min-w-0">
-                        <span className="text-5xl">{finalOpponent.flag}</span>
-                        <span className="font-black text-base text-[#18191F] truncate max-w-full">{finalOpponent.name}</span>
+                      <div className="text-xl sm:text-2xl font-black text-amber-700 px-2 sm:px-3 shrink-0">VS</div>
+                      <div className="flex flex-col items-center text-center gap-1 min-w-0">
+                        <span className="text-4xl sm:text-5xl">{finalOpponent.flag}</span>
+                        <span className="font-black text-xs sm:text-base text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{finalOpponent.name}</span>
                         <span className="text-xs font-mono text-[#4B5563] font-bold tabular-nums">{finalOpponent.ovr} OVR</span>
                       </div>
                     </div>
@@ -1735,7 +1746,8 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
                       className="w-full min-h-[48px] py-4 rounded-xl bg-[#18191F] hover:bg-[#2A2C35] text-white font-black text-xs sm:text-sm uppercase tracking-wider transition shadow-sm cursor-pointer flex items-center justify-center gap-2"
                     >
                       <i className="fas fa-trophy"></i>
-                      <span>Kick Off World Cup Grand Final 🏆</span>
+                      <span>Kick Off World Cup Grand Final</span>
+                      <i className="fas fa-arrow-right"></i>
                     </button>
                   </div>
                 ) : (

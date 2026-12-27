@@ -837,44 +837,22 @@ export function orderMatchdayOutcomesRealistically(
  * Generates authentic football scorelines for a given sequence of 'W' | 'D' | 'L' outcomes
  * that sum up 100% to targetGf and targetGa.
  */
-function buildExactFootballScorelines(
+export function buildExactFootballScorelines(
   outcomes: ('W' | 'D' | 'L')[],
   targetGf: number,
   targetGa: number,
   ovrDiff: number = 0,
-  tactic: string = 'Balanced'
+  tactic: string = 'Balanced',
+  rng: () => number = Math.random
 ): { userGoals: number; oppGoals: number }[] {
   const n = outcomes.length;
   if (n === 0) return [];
 
-  // Initialize each match with a valid baseline football scoreline
-  const scores = outcomes.map((res) => {
-    if (res === 'W') {
-      const baseClose = Math.random() < 0.45 ? { u: 1, o: 0 } : Math.random() < 0.7 ? { u: 2, o: 1 } : { u: 2, o: 0 };
-      return baseClose;
-    }
-    if (res === 'D') {
-      const drawRoll = Math.random();
-      if (drawRoll < 0.35) return { u: 0, o: 0 };
-      if (drawRoll < 0.82) return { u: 1, o: 1 };
-      return { u: 2, o: 2 };
-    }
-    // Loss
-    const lossRoll = Math.random();
-    if (lossRoll < 0.45) return { u: 0, o: 1 };
-    if (lossRoll < 0.75) return { u: 1, o: 2 };
-    return { u: 0, o: 2 };
-  });
-
-  // Note: To preserve W (u > o), D (u == o), L (u < o), any single-side adjustment on a match must keep the inequality valid.
-  // Even simpler:
-  // Let's write a clean two-step exact balancer:
-  // Every match i has a base pair:
-  //   W: u_i = o_i + m_i (where margin m_i >= 1)
-  //   D: u_i = o_i       (margin m_i = 0)
-  //   L: o_i = u_i + m_i (where margin m_i >= 1)
-  // Notice that:
-  //   targetGf - targetGa = sum(W margins) - sum(L margins)!
+  // Every match i starts from its margin:
+  //   W: u_i = o_i + m_i (m_i >= 1)
+  //   D: u_i = o_i       (m_i = 0)
+  //   L: o_i = u_i + m_i (m_i >= 1)
+  // so targetGf - targetGa = sum(W margins) - sum(L margins).
   const winIndices: number[] = [];
   const drawIndices: number[] = [];
   const lossIndices: number[] = [];
@@ -885,52 +863,58 @@ function buildExactFootballScorelines(
   });
 
   const rollWinMargin = (): number => {
-    const r = Math.random();
+    const r = rng();
     if (ovrDiff >= 12) {
-      if (r < 0.28) return 1;
-      if (r < 0.56) return 2;
-      if (r < 0.80) return 3;
-      if (r < 0.94) return 4;
-      return 5;
+      if (r < 0.24) return 1;
+      if (r < 0.52) return 2;
+      if (r < 0.74) return 3;
+      if (r < 0.88) return 4;
+      if (r < 0.96) return 5;
+      return 6;
     }
     if (ovrDiff >= 6) {
-      if (r < 0.38) return 1;
-      if (r < 0.68) return 2;
-      if (r < 0.88) return 3;
-      return 4;
-    }
-    if (r < 0.52) return 1;
-    if (r < 0.80) return 2;
-    if (r < 0.94) return 3;
-    return 4;
-  };
-  const rollLossMargin = (): number => {
-    const r = Math.random();
-    if (ovrDiff <= -12) {
-      if (r < 0.28) return 1;
-      if (r < 0.56) return 2;
-      if (r < 0.80) return 3;
-      if (r < 0.94) return 4;
+      if (r < 0.34) return 1;
+      if (r < 0.64) return 2;
+      if (r < 0.84) return 3;
+      if (r < 0.95) return 4;
       return 5;
     }
-    if (ovrDiff <= -6) {
-      if (r < 0.38) return 1;
-      if (r < 0.68) return 2;
-      if (r < 0.88) return 3;
-      return 4;
+    if (r < 0.48) return 1;
+    if (r < 0.77) return 2;
+    if (r < 0.91) return 3;
+    if (r < 0.97) return 4;
+    return 5;
+  };
+  const rollLossMargin = (): number => {
+    const r = rng();
+    if (ovrDiff <= -12) {
+      if (r < 0.24) return 1;
+      if (r < 0.52) return 2;
+      if (r < 0.74) return 3;
+      if (r < 0.88) return 4;
+      if (r < 0.96) return 5;
+      return 6;
     }
-    if (r < 0.52) return 1;
-    if (r < 0.80) return 2;
-    if (r < 0.94) return 3;
-    return 4;
+    if (ovrDiff <= -6) {
+      if (r < 0.34) return 1;
+      if (r < 0.64) return 2;
+      if (r < 0.84) return 3;
+      if (r < 0.95) return 4;
+      return 5;
+    }
+    if (r < 0.48) return 1;
+    if (r < 0.77) return 2;
+    if (r < 0.91) return 3;
+    if (r < 0.97) return 4;
+    return 5;
   };
   const winMargins = winIndices.map(rollWinMargin);
   const lossMargins = lossIndices.map(rollLossMargin);
 
   const maxWinMargin =
-    ovrDiff >= 12 || targetGf - targetGa > winIndices.length * 2.4 ? 6 : ovrDiff >= 6 ? 5 : 4;
+    ovrDiff >= 12 || targetGf - targetGa > winIndices.length * 2.2 ? 6 : 5;
   const maxLossMargin =
-    ovrDiff <= -12 || targetGa - targetGf > lossIndices.length * 2.4 ? 6 : ovrDiff <= -6 ? 5 : 4;
+    ovrDiff <= -12 || targetGa - targetGf > lossIndices.length * 2.2 ? 6 : 5;
   // Ensure targetGf and targetGa are feasible with at least +1 margin per Win and -1 margin per Loss
   const minGd = winIndices.length * 1 - lossIndices.length * maxLossMargin;
   const maxGd = winIndices.length * maxWinMargin - lossIndices.length * 1;
@@ -942,31 +926,35 @@ function buildExactFootballScorelines(
     winMargins.reduce((a, b) => a + b, 0) - lossMargins.reduce((a, b) => a + b, 0);
   const desiredGd = effectiveGf - effectiveGa;
 
+  const pickWeightedIndex = (weights: number[]): number => {
+    let total = 0;
+    for (let i = 0; i < weights.length; i++) total += weights[i];
+    if (total <= 0) return -1;
+    let roll = rng() * total;
+    for (let i = 0; i < weights.length; i++) {
+      roll -= weights[i];
+      if (roll <= 0) return i;
+    }
+    return weights.length - 1;
+  };
+
   let guard = 0;
-  while (currentGd !== desiredGd && guard < 600) {
+  while (currentGd !== desiredGd && guard < 800) {
     guard++;
     if (currentGd < desiredGd) {
-      // Need higher GD: increase a win margin (up to maxWinMargin) or decrease a loss margin (down to 1)
       const canIncWin = winMargins.some((m) => m < maxWinMargin);
       const canDecLoss = lossMargins.some((m) => m > 1);
-      if (canIncWin && (!canDecLoss || Math.random() < 0.65)) {
-        const cap = winMargins.some((m) => m < 4) ? 4 : maxWinMargin;
-        const candidates: number[] = [];
-        winMargins.forEach((m, i) => {
-          if (m < cap) candidates.push(i);
-        });
-        if (candidates.length > 0) {
-          const idx = candidates[Math.floor(Math.random() * candidates.length)];
+      if (canIncWin && (!canDecLoss || rng() < 0.65)) {
+        const w = winMargins.map((m) => (m >= maxWinMargin ? 0 : m <= 2 ? 1.0 : m <= 3 ? 0.72 : m === 4 ? 0.45 : 0.25));
+        const idx = pickWeightedIndex(w);
+        if (idx >= 0) {
           winMargins[idx]++;
           currentGd++;
         }
       } else if (canDecLoss) {
-        const candidates: number[] = [];
-        lossMargins.forEach((m, i) => {
-          if (m > 1) candidates.push(i);
-        });
-        if (candidates.length > 0) {
-          const idx = candidates[Math.floor(Math.random() * candidates.length)];
+        const w = lossMargins.map((m) => (m <= 1 ? 0 : m >= 4 ? 1.4 : 0.9));
+        const idx = pickWeightedIndex(w);
+        if (idx >= 0) {
           lossMargins[idx]--;
           currentGd++;
         }
@@ -974,27 +962,19 @@ function buildExactFootballScorelines(
         break;
       }
     } else {
-      // Need lower GD: decrease a win margin (down to 1) or increase a loss margin (up to maxLossMargin)
       const canDecWin = winMargins.some((m) => m > 1);
       const canIncLoss = lossMargins.some((m) => m < maxLossMargin);
-      if (canDecWin && (!canIncLoss || Math.random() < 0.6)) {
-        const candidates: number[] = [];
-        winMargins.forEach((m, i) => {
-          if (m > 1) candidates.push(i);
-        });
-        if (candidates.length > 0) {
-          const idx = candidates[Math.floor(Math.random() * candidates.length)];
+      if (canDecWin && (!canIncLoss || rng() < 0.6)) {
+        const w = winMargins.map((m) => (m <= 1 ? 0 : m >= 4 ? 1.4 : 0.9));
+        const idx = pickWeightedIndex(w);
+        if (idx >= 0) {
           winMargins[idx]--;
           currentGd--;
         }
       } else if (canIncLoss) {
-        const cap = lossMargins.some((m) => m < 4) ? 4 : maxLossMargin;
-        const candidates: number[] = [];
-        lossMargins.forEach((m, i) => {
-          if (m < cap) candidates.push(i);
-        });
-        if (candidates.length > 0) {
-          const idx = candidates[Math.floor(Math.random() * candidates.length)];
+        const w = lossMargins.map((m) => (m >= maxLossMargin ? 0 : m <= 2 ? 1.0 : m <= 3 ? 0.72 : m === 4 ? 0.45 : 0.25));
+        const idx = pickWeightedIndex(w);
+        if (idx >= 0) {
           lossMargins[idx]++;
           currentGd--;
         }
@@ -1015,57 +995,62 @@ function buildExactFootballScorelines(
     finalScores[mIdx].oppGoals = lossMargins[i];
   });
 
-  // Now sum(oppGoals) = sum(lossMargins). Every time we add +1 to BOTH userGoals and oppGoals on any match,
-  // GD stays identical and both GF and GA increase by +1!
-  // Distribute across a shuffled round-robin so extra goals never cluster on Matchday 1.
+  // Heavy-tailed per-match "openness" weight so a realistic mix of cagey clean sheets
+  // (0:0, 1:0, 2:0) and open shootouts (3:3, 4:3, 5:2, 6:1, 1:6) appears every season.
   const isDefStyle =
     tactic === 'Defensive' || tactic === 'Catenaccio' || tactic === 'Park the Bus';
   const isAttackingStyle = tactic === 'Gegenpressing' || tactic === 'Total Football';
-  const softCap = isDefStyle ? 2 : isAttackingStyle ? 3 : 2;
-  const midCap = isDefStyle ? 3 : isAttackingStyle ? 4 : 3;
-  const highCap = isAttackingStyle ? 5 : 4;
 
-  const shuffledIndices = Array.from({ length: n }, (_, i) => i);
-  for (let i = shuffledIndices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = shuffledIndices[i];
-    shuffledIndices[i] = shuffledIndices[j];
-    shuffledIndices[j] = tmp;
-  }
+  const openness = outcomes.map(() => {
+    const r = rng();
+    const styleBoost = isAttackingStyle ? 1.18 : isDefStyle ? 0.84 : 1.0;
+    if (r < 0.22) return 0.32 * styleBoost; // Tight tactical battle
+    if (r < 0.64) return (0.75 + rng() * 0.55) * styleBoost; // Normal match
+    if (r < 0.86) return (1.55 + rng() * 0.95) * styleBoost; // Open match
+    return (2.9 + rng() * 2.1) * styleBoost; // Wild end-to-end thriller (3:3, 5:2, 6:1, 1:6, 4:3)
+  });
 
   let currentGa = finalScores.reduce((acc, s) => acc + s.oppGoals, 0);
   let sharedToAdd = Math.max(0, effectiveGa - currentGa);
-  const addPass = (cap: number) => {
-    let addedInPass = true;
-    while (sharedToAdd > 0 && addedInPass) {
-      addedInPass = false;
-      for (const idx of shuffledIndices) {
-        if (sharedToAdd <= 0) break;
-        const s = finalScores[idx];
-        // Slight natural bias for defensive teams to preserve 0-0 / 1-0 clean sheets
-        if (isDefStyle && s.oppGoals === 0 && cap <= softCap && Math.random() < 0.35) {
-          continue;
+
+  const distributeShared = (maxLoserGoals: number, maxWinnerGoals: number) => {
+    let guardLoop = 0;
+    while (sharedToAdd > 0 && guardLoop < 1200) {
+      guardLoop++;
+      const weights = finalScores.map((s, i) => {
+        const loserGoals = Math.min(s.userGoals, s.oppGoals);
+        const winnerGoals = Math.max(s.userGoals, s.oppGoals);
+        if (loserGoals >= maxLoserGoals || winnerGoals >= maxWinnerGoals) return 0;
+
+        let w = openness[i];
+        // Slight clean-sheet preservation so 0:0, 1:0, 2:0, 3:0 remain common alongside high-scoring games.
+        if (loserGoals === 0) {
+          w *= isDefStyle ? 0.36 : isAttackingStyle ? 0.88 : 0.58;
+        } else {
+          const isWild = openness[i] >= 2.2;
+          const decayBase = isWild ? 0.88 : 0.64;
+          w *= Math.pow(decayBase, loserGoals);
         }
-        if (s.userGoals < cap && s.oppGoals < cap) {
-          s.userGoals += 1;
-          s.oppGoals += 1;
-          sharedToAdd -= 1;
-          addedInPass = true;
+        // Never freeze 3:0/4:0 wins — only gently taper past 6 goals to prevent absurd basketball scores.
+        if (winnerGoals >= 6) {
+          w *= 0.38;
         }
-      }
+        return w;
+      });
+      const idx = pickWeightedIndex(weights);
+      if (idx < 0) break;
+      finalScores[idx].userGoals += 1;
+      finalScores[idx].oppGoals += 1;
+      sharedToAdd -= 1;
     }
   };
-  addPass(softCap);
-  addPass(midCap);
-  addPass(highCap);
-  let cursor = 0;
-  while (sharedToAdd > 0 && cursor < 600) {
-    const idx = shuffledIndices[cursor % n];
-    finalScores[idx].userGoals += 1;
-    finalScores[idx].oppGoals += 1;
-    sharedToAdd -= 1;
-    cursor++;
-  }
+
+  // Pass 1: organic football range up to loser=3, winner=6 (allows 3:3, 4:2, 5:2, 6:1, 1:6, 6:3)
+  distributeShared(3, 6);
+  // Pass 2: allow rare wild thrillers up to loser=4, winner=7 (allows 4:3, 5:3, 4:4, 6:4, 7:2)
+  distributeShared(4, 7);
+  // Pass 3: strict safety fallback so exact GF/GA totals are always preserved in extreme seasons
+  distributeShared(99, 99);
 
   return finalScores;
 }

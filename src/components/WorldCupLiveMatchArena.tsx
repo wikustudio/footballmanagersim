@@ -568,26 +568,26 @@ export const WorldCupLiveMatchArena: React.FC<WorldCupLiveMatchArenaProps> = ({
       </div>
 
       {/* World Cup Broadcast Scoreboard */}
-      <div className="px-4 py-3 bg-[#0B1120] border-b border-slate-800/80 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
-        <div className="flex items-center justify-end gap-2.5 min-w-0">
+      <div className="px-3 sm:px-4 py-3 bg-[#0B1120] border-b border-slate-800/80 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-3">
+        <div className="flex items-center justify-end gap-2 sm:gap-2.5 min-w-0">
           <div className="text-right min-w-0">
-            <div className="text-xs sm:text-sm font-black text-white truncate">{team.name}</div>
-            <div className="text-[10px] font-mono text-amber-300 tabular-nums">{effectiveUserOvr} OVR</div>
+            <div className="text-[11px] sm:text-sm font-black text-white line-clamp-2 sm:truncate leading-tight">{team.name}</div>
+            <div className="text-[9px] sm:text-[10px] font-mono text-amber-300 tabular-nums mt-0.5">{effectiveUserOvr} OVR</div>
           </div>
           <span className="text-2xl sm:text-3xl shrink-0">{team.flag}</span>
         </div>
 
-        <div className="px-4 py-1.5 rounded-xl bg-slate-900 border border-amber-400/35 font-mono font-black text-xl sm:text-2xl text-white tabular-nums whitespace-nowrap flex items-center gap-2.5 shadow-inner">
+        <div className="px-3 sm:px-4 py-1.5 rounded-xl bg-slate-900 border border-amber-400/35 font-mono font-black text-lg sm:text-2xl text-white tabular-nums whitespace-nowrap flex items-center gap-2 sm:gap-2.5 shadow-inner shrink-0">
           <span data-testid="wc-live-user-goals">{liveUserGoals}</span>
-          <span className="text-slate-500 text-base">–</span>
+          <span className="text-slate-500 text-sm sm:text-base">–</span>
           <span data-testid="wc-live-opp-goals">{liveOppGoals}</span>
         </div>
 
-        <div className="flex items-center justify-start gap-2.5 min-w-0">
+        <div className="flex items-center justify-start gap-2 sm:gap-2.5 min-w-0">
           <span className="text-2xl sm:text-3xl shrink-0">{opponent.flag}</span>
           <div className="text-left min-w-0">
-            <div className="text-xs sm:text-sm font-black text-white truncate">{opponent.name}</div>
-            <div className="text-[10px] font-mono text-slate-400 tabular-nums">{opponent.ovr} OVR</div>
+            <div className="text-[11px] sm:text-sm font-black text-white line-clamp-2 sm:truncate leading-tight">{opponent.name}</div>
+            <div className="text-[9px] sm:text-[10px] font-mono text-slate-400 tabular-nums mt-0.5">{opponent.ovr} OVR</div>
           </div>
         </div>
       </div>

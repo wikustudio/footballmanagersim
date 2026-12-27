@@ -580,7 +580,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                     animate={{ opacity: 1, scale: 1, y: 0 }}
                     exit={{ opacity: 0, scale: 0.96, y: -4 }}
                     transition={{ duration: 0.1 }}
-                    className="absolute right-0 top-full mt-2 w-72 max-w-[calc(100vw-1.5rem)] max-h-[calc(100svh-5rem)] overflow-y-auto overscroll-contain bg-white border border-[#E6E3DC] rounded-2xl shadow-[0_24px_56px_rgba(24,25,31,0.18)] p-2 z-50 text-left"
+                    className="fixed left-3 right-3 top-14 w-auto sm:absolute sm:left-auto sm:right-0 sm:top-full sm:mt-2 sm:w-72 max-h-[calc(100svh-5rem)] overflow-y-auto overflow-x-hidden overscroll-contain bg-white border border-[#E6E3DC] rounded-2xl shadow-[0_24px_56px_rgba(24,25,31,0.18)] p-2 z-50 text-left"
                   >
                     <div className="p-1 space-y-1">
                       {hasActiveGame && (
@@ -725,13 +725,16 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={() => setMoreMenuOpen(false)}
-                        className="flex items-center justify-between p-2 rounded-xl hover:bg-[#F6F5F1] text-[#18191F] text-xs font-semibold transition cursor-pointer"
+                        className="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-[#F6F5F1] text-[#18191F] text-xs font-semibold transition cursor-pointer"
                       >
-                        <div className="flex items-center gap-2.5">
-                          <i className="fa-brands fa-reddit text-[#FF4500] text-xs" />
-                          <span>Reddit Community</span>
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <i className="fa-brands fa-reddit text-[#FF4500] text-xs shrink-0" />
+                          <div className="min-w-0">
+                            <span className="block truncate">Reddit Community</span>
+                            <span className="block text-[10px] font-medium text-[#6B7280] truncate">r/FootballManagerSim</span>
+                          </div>
                         </div>
-                        <span className="text-[10px] text-[#6B7280]">r/FootballManagerSim</span>
+                        <i className="fa-solid fa-arrow-up-right-from-square text-[10px] opacity-40 shrink-0" />
                       </a>
                     </div>
 

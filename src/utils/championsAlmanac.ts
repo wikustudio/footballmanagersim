@@ -2140,8 +2140,8 @@ export function buildChampionsAlmanac(
       coachName: domCupCoach,
     });
 
-    // 2b. Regional / Lower-League Cup (for countries with multi-tier pyramids; reserve teams are strictly ineligible)
-    if (maxTier >= 2) {
+    // 2b. Regional / Lower-League Cup (strictly tier 3+ clubs; tier 1-2 & reserve teams are ineligible)
+    if (maxTier >= 3) {
       let regCupWinnerId: number | undefined;
       let regCupWinnerName: string | undefined;
       let regCupWinnerColor: string | undefined;
@@ -2154,12 +2154,26 @@ export function buildChampionsAlmanac(
           ? 'Landespokal'
           : regionalCupInfo.name || 'Regional Cup';
 
+      const isEligibleRegCupTier = (cId?: number, cName?: string, knownTier?: number): boolean => {
+        if (knownTier != null && Number.isFinite(Number(knownTier))) {
+          return Number(knownTier) >= 3;
+        }
+        const matched =
+          (cId != null ? clubById.get(Number(cId)) : undefined) ||
+          (cName ? clubByName.get(cName.toLowerCase().trim()) : undefined);
+        if (matched?.tier != null) {
+          return Number(matched.tier) >= 3;
+        }
+        return true;
+      };
+
       const userWonRegCup = Boolean(
         !isHistoricalLore &&
           userHist &&
           userCountryThisYear === country &&
           ((Number(userHist.trophiesThisYear?.reg) || 0) > 0 ||
             (Number(userHist.trophiesThisYear?.efl) || 0) > 0) &&
+          Number(userHist.tier) >= 3 &&
           !isReserveTeamForAlmanac(userHist.clubId ?? state.club?.id, userHist.clubName || state.club?.name, state.club)
       );
 
@@ -2178,7 +2192,12 @@ export function buildChampionsAlmanac(
                 m.fromLeagueName || ''
               )) &&
             !isActiveUserClubThisYear(typeof m.clubId === 'number' ? m.clubId : undefined, m.clubName) &&
-            !isReserveTeamForAlmanac(typeof m.clubId === 'number' ? m.clubId : undefined, m.clubName)
+            !isReserveTeamForAlmanac(typeof m.clubId === 'number' ? m.clubId : undefined, m.clubName) &&
+            isEligibleRegCupTier(
+              typeof m.clubId === 'number' ? m.clubId : undefined,
+              m.clubName,
+              (m as any).fromTier ?? (m as any).tier
+            )
         );
         if (regMove) {
           regCupWinnerId = typeof regMove.clubId === 'number' ? regMove.clubId : undefined;
@@ -2189,26 +2208,22 @@ export function buildChampionsAlmanac(
       }
 
       if (regCupWinnerId == null && !regCupWinnerName) {
-        const lowerTierStart = Math.min(maxTier, 3);
+        const lowerTierStart = 3;
         const rawLowerPools: Club[] = [];
         for (let lt = lowerTierStart; lt <= maxTier; lt++) {
           const seniorLowerTierClubs = (clubsByNativeTier.get(lt) || []).filter(
-            c => !isReserveTeamForAlmanac(c.id, c.name, c)
+            c => Number(c.tier) >= 3 && !isReserveTeamForAlmanac(c.id, c.name, c)
           );
           rawLowerPools.push(...seniorLowerTierClubs.slice(0, 6));
         }
         const lowerPools = !isHistoricalLore && !userWonRegCup
           ? rawLowerPools.filter(c => !isActiveUserClubThisYear(c.id, c.name))
           : rawLowerPools;
-        const seniorFallbackTierPool = (clubsByNativeTier.get(maxTier) || effectiveCountryPool).filter(
-          c => !isReserveTeamForAlmanac(c.id, c.name, c)
+        const seniorFallbackTierPool = effectiveCountryPool.filter(
+          c => Number(c.tier) >= 3 && !isReserveTeamForAlmanac(c.id, c.name, c)
         );
         const safeLowerPool =
-          lowerPools.length > 0
-            ? lowerPools
-            : seniorFallbackTierPool.length > 0
-            ? seniorFallbackTierPool
-            : effectiveCountryPool;
+          lowerPools.length > 0 ? lowerPools : seniorFallbackTierPool;
         if (safeLowerPool.length > 0) {
           const seed = hashSeed(`${country}-REGCUP`, yr);
           const pick = safeLowerPool[seed % safeLowerPool.length];

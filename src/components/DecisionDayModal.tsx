@@ -1486,16 +1486,18 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                     )}
                   </div>
                   <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-snug sm:leading-tight flex items-center gap-2">
-                    <CompetitionLogo
-                      kind="league"
-                      country={gameState.club.country || 'GER'}
-                      tier={gameState.club.tier}
-                      isModActive={Boolean(isModActive)}
-                      alt={ddLeagueName}
-                      showTierBadgeFallback={true}
-                      className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
-                      data-testid="dd-stage1-comp-logo"
-                    />
+                    <span className="w-7 h-7 rounded-lg bg-white/95 p-1 shadow-sm ring-1 ring-white/25 inline-flex items-center justify-center shrink-0">
+                      <CompetitionLogo
+                        kind="league"
+                        country={gameState.club.country || 'GER'}
+                        tier={gameState.club.tier}
+                        isModActive={Boolean(isModActive)}
+                        alt={ddLeagueName}
+                        showTierBadgeFallback={true}
+                        className="w-full h-full object-contain"
+                        data-testid="dd-stage1-comp-logo"
+                      />
+                    </span>
                     <span className="sm:truncate">
                       {isTwoLegged
                         ? ddType === 'relegation'
@@ -1576,7 +1578,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
               {/* Matchup Card */}
               <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-2xl p-3.5 sm:p-4 shadow-sm space-y-3">
-                <div className="grid grid-cols-7 items-center">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4">
                   {(() => {
                     const isAwayLeg1 = isTwoLegged && currentLeg === 1;
                     const first = isAwayLeg1
@@ -1587,44 +1589,48 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       : { club: oppClub, ovr: localOpponentOvr, isUser: false };
                     return (
                       <>
-                        <div className="col-span-3 flex flex-col items-center text-center">
-                          <ClubLogo
-                            name={first.club.name}
-                            id={first.club.id}
-                            color={first.club.color}
-                            logo={first.club.logo}
-                            fallbackLogo={first.club.fallbackLogo}
-                            isModActive={isModActive}
-                            className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
-                            fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                          />
+                        <div className="flex flex-col items-center text-center min-w-0">
+                          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                            <ClubLogo
+                              name={first.club.name}
+                              id={first.club.id}
+                              color={first.club.color}
+                              logo={first.club.logo}
+                              fallbackLogo={first.club.fallbackLogo}
+                              isModActive={isModActive}
+                              className="w-full h-full object-contain"
+                              fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
+                            />
+                          </div>
                           <div className={`text-lg sm:text-2xl font-extrabold tabular-nums leading-none ${first.isUser ? 'text-emerald-700' : 'text-[#4B5563]'}`}>
                             {first.ovr} <span className={`text-[11px] font-bold uppercase tracking-wider ${first.isUser ? 'text-emerald-700/75' : 'text-[#6B7280]'}`}>OVR</span>
                           </div>
-                          <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{first.club.name}</div>
+                          <div className="text-xs sm:text-sm font-bold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words mt-1">{first.club.name}</div>
                         </div>
 
-                        <div className="col-span-1 flex flex-col items-center justify-center">
-                          <span className="text-[11px] font-black text-[#6B7280] uppercase tracking-widest bg-white border border-[#E6E3DC] rounded-lg px-2 py-1">
+                        <div className="flex flex-col items-center justify-center shrink-0">
+                          <span className="text-[11px] font-black text-[#6B7280] uppercase tracking-widest bg-white border border-[#E6E3DC] rounded-lg px-2.5 py-1 shadow-2xs whitespace-nowrap">
                             VS
                           </span>
                         </div>
 
-                        <div className="col-span-3 flex flex-col items-center text-center">
-                          <ClubLogo
-                            name={second.club.name}
-                            id={second.club.id}
-                            color={second.club.color}
-                            logo={second.club.logo}
-                            fallbackLogo={second.club.fallbackLogo}
-                            isModActive={isModActive}
-                            className="w-12 h-12 sm:w-14 sm:h-14 object-contain mb-1.5 drop-shadow-sm"
-                            fallbackClassName="w-12 h-12 sm:w-14 sm:h-14 text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0 mb-1.5"
-                          />
+                        <div className="flex flex-col items-center text-center min-w-0">
+                          <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                            <ClubLogo
+                              name={second.club.name}
+                              id={second.club.id}
+                              color={second.club.color}
+                              logo={second.club.logo}
+                              fallbackLogo={second.club.fallbackLogo}
+                              isModActive={isModActive}
+                              className="w-full h-full object-contain"
+                              fallbackClassName="w-10 h-10 sm:w-12 sm:h-12 text-xs sm:text-sm rounded-full flex items-center justify-center font-bold text-white shrink-0"
+                            />
+                          </div>
                           <div className={`text-lg sm:text-2xl font-extrabold tabular-nums leading-none ${second.isUser ? 'text-emerald-700' : 'text-[#4B5563]'}`}>
                             {second.ovr} <span className={`text-[11px] font-bold uppercase tracking-wider ${second.isUser ? 'text-emerald-700/75' : 'text-[#6B7280]'}`}>OVR</span>
                           </div>
-                          <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[130px] sm:max-w-[180px] mt-1 leading-tight">{second.club.name}</div>
+                          <div className="text-xs sm:text-sm font-bold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words mt-1">{second.club.name}</div>
                         </div>
                       </>
                     );
@@ -1659,7 +1665,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       </>
                     )}
                   </div>
-                  <div className="text-[11px] sm:text-xs font-semibold text-amber-900 flex items-center gap-1.5 px-3 py-1 bg-amber-50/90 border border-amber-200/90 rounded-xl">
+                  <div className="text-[11px] sm:text-xs font-semibold text-amber-900 flex items-center justify-center text-center gap-1.5 px-3 py-1 bg-amber-50/90 border border-amber-200/90 rounded-xl">
                     <i
                       className={`fa-solid ${
                         ddType === 'title'
@@ -1687,12 +1693,12 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
 
               {/* Tactical Directives / Recommendation Choice */}
               <div className="flex flex-col gap-2.5">
-                <div className="flex items-center justify-between text-xs px-0.5">
-                  <span className="font-bold text-[#18191F] flex items-center gap-1.5">
-                    <i className="fa-solid fa-clipboard-check text-sky-600 text-xs" />
-                    <span>Tactical Recommendation for Head Coach</span>
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs px-0.5">
+                  <span className="font-bold text-[#18191F] flex items-center gap-1.5 min-w-0">
+                    <i className="fa-solid fa-clipboard-check text-sky-600 text-xs shrink-0" />
+                    <span className="leading-tight">Tactical Recommendation for Head Coach</span>
                   </span>
-                  <span className="text-[#6B7280] text-[10px] font-semibold uppercase tracking-wider">
+                  <span className="text-[#6B7280] text-[10px] font-semibold uppercase tracking-wider shrink-0">
                     {isTacticalDuel ? 'Counter System' : 'Strategic Directive'}
                   </span>
                 </div>
@@ -1794,23 +1800,23 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                         <button
                           key={item.id}
                           onClick={() => handleTacticalDuelChoice(item.id)}
-                          className={`${item.spanFull ? 'sm:col-span-2' : ''} w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]`}
+                          className={`${item.spanFull ? 'sm:col-span-2' : ''} w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.99]`}
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
                             <div className={`w-7 h-7 rounded-lg border flex items-center justify-center text-[11px] shrink-0 ${item.iconCls}`}>
                               <i className={`fa-solid ${item.icon}`} />
                             </div>
                             <div className="min-w-0">
-                              <div className="font-bold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors truncate">
+                              <div className="font-bold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors leading-tight sm:truncate">
                                 {item.label}
                               </div>
-                              <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                              <div className="text-[10.5px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
                                 {item.desc}
                               </div>
                             </div>
                           </div>
-                          <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${getRpsColor(item.id)}`}>
-                            {canSeeOdds ? formatThreeWayLabel(getRpsOdds(item.id)) : '???% Odds'}
+                          <div className={`text-[11px] tabular-nums font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0 ${getRpsColor(item.id)}`}>
+                            {canSeeOdds ? formatThreeWayLabel(getRpsOdds(item.id)) : '???'}
                           </div>
                         </button>
                       ))}
@@ -1819,135 +1825,135 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                     <>
                       <button
                         onClick={() => handleChoice(1)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center text-[11px] shrink-0">
                             <i className="fa-solid fa-compass" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors truncate">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-emerald-700 transition-colors leading-tight sm:truncate">
                               Trust the Routine ({gameState.tactic || 'Club Identity'})
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                            <div className="text-[10.5px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
                               Ancelotti calm · Philosophy &amp; coach synergy
                             </div>
                           </div>
                         </div>
-                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
-                          {canSeeOdds ? formatThreeWayLabel(netSafeOdds) : '???% Odds'}
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0 ${canSeeOdds ? 'text-emerald-700' : 'text-[#6B7280]'}`}>
+                          {canSeeOdds ? formatThreeWayLabel(netSafeOdds) : '???'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(2)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center text-[11px] shrink-0">
                             <i className="fa-solid fa-fire" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-[#18191F] text-xs group-hover:text-amber-700 transition-colors truncate">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-amber-700 transition-colors leading-tight sm:truncate">
                               Emotional War Cry (Gegenpress)
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                            <div className="text-[10.5px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
                               Klopp intensity · Clashes with Low Block
                             </div>
                           </div>
                         </div>
-                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
-                          {canSeeOdds ? formatThreeWayLabel(netEmoOdds) : '???% Odds'}
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
+                          {canSeeOdds ? formatThreeWayLabel(netEmoOdds) : '???'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(3)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-sky-50 border border-sky-200 text-sky-700 flex items-center justify-center text-[11px] shrink-0">
                             <i className="fa-solid fa-diagram-project" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors truncate">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors leading-tight sm:truncate">
                               System Overhaul (Tiki-Taka)
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                            <div className="text-[10.5px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
                               Pep overload · Clashes with Counter &amp; Low Block
                             </div>
                           </div>
                         </div>
-                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
-                          {canSeeOdds ? formatThreeWayLabel(netTacOdds) : '???% Odds'}
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0 ${canSeeOdds ? 'text-amber-700' : 'text-[#6B7280]'}`}>
+                          {canSeeOdds ? formatThreeWayLabel(netTacOdds) : '???'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(4)}
-                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 group cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-[#FAF9F6] hover:bg-[#F2EFE9] border border-[#E6E3DC] hover:border-[#18191F]/30 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 group cursor-pointer active:scale-[0.99]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center text-[11px] shrink-0">
                             <i className="fa-solid fa-shield-halved" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors truncate">
+                            <div className="font-bold text-[#18191F] text-xs group-hover:text-sky-700 transition-colors leading-tight sm:truncate">
                               Press Mind Games (Low Block)
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
+                            <div className="text-[10.5px] sm:text-[11px] text-[#6B7280] mt-0.5 leading-snug">
                               Mourinho siege · Clashes with Press &amp; Tiki-Taka
                             </div>
                           </div>
                         </div>
-                        <div className={`text-[11px] tabular-nums font-bold px-2 py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
-                          {canSeeOdds ? formatThreeWayLabel(netRattleOdds) : '???% Odds'}
+                        <div className={`text-[11px] tabular-nums font-bold px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-[#E6E3DC] whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0 ${canSeeOdds ? 'text-sky-700' : 'text-[#6B7280]'}`}>
+                          {canSeeOdds ? formatThreeWayLabel(netRattleOdds) : '???'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(5)}
-                        className="w-full bg-emerald-50/75 hover:bg-emerald-100/70 border border-emerald-200 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 cursor-pointer active:scale-[0.99]"
+                        className="w-full bg-emerald-50/75 hover:bg-emerald-100/70 border border-emerald-200 p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 cursor-pointer active:scale-[0.99]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-white border border-emerald-200 text-emerald-700 flex items-center justify-center text-[11px] shrink-0">
                             <i className="fa-solid fa-bullseye" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-emerald-950 text-xs truncate">
+                            <div className="font-bold text-emerald-950 text-xs leading-tight sm:truncate">
                               Set-Pieces &amp; Marginal Gains
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-emerald-800 mt-0.5 leading-snug">
+                            <div className="text-[10.5px] sm:text-[11px] text-emerald-800 mt-0.5 leading-snug">
                               Risk everything on dead-ball efficiency
                             </div>
                           </div>
                         </div>
-                        <div className="text-[11px] tabular-nums font-bold text-emerald-800 px-2 py-1 rounded-lg bg-white border border-emerald-200 whitespace-nowrap shrink-0">
-                          {canSeeOdds ? formatThreeWayLabel(setPieceOdds) : '???% Odds'}
+                        <div className="text-[11px] tabular-nums font-bold text-emerald-800 px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-emerald-200 whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0">
+                          {canSeeOdds ? formatThreeWayLabel(setPieceOdds) : '???'}
                         </div>
                       </button>
 
                       <button
                         onClick={() => handleChoice(6)}
                         disabled={(gameState.skillPoints || 0) < 5}
-                        className={`w-full ${(gameState.skillPoints || 0) >= 5 ? 'bg-amber-50 hover:bg-amber-100/75 border border-amber-200 cursor-pointer' : 'bg-[#FAF9F6] border border-[#E6E3DC] opacity-50 cursor-not-allowed'} p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex items-center justify-between gap-2.5 active:scale-[0.99]`}
+                        className={`w-full ${(gameState.skillPoints || 0) >= 5 ? 'bg-amber-50 hover:bg-amber-100/75 border border-amber-200 cursor-pointer' : 'bg-[#FAF9F6] border border-[#E6E3DC] opacity-50 cursor-not-allowed'} p-2.5 sm:p-3 rounded-xl sm:rounded-2xl text-left transition-all flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2.5 active:scale-[0.99]`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-7 h-7 rounded-lg bg-white border border-amber-300 text-amber-700 flex items-center justify-center text-[11px] shrink-0">
                             <i className="fa-solid fa-crown" />
                           </div>
                           <div className="min-w-0">
-                            <div className="font-bold text-amber-950 text-xs flex items-center gap-1.5">
-                              <span className="truncate">Masterclass Directive</span>
+                            <div className="font-bold text-amber-950 text-xs flex flex-wrap items-center gap-1.5 leading-tight">
+                              <span>Masterclass Directive</span>
                               <span className="text-[10px] font-bold bg-amber-100 text-amber-900 px-1.5 py-0.5 rounded-md border border-amber-300 tabular-nums whitespace-nowrap shrink-0 leading-none">-5 DP</span>
                             </div>
-                            <div className="text-[10px] sm:text-[11px] text-amber-800 mt-0.5 leading-snug">
+                            <div className="text-[10.5px] sm:text-[11px] text-amber-800 mt-0.5 leading-snug">
                               +12 OVR decisive tactical blueprint
                             </div>
                           </div>
                         </div>
-                        <div className="text-[11px] tabular-nums font-bold text-amber-900 px-2 py-1 rounded-lg bg-white border border-amber-200 whitespace-nowrap shrink-0">
-                          {canSeeOdds ? formatThreeWayLabel(calcThreeWay(12)) : '???% Odds'}
+                        <div className="text-[11px] tabular-nums font-bold text-amber-900 px-2 py-0.5 sm:py-1 rounded-lg bg-white border border-amber-200 whitespace-nowrap shrink-0 self-start sm:self-center ml-[38px] sm:ml-0">
+                          {canSeeOdds ? formatThreeWayLabel(calcThreeWay(12)) : '???'}
                         </div>
                       </button>
                     </>
@@ -1972,23 +1978,25 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
               }}
             >
               <div className="flex items-center gap-2.5 min-w-0">
-                <CompetitionLogo
-                  kind="league"
-                  country={gameState.club.country || 'GER'}
-                  tier={gameState.club.tier}
-                  isModActive={Boolean(isModActive)}
-                  alt={ddLeagueName}
-                  showTierBadgeFallback={true}
-                  className="w-6 h-6 sm:w-7 sm:h-7 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
-                  data-testid="dd-stage2-comp-logo"
-                />
+                <div className="w-7 h-7 rounded-lg bg-white/95 p-1 shadow-sm ring-1 ring-white/25 flex items-center justify-center shrink-0">
+                  <CompetitionLogo
+                    kind="league"
+                    country={gameState.club.country || 'GER'}
+                    tier={gameState.club.tier}
+                    isModActive={Boolean(isModActive)}
+                    alt={ddLeagueName}
+                    showTierBadgeFallback={true}
+                    className="w-full h-full object-contain"
+                    data-testid="dd-stage2-comp-logo"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-white/70 flex items-center gap-1.5 flex-wrap leading-none">
                     <span className={`font-bold ${ddBrand.badgeTextClass}`}>{ddBrand.tagline}</span>
                     <span className="text-white/30" aria-hidden="true">·</span>
                     <span>{isTwoLegged ? `Leg ${currentLeg} of 2` : isPlayoff ? 'Playoff Tie' : 'Matchday 34'}</span>
                   </div>
-                  <h2 className="text-sm sm:text-base font-extrabold text-white tracking-tight leading-tight truncate mt-0.5">
+                  <h2 className="text-sm sm:text-base font-extrabold text-white tracking-tight leading-snug sm:leading-tight sm:truncate mt-0.5">
                     {isTwoLegged
                       ? ddType === 'relegation'
                         ? currentLeg === 1
@@ -2010,8 +2018,8 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 </div>
               </div>
 
-              <div className="text-right shrink-0">
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-white/65 leading-none">
+              <div className="text-right shrink-0 sm:max-w-[190px]">
+                <div className="hidden sm:block text-[10px] font-semibold uppercase tracking-wider text-white/65 leading-none truncate">
                   {ddLeagueName}
                 </div>
                 <div className={`text-xs sm:text-sm font-black font-mono tabular-nums mt-0.5 ${ddBrand.statusAccentClass}`}>
@@ -2185,15 +2193,17 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 style={{ background: ddBrand.accentHex }}
               />
               <div className="relative z-10 flex items-center gap-3 min-w-0">
-                <CompetitionLogo
-                  kind="league"
-                  country={gameState.club.country || 'GER'}
-                  tier={gameState.club.tier}
-                  isModActive={Boolean(isModActive)}
-                  alt={ddLeagueName}
-                  showTierBadgeFallback={true}
-                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
-                />
+                <div className="w-9 h-9 rounded-xl bg-white/95 p-1.5 shadow-sm ring-1 ring-white/25 flex items-center justify-center shrink-0">
+                  <CompetitionLogo
+                    kind="league"
+                    country={gameState.club.country || 'GER'}
+                    tier={gameState.club.tier}
+                    isModActive={Boolean(isModActive)}
+                    alt={ddLeagueName}
+                    showTierBadgeFallback={true}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-0.5 flex-wrap text-[10px] font-semibold uppercase tracking-wider text-white/75">
                     <span className={`font-bold ${ddBrand.badgeTextClass}`}>{ddBrand.tagline}</span>
@@ -2233,23 +2243,25 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 <div className="text-[10px] font-bold uppercase tracking-widest text-[#6B7280] mb-4">
                   First Leg Result · Away at {oppClub.name}
                 </div>
-                <div className="grid grid-cols-7 items-center mb-5">
-                  <div className="col-span-3 flex flex-col items-center text-center">
-                    <ClubLogo
-                      name={oppClub.name}
-                      id={oppClub.id}
-                      color={oppClub.color}
-                      logo={oppClub.logo}
-                      fallbackLogo={oppClub.fallbackLogo}
-                      isModActive={isModActive}
-                      className="w-14 h-14 object-contain mb-2 drop-shadow-sm"
-                    />
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[120px] py-0.5 leading-normal">{oppClub.name}</div>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4 mb-5">
+                  <div className="flex flex-col items-center text-center min-w-0">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                      <ClubLogo
+                        name={oppClub.name}
+                        id={oppClub.id}
+                        color={oppClub.color}
+                        logo={oppClub.logo}
+                        fallbackLogo={oppClub.fallbackLogo}
+                        isModActive={isModActive}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{oppClub.name}</div>
                   </div>
 
-                  <div className="col-span-1 flex flex-col items-center justify-center">
+                  <div className="flex flex-col items-center justify-center shrink-0">
                     <div
-                      className="text-2xl sm:text-3xl font-black text-amber-300 font-mono tabular-nums px-3 py-1.5 rounded-2xl border whitespace-nowrap"
+                      className="text-2xl sm:text-3xl font-black text-amber-300 font-mono tabular-nums px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-2xl border whitespace-nowrap shadow-sm"
                       style={{
                         backgroundColor: ddBrand.topBarBgHex,
                         borderColor: ddBrand.borderHex,
@@ -2259,17 +2271,19 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="col-span-3 flex flex-col items-center text-center">
-                    <ClubLogo
-                      name={userClub.name}
-                      id={userClub.id}
-                      color={userClub.color}
-                      logo={userClub.logo}
-                      fallbackLogo={userClub.fallbackLogo}
-                      isModActive={isModActive}
-                      className="w-14 h-14 object-contain mb-2 drop-shadow-sm"
-                    />
-                    <div className="text-xs sm:text-sm font-bold text-[#18191F] truncate max-w-[120px] py-0.5 leading-normal">{userClub.name}</div>
+                  <div className="flex flex-col items-center text-center min-w-0">
+                    <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                      <ClubLogo
+                        name={userClub.name}
+                        id={userClub.id}
+                        color={userClub.color}
+                        logo={userClub.logo}
+                        fallbackLogo={userClub.fallbackLogo}
+                        isModActive={isModActive}
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="text-xs sm:text-sm font-bold text-[#18191F] leading-tight line-clamp-2 min-h-[2.25em] flex items-center justify-center w-full break-words">{userClub.name}</div>
                   </div>
                 </div>
 
@@ -2333,15 +2347,17 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                 style={{ background: ddBrand.accentHex }}
               />
               <div className="relative z-10 flex items-center gap-3 min-w-0">
-                <CompetitionLogo
-                  kind="league"
-                  country={gameState.club.country || 'GER'}
-                  tier={gameState.club.tier}
-                  isModActive={Boolean(isModActive)}
-                  alt={ddLeagueName}
-                  showTierBadgeFallback={true}
-                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0 drop-shadow-[0_2px_6px_rgba(0,0,0,0.45)]"
-                />
+                <div className="w-9 h-9 rounded-xl bg-white/95 p-1.5 shadow-sm ring-1 ring-white/25 flex items-center justify-center shrink-0">
+                  <CompetitionLogo
+                    kind="league"
+                    country={gameState.club.country || 'GER'}
+                    tier={gameState.club.tier}
+                    isModActive={Boolean(isModActive)}
+                    alt={ddLeagueName}
+                    showTierBadgeFallback={true}
+                    className="w-full h-full object-contain"
+                  />
+                </div>
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 mb-0.5 flex-wrap text-[10px] font-semibold uppercase tracking-wider text-white/75">
                     <span className={`font-bold ${ddBrand.badgeTextClass}`}>{ddBrand.tagline}</span>
@@ -2351,7 +2367,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
                       <BroadcastBadge country={gameState.club.country} competitionId={ddType} isModActive={isModActive} tier={gameState.club.tier} />
                     </div>
                   </div>
-                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-tight truncate">
+                  <h2 className="text-base sm:text-xl font-extrabold text-white tracking-tight leading-snug sm:leading-tight sm:truncate">
                     {didWinDuel
                       ? ddType === 'title'
                         ? 'Champions of the League!'

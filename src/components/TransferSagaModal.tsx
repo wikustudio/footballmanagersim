@@ -161,7 +161,7 @@ export const TransferSagaModal: React.FC<TransferSagaModalProps> = ({ saga, onSe
                     )}
                     {opt.successRate !== undefined && (
                       <span className="text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
-                        {Math.round(opt.successRate * 100)}% Success Odds
+                        {Math.round(opt.successRate * 100)}% Success
                       </span>
                     )}
                   </div>

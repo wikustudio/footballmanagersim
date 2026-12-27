@@ -102,6 +102,14 @@ import {
 } from './engine/regionalStadiums';
 import { matchesClubSafely, computeStadiumPolicyOvrTransition } from './engine/facilityHelpers';
 import {
+  type StadiumStandSectionId,
+  createAllSeatedSectionMap,
+  createAllStandingSectionMap,
+  getDefaultSectionSeatingForNewClub,
+  getStandSectionMeta,
+  resolveSectionSeatingMap,
+} from './engine/stadiumStandingSections';
+import {
   advanceParachutePayment,
   buildMultiYearSponsorOffer,
   computeCSuiteBonuses,
@@ -2657,6 +2665,10 @@ export default function App() {
       const updated: GameState = {
         ...prev,
         ultrasStandingSection: next,
+        stadiumSectionSeating: {
+          ...resolveSectionSeatingMap(prev.stadiumSectionSeating, prev.ultrasStandingSection, prev.club.country),
+          home_end: next ? 'standing' : 'seated',
+        },
       };
       latestGameStateRef.current = updated;
       return updated;
@@ -2666,6 +2678,76 @@ export default function App() {
         ? 'Ultras Safe-Standing Terrace installed in the Home Curva'
         : 'Home Curva converted back to all-seater stands',
       'info'
+    );
+  };
+
+  const handleChangeStandSectionSeating = (
+    sectionId: StadiumStandSectionId,
+    mode: 'standing' | 'seated',
+    costK: number
+  ) => {
+    const current = latestGameStateRef.current || gameState;
+    if (!current) return;
+    const feeK = mode === 'seated' ? Math.max(0, Math.round(costK || 0)) : 0;
+    const liquidity = current.budget + getCreditLimit();
+    if (feeK > 0 && liquidity < feeK) {
+      showToast(`Need ${formatMoney(feeK)} to convert ${getStandSectionMeta(sectionId).label} to seats`, 'error');
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const curMap = resolveSectionSeatingMap(
+        prev.stadiumSectionSeating,
+        prev.ultrasStandingSection,
+        prev.club.country
+      );
+      if (curMap[sectionId] === mode) return prev;
+      const nextMap = { ...curMap, [sectionId]: mode };
+      const updated: GameState = {
+        ...prev,
+        budget: prev.budget - feeK,
+        stadiumSectionSeating: nextMap,
+        ultrasStandingSection: nextMap.home_end === 'standing',
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const label = getStandSectionMeta(sectionId).label;
+    showToast(
+      mode === 'seated'
+        ? `${label} converted to seats${feeK > 0 ? ` (-${formatMoney(feeK)})` : ''}`
+        : `${label} converted to standing terrace`,
+      mode === 'seated' ? 'success' : 'info'
+    );
+  };
+
+  const handleSetAllStandSections = (mode: 'standing' | 'seated', costK: number) => {
+    const current = latestGameStateRef.current || gameState;
+    if (!current) return;
+    const feeK = mode === 'seated' ? Math.max(0, Math.round(costK || 0)) : 0;
+    const liquidity = current.budget + getCreditLimit();
+    if (feeK > 0 && liquidity < feeK) {
+      showToast(`Need ${formatMoney(feeK)} to convert the whole stadium to seats`, 'error');
+      return;
+    }
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const nextMap =
+        mode === 'standing' ? createAllStandingSectionMap() : createAllSeatedSectionMap();
+      const updated: GameState = {
+        ...prev,
+        budget: prev.budget - feeK,
+        stadiumSectionSeating: nextMap,
+        ultrasStandingSection: mode === 'standing',
+      };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    showToast(
+      mode === 'standing'
+        ? 'Entire stadium converted to standing terraces'
+        : `Entire stadium converted to all-seater${feeK > 0 ? ` (-${formatMoney(feeK)})` : ''}`,
+      mode === 'seated' ? 'success' : 'info'
     );
   };
 
@@ -3599,7 +3681,16 @@ export default function App() {
       veteranRingerSignedThisSeason: false,
       veteranRingerActive: false,
       veteranRingerWageK: 0,
-      ultrasStandingSection: shouldDefaultUltrasStanding(selectedClub.country || 'GER'),
+      ultrasStandingSection:
+        selectedClub.tier >= 4 && (selectedClub.stadium || 10000) <= 8500
+          ? true
+          : shouldDefaultUltrasStanding(selectedClub.country || 'GER'),
+      stadiumSectionSeating: getDefaultSectionSeatingForNewClub(
+        selectedClub.country || 'GER',
+        selectedClub.tier,
+        selectedClub.stadium,
+        shouldDefaultUltrasStanding(selectedClub.country || 'GER')
+      ),
       ...(() => {
         const initCupDraw = rollGrassrootsTvCupDraw(selectedClub.tier, selectedClub.country || 'GER', freshClubs, isModActive, selectedClub.name);
         return {
@@ -8117,7 +8208,17 @@ export default function App() {
       updated.stadiumColor = undefined;
       updated.stadiumSecondaryColor = undefined;
       updated.stadiumSeatPattern = 'classic';
-      updated.ultrasStandingSection = shouldDefaultUltrasStanding(resolvedNewClub.country || updated.club.country || 'GER');
+      updated.ultrasStandingSection =
+        (resolvedNewClub.tier || updated.club.tier) >= 4 &&
+        (resolvedNewClub.stadium || updated.club.stadium || 10000) <= 8500
+          ? true
+          : shouldDefaultUltrasStanding(resolvedNewClub.country || updated.club.country || 'GER');
+      updated.stadiumSectionSeating = getDefaultSectionSeatingForNewClub(
+        resolvedNewClub.country || updated.club.country || 'GER',
+        resolvedNewClub.tier || updated.club.tier,
+        resolvedNewClub.stadium || updated.club.stadium,
+        shouldDefaultUltrasStanding(resolvedNewClub.country || updated.club.country || 'GER')
+      );
       updated.awaySectionAllocationPct = undefined;
       updated.ultrasSectionAllocationPct = undefined;
       updated.vipHospitality = false;
@@ -10480,6 +10581,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     // Check cupProgress for any cups that reached SF or FINAL
     if (state.cupProgress) {
         for (const [cupId, status] of Object.entries(state.cupProgress)) {
+            if (cupId === 'reg' && seasonTier <= 2) continue;
             if (status === 'SF' || status === 'FINAL') {
                 const cName = getCupName(cupId, state.club.country || 'GER', seasonTier, state.club.name, state.club.id);
                 activeCups.push({ id: cupId, nameEn: cName, nameDe: cName, startRound: status === 'SF' ? 'semi' : 'final' });
@@ -17855,6 +17957,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onSelectStadiumColor={handleSelectStadiumColor}
               onSelectStadiumSeatPattern={handleSelectStadiumSeatPattern}
               onToggleUltrasStandingSection={handleToggleUltrasStandingSection}
+              onChangeStandSectionSeating={handleChangeStandSectionSeating}
+              onSetAllStandSections={handleSetAllStandSections}
               onSelectAwaySectionAllocation={handleSelectAwaySectionAllocation}
               onSelectUltrasSectionAllocation={handleSelectUltrasSectionAllocation}
               onSelectStadiumPolicy={handleSelectStadiumPolicy}
