@@ -191,9 +191,11 @@ describe('Trophy Collection, Naming & Logic Integrity Audit', () => {
     expect(appSrc).not.toContain('sim-giantkill-');
     // 3. Turkey Tier 3 regional cup final uses regional cup naming instead of Türkiye Kupası
     expect(appSrc).toContain('isRegionalTier ? Math.max(4, completedCupTier) : completedCupTier');
-    // 4. CareerSummary tracks efl & supercup and passes activeClubsDb to getMaxTier
-    expect(careerSrc).toContain('totalTrophyCounts.efl += h.trophiesThisYear.efl || 0;');
-    expect(careerSrc).toContain('totalTrophyCounts.supercup += 1;');
+    // 4. CareerSummary tracks efl & supercup (via careerCardAttribution) and passes activeClubsDb to getMaxTier
+    const attributionSrc = fs.readFileSync('src/utils/careerCardAttribution.ts', 'utf-8');
+    expect(attributionSrc).toContain('totalTrophyCounts[bucket] += val;');
+    expect(attributionSrc).toContain("'efl'");
+    expect(attributionSrc).toContain('totalTrophyCounts.supercup += 1;');
     expect(careerSrc).toContain('getMaxTier(country, activeClubsDb)');
     // 5. SeasonFinishModal includes SCO in promotion playoff highlight list and includes Supercup wins
     expect(finishSrc).toContain("['ENG', 'ESP', 'ITA', 'USA', 'FRA', 'SCO'].includes(country)");

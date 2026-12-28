@@ -448,10 +448,10 @@ test('stadium 3D dimensions and seat layouts scale strictly monotonically from 2
   }
 });
 
-test('Tier 1 and Tier 2 media level resolver and removal of green goal celebration circle', async () => {
+test('Tier 1, Tier 2, and Tier 3 media level resolver and removal of green goal celebration circle', async () => {
   assert.equal(resolveArenaMediaLevel(1), 'tier1');
   assert.equal(resolveArenaMediaLevel(2), 'tier2');
-  assert.equal(resolveArenaMediaLevel(3), 'local');
+  assert.equal(resolveArenaMediaLevel(3), 'tier3');
   assert.equal(resolveArenaMediaLevel(4), 'local');
   assert.equal(resolveArenaMediaLevel(undefined), 'local');
 

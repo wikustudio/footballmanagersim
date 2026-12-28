@@ -387,6 +387,7 @@ export const BRITISH_AWAY_END_COUNTRIES: ReadonlySet<string> = new Set([
  */
 export const MODERATE_AWAY_CURVA_COUNTRIES: ReadonlySet<string> = new Set([
   'ESP', 'POR', 'SCO', 'BRA', 'COL', 'ECU', 'MEX', 'CHI', 'URU', 'PER',
+  'IDN', 'IND', 'BOL', 'PAR',
 ]);
 
 /**
@@ -915,8 +916,12 @@ export const STANDARD_CAP_ULTRAS_COUNTRIES: ReadonlySet<string> = new Set([
   'URU',
   'PER',
   'ECU',
+  'BOL',
+  'PAR',
   'JPN',
   'KOR',
+  'IDN',
+  'IND',
 ]);
 
 /**
@@ -963,8 +968,12 @@ export function getStadiumFanAllocationPolicy(
       code === 'URU' ||
       code === 'PER' ||
       code === 'ECU' ||
+      code === 'BOL' ||
+      code === 'PAR' ||
       code === 'JPN' ||
-      code === 'KOR'
+      code === 'KOR' ||
+      code === 'IDN' ||
+      code === 'IND'
     ? 8
     : 10;
 
@@ -1205,4 +1214,55 @@ export function describeUltrasAllocationEffect(
   };
 }
 
+/**
+ * US and Canada stadiums disperse crowds organically across the bowl rather than
+ * packing midfield center lines + behind-the-goal ultras first.
+ */
+export const NORTH_AMERICA_DISPERSED_CROWD_COUNTRIES: ReadonlySet<string> = new Set([
+  'USA',
+  'CAN',
+]);
 
+export function isNorthAmericaDispersedCrowdCountry(country?: string | null): boolean {
+  const code = String(country || '').trim().toUpperCase();
+  return NORTH_AMERICA_DISPERSED_CROWD_COUNTRIES.has(code);
+}
+
+/**
+ * Global mega-stadium super clubs (top-flight giants) run open/stewarded away
+ * allocations without hard floor-to-roof glass cages, letting visiting fans
+ * disperse organically with slight boundary overage.
+ */
+export function isBiggerSuperClubForOpenAway(params: {
+  tier?: number | null;
+  capacity?: number | null;
+  ovr?: number | null;
+}): boolean {
+  const tier = Number(params.tier ?? 3);
+  if (tier > 1) return false;
+  const capacity = Number(params.capacity ?? 0);
+  const ovr = Number(params.ovr ?? 0);
+  return capacity >= 58000 || ovr >= 88;
+}
+
+/**
+ * Away sectors are always fully boxed in with glass sides when domestic away
+ * allocations apply, except for neutral World Cup fixtures and bigger super clubs.
+ */
+export function hasGlassBoxedAwaySection(params: {
+  country?: string | null;
+  tier?: number | null;
+  capacity?: number | null;
+  ovr?: number | null;
+  worldCupActive?: boolean;
+  awaySectionAllowed?: boolean;
+}): boolean {
+  if (params.worldCupActive) return false;
+  const allowed =
+    params.awaySectionAllowed !== undefined
+      ? params.awaySectionAllowed
+      : getStadiumFanAllocationPolicy(params.country).awaySectionAllowed;
+  if (!allowed) return false;
+  if (isBiggerSuperClubForOpenAway(params)) return false;
+  return true;
+}

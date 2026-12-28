@@ -22,6 +22,7 @@ import {
   computeAwaySectionGeometryScale,
   computeUltrasAllocationScaleMultiplier,
   getStadiumFanAllocationPolicy,
+  isNorthAmericaDispersedCrowdCountry,
   resolveAwayCurvaCulture,
   resolveClubCurvaScaleProfile,
 } from './clubCurvaScale';
@@ -38,6 +39,7 @@ export {
   computeAwayCurvaProfile,
   computeAwaySectionGeometryScale,
   computeUltrasAllocationScaleMultiplier,
+  isNorthAmericaDispersedCrowdCountry,
   resolveAwayCurvaCulture,
   resolveClubCurvaScaleProfile,
 };
@@ -97,18 +99,40 @@ export const enum CrowdSection {
   CornerAway = 5,
 }
 
-export type ArenaMediaLevel = 'local' | 'tier2' | 'tier1';
+export type ArenaMediaLevel = 'local' | 'tier3' | 'tier2' | 'tier1';
 
 /**
  * Resolves 3D broadcast & press media presence from the club's league tier.
- * Tier 2 unlocks national TV camera crews, press photographers, TV press box & OB satellite truck.
+ * Tier 3 unlocks elevated camera stand platforms, compact press box, pitchside rigs & photographers.
+ * Tier 2 upgrades to national TV press box, full camera stands, more crews & OB satellite truck.
  * Tier 1 adds overhead 4-cable Spidercam, dual goal-end camera cranes, studio desk & full OB compound.
  */
 export function resolveArenaMediaLevel(clubTier?: number): ArenaMediaLevel {
-  const t = Number(clubTier ?? 3);
+  const t = Number(clubTier ?? 4);
   if (t <= 1) return 'tier1';
   if (t === 2) return 'tier2';
+  if (t === 3) return 'tier3';
   return 'local';
+}
+
+export const OVAL_RADIAL_AISLE_COUNT = 16;
+
+/**
+ * Single-source-of-truth radial staircase angles for elliptical/oval stadium bowls.
+ * Seats leave a crisp wedge gap centered on each angle and 3D concrete stairs render directly inside it.
+ */
+export function getOvalRadialAisleAngles(dims: Pick<StadiumDimensions3D, 'isSmallOvalVenue' | 'hasHomeEndStand'>): number[] {
+  const smallArcStart = dims.hasHomeEndStand ? 0.78 * Math.PI : 1.22 * Math.PI;
+  const smallArcEnd = 1.78 * Math.PI;
+  const angles: number[] = [];
+  for (let i = 0; i < OVAL_RADIAL_AISLE_COUNT; i++) {
+    const theta = ((i + 0.5) / OVAL_RADIAL_AISLE_COUNT) * Math.PI * 2;
+    if (dims.isSmallOvalVenue) {
+      if (theta < smallArcStart + 0.06 || theta > smallArcEnd - 0.06) continue;
+    }
+    angles.push(theta);
+  }
+  return angles;
 }
 
 export interface StadiumDimensions3D {
@@ -281,6 +305,8 @@ export interface StadiumSeatLayoutBuffers {
   awayStandingExtra: StadiumAwayStandingExtraBuffers;
   /** Club pyramid tier used to build this layout (1 = top flight, 3+ = lower-league center-line seating distribution) */
   clubTier?: number;
+  /** True for USA/CAN bowls where fans disperse organically rather than midfield+curva first. */
+  isDispersedNorthAmerica?: boolean;
 }
 
 /**
@@ -896,6 +922,8 @@ export function buildStadiumSeatLayout(
   const effectiveClubTier = clubTier === undefined ? 1 : clubTier;
   const isLowerLeagueCrowd =
     !worldCupActive && (effectiveClubTier >= 3 || dims.isAmateurGround || dims.isSemiProGround);
+  const isDispersedNorthAmerica =
+    !worldCupActive && isNorthAmericaDispersedCrowdCountry(clubContext?.country);
   const ultrasTierProfile = computeUltrasSectionTierScale(
     effectiveClubTier,
     worldCupActive,
@@ -975,48 +1003,53 @@ export function buildStadiumSeatLayout(
     seed++;
 
     let naturalOrder: number;
-    if (section === CrowdSection.HomeCurva) {
-      // Home Curva stays passionate and cohesive in the core, while compact curves feather
-      // gently near their outer skirt (curvaRadialNorm > 0.72) instead of ending in a cliff-edge.
-      // In lower leagues, pack the compact hardcore pocket tightly behind the goal.
+    if (isDispersedNorthAmerica) {
+      // US & Canada: supporters disperse evenly across the entire stadium bowl
+      // rather than clustering tightly on midfield center lines and behind the goal first.
+      const dispersedBase = rowFrac * 0.22 + r1 * 0.56 + pocketWave * 0.18 + edgeDistFrac * 0.04;
+      naturalOrder = rScatter < 0.26 ? dispersedBase * 0.48 + r1 * 0.22 : dispersedBase;
+    } else if (section === CrowdSection.HomeCurva) {
+      // Home Curva (Ultras / hardcore fans behind the goal) fills FIRST & stays cohesive,
+      // while compact curves feather softly near their outer skirt (curvaRadialNorm > 0.68).
       const skirtPenalty =
         typeof curvaRadialNorm === 'number'
-          ? Math.max(0, curvaRadialNorm - 0.68) * 0.48
+          ? Math.max(0, curvaRadialNorm - 0.68) * 0.44
           : 0;
       const baseCurva = isLowerLeagueCrowd
-        ? rowFrac * 0.20 + edgeDistFrac * 0.14 + skirtPenalty + r1 * 0.36 + pocketWave * 0.10
-        : rowFrac * 0.26 + edgeDistFrac * 0.1 + skirtPenalty + r1 * 0.46 + pocketWave * 0.14;
-      const isUpperUltra = rScatter < (isLowerLeagueCrowd ? 0.24 : 0.18) && skirtPenalty < 0.08;
-      naturalOrder = isUpperUltra ? baseCurva * 0.42 + r1 * 0.16 : baseCurva;
+        ? rowFrac * 0.18 + edgeDistFrac * 0.14 + skirtPenalty + r1 * 0.28 + pocketWave * 0.08
+        : rowFrac * 0.20 + edgeDistFrac * 0.12 + skirtPenalty + r1 * 0.30 + pocketWave * 0.10;
+      const isUpperUltra = rScatter < (isLowerLeagueCrowd ? 0.24 : 0.20) && skirtPenalty < 0.08;
+      naturalOrder = isUpperUltra ? baseCurva * 0.40 + r1 * 0.14 : baseCurva;
     } else if (section === CrowdSection.AwayEnd) {
       // Away supporters stay grouped cohesively in the Away End (normalize rowFrac inside upper-tier-only allocations)
       const minRf = awaySectionFootprint.minRowFrac || 0;
       const spanRf = Math.max(0.05, (awaySectionFootprint.maxRowFrac || 1) - minRf);
       const localAwayRf = Math.max(0, Math.min(1, (rowFrac - minRf) / spanRf));
-      const baseAway = localAwayRf * 0.34 + edgeDistFrac * 0.12 + r1 * 0.42 + pocketWave * 0.12;
-      naturalOrder = rScatter < 0.16 ? baseAway * 0.5 + r1 * 0.16 : baseAway;
+      const baseAway = localAwayRf * 0.28 + edgeDistFrac * 0.14 + r1 * 0.34 + pocketWave * 0.10;
+      naturalOrder = rScatter < 0.18 ? baseAway * 0.46 + r1 * 0.15 : baseAway;
     } else if (
-      isLowerLeagueCrowd &&
-      (section === CrowdSection.NorthMain || section === CrowdSection.SouthMain)
+      section === CrowdSection.NorthMain || section === CrowdSection.SouthMain
     ) {
-      // Lower-league authentic seating: supporters pack tightly around the halfway / center line
-      // and spread smoothly outward toward the wings as attendance climbs.
+      // Worldwide (all tiers except US/CA): density always grows first on BOTH midfield center lines
+      // and scatters organically outward toward the wings as attendance climbs.
       const centerBias = Math.pow(Math.min(1, Math.max(0, edgeDistFrac)), 1.08);
-      const baseLowerSide =
-        rowFrac * 0.26 + centerBias * 0.54 + r1 * 0.20 + pocketWave * 0.08 - haloBoost;
-      const isMidRegular = rScatter < 0.08 && edgeDistFrac < 0.62;
-      naturalOrder = isMidRegular ? baseLowerSide * 0.55 + r1 * 0.12 : baseLowerSide;
+      const baseSide =
+        rowFrac * 0.20 + centerBias * 0.44 + r1 * 0.26 + pocketWave * 0.10 - haloBoost;
+      const isMidRegular = rScatter < 0.14 && edgeDistFrac < 0.60;
+      const isWingScatter = rScatter >= 0.86 && edgeDistFrac >= 0.60;
+      naturalOrder = isMidRegular
+        ? baseSide * 0.50 + r1 * 0.12
+        : isWingScatter
+        ? r1 * 0.24 + rowFrac * 0.10
+        : baseSide;
     } else {
-      // Organic arena-style dispersion (lower prime rows dense with subtle gaps -> mid/upper rows
-      // smoothly thinning into scattered pockets, pairs, and lone upper-tier fans against dark seats).
-      // Adjacent seats flanking a compact HomeCurva get a subtle haloBoost so supporters cluster
-      // naturally around the active curve rather than leaving an empty moat around it.
-      const baseBowl =
-        rowFrac * 0.42 + edgeDistFrac * 0.08 + r1 * 0.36 + pocketWave * 0.14 - haloBoost;
-      const isScatteredRegular = rScatter < 0.21;
+      // Corners fill after midfield center lines, Home Curva, and Away End
+      const baseCorner =
+        0.16 + rowFrac * 0.30 + edgeDistFrac * 0.16 + r1 * 0.28 + pocketWave * 0.10 - haloBoost;
+      const isScatteredRegular = rScatter < 0.18;
       naturalOrder = isScatteredRegular
-        ? baseBowl * 0.38 + r1 * 0.18
-        : baseBowl;
+        ? baseCorner * 0.46 + r1 * 0.16
+        : baseCorner;
     }
 
     naturalOrder = Math.min(0.992, Math.max(0.006, naturalOrder));
@@ -1231,13 +1264,16 @@ export function buildStadiumSeatLayout(
         Math.PI * (3 * (rx + rz) - Math.sqrt((3 * rx + rz) * (rx + 3 * rz)));
       const seatSteps = Math.max(96, Math.round(perim / (dims.isSmallOvalVenue ? 0.68 : 0.62)));
       const ovalSeatScaleX = computeSeatWidthScale(perim / seatSteps);
-      const aisleStride = Math.max(8, Math.round(seatSteps / 16));
+      const ovalAisleStepRad = (Math.PI * 2) / OVAL_RADIAL_AISLE_COUNT;
+      const ovalAisleHalfRad = Math.min(0.042, 0.56 / Math.max(12, Math.min(rx, rz)));
 
       for (let s = 0; s < seatSteps; s++) {
-        // Leave crisp radial stair aisles dividing the oval into clean architectural blocks
-        if (s % aisleStride === 0) continue;
         const theta = ((s + 0.5) / seatSteps) * Math.PI * 2;
         if (!isAngleInSmallOvalStand(theta)) continue;
+        // Leave crisp radial stair aisles locked to the exact 16 staircase angles across every row
+        const aislePhase = ((theta / ovalAisleStepRad) - 0.5 + OVAL_RADIAL_AISLE_COUNT) % 1;
+        const distFromAisle = Math.min(aislePhase, 1 - aislePhase) * ovalAisleStepRad;
+        if (distFromAisle < ovalAisleHalfRad) continue;
         const cosT = Math.cos(theta);
         const sinT = Math.sin(theta);
         const cx = cosT * rx;
@@ -1257,7 +1293,7 @@ export function buildStadiumSeatLayout(
           : dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
         const y = tierOffsetY(rf, maxH) + 0.02;
         const rotY = Math.atan2(-cx, -cz);
-        const blockIdx = Math.floor(s / aisleStride);
+        const blockIdx = Math.floor(theta / ovalAisleStepRad);
 
         let sec = CrowdSection.NorthMain;
         let scarfProb = 0.30;
@@ -1402,7 +1438,7 @@ export function buildStadiumSeatLayout(
               : dims.standHeight + (dims.southHeight - dims.standHeight) * southBlend * 0.65;
             const y = tierOffsetY(rf, maxH) + 0.02;
             const rotY = Math.atan2(-cx, -cz);
-            const blockIdx = Math.floor(s / aisleStride);
+            const blockIdx = Math.floor(theta / ovalAisleStepRad);
             pushStandingExtra(
               cx,
               y,
@@ -1483,9 +1519,11 @@ export function buildStadiumSeatLayout(
       // Pack dense standing-terrace supporters inside the oval Away Sector (dynamically gated per opponent!)
       if (rf <= awaySectionFootprint.maxRowFrac + 1e-4) {
         for (let s = 0; s < seatSteps; s++) {
-          if (s % aisleStride === 0) continue;
           const theta = ((s + 1.0) / seatSteps) * Math.PI * 2;
           if (!isAngleInSmallOvalStand(theta)) continue;
+          const awayAislePhase = ((theta / ovalAisleStepRad) - 0.5 + OVAL_RADIAL_AISLE_COUNT) % 1;
+          const awayDistFromAisle = Math.min(awayAislePhase, 1 - awayAislePhase) * ovalAisleStepRad;
+          if (awayDistFromAisle < ovalAisleHalfRad) continue;
           const cosT = Math.cos(theta);
           const sinT = Math.sin(theta);
           if (!(sinT < awayGeom.ovalSinLimit && cosT > ovalAwayCosMin && cosT < ovalAwayCosMax)) continue;
@@ -1497,7 +1535,7 @@ export function buildStadiumSeatLayout(
           const cz = Math.sin(tJ) * (rz + jRad);
           const y = tierOffsetY(rf, dims.standHeight) + 0.02;
           const rotY = Math.atan2(-cx, -cz);
-          pushAwayStandingExtra(cx, y, cz, rotY, rf, localLat, 0.54, Math.floor(s / aisleStride), false);
+          pushAwayStandingExtra(cx, y, cz, rotY, rf, localLat, 0.54, Math.floor(theta / ovalAisleStepRad), false);
         }
       }
       if (r < ovalRows - 1) {
@@ -2040,6 +2078,29 @@ export function buildStadiumSeatLayout(
   const skinIndex = new Uint8Array(count);
   const seatToScarf = new Int32Array(count);
 
+  // Rank-normalize fillThreshold within each stand section to [0.015, 0.985] so fill order
+  // (midfield center lines + HomeCurva + AwayEnd first outside US/CAN; dispersed in US/CAN)
+  // is strictly preserved while attendance scales smoothly all the way from 0% to 100% sellouts.
+  const sectionBuckets = new Map<number, number[]>();
+  for (let i = 0; i < count; i++) {
+    const secKey = seats[i].section;
+    let bucket = sectionBuckets.get(secKey);
+    if (!bucket) {
+      bucket = [];
+      sectionBuckets.set(secKey, bucket);
+    }
+    bucket.push(i);
+  }
+  for (const bucket of sectionBuckets.values()) {
+    const len = bucket.length;
+    if (len <= 1) continue;
+    bucket.sort((a, b) => seats[a].fillThreshold - seats[b].fillThreshold);
+    const denom = len - 1;
+    for (let r = 0; r < len; r++) {
+      seats[bucket[r]].fillThreshold = 0.015 + (r / denom) * 0.97;
+    }
+  }
+
   const scarfList: number[] = [];
 
   for (let i = 0; i < count; i++) {
@@ -2215,6 +2276,7 @@ export function buildStadiumSeatLayout(
       seatToScarf: awSeatToScarf,
     },
     clubTier: effectiveClubTier,
+    isDispersedNorthAmerica,
   };
 }
 
@@ -2434,30 +2496,32 @@ export function isSeatOccupied(
   const policySideBoost =
     stadiumPolicy === 'family' ? 0.08 : stadiumPolicy === 'commercial' ? 0.06 : 0;
   const isLowerLeague = !isWorldCup && !isNeutralFinal && (layout.clubTier ?? 1) >= 3;
-  const northMidFill = isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.oppositeMidfieldFill, totalRatio * 1.12 + 0.14) + (stadiumPolicy === 'commercial' ? 0.06 : 0))
-    : Math.min(1, Math.max(seatProfile.oppositeMidfieldFill, totalRatio * 0.84) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
-  const southMidFill = isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.mainMidfieldFill, totalRatio * 1.14 + 0.16) + (stadiumPolicy === 'commercial' ? 0.06 : 0))
-    : Math.min(1, Math.max(seatProfile.mainMidfieldFill, totalRatio * 0.86) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
-  const northWingFill = isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.oppositeWingFill * 0.60, totalRatio * 0.44) + policySideBoost * 0.5)
-    : Math.min(
-        1,
-        Math.max(seatProfile.oppositeWingFill, totalRatio * 0.70 + 0.07) + policySideBoost
-      );
-  const southWingFill = isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.mainWingFill * 0.62, totalRatio * 0.46) + policySideBoost * 0.5)
-    : Math.min(
-        1,
-        Math.max(seatProfile.mainWingFill, totalRatio * 0.72 + 0.07) + policySideBoost
-      );
-  const cornerSpreadFill = isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.cornerFill * 0.55, totalRatio * 0.36) + (stadiumPolicy === 'family' ? 0.04 : 0))
-    : Math.min(
-        1,
-        Math.max(seatProfile.cornerFill, totalRatio * 0.56 + 0.05) + (stadiumPolicy === 'family' ? 0.05 : 0)
-      );
+  const isNorthAmericaDispersed = !isWorldCup && !isNeutralFinal && Boolean(layout.isDispersedNorthAmerica);
+  const northMidFill = isNorthAmericaDispersed
+    ? Math.min(1, Math.max(0, totalRatio * 1.02) + policySideBoost * 0.4)
+    : isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.oppositeMidfieldFill + 0.05, totalRatio * 1.08 + 0.08) + (stadiumPolicy === 'commercial' ? 0.04 : 0))
+    : Math.min(1, seatProfile.oppositeMidfieldFill + (stadiumPolicy === 'commercial' ? 0.04 : 0.02));
+  const southMidFill = isNorthAmericaDispersed
+    ? Math.min(1, Math.max(0, totalRatio * 1.02) + policySideBoost * 0.4)
+    : isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.mainMidfieldFill + 0.06, totalRatio * 1.10 + 0.09) + (stadiumPolicy === 'commercial' ? 0.04 : 0))
+    : Math.min(1, seatProfile.mainMidfieldFill + (stadiumPolicy === 'commercial' ? 0.04 : 0.03));
+  const northWingFill = isNorthAmericaDispersed
+    ? Math.min(1, Math.max(0, totalRatio * 0.96) + policySideBoost * 0.4)
+    : isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.oppositeWingFill * 0.72, totalRatio * 0.56) + policySideBoost * 0.5)
+    : Math.min(1, Math.max(seatProfile.oppositeWingFill, totalRatio * 0.62) + policySideBoost * 0.6);
+  const southWingFill = isNorthAmericaDispersed
+    ? Math.min(1, Math.max(0, totalRatio * 0.96) + policySideBoost * 0.4)
+    : isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.mainWingFill * 0.74, totalRatio * 0.58) + policySideBoost * 0.5)
+    : Math.min(1, Math.max(seatProfile.mainWingFill, totalRatio * 0.64) + policySideBoost * 0.6);
+  const cornerSpreadFill = isNorthAmericaDispersed
+    ? Math.min(1, Math.max(0, totalRatio * 0.90) + (stadiumPolicy === 'family' ? 0.04 : 0))
+    : isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.cornerFill * 0.68, totalRatio * 0.48) + (stadiumPolicy === 'family' ? 0.04 : 0))
+    : Math.min(1, Math.max(seatProfile.cornerFill, totalRatio * 0.54) + (stadiumPolicy === 'family' ? 0.04 : 0));
 
   let sectionFill = southMidFill;
   let awayEnvelopePenalty = 0;

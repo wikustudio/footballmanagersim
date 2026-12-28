@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  ICONIC_DERBIES,
   RIVAL_DRIFT_SEASONS_THRESHOLD,
   arrangeDivisionFixtureOrder,
   computeDerbyAttendanceBoost,
@@ -361,3 +362,26 @@ test('halftime tactical calls pause ONLY on Cup Finals, Continental Finals, and 
     `lock_down (${lockGoalsConceded}) should concede fewer than push_higher (${pushGoalsConceded})`
   );
 });
+
+test('all 36 playable countries carry at least 4 authentic derbies and key fixtures resolve accurately', () => {
+  const countsByCountry = new Map<string, number>();
+  for (const d of ICONIC_DERBIES) {
+    countsByCountry.set(d.country, (countsByCountry.get(d.country) || 0) + 1);
+  }
+  assert.equal(countsByCountry.size, 36, `Expected derbies across all 36 countries, got ${countsByCountry.size}`);
+  for (const [cc, count] of countsByCountry.entries()) {
+    assert.ok(count >= 4, `${cc} should have >= 4 derbies, got ${count}`);
+  }
+  assert.ok(ICONIC_DERBIES.length >= 210, `Expected >= 210 total derbies, got ${ICONIC_DERBIES.length}`);
+
+  // Key fixed & added derbies
+  assert.equal(matchIconicDerbyBetweenClubs('Real Madrid', 'Atlético de Madrid', 'ESP')?.derbyName, 'El Derbi Madrileño');
+  assert.equal(matchIconicDerbyBetweenClubs('Celta de Vigo', 'Deportivo de La Coruña', 'ESP')?.derbyName, 'Derbi Gallego');
+  assert.equal(matchIconicDerbyBetweenClubs('Sporting de Gijón', 'Real Oviedo', 'ESP')?.derbyName, 'Derbi Asturiano');
+  assert.equal(matchIconicDerbyBetweenClubs('Valencia CF', 'Levante UD', 'ESP')?.derbyName, 'Derbi del Turia');
+  assert.equal(matchIconicDerbyBetweenClubs("Newell's Old Boys", 'Rosario Central', 'ARG')?.derbyName, 'Clásico Rosarino');
+  assert.equal(matchIconicDerbyBetweenClubs('LDU Quito', 'SD Aucas', 'ECU')?.derbyName, 'Superclásico de Quito');
+  assert.equal(matchIconicDerbyBetweenClubs('Persebaya Surabaya', 'Arema FC', 'IDN')?.derbyName, 'Derbi Jawa Timur');
+  assert.equal(matchIconicDerbyBetweenClubs('Sydney FC', 'Melbourne Victory', 'AUS')?.derbyName, 'Big Blue');
+});
+

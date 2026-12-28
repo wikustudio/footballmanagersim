@@ -34,6 +34,7 @@ import { ClubLiveMatchArena } from './ClubLiveMatchArena';
 import { ClubLiveEvent, buildClubShootoutSequence } from '../engine/clubLiveArenaHelpers';
 import { resolveCompetitionBroadcastBrand } from '../engine/competitionBroadcastBrand';
 import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
+import { getCupOpponentOvrCeiling } from '../engine/globalLeaguePower';
 import { WorldCupShootoutKick } from '../types';
 
 interface CupRunModalProps {
@@ -815,11 +816,12 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         const c = seededPool[Math.floor(Math.random() * seededPool.length)];
         pickedClub = c;
         selectedName = c.name;
-        let computedOppOvr = Math.min(99, Math.max(40, (c.baseOvr ?? 80) + (r === 'final' ? 2 : (r === 'quarter' ? -2 : 0))));
+        const oppCeiling = getCupOpponentOvrCeiling(c.country, c.tier, r === 'final');
+        let computedOppOvr = Math.min(oppCeiling, Math.max(40, (c.baseOvr ?? 80) + (r === 'final' ? 2 : (r === 'quarter' ? -2 : 0))));
         // Late-Game Heavyweight Final Parity: If the user is a 92+ OVR Dynasty in the Champions Cup or CWC Final,
-        // ensure the opposing continental finalist is a true 90-96 OVR titan (while keeping the user favored).
+        // boost opposing titans up to their league's realistic ceiling (never turning smaller/APAC clubs into 96–99 monsters).
         if ((cupRun.id === 'cl' || cupRun.id === 'cwc') && r === 'final' && playerOvr >= 92) {
-          computedOppOvr = Math.max(computedOppOvr, Math.min(96, playerOvr - rand(2, 4)));
+          computedOppOvr = Math.max(computedOppOvr, Math.min(oppCeiling, playerOvr - rand(2, 4)));
         }
         selectedOvr = computedOppOvr;
       } else {
@@ -828,7 +830,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         if (c) {
           pickedClub = c;
           selectedName = c.name;
-          selectedOvr = Math.min(99, Math.max(40, (c.baseOvr ?? 80) + (r === 'final' ? 2 : 0)));
+          selectedOvr = Math.min(getCupOpponentOvrCeiling(c.country, c.tier, r === 'final'), Math.max(40, (c.baseOvr ?? 80) + (r === 'final' ? 2 : 0)));
         } else {
           const fallbackClub: Club = CLUBS.find(cl => (cl.country || 'GER') !== country) || {
             id: 9998,
@@ -849,7 +851,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
       pickedClub = {
         id: 9998,
         name: 'Intercontinental Champion',
-        baseOvr: Math.min(99, Math.max(78, playerOvr + rand(-2, 4))),
+        baseOvr: Math.min(getCupOpponentOvrCeiling('BRA', 1, r === 'final'), Math.max(78, playerOvr + rand(-2, 4))),
         color: '#1e40af',
         tier: 1,
         stadium: 65000,

@@ -63,6 +63,11 @@ import {
 } from './regionalStadiums';
 import { resolveClubBannerTheme } from './fanSectionDesign';
 import {
+  computePerimeterBannerLayout,
+  type PerimeterBannerPattern,
+  type PerimeterBannerSlot,
+} from './stadiumBannerCulture';
+import {
   getLogoTextColor,
   paintClubCrestOnCanvasSlots,
   type CrestClubLike,
@@ -116,6 +121,7 @@ import {
   resolveArenaMediaLevel,
   resolveClubCurvaScaleProfile,
   resolveUltraChantPhase,
+  getOvalRadialAisleAngles,
   writeYXZInstanceMatrix,
 } from './stadiumWebGLCrowd';
 import type {
@@ -135,6 +141,8 @@ import {
   resolveSeatPatternToneIndex,
 } from './stadiumSeatPatternEngine';
 import {
+  hasGlassBoxedAwaySection,
+  isBiggerSuperClubForOpenAway,
   resolveAwaySectionAllocationPct,
   resolveUltrasSectionAllocationPct,
 } from './clubCurvaScale';
@@ -4069,33 +4077,36 @@ export function buildStadiumWebGLScene(
     const ledEndX = dims.isOvalTrackBowl ? dims.pitchHalfX + 0.92 : dims.standInnerX - 0.18;
 
     // Split North LED board left & right of midfield so Player Entrance Tunnel opens cleanly onto the pitch
+    // On rectangular bowls, match the 0.44-0.46m parapet rail height so banners drape cleanly right at the rail lip.
+    const ledH = dims.isOvalTrackBowl ? 0.58 : 0.44;
+    const ledY = dims.isOvalTrackBowl ? 0.32 : 0.22;
     const halfNorthLedSpan = Math.max(4, dims.pitchHalfX - 1.7);
     const northLedLeft = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(halfNorthLedSpan, 0.58)),
+      trackGeo(new THREE.PlaneGeometry(halfNorthLedSpan, ledH)),
       ledMat
     );
-    northLedLeft.position.set(-(1.95 + halfNorthLedSpan * 0.5), 0.32, ledNorthZ);
+    northLedLeft.position.set(-(1.95 + halfNorthLedSpan * 0.5), ledY, ledNorthZ);
     const northLedRight = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(halfNorthLedSpan, 0.58)),
+      trackGeo(new THREE.PlaneGeometry(halfNorthLedSpan, ledH)),
       ledMat
     );
-    northLedRight.position.set(1.95 + halfNorthLedSpan * 0.5, 0.32, ledNorthZ);
+    northLedRight.position.set(1.95 + halfNorthLedSpan * 0.5, ledY, ledNorthZ);
     scene.add(northLedLeft, northLedRight);
 
     const homeLed = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(dims.pitchHalfZ * 2 + 0.6, 0.58)),
+      trackGeo(new THREE.PlaneGeometry(dims.pitchHalfZ * 2 + 0.6, ledH)),
       ledMat
     );
     homeLed.rotation.y = Math.PI / 2;
-    homeLed.position.set(-ledEndX, 0.32, 0);
+    homeLed.position.set(-ledEndX, ledY, 0);
     scene.add(homeLed);
 
     const awayLed = new THREE.Mesh(
-      trackGeo(new THREE.PlaneGeometry(dims.pitchHalfZ * 2 + 0.6, 0.58)),
+      trackGeo(new THREE.PlaneGeometry(dims.pitchHalfZ * 2 + 0.6, ledH)),
       ledMat
     );
     awayLed.rotation.y = -Math.PI / 2;
-    awayLed.position.set(ledEndX, 0.32, 0);
+    awayLed.position.set(ledEndX, ledY, 0);
     scene.add(awayLed);
   }
 
@@ -4220,6 +4231,58 @@ export function buildStadiumWebGLScene(
     geo.setAttribute('normal', new THREE.BufferAttribute(data.normals, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(data.uvs, 2));
     geo.setIndex(data.indices);
+    return trackGeo(geo);
+  };
+
+  // Curved banner ribbon whose bottom/top follow a variable elliptical height function (upper-tier & top-railing banners)
+  const buildOvalSlopedArcBannerGeo = (
+    rx: number,
+    rz: number,
+    thetaStart: number,
+    thetaEnd: number,
+    evalYBottom: (sinT: number) => number,
+    evalYTop: (sinT: number) => number,
+    segments = 10
+  ): THREE.BufferGeometry => {
+    const positions = new Float32Array((segments + 1) * 2 * 3);
+    const uvs = new Float32Array((segments + 1) * 2 * 2);
+    const indices: number[] = [];
+    for (let i = 0; i <= segments; i++) {
+      const u = i / segments;
+      const theta = thetaStart + u * (thetaEnd - thetaStart);
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      const x = cosT * rx;
+      const z = sinT * rz;
+      const yb = evalYBottom(sinT);
+      const yt = evalYTop(sinT);
+      const bIdx = i * 2;
+      positions[bIdx * 3] = x;
+      positions[bIdx * 3 + 1] = yb;
+      positions[bIdx * 3 + 2] = z;
+      uvs[bIdx * 2] = u;
+      uvs[bIdx * 2 + 1] = 0;
+
+      const tIdx = bIdx + 1;
+      positions[tIdx * 3] = x;
+      positions[tIdx * 3 + 1] = yt;
+      positions[tIdx * 3 + 2] = z;
+      uvs[tIdx * 2] = u;
+      uvs[tIdx * 2 + 1] = 1;
+
+      if (i < segments) {
+        const a = bIdx;
+        const b = bIdx + 2;
+        const c = bIdx + 1;
+        const d = bIdx + 3;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
     return trackGeo(geo);
   };
 
@@ -4626,6 +4689,34 @@ export function buildStadiumWebGLScene(
       capoDrumMeshes.push(drum);
       scene.add(drum);
     }
+
+    // Crisp radial concrete stairs + safety nosing strips inside the small oval's seat aisles
+    const smallOvalAisleAngles = getOvalRadialAisleAngles(dims);
+    const smallStairMat = makeToon('#94A3B8');
+    const smallNosingMat = makeToon('#FDE047');
+    const smallStairSteps = dims.isAmateurGround ? 5 : 8;
+    const smallTreadGeo = trackGeo(new THREE.BoxGeometry(0.66, 0.08, 0.56));
+    const smallNoseGeo = trackGeo(new THREE.BoxGeometry(0.68, 0.04, 0.1));
+    for (const theta of smallOvalAisleAngles) {
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      for (let st = 0; st < smallStairSteps; st++) {
+        const rf = 0.04 + (st / Math.max(1, smallStairSteps - 1)) * 0.92;
+        const d = deckProfileDepth(rf);
+        const sx = cosT * (dims.ovalInnerRx + d);
+        const sz = sinT * (dims.ovalInnerRz + d);
+        // Keep central North tunnel mouth unobstructed on bottom rows
+        if (sinT < -0.5 && rf < 0.24 && Math.abs(sx) < 2.2) continue;
+        const sy = deckProfileY(rf, dims.standHeight) + 0.06;
+        const tread = new THREE.Mesh(smallTreadGeo, smallStairMat);
+        tread.position.set(sx, sy, sz);
+        tread.rotation.y = Math.atan2(-sx, -sz);
+        const nose = new THREE.Mesh(smallNoseGeo, smallNosingMat);
+        nose.position.set(cosT * (dims.ovalInnerRx + d - 0.24), sy + 0.03, sinT * (dims.ovalInnerRz + d - 0.24));
+        nose.rotation.y = tread.rotation.y;
+        scene.add(tread, nose);
+      }
+    }
   } else if (dims.isOvalTrackBowl) {
     // =========================================================================
     // TRUE CONTINUOUS 360-DEGREE ELLIPTICAL OVAL STADIUM BOWL (OLYMPIC TRACK)
@@ -4719,6 +4810,41 @@ export function buildStadiumWebGLScene(
           true
         );
         scene.add(midBand);
+      }
+    }
+
+    // 3B. Crisp 360° Radial Concrete Staircases + Safety Nosing Strips aligned with seat aisles!
+    const fullOvalAisleAngles = getOvalRadialAisleAngles(dims);
+    const ovalStairMat = makeToon('#94A3B8');
+    const ovalNosingMat = makeToon('#FDE047');
+    const ovalStairSteps = Math.max(8, Math.min(18, Math.round(dims.standDepth * 1.45)));
+    const ovalTreadGeo = trackGeo(new THREE.BoxGeometry(0.72, 0.09, 0.56));
+    const ovalNoseGeo = trackGeo(new THREE.BoxGeometry(0.74, 0.045, 0.11));
+    for (const theta of fullOvalAisleAngles) {
+      const cosT = Math.cos(theta);
+      const sinT = Math.sin(theta);
+      const maxH = evalOvalMaxH(sinT);
+      const rotY = Math.atan2(-cosT * dims.ovalInnerRx, -sinT * dims.ovalInnerRz);
+      for (let st = 0; st < ovalStairSteps; st++) {
+        const rf = 0.03 + (st / Math.max(1, ovalStairSteps - 1)) * 0.94;
+        if (dims.hasUpperRing && Math.abs(rf - 0.48) < 0.03) continue;
+        if (dims.hasThirdTier && Math.abs(rf - 0.74) < 0.03) continue;
+        const d = deckProfileDepth(rf);
+        const sx = cosT * (dims.ovalInnerRx + d);
+        const sz = sinT * (dims.ovalInnerRz + d);
+        if (sinT < -0.5 && rf < 0.22 && Math.abs(sx) < 2.2) continue;
+        const sy = deckProfileY(rf, maxH) + 0.065;
+        const tread = new THREE.Mesh(ovalTreadGeo, ovalStairMat);
+        tread.position.set(sx, sy, sz);
+        tread.rotation.y = rotY;
+        const nose = new THREE.Mesh(ovalNoseGeo, ovalNosingMat);
+        nose.position.set(
+          cosT * (dims.ovalInnerRx + d - 0.24),
+          sy + 0.035,
+          sinT * (dims.ovalInnerRz + d - 0.24)
+        );
+        nose.rotation.y = rotY;
+        scene.add(tread, nose);
       }
     }
 
@@ -5034,8 +5160,8 @@ export function buildStadiumWebGLScene(
       curvaBannerMat
     );
     curvaBanner.rotation.y = Math.PI / 2;
-    const bannerBaseY = dims.isAmateurGround ? 0.24 : 0.64;
-    curvaBanner.position.set(-(dims.standInnerX - 0.06), bannerBaseY + rectBannerH * 0.5, 0);
+    const bannerBaseY = dims.isAmateurGround ? 0.04 : 0.42;
+    curvaBanner.position.set(-(dims.standInnerX - 0.09), bannerBaseY + rectBannerH * 0.5, 0);
     scene.add(curvaBanner);
     footballPitchProps.push(curvaBanner);
 
@@ -6532,19 +6658,19 @@ export function buildStadiumWebGLScene(
         )
       );
     } else {
-      const familyBannerGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 1.18));
+      const familyBannerGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 0.56));
       for (const sx of [-1, 1]) {
         const fb = new THREE.Mesh(familyBannerGeo, familyBannerMat);
-        fb.position.set(sx * northWingCenterX, 1.28, -(northEdgeZ - 0.24));
+        fb.position.set(sx * northWingCenterX, dims.isAmateurGround ? 0.30 : 0.68, -(northEdgeZ - 0.12));
         policyGroups.family.add(fb);
       }
 
       const familyEndBanner = new THREE.Mesh(
-        trackGeo(new THREE.PlaneGeometry(endSpan * 0.78, 1.2)),
+        trackGeo(new THREE.PlaneGeometry(endSpan * 0.78, 0.56)),
         familyEndMat
       );
       familyEndBanner.rotation.y = Math.PI / 2;
-      familyEndBanner.position.set(-(homeEdgeX - 0.26), 1.02, 0);
+      familyEndBanner.position.set(-(homeEdgeX - 0.12), dims.isAmateurGround ? 0.30 : 0.68, 0);
       policyGroups.family.add(familyEndBanner);
     }
 
@@ -6592,20 +6718,20 @@ export function buildStadiumWebGLScene(
         );
       }
     } else {
-      const commNorthGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 1.18));
+      const commNorthGeo = trackGeo(new THREE.PlaneGeometry(northWingSpan, 0.56));
       for (const sx of [-1, 1]) {
         const cb = new THREE.Mesh(commNorthGeo, commBannerMat);
-        cb.position.set(sx * northWingCenterX, 1.28, -(northEdgeZ - 0.24));
+        cb.position.set(sx * northWingCenterX, dims.isAmateurGround ? 0.30 : 0.68, -(northEdgeZ - 0.12));
         policyGroups.commercial.add(cb);
       }
 
       if (dims.hasBottomStand && !isBombonera) {
         const commBannerS = new THREE.Mesh(
-          trackGeo(new THREE.PlaneGeometry(sideSpan * 0.82, 1.2)),
+          trackGeo(new THREE.PlaneGeometry(sideSpan * 0.82, 0.54)),
           commBannerMat
         );
         commBannerS.rotation.y = Math.PI;
-        commBannerS.position.set(0, 1.24, northEdgeZ - 0.24);
+        commBannerS.position.set(0, 0.28, northEdgeZ - 0.12);
         policyGroups.commercial.add(commBannerS);
       }
     }
@@ -7212,6 +7338,20 @@ export function buildStadiumWebGLScene(
     !config.worldCupMode?.active &&
     (dims.hasAwayEndStand || dims.hasTopStand);
 
+  const isBiggerSuperClubAwayOpen = isBiggerSuperClubForOpenAway({
+    tier: config.club.tier,
+    capacity: config.capacity ?? config.club.stadium,
+    ovr: (config.club as { ovr?: number }).ovr,
+  });
+  const useGlassBoxAway = hasGlassBoxedAwaySection({
+    country: config.club.country,
+    tier: config.club.tier,
+    capacity: config.capacity ?? config.club.stadium,
+    ovr: (config.club as { ovr?: number }).ovr,
+    worldCupActive: Boolean(config.worldCupMode?.active),
+    awaySectionAllowed: fanAllocPolicy.awaySectionAllowed,
+  });
+
   const awayFp = layout.awaySectionFootprint;
   if (fanAllocPolicy.awaySectionAllowed && !config.worldCupMode?.active && awayFp.enabled) {
     const awaySegGroup = new THREE.Group();
@@ -7241,67 +7381,76 @@ export function buildStadiumWebGLScene(
     const segSteps = Math.max(3, Math.min(8, Math.round(dims.standDepth * 0.65 * awayMaxRf)));
     if (dims.isOvalTrackBowl) {
       const dividerTheta = awayFp.dividerTheta;
-      const cosD = Math.cos(dividerTheta);
-      const sinD = Math.sin(dividerTheta);
-      const ovalSegPostGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
-
-      // Sloped concrete divider kerb + steel top handrail following true deckProfileY/Depth
-      for (let k = 0; k < awayDeckStops.length - 1; k++) {
-        const rfA = awayDeckStops[k];
-        const rfB = awayDeckStops[k + 1];
-        const dA = rfA === 0 ? 0.12 : deckProfileDepth(rfA);
-        const dB = deckProfileDepth(rfB) + (k + 1 === awayDeckStops.length - 1 ? 0.14 : 0);
-        const pA = new THREE.Vector3(
-          cosD * (dims.ovalInnerRx + dA),
-          deckProfileY(rfA, dims.standHeight) + 0.84,
-          sinD * (dims.ovalInnerRz + dA)
-        );
-        const pB = new THREE.Vector3(
-          cosD * (dims.ovalInnerRx + dB),
-          deckProfileY(rfB, dims.standHeight) + 0.84,
-          sinD * (dims.ovalInnerRz + dB)
-        );
-        awaySegGroup.add(createStrutBetween(pA, pB, 0.08, segTopRailMat));
-        const kA = pA.clone();
-        kA.y -= 0.60;
-        const kB = pB.clone();
-        kB.y -= 0.60;
-        awaySegGroup.add(createStrutBetween(kA, kB, 0.12, segKerbMat));
-      }
-
-      for (let i = 0; i < segSteps; i++) {
-        const rf0 = (i / segSteps) * awayMaxRf;
-        const rf1 = ((i + 1) / segSteps) * awayMaxRf;
-        const rfMid = (rf0 + rf1) * 0.5;
-        const d0 = deckProfileDepth(rf0);
-        const d1 = deckProfileDepth(rf1);
-        const dMid = deckProfileDepth(rfMid);
-        const yMid = deckProfileY(rfMid, dims.standHeight) + 0.46;
-        const segLen = Math.max(0.35, d1 - d0);
-        const px = cosD * (dims.ovalInnerRx + dMid);
-        const pz = sinD * (dims.ovalInnerRz + dMid);
-        const panel = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.065, 0.72, segLen * 0.98)),
-          segGlassMat
-        );
-        panel.position.set(px, yMid, pz);
-        panel.rotation.y = Math.atan2(cosD, sinD);
-        const post = new THREE.Mesh(ovalSegPostGeo, segPostMat);
-        post.position.set(
-          cosD * (dims.ovalInnerRx + d0),
-          deckProfileY(rf0, dims.standHeight) + 0.42,
-          sinD * (dims.ovalInnerRz + d0)
-        );
-        awaySegGroup.add(panel, post);
-      }
-
       const awayArcStart = awayFp.awayArcStart;
       const awayArcEnd = awayFp.awayArcEnd;
+
+      // Helper to build a sloped glass side wall along any radial oval angle
+      const addOvalRadialGlassWall = (wallTheta: number) => {
+        const cosW = Math.cos(wallTheta);
+        const sinW = Math.sin(wallTheta);
+        const ovalSegPostGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
+        for (let k = 0; k < awayDeckStops.length - 1; k++) {
+          const rfA = awayDeckStops[k];
+          const rfB = awayDeckStops[k + 1];
+          const dA = rfA === 0 ? 0.12 : deckProfileDepth(rfA);
+          const dB = deckProfileDepth(rfB) + (k + 1 === awayDeckStops.length - 1 ? 0.14 : 0);
+          const pA = new THREE.Vector3(
+            cosW * (dims.ovalInnerRx + dA),
+            deckProfileY(rfA, dims.standHeight) + 0.84,
+            sinW * (dims.ovalInnerRz + dA)
+          );
+          const pB = new THREE.Vector3(
+            cosW * (dims.ovalInnerRx + dB),
+            deckProfileY(rfB, dims.standHeight) + 0.84,
+            sinW * (dims.ovalInnerRz + dB)
+          );
+          awaySegGroup.add(createStrutBetween(pA, pB, 0.08, segTopRailMat));
+          const kA = pA.clone();
+          kA.y -= 0.60;
+          const kB = pB.clone();
+          kB.y -= 0.60;
+          awaySegGroup.add(createStrutBetween(kA, kB, 0.12, segKerbMat));
+        }
+
+        for (let i = 0; i < segSteps; i++) {
+          const rf0 = (i / segSteps) * awayMaxRf;
+          const rf1 = ((i + 1) / segSteps) * awayMaxRf;
+          const rfMid = (rf0 + rf1) * 0.5;
+          const d0 = deckProfileDepth(rf0);
+          const d1 = deckProfileDepth(rf1);
+          const dMid = deckProfileDepth(rfMid);
+          const yMid = deckProfileY(rfMid, dims.standHeight) + 0.46;
+          const segLen = Math.max(0.35, d1 - d0);
+          const px = cosW * (dims.ovalInnerRx + dMid);
+          const pz = sinW * (dims.ovalInnerRz + dMid);
+          const panel = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.065, 0.72, segLen * 0.98)),
+            segGlassMat
+          );
+          panel.position.set(px, yMid, pz);
+          panel.rotation.y = Math.atan2(cosW, sinW);
+          const post = new THREE.Mesh(ovalSegPostGeo, segPostMat);
+          post.position.set(
+            cosW * (dims.ovalInnerRx + d0),
+            deckProfileY(rf0, dims.standHeight) + 0.42,
+            sinW * (dims.ovalInnerRz + d0)
+          );
+          awaySegGroup.add(panel, post);
+        }
+      };
+
+      if (useGlassBoxAway) {
+        // Side 1 (inner divider facing home fans) + Side 2 (outer boundary enclosing the away box)
+        addOvalRadialGlassWall(dividerTheta);
+        if (awayArcEnd > awayArcStart + 0.08) {
+          addOvalRadialGlassWall(awayArcEnd);
+        }
+      }
 
       if (awayArcEnd > awayArcStart + 0.04) {
         const arcSegs = Math.max(4, Math.min(12, Math.round((awayArcEnd - awayArcStart) * 14)));
 
-        // Front-row Away Sector perimeter rail & subtle sky-blue trim along pitchside coping
+        // Side 3: Front-row Away Sector perimeter rail & tinted glass front screen (when boxed)
         for (let s = 0; s < arcSegs; s++) {
           const t0 = awayArcStart + (s / arcSegs) * (awayArcEnd - awayArcStart);
           const t1 = awayArcStart + ((s + 1) / arcSegs) * (awayArcEnd - awayArcStart);
@@ -7311,17 +7460,27 @@ export function buildStadiumWebGLScene(
           const x1 = Math.cos(t1) * (dims.ovalInnerRx + dFront);
           const z1 = Math.sin(t1) * (dims.ovalInnerRz + dFront);
           const segLen = Math.hypot(x1 - x0, z1 - z0);
+          const yaw = Math.atan2(x1 - x0, z1 - z0);
           const trim = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(0.11, 0.11, segLen * 1.02)),
             segAccentTrimMat
           );
           trim.position.set((x0 + x1) * 0.5, deckProfileY(0.0, dims.standHeight) + 0.52, (z0 + z1) * 0.5);
-          trim.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+          trim.rotation.y = yaw;
           awaySegGroup.add(trim);
+          if (useGlassBoxAway) {
+            const frontGlass = new THREE.Mesh(
+              trackGeo(new THREE.BoxGeometry(0.06, 0.52, segLen * 1.02)),
+              segGlassMat
+            );
+            frontGlass.position.set((x0 + x1) * 0.5, deckProfileY(0.0, dims.standHeight) + 0.30, (z0 + z1) * 0.5);
+            frontGlass.rotation.y = yaw;
+            awaySegGroup.add(frontGlass);
+          }
         }
 
-        // Upper boundary rail when compact lower-tier away pocket sits below upper home seats
-        if (!awayFp.isFullHeight) {
+        // Side 4: Upper/rear glass boundary enclosing the top side of the away box
+        if (useGlassBoxAway || !awayFp.isFullHeight) {
           const dTop = deckProfileDepth(awayMaxRf) + 0.14;
           const yTop = deckProfileY(awayMaxRf, dims.standHeight);
           for (let s = 0; s < arcSegs; s++) {
@@ -7332,13 +7491,29 @@ export function buildStadiumWebGLScene(
             const x1 = Math.cos(t1) * (dims.ovalInnerRx + dTop);
             const z1 = Math.sin(t1) * (dims.ovalInnerRz + dTop);
             const segLen = Math.hypot(x1 - x0, z1 - z0);
+            const yaw = Math.atan2(x1 - x0, z1 - z0);
             const bar = new THREE.Mesh(
               trackGeo(new THREE.BoxGeometry(0.14, 0.22, segLen * 1.02)),
               segKerbMat
             );
             bar.position.set((x0 + x1) * 0.5, yTop + 0.16, (z0 + z1) * 0.5);
-            bar.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+            bar.rotation.y = yaw;
             awaySegGroup.add(bar);
+            if (useGlassBoxAway) {
+              const rearGlass = new THREE.Mesh(
+                trackGeo(new THREE.BoxGeometry(0.06, 0.68, segLen * 1.02)),
+                segGlassMat
+              );
+              rearGlass.position.set((x0 + x1) * 0.5, yTop + 0.52, (z0 + z1) * 0.5);
+              rearGlass.rotation.y = yaw;
+              const rearRail = new THREE.Mesh(
+                trackGeo(new THREE.BoxGeometry(0.09, 0.08, segLen * 1.02)),
+                segTopRailMat
+              );
+              rearRail.position.set((x0 + x1) * 0.5, yTop + 0.86, (z0 + z1) * 0.5);
+              rearRail.rotation.y = yaw;
+              awaySegGroup.add(rearGlass, rearRail);
+            }
           }
         }
 
@@ -7476,61 +7651,67 @@ export function buildStadiumWebGLScene(
       const yFront = deckProfileY(awayMinRf, eastH);
       const yBack = deckProfileY(1.0, eastH);
 
-      // 1. Sloped concrete divider kerb + steel top handrail + tinted glass panels along dividerZ
-      const eastKerbShape = new THREE.Shape();
-      eastKerbShape.moveTo(dFront, yFront - 0.02);
-      for (let k = 1; k < eastStops.length; k++) {
-        const rf = eastStops[k];
-        const dk = k === eastStops.length - 1 ? dBack : deckProfileDepth(rf);
-        eastKerbShape.lineTo(dk, deckProfileY(rf, eastH) - 0.02);
-      }
-      eastKerbShape.lineTo(dBack, yBack + 0.30);
-      for (let k = eastStops.length - 1; k >= 0; k--) {
-        const rf = eastStops[k];
-        eastKerbShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, eastH) + 0.30);
-      }
-      eastKerbShape.lineTo(dFront, yFront + 0.30);
-      eastKerbShape.closePath();
+      // 1. Sloped concrete divider kerbs + steel top handrails + tinted glass panels enclosing BOTH sides
+      const eastOuterZ = awayCenterZ - awaySpanZ * 0.5;
+      if (useGlassBoxAway) {
+        const eastKerbShape = new THREE.Shape();
+        eastKerbShape.moveTo(dFront, yFront - 0.02);
+        for (let k = 1; k < eastStops.length; k++) {
+          const rf = eastStops[k];
+          const dk = k === eastStops.length - 1 ? dBack : deckProfileDepth(rf);
+          eastKerbShape.lineTo(dk, deckProfileY(rf, eastH) - 0.02);
+        }
+        eastKerbShape.lineTo(dBack, yBack + 0.30);
+        for (let k = eastStops.length - 1; k >= 0; k--) {
+          const rf = eastStops[k];
+          eastKerbShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, eastH) + 0.30);
+        }
+        eastKerbShape.lineTo(dFront, yFront + 0.30);
+        eastKerbShape.closePath();
 
-      const eastKerbGeo = trackGeo(
-        new THREE.ExtrudeGeometry(eastKerbShape, { depth: 0.12, bevelEnabled: false })
-      );
-      eastKerbGeo.translate(0, 0, -0.06);
-      const eastKerbMesh = new THREE.Mesh(eastKerbGeo, segKerbMat);
-      eastKerbMesh.position.set(dims.standInnerX, 0, dividerZ);
-      awaySegGroup.add(eastKerbMesh);
-
-      for (let k = 0; k < eastStops.length - 1; k++) {
-        const rfA = eastStops[k];
-        const rfB = eastStops[k + 1];
-        const dA = k === 0 ? dFront + 0.04 : deckProfileDepth(rfA);
-        const dB = k + 1 === eastStops.length - 1 ? dBack - 0.04 : deckProfileDepth(rfB);
-        const pA = new THREE.Vector3(dims.standInnerX + dA, deckProfileY(rfA, eastH) + 0.88, dividerZ);
-        const pB = new THREE.Vector3(dims.standInnerX + dB, deckProfileY(rfB, eastH) + 0.88, dividerZ);
-        awaySegGroup.add(createStrutBetween(pA, pB, 0.085, segTopRailMat));
-      }
-
-      const eastSegSteps = Math.max(2, Math.min(7, Math.round(dims.standDepth * 0.65 * (1.0 - awayMinRf))));
-      const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
-      for (let i = 0; i < eastSegSteps; i++) {
-        const rf0 = awayMinRf + (i / eastSegSteps) * (1.0 - awayMinRf);
-        const rf1 = awayMinRf + ((i + 1) / eastSegSteps) * (1.0 - awayMinRf);
-        const rfMid = (rf0 + rf1) * 0.5;
-        const d0 = deckProfileDepth(rf0);
-        const d1 = deckProfileDepth(rf1);
-        const dMid = deckProfileDepth(rfMid);
-        const segLen = Math.max(0.32, d1 - d0);
-        const panel = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(segLen * 0.96, 0.68, 0.06)),
-          segGlassMat
+        const eastKerbGeo = trackGeo(
+          new THREE.ExtrudeGeometry(eastKerbShape, { depth: 0.12, bevelEnabled: false })
         );
-        panel.position.set(dims.standInnerX + dMid, deckProfileY(rfMid, eastH) + 0.54, dividerZ);
-        const post = new THREE.Mesh(postGeo, segPostMat);
-        post.position.set(dims.standInnerX + d0, deckProfileY(rf0, eastH) + 0.44, dividerZ);
-        awaySegGroup.add(panel, post);
+        eastKerbGeo.translate(0, 0, -0.06);
+        const eastSegSteps = Math.max(2, Math.min(7, Math.round(dims.standDepth * 0.65 * (1.0 - awayMinRf))));
+        const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
+
+        for (const zSide of [dividerZ, eastOuterZ]) {
+          const eastKerbMesh = new THREE.Mesh(eastKerbGeo, segKerbMat);
+          eastKerbMesh.position.set(dims.standInnerX, 0, zSide);
+          awaySegGroup.add(eastKerbMesh);
+
+          for (let k = 0; k < eastStops.length - 1; k++) {
+            const rfA = eastStops[k];
+            const rfB = eastStops[k + 1];
+            const dA = k === 0 ? dFront + 0.04 : deckProfileDepth(rfA);
+            const dB = k + 1 === eastStops.length - 1 ? dBack - 0.04 : deckProfileDepth(rfB);
+            const pA = new THREE.Vector3(dims.standInnerX + dA, deckProfileY(rfA, eastH) + 0.88, zSide);
+            const pB = new THREE.Vector3(dims.standInnerX + dB, deckProfileY(rfB, eastH) + 0.88, zSide);
+            awaySegGroup.add(createStrutBetween(pA, pB, 0.085, segTopRailMat));
+          }
+
+          for (let i = 0; i < eastSegSteps; i++) {
+            const rf0 = awayMinRf + (i / eastSegSteps) * (1.0 - awayMinRf);
+            const rf1 = awayMinRf + ((i + 1) / eastSegSteps) * (1.0 - awayMinRf);
+            const rfMid = (rf0 + rf1) * 0.5;
+            const d0 = deckProfileDepth(rf0);
+            const d1 = deckProfileDepth(rf1);
+            const dMid = deckProfileDepth(rfMid);
+            const segLen = Math.max(0.32, d1 - d0);
+            const panel = new THREE.Mesh(
+              trackGeo(new THREE.BoxGeometry(segLen * 0.96, 0.68, 0.06)),
+              segGlassMat
+            );
+            panel.position.set(dims.standInnerX + dMid, deckProfileY(rfMid, eastH) + 0.54, zSide);
+            const post = new THREE.Mesh(postGeo, segPostMat);
+            post.position.set(dims.standInnerX + d0, deckProfileY(rf0, eastH) + 0.44, zSide);
+            awaySegGroup.add(panel, post);
+          }
+        }
       }
 
-      // 2. Front parapet accent trim & upper-tier glass lip spanning exact `awaySpanZ`
+      // 2. Front parapet accent trim & front/rear tinted glass box sides spanning exact `awaySpanZ`
       if (awaySpanZ > 0.6) {
         const frontTrim = new THREE.Mesh(
           trackGeo(new THREE.BoxGeometry(0.12, 0.14, awaySpanZ)),
@@ -7546,6 +7727,25 @@ export function buildStadiumWebGLScene(
           );
           lowerRail.position.set(dims.standInnerX + dFront, yFront + 0.16, awayCenterZ);
           awaySegGroup.add(lowerRail);
+        }
+
+        if (useGlassBoxAway) {
+          const frontGlass = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.06, 0.56, awaySpanZ + 0.04)),
+            segGlassMat
+          );
+          frontGlass.position.set(dims.standInnerX + dFront + 0.02, yFront + 0.34, awayCenterZ);
+          const rearGlass = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.06, 0.68, awaySpanZ + 0.06)),
+            segGlassMat
+          );
+          rearGlass.position.set(dims.standInnerX + dBack, yBack + 0.54, awayCenterZ);
+          const rearTopRail = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(0.09, 0.08, awaySpanZ + 0.08)),
+            segTopRailMat
+          );
+          rearTopRail.position.set(dims.standInnerX + dBack, yBack + 0.88, awayCenterZ);
+          awaySegGroup.add(frontGlass, rearGlass, rearTopRail);
         }
       }
 
@@ -7628,66 +7828,71 @@ export function buildStadiumWebGLScene(
       const yFront = deckProfileY(0.0, dims.standHeight);
       const yBack = deckProfileY(awayFp.isFullHeight ? 1.0 : 0.46, dims.standHeight);
 
-      // 1. Continuous sloped concrete divider kerb + steel stanchions + tinted safety-glass screen
-      //    at exact snapped `dividerX` following `deckProfileDepth`/`deckProfileY` (zero clipping!)
-      const kerbShape = new THREE.Shape();
-      kerbShape.moveTo(dFront, yFront - 0.02);
-      for (let k = 1; k < awayDeckStops.length; k++) {
-        const rf = awayDeckStops[k];
-        const dk = k === awayDeckStops.length - 1 ? dBack : deckProfileDepth(rf);
-        kerbShape.lineTo(dk, deckProfileY(rf, dims.standHeight) - 0.02);
-      }
-      kerbShape.lineTo(dBack, yBack + 0.30);
-      for (let k = awayDeckStops.length - 1; k >= 0; k--) {
-        const rf = awayDeckStops[k];
-        kerbShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, dims.standHeight) + 0.30);
-      }
-      kerbShape.lineTo(dFront, yFront + 0.30);
-      kerbShape.closePath();
+      // 1. Continuous sloped concrete divider kerbs + steel stanchions + tinted safety-glass screens on BOTH sides
+      const northOuterX = awayCenterX + awaySpanX * 0.5;
+      if (useGlassBoxAway) {
+        const kerbShape = new THREE.Shape();
+        kerbShape.moveTo(dFront, yFront - 0.02);
+        for (let k = 1; k < awayDeckStops.length; k++) {
+          const rf = awayDeckStops[k];
+          const dk = k === awayDeckStops.length - 1 ? dBack : deckProfileDepth(rf);
+          kerbShape.lineTo(dk, deckProfileY(rf, dims.standHeight) - 0.02);
+        }
+        kerbShape.lineTo(dBack, yBack + 0.30);
+        for (let k = awayDeckStops.length - 1; k >= 0; k--) {
+          const rf = awayDeckStops[k];
+          kerbShape.lineTo(deckProfileDepth(rf), deckProfileY(rf, dims.standHeight) + 0.30);
+        }
+        kerbShape.lineTo(dFront, yFront + 0.30);
+        kerbShape.closePath();
 
-      const kerbGeo = trackGeo(
-        new THREE.ExtrudeGeometry(kerbShape, {
-          depth: 0.12,
-          bevelEnabled: false,
-        })
-      );
-      kerbGeo.translate(0, 0, -0.06);
-      const kerbMesh = new THREE.Mesh(kerbGeo, segKerbMat);
-      kerbMesh.position.set(dividerX, 0, -dims.standInnerZ);
-      kerbMesh.rotation.y = Math.PI / 2;
-      awaySegGroup.add(kerbMesh);
-
-      for (let k = 0; k < awayDeckStops.length - 1; k++) {
-        const rfA = awayDeckStops[k];
-        const rfB = awayDeckStops[k + 1];
-        const dA = k === 0 ? dFront + 0.04 : deckProfileDepth(rfA);
-        const dB = k + 1 === awayDeckStops.length - 1 ? dBack - 0.04 : deckProfileDepth(rfB);
-        const pA = new THREE.Vector3(dividerX, deckProfileY(rfA, dims.standHeight) + 0.88, -(dims.standInnerZ + dA));
-        const pB = new THREE.Vector3(dividerX, deckProfileY(rfB, dims.standHeight) + 0.88, -(dims.standInnerZ + dB));
-        awaySegGroup.add(createStrutBetween(pA, pB, 0.085, segTopRailMat));
-      }
-
-      const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
-      for (let i = 0; i < segSteps; i++) {
-        const rf0 = (i / segSteps) * awayMaxRf;
-        const rf1 = ((i + 1) / segSteps) * awayMaxRf;
-        const rfMid = (rf0 + rf1) * 0.5;
-        const d0 = deckProfileDepth(rf0);
-        const d1 = deckProfileDepth(rf1);
-        const dMid = deckProfileDepth(rfMid);
-        const yMid = deckProfileY(rfMid, dims.standHeight) + 0.54;
-        const segLen = Math.max(0.32, d1 - d0);
-        const panel = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.06, 0.68, segLen * 0.96)),
-          segGlassMat
+        const kerbGeo = trackGeo(
+          new THREE.ExtrudeGeometry(kerbShape, {
+            depth: 0.12,
+            bevelEnabled: false,
+          })
         );
-        panel.position.set(dividerX, yMid, -(dims.standInnerZ + dMid));
-        const post = new THREE.Mesh(postGeo, segPostMat);
-        post.position.set(dividerX, deckProfileY(rf0, dims.standHeight) + 0.44, -(dims.standInnerZ + d0));
-        awaySegGroup.add(panel, post);
+        kerbGeo.translate(0, 0, -0.06);
+        const postGeo = trackGeo(new THREE.BoxGeometry(0.09, 0.86, 0.09));
+
+        for (const xSide of [dividerX, northOuterX]) {
+          const kerbMesh = new THREE.Mesh(kerbGeo, segKerbMat);
+          kerbMesh.position.set(xSide, 0, -dims.standInnerZ);
+          kerbMesh.rotation.y = Math.PI / 2;
+          awaySegGroup.add(kerbMesh);
+
+          for (let k = 0; k < awayDeckStops.length - 1; k++) {
+            const rfA = awayDeckStops[k];
+            const rfB = awayDeckStops[k + 1];
+            const dA = k === 0 ? dFront + 0.04 : deckProfileDepth(rfA);
+            const dB = k + 1 === awayDeckStops.length - 1 ? dBack - 0.04 : deckProfileDepth(rfB);
+            const pA = new THREE.Vector3(xSide, deckProfileY(rfA, dims.standHeight) + 0.88, -(dims.standInnerZ + dA));
+            const pB = new THREE.Vector3(xSide, deckProfileY(rfB, dims.standHeight) + 0.88, -(dims.standInnerZ + dB));
+            awaySegGroup.add(createStrutBetween(pA, pB, 0.085, segTopRailMat));
+          }
+
+          for (let i = 0; i < segSteps; i++) {
+            const rf0 = (i / segSteps) * awayMaxRf;
+            const rf1 = ((i + 1) / segSteps) * awayMaxRf;
+            const rfMid = (rf0 + rf1) * 0.5;
+            const d0 = deckProfileDepth(rf0);
+            const d1 = deckProfileDepth(rf1);
+            const dMid = deckProfileDepth(rfMid);
+            const yMid = deckProfileY(rfMid, dims.standHeight) + 0.54;
+            const segLen = Math.max(0.32, d1 - d0);
+            const panel = new THREE.Mesh(
+              trackGeo(new THREE.BoxGeometry(0.06, 0.68, segLen * 0.96)),
+              segGlassMat
+            );
+            panel.position.set(xSide, yMid, -(dims.standInnerZ + dMid));
+            const post = new THREE.Mesh(postGeo, segPostMat);
+            post.position.set(xSide, deckProfileY(rf0, dims.standHeight) + 0.44, -(dims.standInnerZ + d0));
+            awaySegGroup.add(panel, post);
+          }
+        }
       }
 
-      // 2. Front-row Away Sector pitchside trim & coping rail spanning exact `awaySpanX`
+      // 2. Front-row Away Sector pitchside trim + front & rear glass box walls spanning exact `awaySpanX`
       if (awaySpanX > 0.6) {
         const frontTrim = new THREE.Mesh(
           trackGeo(new THREE.BoxGeometry(awaySpanX, 0.12, 0.12)),
@@ -7697,7 +7902,7 @@ export function buildStadiumWebGLScene(
         awaySegGroup.add(frontTrim);
 
         // Horizontal upper parapet coping bar separating compact 5%-7% lower away pocket from upper seated home tier
-        if (!awayFp.isFullHeight) {
+        if (!awayFp.isFullHeight || useGlassBoxAway) {
           const topBeam = new THREE.Mesh(
             trackGeo(new THREE.BoxGeometry(awaySpanX + 0.08, 0.24, 0.16)),
             segKerbMat
@@ -7709,6 +7914,25 @@ export function buildStadiumWebGLScene(
           );
           topRail.position.set(awayCenterX, yBack + 0.34, -(dims.standInnerZ + dBack));
           awaySegGroup.add(topBeam, topRail);
+        }
+
+        if (useGlassBoxAway) {
+          const frontGlass = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(awaySpanX + 0.04, 0.56, 0.06)),
+            segGlassMat
+          );
+          frontGlass.position.set(awayCenterX, yFront + 0.34, -(dims.standInnerZ + 0.10));
+          const rearGlass = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(awaySpanX + 0.06, 0.68, 0.06)),
+            segGlassMat
+          );
+          rearGlass.position.set(awayCenterX, yBack + 0.54, -(dims.standInnerZ + dBack));
+          const rearTopRail = new THREE.Mesh(
+            trackGeo(new THREE.BoxGeometry(awaySpanX + 0.08, 0.08, 0.09)),
+            segTopRailMat
+          );
+          rearTopRail.position.set(awayCenterX, yBack + 0.88, -(dims.standInnerZ + dBack));
+          awaySegGroup.add(frontGlass, rearGlass, rearTopRail);
         }
       }
 
@@ -7811,7 +8035,7 @@ export function buildStadiumWebGLScene(
   const craneArms: Array<{ pivot: THREE.Group; baseYaw: number; phase: number }> = [];
   const tallyLedMats: THREE.MeshBasicMaterial[] = [];
 
-  if (mediaLevel === 'tier2' || mediaLevel === 'tier1') {
+  if (mediaLevel === 'tier3' || mediaLevel === 'tier2' || mediaLevel === 'tier1') {
     const mediaGroup = new THREE.Group();
     const camDarkMat = makeToon('#0F172A');
     const camSlateMat = makeToon('#334155');
@@ -7888,15 +8112,71 @@ export function buildStadiumWebGLScene(
       mediaGroup.add(rigGroup);
     };
 
-    // 4 Pitchside Broadcast TV Camera Rigs (strictly clear of dugouts at x=±4.65 and North tunnel at |x|<2.35!)
+    // Pitchside Broadcast TV Camera Rigs (2 in Tier 3, 4 in Tier 2 & Tier 1)
     const northCamZ = -(dims.pitchHalfZ + (dims.isOvalTrackBowl ? 1.15 : 0.94));
     const southCamZ = dims.pitchHalfZ + (dims.isOvalTrackBowl ? 1.15 : 0.86);
     buildBroadcastCameraRig(-10.6, northCamZ, 0, 0);
     buildBroadcastCameraRig(10.6, northCamZ, 0, 0);
-    buildBroadcastCameraRig(-9.6, southCamZ, 0, 0);
-    buildBroadcastCameraRig(9.6, southCamZ, 0, 0);
+    if (mediaLevel !== 'tier3') {
+      buildBroadcastCameraRig(-9.6, southCamZ, 0, 0);
+      buildBroadcastCameraRig(9.6, southCamZ, 0, 0);
+    }
 
-    // Press Photographer Banks behind both goals (4 in Tier 2, 8 in Tier 1)
+    // Elevated Steel Broadcast Camera Stand Platforms (starting Tier 3 and up!)
+    const buildCameraStandPlatform = (x: number, baseY: number, z: number, facingYaw: number, towerH = 1.6) => {
+      const cg = new THREE.Group();
+      cg.position.set(x, baseY, z);
+      cg.rotation.y = facingYaw;
+      const legGeo = trackGeo(new THREE.BoxGeometry(0.11, towerH, 0.11));
+      for (const lx of [-0.62, 0.62]) {
+        for (const lz of [-0.52, 0.52]) {
+          const leg = new THREE.Mesh(legGeo, camSlateMat);
+          leg.position.set(lx, towerH * 0.5, lz);
+          cg.add(leg);
+        }
+      }
+      const deck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.56, 0.14, 1.32)), camDarkMat);
+      deck.position.set(0, towerH, 0);
+      const railFront = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.54, 0.08, 0.08)), camSilverMat);
+      railFront.position.set(0, towerH + 0.62, 0.62);
+      const railBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.54, 0.08, 0.08)), camSilverMat);
+      railBack.position.set(0, towerH + 0.62, -0.62);
+      const railPostGeo = trackGeo(new THREE.BoxGeometry(0.07, 0.62, 0.07));
+      for (const rx of [-0.72, 0.72]) {
+        const pf = new THREE.Mesh(railPostGeo, camSlateMat);
+        pf.position.set(rx, towerH + 0.31, 0.62);
+        const pb = new THREE.Mesh(railPostGeo, camSlateMat);
+        pb.position.set(rx, towerH + 0.31, -0.62);
+        cg.add(pf, pb);
+      }
+      const camBody = new THREE.Mesh(camBodyGeo, camSlateMat);
+      camBody.position.set(0, towerH + 0.78, 0.24);
+      const camLens = new THREE.Mesh(camLensGeo, camWhiteMat);
+      camLens.rotation.x = Math.PI / 2;
+      camLens.position.set(0, towerH + 0.78, 0.62);
+      const tally = new THREE.Mesh(tallyLedGeo, liveRedLedMat);
+      tally.position.set(0, towerH + 0.96, 0.28);
+      const opTorso = new THREE.Mesh(crewTorsoGeo, crewVestMat);
+      opTorso.position.set(0, towerH + 0.56, -0.28);
+      const opHead = new THREE.Mesh(crewHeadGeo, makeToon(SKIN_HEX[0]));
+      opHead.position.set(0, towerH + 0.94, -0.28);
+      cg.add(deck, railFront, railBack, camBody, camLens, tally, opTorso, opHead);
+      mediaGroup.add(cg);
+    };
+
+    const camStandInnerZ = dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ;
+    const camPlatformZ = -(camStandInnerZ + dims.standDepth * 0.90);
+    const camPlatformY = dims.hasTopStand ? dims.standHeight + 0.05 : 0;
+    const camPlatformTowerH = dims.hasTopStand ? 1.15 : 3.2;
+    const camSpreadX = mediaLevel === 'tier1' ? 6.4 : mediaLevel === 'tier2' ? 5.6 : 4.8;
+    buildCameraStandPlatform(-camSpreadX, camPlatformY, camPlatformZ, 0, camPlatformTowerH);
+    buildCameraStandPlatform(camSpreadX, camPlatformY, camPlatformZ, 0, camPlatformTowerH);
+    if (dims.hasBottomStand && !isBombonera && mediaLevel !== 'tier3') {
+      const southCamRimZ = (dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ) + dims.standDepth * 0.90;
+      buildCameraStandPlatform(0, dims.southHeight + 0.05, southCamRimZ, Math.PI, 1.05);
+    }
+
+    // Press Photographer Banks behind both goals (4 in Tier 3 & Tier 2, 8 in Tier 1)
     const buildPhotographer = (x: number, z: number, aimX: number, aimZ: number, skinIdx: number) => {
       const pg = new THREE.Group();
       pg.position.set(x, 0, z);
@@ -7931,18 +8211,29 @@ export function buildStadiumWebGLScene(
       buildPhotographer(photoX, pz, dims.pitchHalfX - 4, 0, idx + 2);
     });
 
-    // Sleek Elevated North Stand TV Commentary & Press Box Gantry tucked cleanly beneath the North roof canopy!
-    if (dims.hasTopStand) {
-      const pressBoxW = mediaLevel === 'tier1' ? 6.8 : 5.2;
-      const pressBoxH = 0.92;
-      const pressBoxD = 1.32;
+    // Elevated North Stand TV Commentary & Press Box Gantry (Tier 3, Tier 2, and Tier 1!)
+    {
+      const pressBoxW = mediaLevel === 'tier1' ? 6.8 : mediaLevel === 'tier2' ? 5.2 : 4.2;
+      const pressBoxH = mediaLevel === 'tier3' ? 0.84 : 0.92;
+      const pressBoxD = mediaLevel === 'tier3' ? 1.18 : 1.32;
       const northInnerZ = dims.isOvalTrackBowl ? dims.ovalInnerRz : dims.standInnerZ;
       const pressBoxX = 0;
-      const pressBoxZ = -(northInnerZ + dims.standDepth * 0.92);
-      const pressBoxY = dims.standHeight + 0.22;
+      const pressBoxZ = -(northInnerZ + dims.standDepth * (dims.hasTopStand ? 0.92 : 0.5));
+      const pressBoxY = dims.hasTopStand ? dims.standHeight + 0.22 : 2.8;
 
       const pbGroup = new THREE.Group();
       pbGroup.position.set(pressBoxX, pressBoxY, pressBoxZ);
+
+      if (!dims.hasTopStand) {
+        const stiltGeo = trackGeo(new THREE.BoxGeometry(0.16, pressBoxY, 0.16));
+        for (const sx of [-pressBoxW * 0.42, pressBoxW * 0.42]) {
+          for (const sz of [-pressBoxD * 0.36, pressBoxD * 0.36]) {
+            const stilt = new THREE.Mesh(stiltGeo, camSlateMat);
+            stilt.position.set(sx, -pressBoxY * 0.5, sz);
+            pbGroup.add(stilt);
+          }
+        }
+      }
 
       const shell = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(pressBoxW, pressBoxH, pressBoxD)),
@@ -7962,9 +8253,13 @@ export function buildStadiumWebGLScene(
 
       const pressSignTex = trackTex(
         createCurvaBannerTexture(
-          mediaLevel === 'tier1' ? 'WORLD FEED · PRESS BOX' : 'LIVE TV · PRESS BOX',
+          mediaLevel === 'tier1'
+            ? 'WORLD FEED · PRESS BOX'
+            : mediaLevel === 'tier2'
+            ? 'LIVE TV · PRESS BOX'
+            : 'PRESS · MEDIA STAND',
           '#0F172A',
-          mediaLevel === 'tier1' ? '#0EA5E9' : '#F59E0B',
+          mediaLevel === 'tier1' ? '#0EA5E9' : mediaLevel === 'tier2' ? '#F59E0B' : '#22C55E',
           '#FFFFFF'
         )
       );
@@ -7975,8 +8270,9 @@ export function buildStadiumWebGLScene(
       pressSign.position.set(0, pressBoxH - 0.12, pressBoxD * 0.5 + 0.1);
       pbGroup.add(shell, glass, roofCap, pressSign);
 
-      // Twin broadcast gantry cameras perched on the Press Box balcony
-      for (const gx of [-pressBoxW * 0.3, pressBoxW * 0.3]) {
+      // Broadcast gantry cameras perched on the Press Box balcony
+      const camXs = mediaLevel === 'tier3' ? [0] : [-pressBoxW * 0.3, pressBoxW * 0.3];
+      for (const gx of camXs) {
         const gCam = new THREE.Mesh(camBodyGeo, camSlateMat);
         gCam.position.set(gx, 0.28, pressBoxD * 0.5 + 0.24);
         const gLens = new THREE.Mesh(camLensGeo, camWhiteMat);
@@ -8058,7 +8354,9 @@ export function buildStadiumWebGLScene(
       3.1;
 
     // Tier 2+: Primary OB Satellite TV Truck parked in the unobstructed foreground South broadcast compound
-    buildObTruck(-4.6, obSouthZ, Math.PI * 0.5 - 0.14);
+    if (mediaLevel === 'tier2' || mediaLevel === 'tier1') {
+      buildObTruck(-4.6, obSouthZ, Math.PI * 0.5 - 0.14);
+    }
 
     // =========================================================================
     // TIER 1 GLOBAL BROADCAST MEGA-PACKAGE
@@ -10110,6 +10408,385 @@ export function buildStadiumWebGLScene(
   };
   applyStadiumPolicyVisuals(config.stadiumPolicy || 'balanced', null);
 
+  // =========================================================================
+  // WRAPAROUND 3D PERIMETER RAILING BANNERS ("Zaunfahnen" / club flags)
+  // Full-stadium draping in terrace cultures; clean corporate ends in US/CAN/UK/AUS.
+  // Scales dynamically by tier, attendance/fillRatio, policy, derby, and club size.
+  // =========================================================================
+  const perimeterRailBannerGroup = new THREE.Group();
+  perimeterRailBannerGroup.name = 'perimeterRailBannerGroup';
+  const perimeterRailBannerEntries: Array<{ slotId: string; mesh: THREE.Mesh }> = [];
+  const perimeterRailBannerMaterials: THREE.MeshBasicMaterial[] = [];
+
+  const createPerimeterRailBannerTexture = (
+    pattern: PerimeterBannerPattern,
+    colorVariant: 0 | 1 | 2
+  ): THREE.CanvasTexture => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      const pri = bannerTheme.primary;
+      const sec = bannerTheme.secondary;
+      const dark = '#111827';
+      const bg = colorVariant === 0 ? pri : colorVariant === 1 ? sec : dark;
+      const fg = colorVariant === 0 ? sec : colorVariant === 1 ? pri : pri;
+      const trim = colorVariant === 2 ? sec : '#F8FAFC';
+
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 256, 64);
+
+      if (pattern === 'h_band') {
+        ctx.fillStyle = fg;
+        ctx.fillRect(0, 18, 256, 28);
+        ctx.fillStyle = trim;
+        ctx.fillRect(0, 15, 256, 3);
+        ctx.fillRect(0, 46, 256, 3);
+      } else if (pattern === 'tri_stripe') {
+        ctx.fillStyle = fg;
+        ctx.fillRect(0, 0, 256, 21);
+        ctx.fillRect(0, 43, 256, 21);
+        ctx.fillStyle = trim;
+        ctx.fillRect(0, 21, 256, 2);
+        ctx.fillRect(0, 41, 256, 2);
+      } else if (pattern === 'bordered_cloth') {
+        ctx.strokeStyle = fg;
+        ctx.lineWidth = 8;
+        ctx.strokeRect(4, 4, 248, 56);
+        ctx.fillStyle = trim;
+        ctx.fillRect(22, 24, 212, 16);
+        ctx.fillStyle = bg;
+        ctx.fillRect(30, 28, 196, 8);
+      } else {
+        // vertical_bars
+        for (let x = 0; x < 256; x += 32) {
+          ctx.fillStyle = (x / 32) % 2 === 0 ? bg : fg;
+          ctx.fillRect(x, 0, 32, 64);
+        }
+        ctx.fillStyle = bg;
+        ctx.fillRect(72, 18, 112, 28);
+        ctx.strokeStyle = trim;
+        ctx.lineWidth = 3;
+        ctx.strokeRect(72, 18, 112, 28);
+      }
+
+      // Subtle hanging fabric pleat shading & top rail grommet line
+      const grad = ctx.createLinearGradient(0, 0, 0, 64);
+      grad.addColorStop(0, 'rgba(0,0,0,0.22)');
+      grad.addColorStop(0.18, 'rgba(255,255,255,0.08)');
+      grad.addColorStop(0.85, 'rgba(0,0,0,0.06)');
+      grad.addColorStop(1, 'rgba(0,0,0,0.26)');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, 256, 64);
+
+      // Subtle dark vertical cloth crease hints
+      ctx.fillStyle = 'rgba(0,0,0,0.08)';
+      ctx.fillRect(62, 0, 3, 64);
+      ctx.fillRect(128, 0, 3, 64);
+      ctx.fillRect(192, 0, 3, 64);
+
+      // Crisp short club monogram stamp on center
+      const tag = getShortCurvaName(config.club.name).slice(0, 8);
+      ctx.font = 'bold 20px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(0,0,0,0.55)';
+      ctx.strokeText(tag, 128, 33);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillText(tag, 128, 33);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAnisotropy;
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const railBannerMatMap = new Map<string, THREE.MeshBasicMaterial>();
+  const getRailBannerMat = (slot: PerimeterBannerSlot): THREE.MeshBasicMaterial => {
+    const key = `${slot.pattern}:${slot.colorVariant}`;
+    const cached = railBannerMatMap.get(key);
+    if (cached) return cached;
+    const tex = trackTex(createPerimeterRailBannerTexture(slot.pattern, slot.colorVariant));
+    const mat = trackMat(
+      new THREE.MeshBasicMaterial({
+        map: tex,
+        side: THREE.DoubleSide,
+        polygonOffset: true,
+        polygonOffsetFactor: 0,
+        polygonOffsetUnits: -2,
+      })
+    );
+    railBannerMatMap.set(key, mat);
+    perimeterRailBannerMaterials.push(mat);
+    return mat;
+  };
+
+  // Pre-build maximum possible slots for this stadium's country/tier/shape; runtime toggles visibility only!
+  const maxBannerPlan = computePerimeterBannerLayout({
+    country: config.club.country,
+    tier: config.club.tier,
+    capacity: config.capacity ?? config.club.stadium,
+    fillRatio: 1.0,
+    curvaCategory: 'standard',
+    stadiumPolicy: 'ultras',
+    hasUpperRing: dims.hasUpperRing,
+    isDerby: true,
+    seed: config.club.id ?? config.club.name,
+  });
+
+  const ovalLowerBaseY = dims.isSmallOvalVenue ? 0.04 : 0.06;
+  const ovalLowerH = dims.isSmallOvalVenue ? 0.42 : 0.56;
+  const rectSouthBaseY = 0.04;
+  const rectSouthH = 0.44;
+  const rectLedBaseY = dims.isAmateurGround ? 0.04 : 0.42;
+  const rectLedH = dims.isAmateurGround ? 0.42 : 0.44;
+  const upperRailRf = 0.48;
+  const evalOvalMaxHLocal = (sinT: number) =>
+    dims.standHeight + (dims.southHeight - dims.standHeight) * Math.max(0, sinT) * 0.65;
+
+  for (const slot of maxBannerPlan.banners) {
+    const mat = getRailBannerMat(slot);
+    let mesh: THREE.Mesh | null = null;
+
+    if (dims.isOvalTrackBowl) {
+      // Drape directly OVER the elliptical inner parapet railing (ovalInnerRx/Rz - 0.18, y = 0..0.62)
+      const rxBase = dims.ovalInnerRx - (dims.isSmallOvalVenue ? 0.21 : 0.23);
+      const rzBase = dims.ovalInnerRz - (dims.isSmallOvalVenue ? 0.21 : 0.23);
+      const bandD = dims.standDepth * upperRailRf;
+      const rxUpper = dims.ovalInnerRx + bandD - 0.15;
+      const rzUpper = dims.ovalInnerRz + bandD - 0.15;
+      const rxTop = dims.ovalInnerRx + dims.standDepth + 0.56;
+      const rzTop = dims.ovalInnerRz + dims.standDepth + 0.56;
+      const h = ovalLowerH * slot.heightScale;
+
+      if (slot.zone === 'home_end_wings' && dims.hasHomeEndStand) {
+        const wingAngle = Math.PI + slot.centerFrac * 0.64;
+        const halfArc = Math.min(0.085, slot.widthFrac * 0.65);
+        mesh = new THREE.Mesh(
+          trackGeo(buildOvalArcBannerGeo(rxBase, rzBase, wingAngle - halfArc, wingAngle + halfArc, ovalLowerBaseY, ovalLowerBaseY + h, 8)),
+          mat
+        );
+      } else if (slot.zone === 'north_side' && dims.hasTopStand) {
+        const centerAngle = -Math.PI * 0.5 + slot.centerFrac * (Math.PI * 0.34);
+        const halfArc = Math.min(0.10, slot.widthFrac * 0.72);
+        mesh = new THREE.Mesh(
+          trackGeo(buildOvalArcBannerGeo(rxBase, rzBase, centerAngle - halfArc, centerAngle + halfArc, ovalLowerBaseY, ovalLowerBaseY + h, 8)),
+          mat
+        );
+      } else if (slot.zone === 'south_side' && dims.hasBottomStand) {
+        const centerAngle = Math.PI * 0.5 - slot.centerFrac * (Math.PI * 0.35);
+        const halfArc = Math.min(0.10, slot.widthFrac * 0.72);
+        mesh = new THREE.Mesh(
+          trackGeo(buildOvalArcBannerGeo(rxBase, rzBase, centerAngle - halfArc, centerAngle + halfArc, ovalLowerBaseY, ovalLowerBaseY + h, 8)),
+          mat
+        );
+      } else if (slot.zone === 'upper_north' && dims.hasTopStand && dims.hasUpperRing) {
+        const centerAngle = -Math.PI * 0.5 + slot.centerFrac * (Math.PI * 0.30);
+        const halfArc = Math.min(0.11, slot.widthFrac * 0.78);
+        mesh = new THREE.Mesh(
+          buildOvalSlopedArcBannerGeo(
+            rxUpper,
+            rzUpper,
+            centerAngle - halfArc,
+            centerAngle + halfArc,
+            (sinT) => deckProfileY(upperRailRf, evalOvalMaxHLocal(sinT)) - 0.18,
+            (sinT) => deckProfileY(upperRailRf, evalOvalMaxHLocal(sinT)) + 0.34,
+            8
+          ),
+          mat
+        );
+      } else if (slot.zone === 'upper_south' && dims.hasBottomStand && dims.hasUpperRing) {
+        const centerAngle = Math.PI * 0.5 - slot.centerFrac * (Math.PI * 0.30);
+        const halfArc = Math.min(0.11, slot.widthFrac * 0.78);
+        mesh = new THREE.Mesh(
+          buildOvalSlopedArcBannerGeo(
+            rxUpper,
+            rzUpper,
+            centerAngle - halfArc,
+            centerAngle + halfArc,
+            (sinT) => deckProfileY(upperRailRf, evalOvalMaxHLocal(sinT)) - 0.18,
+            (sinT) => deckProfileY(upperRailRf, evalOvalMaxHLocal(sinT)) + 0.34,
+            8
+          ),
+          mat
+        );
+      } else if (slot.zone === 'upper_home' && dims.hasHomeEndStand && dims.hasUpperRing) {
+        const centerAngle = Math.PI + slot.centerFrac * 0.28;
+        const halfArc = Math.min(0.11, slot.widthFrac * 0.70);
+        mesh = new THREE.Mesh(
+          buildOvalSlopedArcBannerGeo(
+            rxUpper,
+            rzUpper,
+            centerAngle - halfArc,
+            centerAngle + halfArc,
+            (sinT) => deckProfileY(upperRailRf, evalOvalMaxHLocal(sinT)) - 0.18,
+            (sinT) => deckProfileY(upperRailRf, evalOvalMaxHLocal(sinT)) + 0.34,
+            8
+          ),
+          mat
+        );
+      } else if (slot.zone === 'top_north' && dims.hasTopStand) {
+        const centerAngle = -Math.PI * 0.5 + slot.centerFrac * (Math.PI * 0.30);
+        const halfArc = Math.min(0.11, slot.widthFrac * 0.78);
+        mesh = new THREE.Mesh(
+          buildOvalSlopedArcBannerGeo(
+            rxTop,
+            rzTop,
+            centerAngle - halfArc,
+            centerAngle + halfArc,
+            (sinT) => evalOvalMaxHLocal(sinT) + 0.08,
+            (sinT) => evalOvalMaxHLocal(sinT) + 0.56,
+            8
+          ),
+          mat
+        );
+      } else if (slot.zone === 'top_south' && dims.hasBottomStand) {
+        const centerAngle = Math.PI * 0.5 - slot.centerFrac * (Math.PI * 0.30);
+        const halfArc = Math.min(0.11, slot.widthFrac * 0.78);
+        mesh = new THREE.Mesh(
+          buildOvalSlopedArcBannerGeo(
+            rxTop,
+            rzTop,
+            centerAngle - halfArc,
+            centerAngle + halfArc,
+            (sinT) => evalOvalMaxHLocal(sinT) + 0.08,
+            (sinT) => evalOvalMaxHLocal(sinT) + 0.56,
+            8
+          ),
+          mat
+        );
+      } else if (slot.zone === 'top_home' && dims.hasHomeEndStand) {
+        const centerAngle = Math.PI + slot.centerFrac * 0.30;
+        const halfArc = Math.min(0.12, slot.widthFrac * 0.72);
+        mesh = new THREE.Mesh(
+          buildOvalSlopedArcBannerGeo(
+            rxTop,
+            rzTop,
+            centerAngle - halfArc,
+            centerAngle + halfArc,
+            (sinT) => evalOvalMaxHLocal(sinT) + 0.08,
+            (sinT) => evalOvalMaxHLocal(sinT) + 0.56,
+            8
+          ),
+          mat
+        );
+      }
+    } else {
+      // Rectangular stadium geometry (English box, modern arena, German Fußballstadion, lower-tier grounds)
+      const sideHalfX = dims.straightHalfX * 0.96;
+      const endHalfZ = (dims.isSemiProGround ? dims.straightHalfZ * 0.85 : dims.straightHalfZ) * 0.96;
+      const midBandD = (deckProfileDepth(0.46) + deckProfileDepth(0.5)) * 0.5 - 0.14;
+      const midBandY = (deckProfileY(0.46, dims.standHeight) + deckProfileY(0.5, dims.standHeight)) * 0.5 + 0.06;
+      const southMidBandY = (deckProfileY(0.46, dims.southHeight) + deckProfileY(0.5, dims.southHeight)) * 0.5 + 0.06;
+      const topRailD = dims.standDepth + 0.52;
+
+      if (slot.zone === 'home_end_wings' && dims.hasHomeEndStand) {
+        const w = Math.max(1.2, endHalfZ * 2 * slot.widthFrac * 0.95);
+        const h = rectLedH * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = Math.PI / 2;
+        mesh.position.set(-(dims.standInnerX - 0.11), rectLedBaseY + h * 0.5, slot.centerFrac * endHalfZ);
+      } else if (slot.zone === 'north_side' && dims.hasTopStand) {
+        const w = Math.max(1.8, sideHalfX * 2 * slot.widthFrac * 1.12);
+        const h = rectLedH * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = 0;
+        mesh.position.set(slot.centerFrac * sideHalfX, rectLedBaseY + h * 0.5, -(dims.standInnerZ - 0.11));
+      } else if (slot.zone === 'south_side' && dims.hasBottomStand && !isBombonera) {
+        // South stand has no pitchside LED hoarding, so drape directly OVER the 0..0.46 front railing!
+        const w = Math.max(1.8, sideHalfX * 2 * slot.widthFrac * 1.12);
+        const h = rectSouthH * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = Math.PI;
+        mesh.position.set(slot.centerFrac * sideHalfX, rectSouthBaseY + h * 0.5, dims.standInnerZ - 0.12);
+      } else if (slot.zone === 'upper_north' && dims.hasTopStand && dims.hasUpperRing) {
+        const w = Math.max(2.2, sideHalfX * 2 * slot.widthFrac * 1.18);
+        const h = 0.36 * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = 0;
+        mesh.position.set(slot.centerFrac * sideHalfX, midBandY, -(dims.standInnerZ + midBandD));
+      } else if (slot.zone === 'upper_south' && dims.hasBottomStand && dims.hasUpperRing && !isBombonera) {
+        const w = Math.max(2.2, sideHalfX * 2 * slot.widthFrac * 1.18);
+        const h = 0.36 * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = Math.PI;
+        mesh.position.set(slot.centerFrac * sideHalfX, southMidBandY, dims.standInnerZ + midBandD);
+      } else if (slot.zone === 'upper_home' && dims.hasHomeEndStand && dims.hasUpperRing) {
+        const w = Math.max(1.8, endHalfZ * 2 * slot.widthFrac * 1.05);
+        const h = 0.38 * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = Math.PI / 2;
+        mesh.position.set(-(dims.standInnerX + midBandD), midBandY, slot.centerFrac * endHalfZ);
+      } else if (slot.zone === 'top_north' && dims.hasTopStand) {
+        const w = Math.max(2.2, sideHalfX * 2 * slot.widthFrac * 1.12);
+        const h = 0.44 * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = 0;
+        mesh.position.set(slot.centerFrac * sideHalfX, dims.standHeight + 0.04 + h * 0.5, -(dims.standInnerZ + topRailD));
+      } else if (slot.zone === 'top_south' && dims.hasBottomStand && !isBombonera) {
+        const w = Math.max(2.2, sideHalfX * 2 * slot.widthFrac * 1.12);
+        const h = 0.44 * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = Math.PI;
+        mesh.position.set(slot.centerFrac * sideHalfX, dims.southHeight + 0.04 + h * 0.5, dims.standInnerZ + topRailD);
+      } else if (slot.zone === 'top_home' && dims.hasHomeEndStand) {
+        const w = Math.max(1.8, endHalfZ * 2 * slot.widthFrac * 1.05);
+        const h = 0.46 * slot.heightScale;
+        mesh = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(w, h)), mat);
+        mesh.rotation.y = Math.PI / 2;
+        mesh.position.set(-(dims.standInnerX + topRailD), dims.standHeight + 0.04 + h * 0.5, slot.centerFrac * endHalfZ);
+      }
+    }
+
+    if (mesh) {
+      perimeterRailBannerGroup.add(mesh);
+      perimeterRailBannerEntries.push({ slotId: slot.id, mesh });
+    }
+  }
+  scene.add(perimeterRailBannerGroup);
+
+  const applyPerimeterBannerVisibility = (params: {
+    fillRatio: number;
+    stadiumPolicy: string;
+    curvaCategory: ReturnType<typeof resolveClubCurvaScaleProfile>['category'];
+    isDerby: boolean;
+    rareEvent?: ActiveRareStadiumEvent | null;
+    nonMatchdayEvent?: 'concert_tour' | 'international_showcase' | 'esports_festival' | null;
+  }) => {
+    if (perimeterRailBannerEntries.length === 0) return;
+    const plan = computePerimeterBannerLayout({
+      country: config.club.country,
+      tier: config.club.tier,
+      capacity: config.capacity ?? config.club.stadium,
+      fillRatio: params.fillRatio,
+      curvaCategory: params.curvaCategory,
+      stadiumPolicy: params.stadiumPolicy,
+      hasUpperRing: dims.hasUpperRing,
+      isDerby: params.isDerby,
+      isClosedDoors: params.rareEvent?.type === 'stadium_ban',
+      isUltraStrike: params.rareEvent?.type === 'ultra_strike',
+      isNonMatchday: Boolean(params.nonMatchdayEvent),
+      seed: config.club.id ?? config.club.name,
+    });
+    const activeIds = new Set(plan.banners.map((b) => b.id));
+    for (let i = 0; i < perimeterRailBannerEntries.length; i++) {
+      const entry = perimeterRailBannerEntries[i];
+      entry.mesh.visible = activeIds.has(entry.slotId);
+    }
+  };
+  applyPerimeterBannerVisibility({
+    fillRatio: 0.78,
+    stadiumPolicy: config.stadiumPolicy || 'balanced',
+    curvaCategory: resolveClubCurvaScaleProfile(clubCurvaContext).category,
+    isDerby: false,
+    rareEvent: null,
+    nonMatchdayEvent: null,
+  });
+
   scene.add(seatMesh, fanTorsoMesh, fanHeadMesh, scarfMesh, decayTarpMesh, decayBarrierMesh);
 
   const totalFanSlots = layout.count + standingExtra.count + awayStandingExtra.count;
@@ -10368,6 +11045,14 @@ export function buildStadiumWebGLScene(
       }
     }
     applyStadiumPolicyVisuals(state.stadiumPolicy, rareEvt, nonMatchdayEvent);
+    applyPerimeterBannerVisibility({
+      fillRatio: state.seatProfile.totalRatio,
+      stadiumPolicy: state.stadiumPolicy,
+      curvaCategory: resolveClubCurvaScaleProfile(clubCurvaContext).category,
+      isDerby: Boolean(state.isDerby),
+      rareEvent: rareEvt,
+      nonMatchdayEvent,
+    });
 
     const isWC = Boolean(state.worldCupMode?.active || config.worldCupMode?.active);
     currentWorldCupActive = isWC;
@@ -10583,6 +11268,16 @@ export function buildStadiumWebGLScene(
         else if (bucket === 1) tempColor.copy(awayTintCol);
         else if (bucket === 2) tempColor.copy(awayDeepCol);
         else tempColor.copy(i % 8 === 0 ? whiteCol : awayPriCol);
+      } else if (
+        isBiggerSuperClubAwayOpen &&
+        fanAllocPolicy.awaySectionAllowed &&
+        sec === CrowdSection.CornerAway &&
+        hashDeterministic(i * 19.7 + 3.1) < 0.16 * currentAwayEndFill
+      ) {
+        // Bigger super clubs have no glass cage; visiting fans naturally disperse with slight overage
+        if (bucket === 0) tempColor.copy(awayPriCol);
+        else if (bucket === 1) tempColor.copy(awayTintCol);
+        else tempColor.copy(awayDeepCol);
       } else if (sec === CrowdSection.HomeCurva) {
         if (isLegendMode && i % 4 === 0) tempColor.copy(wcGoldCol);
         else {
@@ -14094,6 +14789,7 @@ export function buildStadiumWebGLScene(
     ...capoDrumMeshes,
     ...craneArms.map((c) => c.pivot),
     ...awayBannerMeshes,
+    perimeterRailBannerGroup,
     ...footballPitchProps,
     ...flags.map((f) => f.group),
   ];
@@ -14125,6 +14821,7 @@ export function buildStadiumWebGLScene(
     refereeCardMat,
     ledMat,
     ...curvaBannerMaterials,
+    ...perimeterRailBannerMaterials,
     ...tallyLedMats,
     ...exteriorRig.mutableMaterials,
     ...surroundingsRig.mutableMaterials,

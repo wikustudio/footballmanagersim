@@ -20,6 +20,7 @@ import {
   computeStadiumArchitecture,
   getClubCampusColors,
   getEffectiveStadiumName,
+  resolveClubStadiumStyle,
 } from '../engine/liveSimVisualEngine';
 import { resolveIconicClubStadium } from '../engine/iconicClubStadiums';
 import { resolveClubRegionalStadium } from '../engine/regionalStadiums';
@@ -234,11 +235,7 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
         state.club.stadiumBlueprintId,
         state.stadiumStyle
       );
-      const effectiveStyle =
-        state.stadiumStyle ||
-        iconicStadium?.baseStyle ||
-        regionalStadium?.baseStyle ||
-        'continental_bowl';
+      const effectiveStyle = resolveClubStadiumStyle(state.club, state.stadiumStyle);
       const arch = computeStadiumArchitecture(stadiumCap, effectiveStyle);
       const homeKit = resolveEffectiveHomeKitVariant(state.club, isModActive);
       const maxAniso = renderer.capabilities.getMaxAnisotropy();

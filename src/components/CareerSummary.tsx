@@ -41,6 +41,10 @@ import { ClubLogo } from './ClubLogo';
 import { CompetitionLogo } from './CompetitionLogo';
 import { t as tr } from '../data/translations';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
+import {
+  buildCareerTrophyAttribution,
+  formatTrophyOriginTooltip,
+} from '../utils/careerCardAttribution';
 
 ChartJS.register(
   CategoryScale,
@@ -109,8 +113,40 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
       logo: state.club.logo,
       fallbackLogo: state.club.fallbackLogo,
     },
-    effectiveModActive
+    effectiveModActive,
+    clubsDb
   );
+  const history = state.history || [];
+  const attribution = buildCareerTrophyAttribution({
+    history,
+    supercupHistory: state.supercupHistory,
+    trophyHistory: state.trophyHistory,
+    currentClub: {
+      id: state.club.id,
+      name: state.club.name,
+      country: state.club.country,
+      tier: state.club.tier,
+      baseOvr: state.club.baseOvr,
+      color: state.club.color,
+      logo: state.club.logo,
+      fallbackLogo: state.club.fallbackLogo,
+    },
+    resolvedCurrentClub,
+    resolveHistoryClub: resolveCareerClub,
+  });
+  const {
+    clubStats,
+    totalTrophyCounts,
+    trophyOrigins,
+    trophyWinningClubs,
+    cardHeroClub,
+    departedClubName,
+    tierJourneyLabel,
+    ovrJourneyLabel,
+    clubsCount,
+    verdictClubName,
+    isMultiClubTrophies,
+  } = attribution;
   const [activeTab, setActiveTab] = useState<SummaryTab>('card');
   const [cardFormat, setCardFormat] = useState<'feed' | 'story'>('feed');
   const [isDownloading, setIsDownloading] = useState(false);
@@ -164,7 +200,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
           body: JSON.stringify({
             managerName: resolvedManagerName,
             directorName: resolvedManagerName,
-            clubName: resolvedCurrentClub.name,
+            clubName: verdictClubName,
             managedClubs: safeManagedClubs,
             seasons: state.history?.length || 0,
             matches: state.totals?.matches || 0,
@@ -173,7 +209,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
             trophies: state.totals?.trophies || 0,
             clTrophies: state.history?.reduce((acc, h) => acc + (h.trophiesThisYear?.cl || 0), 0) || 0,
             managerRep: Math.min(100, Math.max(0, Math.round(state.reputation || 50))),
-            clubRep: Math.min(100, Math.max(1, calculateClubReputation(state.club.baseOvr, state.club.tier))),
+            clubRep: Math.min(100, Math.max(1, calculateClubReputation(cardHeroClub.baseOvr, cardHeroClub.tier))),
             morale: Math.min(100, Math.max(0, state.club.morale ?? 100))
           })
         });
@@ -201,25 +237,27 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
           const trophyWord = trophies === 1 ? 'trophy' : 'trophies';
           const clWord = clWon === 1 ? 'European Cup' : 'European Cups';
           const clubsSnippet = safeManagedClubs.slice(0, 3).join(', ');
-          const finalClubLabel = resolvedCurrentClub.name;
+          const trophyClubLabel = isMultiClubTrophies
+            ? trophyWinningClubs.slice(0, 3).map((c) => c.name).join(', ')
+            : verdictClubName;
 
           let verdict = '';
           if (clWon >= 3 && winPct >= 58) {
-            verdict = `${resolvedManagerName} built a generational dynasty: ${trophies} ${trophyWord}, ${clWon} ${clWord}, and a ${winPct}% win rate across ${seasons} ${seasonWord}. Statues outside ${finalClubLabel} feel inevitable.`;
+            verdict = `${resolvedManagerName} built a generational dynasty: ${trophies} ${trophyWord}, ${clWon} ${clWord}, and a ${winPct}% win rate across ${seasons} ${seasonWord} with ${trophyClubLabel}.`;
           } else if (trophies >= 10 && winPct >= 58) {
-            verdict = `${seasons === 1 ? 'One whirlwind season' : `${seasons} ruthless ${seasonWord}`}, ${trophies} ${trophyWord}, and a ${winPct}% win rate. ${finalClubLabel}’s trophy room may never be the same.`;
+            verdict = `${seasons === 1 ? 'One whirlwind season' : `${seasons} ruthless ${seasonWord}`}, ${trophies} ${trophyWord}, and a ${winPct}% win rate with ${trophyClubLabel}.`;
           } else if (seasons <= 3 && trophies === 0 && winPct < 45) {
-            verdict = `${seasons} ${seasonWord}, zero silverware, and a rough ${winPct}% win rate at ${finalClubLabel}. The board thanked ${resolvedManagerName} for the memories and changed the locks.`;
+            verdict = `${seasons} ${seasonWord}, zero silverware, and a rough ${winPct}% win rate at ${verdictClubName}. The board thanked ${resolvedManagerName} for the memories and changed the locks.`;
           } else if (seasons <= 3 && winPct >= 55) {
-            verdict = `Short spell, sharp impact: ${seasons} ${seasonWord}, a ${winPct}% win rate, and ${trophies} ${trophyWord} at ${finalClubLabel}. Left fans wanting an encore.`;
+            verdict = `Short spell, sharp impact: ${seasons} ${seasonWord}, a ${winPct}% win rate, and ${trophies} ${trophyWord} with ${trophyClubLabel}. Left fans wanting an encore.`;
           } else if (trophies >= 8) {
             verdict = `Silverware followed ${resolvedManagerName} everywhere — ${trophies} ${trophyWord} across ${seasons} ${seasonWord} and ${clubsSnippet}.`;
           } else if (winPct >= 52) {
-            verdict = `Sharp and consistent over ${seasons} ${seasonWord}: ${wins} wins (${winPct}%) and ${trophies} ${trophyWord} with ${finalClubLabel}.`;
+            verdict = `Sharp and consistent over ${seasons} ${seasonWord}: ${wins} wins (${winPct}%) and ${trophies} ${trophyWord} with ${trophyClubLabel}.`;
           } else if (trophies === 0) {
             verdict = `${seasons} ${seasonWord} across ${clubsSnippet} with pure touchline drama, a ${winPct}% win rate, and an empty cabinet.`;
           } else {
-            verdict = `A hard-fought ${seasons}-season run through ${clubsSnippet}, finishing at ${finalClubLabel} with ${trophies} ${trophyWord} and a ${winPct}% win rate.`;
+            verdict = `A hard-fought ${seasons}-season run through ${clubsSnippet}, with ${trophies} ${trophyWord} and a ${winPct}% win rate.`;
           }
 
           setAiSummary(verdict);
@@ -239,106 +277,39 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
 
   const cardRef = useRef<HTMLDivElement>(null);
 
-  const history = state.history || [];
   const matches = state.totals?.matches || 0;
   const wins = state.totals?.wins || 0;
   const winPct = matches > 0 ? Math.round((wins / matches) * 100) : 0;
   const totalTrophies = state.totals?.trophies || 0;
 
   const managerReputation = Math.min(100, Math.max(0, Math.round(state.reputation || 50)));
-  const clubReputation = Math.min(100, Math.max(1, calculateClubReputation(state.club.baseOvr, state.club.tier)));
+  const clubReputation = Math.min(100, Math.max(1, calculateClubReputation(cardHeroClub.baseOvr, cardHeroClub.tier)));
 
-  const finalCountry = state.club.country || 'GER';
-  const { cl: clTitle, el: elTitle, ecl: eclTitle } = getContinentalCupNames(finalCountry, effectiveModActive);
+  const finalCountry = cardHeroClub.country || state.club.country || 'GER';
+  const clCountry = trophyOrigins.cl.primaryCountry || finalCountry;
+  const elCountry = trophyOrigins.el.primaryCountry || finalCountry;
+  const eclCountry = trophyOrigins.ecl.primaryCountry || finalCountry;
+  const blCountry = trophyOrigins.bl.primaryCountry || finalCountry;
+  const dfbCountry = trophyOrigins.dfb.primaryCountry || finalCountry;
+  const eflCountry = trophyOrigins.efl.primaryCountry || finalCountry;
+  const supercupCountry = trophyOrigins.supercup.primaryCountry || finalCountry;
+  const regCountry = trophyOrigins.reg.primaryCountry || finalCountry;
+  const clTitle = getContinentalCupNames(clCountry, effectiveModActive).cl;
+  const elTitle = getContinentalCupNames(elCountry, effectiveModActive).el;
+  const eclTitle = getContinentalCupNames(eclCountry, effectiveModActive).ecl;
   const wcTitle = effectiveModActive ? 'FIFA World Cup Champion' : 'World Cup Champion';
   const cwcTitle = getClubWorldCupName(effectiveModActive);
-  const finalLeagueTitle = getLeagueInfo(1, finalCountry).name || t('League Titles', 'Liga-Titel');
-  const finalCupTitle = getDomesticCupInfo(finalCountry, 1, state.club.name, state.club.id).name || t('Domestic Trophies', 'Nationale Pokale');
-  const finalLeagueCupTitle = getLeagueCupName(finalCountry, effectiveModActive);
-  const finalSupercupTitle = getSupercupDisplayName(finalCountry, effectiveModActive);
-
-  const clubStats: Record<
-    string,
-    {
-      name: string;
-      color: string;
-      logo?: string;
-      country?: string;
-      seasons: number;
-      matches: number;
-      wins: number;
-      trophyCounts: { cl: number; el: number; ecl: number; cwc: number; bl: number; lower: number; dfb: number; efl: number; reg: number; supercup: number };
-    }
-  > = {};
-
-  const totalTrophyCounts = { cl: 0, el: 0, ecl: 0, cwc: 0, bl: 0, lower: 0, dfb: 0, efl: 0, reg: 0, supercup: 0, wc: 0 };
-  history.forEach((h) => {
-    if (h.trophiesThisYear) {
-      totalTrophyCounts.cl += h.trophiesThisYear.cl || 0;
-      totalTrophyCounts.el += h.trophiesThisYear.el || 0;
-      totalTrophyCounts.ecl += h.trophiesThisYear.ecl || 0;
-      totalTrophyCounts.cwc = (totalTrophyCounts.cwc || 0) + (h.trophiesThisYear.cwc || 0);
-      totalTrophyCounts.bl += h.trophiesThisYear.bl || 0;
-      totalTrophyCounts.lower += h.trophiesThisYear.lower || 0;
-      totalTrophyCounts.dfb += h.trophiesThisYear.dfb || 0;
-      totalTrophyCounts.efl += h.trophiesThisYear.efl || 0;
-      totalTrophyCounts.reg += h.trophiesThisYear.reg || 0;
-      totalTrophyCounts.wc += h.trophiesThisYear.wc || 0;
-    }
-
-    const resolvedClub = resolveCareerClub(h);
-    const resolvedClubName = resolvedClub.name || h.clubName;
-
-    if (!clubStats[resolvedClubName]) {
-      clubStats[resolvedClubName] = {
-        name: resolvedClubName,
-        color: resolvedClub.color || h.color,
-        logo: resolvedClub.logo,
-        country: h.country,
-        seasons: 0,
-        matches: 0,
-        wins: 0,
-        trophyCounts: { cl: 0, el: 0, ecl: 0, cwc: 0, bl: 0, lower: 0, dfb: 0, efl: 0, reg: 0, supercup: 0 },
-      };
-    }
-    const club = clubStats[resolvedClubName];
-    club.seasons += 1;
-    if (!h.bankrupt) {
-      club.matches += 34;
-      club.wins += (h.wins || 0);
-    }
-    if (h.trophiesThisYear) {
-      club.trophyCounts.cl += h.trophiesThisYear.cl || 0;
-      club.trophyCounts.el += h.trophiesThisYear.el || 0;
-      club.trophyCounts.ecl += h.trophiesThisYear.ecl || 0;
-      club.trophyCounts.cwc = (club.trophyCounts.cwc || 0) + (h.trophiesThisYear.cwc || 0);
-      club.trophyCounts.bl += h.trophiesThisYear.bl || 0;
-      club.trophyCounts.lower += h.trophiesThisYear.lower || 0;
-      club.trophyCounts.dfb += h.trophiesThisYear.dfb || 0;
-      club.trophyCounts.efl += h.trophiesThisYear.efl || 0;
-      club.trophyCounts.reg += h.trophiesThisYear.reg || 0;
-    }
-  });
-
-  // Attribute Supercup wins to total and per-club trophy cabinets
-  (state.supercupHistory || []).forEach((sc) => {
-    if (!sc || !sc.won) return;
-    totalTrophyCounts.supercup += 1;
-    const matchedTrophy = (state.trophyHistory || []).find(
-      (th) => th.year === sc.year && th.name === sc.cupName
-    );
-    const histForYear = history.find((h) => h.year === sc.year) || history.find((h) => h.year === sc.year - 1);
-    const rawClubName = sc.clubName || matchedTrophy?.clubName || histForYear?.clubName || state.club.name;
-    const resolvedScClub = resolveCareerClub({
-      clubId: sc.clubId ?? histForYear?.clubId,
-      clubName: rawClubName,
-      country: histForYear?.country || state.club.country,
-    });
-    const key = resolvedScClub.name || rawClubName;
-    if (clubStats[key]) {
-      clubStats[key].trophyCounts.supercup += 1;
-    }
-  });
+  const finalLeagueTitle = getLeagueInfo(1, blCountry).name || t('League Titles', 'Liga-Titel');
+  const dfbOriginClub = trophyOrigins.dfb.clubs[0];
+  const finalCupTitle =
+    getDomesticCupInfo(dfbCountry, 1, dfbOriginClub?.name || cardHeroClub.name, dfbOriginClub?.clubId ?? cardHeroClub.id).name ||
+    t('Domestic Trophies', 'Nationale Pokale');
+  const finalLeagueCupTitle = getLeagueCupName(eflCountry, effectiveModActive);
+  const finalSupercupTitle = getSupercupDisplayName(supercupCountry, effectiveModActive);
+  const regOriginClub = trophyOrigins.reg.clubs[0];
+  const finalRegTitle =
+    getDomesticCupInfo(regCountry, 4, regOriginClub?.name || cardHeroClub.name, regOriginClub?.clubId ?? cardHeroClub.id).name ||
+    'Regional Cup';
 
   // Aggregate National Team (World Cup) participation stats
   interface NationalTeamTenureStats {
@@ -459,21 +430,8 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
       : sortedYears.length === 1
       ? `${sortedYears[0]}`
       : `${state.year || 2026}`;
-  const startTier = history.length > 0 ? (history[0]?.tier || state.club.tier) : state.club.tier;
-  const endTier = state.club.tier;
-  const tierJourneyLabel =
-    startTier > endTier
-      ? `Tier ${startTier} → Tier ${endTier}`
-      : startTier < endTier
-      ? `Tier ${startTier} → Tier ${endTier}`
-      : `Tier ${endTier}`;
-  const startOvr = history.length > 0 ? history[0]?.ovr : undefined;
-  const endOvr = state.club.baseOvr;
-  const ovrJourneyLabel =
-    typeof startOvr === 'number' && startOvr !== endOvr
-      ? `${startOvr} → ${endOvr} OVR`
-      : `${endOvr} OVR`;
-  const clubsCount = Math.max(1, Object.keys(clubStats).length);
+  const startTier = history.length > 0 ? (history[0]?.tier || cardHeroClub.tier) : cardHeroClub.tier;
+  const endTier = departedClubName ? (history[history.length - 1]?.tier || cardHeroClub.tier) : state.club.tier;
   const hasWorldCup = totalTrophyCounts.wc > 0 || (state.internationalTrophies || 0) > 0;
 
   const careerArchetype = (() => {
@@ -494,7 +452,11 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
     const tWord = totalTrophies === 1 ? 'trophy' : 'trophies';
     const scoreStr = (state.careerScore || 0).toLocaleString();
     const journeyPart = startTier !== endTier ? ` (${tierJourneyLabel})` : '';
-    return `${careerArchetype.label} at ${resolvedCurrentClub.name}${journeyPart}: ${totalTrophies} ${tWord}, ${winPct}% win rate across ${history.length} ${sWord} — Score: ${scoreStr}. Can you beat it? https://footballmanagersim.com`;
+    const clubLabel = isMultiClubTrophies
+      ? trophyWinningClubs.slice(0, 3).map((c) => c.name).join(', ')
+      : verdictClubName;
+    const prep = isMultiClubTrophies ? 'across' : 'at';
+    return `${careerArchetype.label} ${prep} ${clubLabel}${journeyPart}: ${totalTrophies} ${tWord}, ${winPct}% win rate across ${history.length} ${sWord} — Score: ${scoreStr}. Can you beat it? https://footballmanagersim.com`;
   };
 
   const copyShareCaption = async () => {
@@ -529,7 +491,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
       });
       if (!blob) throw new Error('Failed to create image blob');
       
-      const slug = resolvedCurrentClub.name.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'club';
+      const slug = cardHeroClub.name.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').toLowerCase() || 'club';
       const filename = `football-manager-sim-${slug}-${cardFormat}.png`;
       const file = new File([blob], filename, { type: 'image/png' });
       const text = buildShareCaption();
@@ -547,7 +509,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
       if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
         try {
           await navigator.share({
-            title: `${resolvedCurrentClub.name} — Football Manager Sim`,
+            title: `${cardHeroClub.name} — Football Manager Sim`,
             text: text,
             files: [file]
           });
@@ -952,11 +914,11 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                   <div className="flex items-center justify-center gap-3.5 w-full max-w-[380px]">
                     <div className={`${cardFormat === 'story' ? 'w-20 h-20' : 'w-16 h-16'} rounded-2xl bg-white border border-white/25 p-2 shadow-[0_8px_24px_rgba(0,0,0,0.35)] flex items-center justify-center shrink-0`}>
                       <ClubLogo
-                        name={resolvedCurrentClub.name}
-                        id={state.club.id}
-                        color={resolvedCurrentClub.color || state.club.color}
-                        logo={resolvedCurrentClub.logo}
-                        fallbackLogo={resolvedCurrentClub.fallbackLogo}
+                        name={cardHeroClub.name}
+                        id={cardHeroClub.id}
+                        color={cardHeroClub.color}
+                        logo={cardHeroClub.logo}
+                        fallbackLogo={cardHeroClub.fallbackLogo}
                         isModActive={effectiveModActive}
                         className="w-full h-full object-contain"
                         fallbackClassName="w-full h-full text-xl rounded-xl flex items-center justify-center font-black text-white shrink-0"
@@ -967,7 +929,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                         {(state.managerName || (lang === 'de' ? 'Der Manager' : 'The Manager'))}
                       </h2>
                       <div className="text-sm font-bold text-white/85 truncate mt-0.5">
-                        {resolvedCurrentClub.name}
+                        {cardHeroClub.name}
                       </div>
                       <div className="flex items-center flex-wrap gap-1.5 mt-1.5 text-[10px] font-bold text-white/65">
                         <span className="px-1.5 py-0.5 rounded bg-white/8 border border-white/10 text-emerald-300 tabular-nums">
@@ -979,6 +941,11 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                         {clubsCount > 1 && (
                           <span className="px-1.5 py-0.5 rounded bg-white/8 border border-white/10 text-white/75 tabular-nums">
                             {clubsCount} Clubs
+                          </span>
+                        )}
+                        {departedClubName && (
+                          <span className="px-1.5 py-0.5 rounded bg-white/8 border border-white/10 text-amber-200/90 truncate max-w-[190px]" title={`Resigned at ${departedClubName} (0 seasons)`}>
+                            {t('Left at', 'Abgang bei')} {departedClubName}
                           </span>
                         )}
                       </div>
@@ -1067,12 +1034,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.cl > 0 && (
-                        <div className="relative" title={clTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(clTitle, trophyOrigins.cl)}>
                           <div className="w-10 h-10 rounded-xl bg-white border border-white/30 flex items-center justify-center shadow-sm z-10 p-1">
                             <CompetitionLogo
                               kind="continental"
                               competitionId="cl"
-                              country={finalCountry}
+                              country={clCountry}
                               isModActive={effectiveModActive}
                               alt={clTitle}
                               className="w-full h-full object-contain"
@@ -1087,12 +1054,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.el > 0 && (
-                        <div className="relative" title={elTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(elTitle, trophyOrigins.el)}>
                           <div className="w-10 h-10 rounded-xl bg-white border border-amber-300/70 flex items-center justify-center shadow-sm z-10 p-1">
                             <CompetitionLogo
                               kind="continental"
                               competitionId="el"
-                              country={finalCountry}
+                              country={elCountry}
                               isModActive={effectiveModActive}
                               alt={elTitle}
                               className="w-full h-full object-contain"
@@ -1107,12 +1074,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.ecl > 0 && (
-                        <div className="relative" title={eclTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(eclTitle, trophyOrigins.ecl)}>
                           <div className="w-10 h-10 rounded-xl bg-white border border-emerald-300/70 flex items-center justify-center shadow-sm z-10 p-1">
                             <CompetitionLogo
                               kind="continental"
                               competitionId="ecl"
-                              country={finalCountry}
+                              country={eclCountry}
                               isModActive={effectiveModActive}
                               alt={eclTitle}
                               className="w-full h-full object-contain"
@@ -1127,12 +1094,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.cwc > 0 && (
-                        <div className="relative" title={cwcTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(cwcTitle, trophyOrigins.cwc)}>
                           <div className="w-10 h-10 rounded-xl bg-white border border-sky-300/70 flex items-center justify-center shadow-sm z-10 p-1">
                             <CompetitionLogo
                               kind="continental"
                               competitionId="cwc"
-                              country={finalCountry}
+                              country={trophyOrigins.cwc.primaryCountry || finalCountry}
                               isModActive={effectiveModActive}
                               alt={cwcTitle}
                               className="w-full h-full object-contain"
@@ -1147,11 +1114,11 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.bl > 0 && (
-                        <div className="relative" title={finalLeagueTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(finalLeagueTitle, trophyOrigins.bl)}>
                           <div className="w-10 h-10 rounded-xl bg-white border border-white/30 flex items-center justify-center shadow-sm z-10 p-1">
                             <CompetitionLogo
                               kind="league"
-                              country={finalCountry}
+                              country={blCountry}
                               tier={1}
                               isModActive={effectiveModActive}
                               alt={finalLeagueTitle}
@@ -1167,12 +1134,12 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.dfb > 0 && (
-                        <div className="relative" title={finalCupTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(finalCupTitle, trophyOrigins.dfb)}>
                           <div className="w-10 h-10 rounded-xl bg-white border border-white/30 flex items-center justify-center shadow-sm z-10 p-1">
                             <CompetitionLogo
                               kind="cup"
                               competitionId="dfb"
-                              country={finalCountry}
+                              country={dfbCountry}
                               tier={1}
                               isModActive={effectiveModActive}
                               alt={finalCupTitle}
@@ -1188,7 +1155,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.efl > 0 && (
-                        <div className="relative" title={finalLeagueCupTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(finalLeagueCupTitle, trophyOrigins.efl)}>
                           <div className="w-9 h-9 rounded-xl bg-emerald-50 border border-emerald-300 flex items-center justify-center z-10">
                             <i className="fas fa-award text-emerald-700 text-sm"></i>
                           </div>
@@ -1201,11 +1168,11 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.supercup > 0 && (
-                        <div className="relative" title={finalSupercupTitle}>
+                        <div className="relative" title={formatTrophyOriginTooltip(finalSupercupTitle, trophyOrigins.supercup)}>
                           <div className="w-9 h-9 rounded-xl bg-white border border-amber-300 flex items-center justify-center shadow-xs z-10 p-1">
                             <CompetitionLogo
                               kind="supercup"
-                              country={finalCountry}
+                              country={supercupCountry}
                               isModActive={effectiveModActive}
                               alt={finalSupercupTitle}
                               className="w-full h-full object-contain"
@@ -1220,7 +1187,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.lower > 0 && (
-                        <div className="relative" title="Lower League Title">
+                        <div className="relative" title={formatTrophyOriginTooltip('Lower League Title', trophyOrigins.lower)}>
                           <div className="w-9 h-9 rounded-xl bg-slate-100 border border-slate-300 flex items-center justify-center z-10">
                             <i className="fas fa-medal text-slate-700 text-sm"></i>
                           </div>
@@ -1233,7 +1200,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                       )}
 
                       {totalTrophyCounts.reg > 0 && (
-                        <div className="relative" title={getDomesticCupInfo(state?.club?.country || 'GER', 4, state?.club?.name, state?.club?.id).name || 'Regional Cup'}>
+                        <div className="relative" title={formatTrophyOriginTooltip(finalRegTitle, trophyOrigins.reg)}>
                           <div className="w-9 h-9 rounded-xl bg-amber-50 border border-amber-300 flex items-center justify-center z-10">
                             <i className="fas fa-shield-halved text-amber-700 text-sm"></i>
                           </div>
@@ -1243,6 +1210,22 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                             </span>
                           )}
                         </div>
+                      )}
+                    </div>
+                  )}
+
+                  {trophyWinningClubs.length > 0 && (isMultiClubTrophies || departedClubName || trophyWinningClubs[0].name !== cardHeroClub.name) && (
+                    <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 pt-2 border-t border-white/10 text-[9.5px] font-semibold text-white/75">
+                      {isMultiClubTrophies ? (
+                        trophyWinningClubs.map((wc) => (
+                          <span key={`won-${wc.name}`} className="tabular-nums">
+                            {wc.name} <span className="text-amber-300 font-bold">×{wc.totalTrophies}</span>
+                          </span>
+                        ))
+                      ) : (
+                        <span>
+                          {t('Won with', 'Gewonnen mit')} <span className="text-amber-200 font-bold">{trophyWinningClubs[0].name}</span>
+                        </span>
                       )}
                     </div>
                   )}
@@ -1279,7 +1262,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
                         <span>Writing final verdict...</span>
                       </div>
                     ) : aiError ? (
-                      <span>{`${history.length} ${history.length === 1 ? 'season' : 'seasons'}, ${totalTrophies} ${totalTrophies === 1 ? 'trophy' : 'trophies'}, and a ${winPct}% win rate at ${resolvedCurrentClub.name}.`}</span>
+                      <span>{`${history.length} ${history.length === 1 ? 'season' : 'seasons'}, ${totalTrophies} ${totalTrophies === 1 ? 'trophy' : 'trophies'}, and a ${winPct}% win rate${isMultiClubTrophies ? ` across ${trophyWinningClubs.length} clubs` : ` with ${verdictClubName}`}.`}</span>
                     ) : (
                       aiSummary
                     )}

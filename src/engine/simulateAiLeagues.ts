@@ -3,6 +3,7 @@ import { getMaxTier, isReserveClub, getLeagueInfo, getMinAllowedTierForReserve, 
 import { CONMEBOL_COUNTRIES, CONCACAF_COUNTRIES, AFC_COUNTRIES, UEFA_COUNTRIES, getContinentalCupNames } from '../utils/regionHelpers';
 import { buildSeasonArchetypeCurve, deriveWdLFromPts, deterministicHash, SeasonArchetype } from './standingsEngine';
 import { isClosedTopFlight } from './macroRealismEngine';
+import { getAiClubOvrCeiling } from './globalLeaguePower';
 
 export { getMinAllowedTierForReserve };
 
@@ -400,7 +401,8 @@ function* simulateAiLeaguesGen(
       } else if (Math.random() < 0.24) {
         ovrShift = Math.random() < 0.5 ? -2 : 2;
       }
-      newOvr = Math.max(78, Math.min(96, c.baseOvr + ovrShift));
+      const giantMaxAiOvr = getAiClubOvrCeiling(c.country, c.tier, { isProtectedGiant: true });
+      newOvr = Math.max(78, Math.min(giantMaxAiOvr, c.baseOvr + ovrShift));
     } else {
       // Zero-mean organic annual fluctuation with symmetric surges/slumps and light tier-band elasticity
       let ovrShift = rand(-1, 1);
@@ -418,7 +420,7 @@ function* simulateAiLeaguesGen(
         ovrShift += 1;
       }
 
-      const maxAiOvr = c.tier === 1 ? 94 : c.tier === 2 ? 86 : 80;
+      const maxAiOvr = getAiClubOvrCeiling(c.country, c.tier, { isProtectedGiant: false });
       const minClubOvrFloor = Math.min(10, Math.max(8, c.baseOvr || 10));
       newOvr = Math.max(minClubOvrFloor, Math.min(maxAiOvr, c.baseOvr + ovrShift));
     }
@@ -780,7 +782,7 @@ function* simulateAiLeaguesGen(
         cinderellaId = picked.id;
         cinderellaClubIds.add(picked.id);
         const surgeGain = rand(2, 4);
-        const surgeCap = tier === 2 ? 84 : 78;
+        const surgeCap = getAiClubOvrCeiling(picked.country || country, tier);
         const beforeOvr = picked.baseOvr || 65;
         picked.baseOvr = Math.min(surgeCap, beforeOvr + surgeGain);
         const actualGain = picked.baseOvr - beforeOvr;
@@ -947,8 +949,9 @@ function* simulateAiLeaguesGen(
           const champClubObj = clubById.get(topRow.id);
           if (champClubObj) {
             tier1ChampionsByCountry.set(country, champClubObj);
-            if (champClubObj.id !== userClubId && champClubObj.baseOvr < 92 && Math.random() < 0.45) {
-              champClubObj.baseOvr = Math.min(92, champClubObj.baseOvr + 1);
+            const champCap = Math.min(92, getAiClubOvrCeiling(champClubObj.country || country, 1, { isProtectedGiant: topHeavyweightNames.has(champClubObj.name) }));
+            if (champClubObj.id !== userClubId && champClubObj.baseOvr < champCap && Math.random() < 0.45) {
+              champClubObj.baseOvr = Math.min(champCap, champClubObj.baseOvr + 1);
               // Offset champion inflation with a minor transition dip on a bottom-half non-heavyweight AI club
               const offsetPool = table
                 .slice(Math.floor(table.length / 2))
@@ -976,7 +979,8 @@ function* simulateAiLeaguesGen(
               // Reward breakout Cinderella clubs with +1 to +2 OVR from continental prize money
               const cinderellaGain = r.pos <= 3 ? 2 : 1;
               const prevCinOvr = clubObj.baseOvr || 72;
-              clubObj.baseOvr = Math.min(88, prevCinOvr + cinderellaGain);
+              const cinCap = Math.min(88, getAiClubOvrCeiling(clubObj.country || country, 1));
+              clubObj.baseOvr = Math.min(cinCap, prevCinOvr + cinderellaGain);
               const appliedCinGain = clubObj.baseOvr - prevCinOvr;
               if (appliedCinGain > 0) {
                 const peerDecliners = table
@@ -1359,7 +1363,7 @@ function* simulateAiLeaguesGen(
             : getLeagueInfo(tier + 1, lowerCountry).avgOvr || 55;
         // Sleeping Giant Rebuild: Big-stadium historic clubs occasionally rally instead of decaying
         if ((c.stadium || 0) >= 28000 && tier + 1 >= 2 && Math.random() < 0.25) {
-          c.baseOvr = Math.min(82, c.baseOvr + 1);
+          c.baseOvr = Math.min(getAiClubOvrCeiling(lowerCountry, tier + 1), c.baseOvr + 1);
         } else if (c.baseOvr > Math.max(12, lowerTierAvg - 1)) {
           c.baseOvr = Math.max(12, c.baseOvr - 1);
         }
@@ -1394,10 +1398,11 @@ function* simulateAiLeaguesGen(
           targetPeers.length >= 6
             ? targetPeers.reduce((sum, p) => sum + (p.baseOvr || 65), 0) / targetPeers.length
             : getLeagueInfo(tier, targetCountry).avgOvr || 65;
-        if (c.baseOvr < Math.min(86, targetTierAvg - 2)) {
-          c.baseOvr = Math.min(88, c.baseOvr + (isChamp ? 2 : 1));
-        } else if (isChamp && c.baseOvr < Math.min(86, targetTierAvg)) {
-          c.baseOvr = Math.min(88, c.baseOvr + 1);
+        const promoCap = Math.min(88, getAiClubOvrCeiling(targetCountry, tier));
+        if (c.baseOvr < Math.min(promoCap, targetTierAvg - 2)) {
+          c.baseOvr = Math.min(promoCap, c.baseOvr + (isChamp ? 2 : 1));
+        } else if (isChamp && c.baseOvr < Math.min(promoCap, targetTierAvg)) {
+          c.baseOvr = Math.min(promoCap, c.baseOvr + 1);
         }
         generatedMovements.push({
           id: `sim-pro-${c.id}-${seasonYear}`,
@@ -1834,7 +1839,9 @@ function* simulateAiLeaguesGen(
       const feeMillions = Math.round(starOvr * 1.2 + rand(10, 40));
 
       // Zero-sum marquee transfer: shifting a star strengthens buyer and weakens seller equally
-      if (buyer.baseOvr < 93 && seller.baseOvr > 80 && Math.random() < 0.55) {
+      // (bounded by the buyer league's realistic AI ceiling so smaller leagues don't farm European giants to 93)
+      const buyerCap = Math.min(93, getAiClubOvrCeiling(buyer.country, buyer.tier, { isProtectedGiant: topHeavyweightNames.has(buyer.name) }));
+      if (buyer.baseOvr < buyerCap && seller.baseOvr > 80 && Math.random() < 0.55) {
         buyer.baseOvr += 1;
         seller.baseOvr -= 1;
       }

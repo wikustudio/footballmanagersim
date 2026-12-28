@@ -498,9 +498,9 @@ test('getClubHistoricContext, findIconicDerbyMatch, isTopOvrClub, and getClubCam
   assert.ok(!getClubHistoricContext('FC Bayern München II', 4, false, 'GER').includes('record champions'));
 
   // 2. Iconic derbies: zero false-positive amateur, cross-city, or reserve matches
-  assert.equal(findIconicDerbyMatch(byId(modClubs, 418), modClubs), null); // Paris FC != Le Classique
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 418), modClubs)?.derbyName, 'Derby de Paris'); // Paris FC -> Derby de Paris (not Le Classique)
   assert.equal(findIconicDerbyMatch(byId(modClubs, 1225), modClubs), null); // Cove Rangers != Old Firm
-  assert.equal(findIconicDerbyMatch(byId(modClubs, 1516), modClubs), null); // Warta Poznan != Derby Polski
+  assert.equal(findIconicDerbyMatch(byId(modClubs, 1516), modClubs)?.derbyName, 'Derby Poznania'); // Warta Poznan -> Derby Poznania (not Derby Polski)
   assert.equal(findIconicDerbyMatch(byId(modClubs, 1928), modClubs), null); // Independiente Rivadavia != Avellaneda
   assert.equal(findIconicDerbyMatch(byId(modClubs, 278), modClubs), null); // Arronches e Benfica != O Classico
   assert.equal(findIconicDerbyMatch(byId(modClubs, 279), modClubs), null); // Abrantes e Benfica != O Classico

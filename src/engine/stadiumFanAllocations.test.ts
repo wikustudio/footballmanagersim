@@ -346,7 +346,7 @@ test('Seated Home Curva boundary frame centers cleanly in the seat gap with zero
   const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
   assert.ok(builderSrc.includes('dummy.scale.set(layout.seatScaleX[i], 1, 1);'));
   assert.ok(builderSrc.includes('standingFootprint.seatedHalfSpanZ'));
-  assert.ok(builderSrc.includes('const bannerBaseY = dims.isAmateurGround ? 0.24 : 0.64;'));
+  assert.ok(builderSrc.includes('const bannerBaseY = dims.isAmateurGround ? 0.04 : 0.42;'));
   assert.ok(builderSrc.includes('-(dims.standInnerX + 0.12)'));
 });
 
