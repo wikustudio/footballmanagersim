@@ -10,11 +10,17 @@ import {
 import { formatMoney, formatNum } from '../data/gameConstants';
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
 import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
-import { resolveBoardroomMood } from '../engine/boardroomWebGLBuilder';
+import { resolveBoardroomMood } from '../engine/boardroomMood';
 import { ClubLogo } from './ClubLogo';
-import { ClubCampusWebGL3D } from './ClubCampusWebGL3D';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
-import { probeWebGLSupport } from '../utils/webglSafety';
+import { probeWebGLSupport } from '../utils/webglProbe';
+import { lazyNamedWithRetry } from '../utils/lazyWithRetry';
+import type { ClubCampusWebGL3DProps } from './ClubCampusWebGL3D';
+
+const ClubCampusWebGL3D = lazyNamedWithRetry<React.ComponentType<ClubCampusWebGL3DProps>>(
+  () => import('./ClubCampusWebGL3D'),
+  'ClubCampusWebGL3D',
+);
 
 export type CampusSceneType =
   | 'hq'
@@ -605,34 +611,44 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
             label="ClubCampusWebGL3D"
             onError={() => setWebglCrashed(true)}
           >
-            <ClubCampusWebGL3D
-              sceneKind={scene}
-              club={club}
-              pitchDesignId={pitchDesignId}
-              academyLevel={academyLevel}
-              medicalLevel={medicalLevel}
-              activeTactic={activeTactic}
-              youthCount={youthCount}
-              activeInjuryCount={activeInjuryCount}
-              hqSpec={hqSpec}
-              commercialLevel={effectiveCommLevel}
-              valuationLabel={formatMoney(valuationK)}
-              revenueLabel={formatMoney(estRevenueK)}
-              isPublic={isPublic}
-              activeRareStadiumEvent={activeRareStadiumEvent}
-              financialDistress={financialDistress}
-              isProsperous={isProsperous}
-              managerName={managerName}
-              clubImpactScore={clubImpactScore}
-              trophyCount={trophyCount}
-              roadmapGoalsDone={roadmapGoalsDone}
-              roadmapGoalsTotal={roadmapGoalsTotal}
-              boardConfidence={effectiveBoardConfidence}
-              hasUltimatum={hasUltimatum}
-              camIdx={camIdx}
-              isDaytime={isDaytime}
-              onWebGLUnavailable={() => setWebglCrashed(true)}
-            />
+            <React.Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center">
+                  <span className="text-[11px] font-semibold uppercase tracking-widest opacity-55">
+                    Loading 3D campus…
+                  </span>
+                </div>
+              }
+            >
+              <ClubCampusWebGL3D
+                sceneKind={scene}
+                club={club}
+                pitchDesignId={pitchDesignId}
+                academyLevel={academyLevel}
+                medicalLevel={medicalLevel}
+                activeTactic={activeTactic}
+                youthCount={youthCount}
+                activeInjuryCount={activeInjuryCount}
+                hqSpec={hqSpec}
+                commercialLevel={effectiveCommLevel}
+                valuationLabel={formatMoney(valuationK)}
+                revenueLabel={formatMoney(estRevenueK)}
+                isPublic={isPublic}
+                activeRareStadiumEvent={activeRareStadiumEvent}
+                financialDistress={financialDistress}
+                isProsperous={isProsperous}
+                managerName={managerName}
+                clubImpactScore={clubImpactScore}
+                trophyCount={trophyCount}
+                roadmapGoalsDone={roadmapGoalsDone}
+                roadmapGoalsTotal={roadmapGoalsTotal}
+                boardConfidence={effectiveBoardConfidence}
+                hasUltimatum={hasUltimatum}
+                camIdx={camIdx}
+                isDaytime={isDaytime}
+                onWebGLUnavailable={() => setWebglCrashed(true)}
+              />
+            </React.Suspense>
           </WebGLErrorBoundary>
         </div>
       ) : (

@@ -332,28 +332,40 @@ describe('League standings realism: fluctuations, title races, early breakaways 
     let avgGaSum = 0;
     let minnowGaSum = 0;
     let minnowHeavyLosses = 0;
+    const origRandom = Math.random;
+    let seed = 0x51a7c3e9;
+    Math.random = () => {
+      seed = (seed + 0x6d2b79f5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
 
-    for (let i = 0; i < 40; i++) {
-      const avgSim = calculateProbabilisticSeason(
-        { club: avgClub, year: 2028, budget: 5000, reputation: 55, tactic: 'Balanced', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 18000, stakeOwned: 0 } } as any,
-        ALL_CLUBS
-      );
-      const minnowSim = calculateProbabilisticSeason(
-        { club: minnow, year: 2028, budget: 1000, reputation: 30, tactic: 'Balanced', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 5000, stakeOwned: 0 } } as any,
-        ALL_CLUBS
-      );
-      avgGaSum += avgSim.ga;
-      minnowGaSum += minnowSim.ga;
-      minnowHeavyLosses += minnowSim.matchdaySchedule.filter((m) => m.oppGoals - m.userGoals >= 4).length;
+    try {
+      for (let i = 0; i < 60; i++) {
+        const avgSim = calculateProbabilisticSeason(
+          { club: avgClub, year: 2028, budget: 5000, reputation: 55, tactic: 'Balanced', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 18000, stakeOwned: 0 } } as any,
+          ALL_CLUBS
+        );
+        const minnowSim = calculateProbabilisticSeason(
+          { club: minnow, year: 2028, budget: 1000, reputation: 30, tactic: 'Balanced', archetype: 'tactics', history: [], ownership: { isOwned: false, clubValue: 5000, stakeOwned: 0 } } as any,
+          ALL_CLUBS
+        );
+        avgGaSum += avgSim.ga;
+        minnowGaSum += minnowSim.ga;
+        minnowHeavyLosses += minnowSim.matchdaySchedule.filter((m) => m.oppGoals - m.userGoals >= 4).length;
+      }
+    } finally {
+      Math.random = origRandom;
     }
 
     assert.ok(
-      minnowGaSum / 40 >= avgGaSum / 40 + 18,
-      `Expected outmatched GA avg (${(minnowGaSum / 40).toFixed(1)}) to exceed average squad GA (${(avgGaSum / 40).toFixed(1)}) by >= 18`
+      minnowGaSum / 60 >= avgGaSum / 60 + 18,
+      `Expected outmatched GA avg (${(minnowGaSum / 60).toFixed(1)}) to exceed average squad GA (${(avgGaSum / 60).toFixed(1)}) by >= 18`
     );
     assert.ok(
-      minnowHeavyLosses >= 30,
-      `Expected heavily outmatched -20 OVR squad to suffer 4+ goal losses regularly across 40 seasons, got ${minnowHeavyLosses}`
+      minnowHeavyLosses >= 45,
+      `Expected heavily outmatched -20 OVR squad to suffer 4+ goal losses regularly across 60 seasons, got ${minnowHeavyLosses}`
     );
   });
 

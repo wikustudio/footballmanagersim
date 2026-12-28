@@ -209,6 +209,20 @@ export function computeStadiumRefurbCostK(params: {
 }
 
 /**
+ * Scales a consortium takeover capital injection by stadium capacity and club OVR
+ * so newly promoted Tier 1 clubs don't receive the same flat windfall as global superclubs.
+ */
+export function computeTakeoverCashInjectionK(
+  params: { stadium?: number; baseOvr?: number },
+  cMult: number
+): number {
+  const stadiumFactor = clamp((params.stadium || 25000) / 50000, 0.40, 1.25);
+  const ovrFactor = clamp(((params.baseOvr || 75) - 65) / 25, 0.50, 1.15);
+  const statureScale = clamp(stadiumFactor * 0.5 + ovrFactor * 0.5, 0.35, 1.10);
+  return Math.max(400, Math.round((45000 * cMult * statureScale) / 50) * 50);
+}
+
+/**
  * Advances cyclical stadium condition at the end of a season.
  * Pristine stadiums stay comfortable for the first ~4 years, then gently wear down 2-4 pts/year.
  */
@@ -533,7 +547,7 @@ export function evaluateLateEraEvent(params: {
   const pool: ActiveLateEraEvent[] = [];
 
   if (tier === 1 && state.ownership !== 'billionaire' && (dynastyStreak >= 1 || (state.club.baseOvr || 70) >= 84)) {
-    const cashInjectionK = Math.max(400, Math.round((55000 * cMult) / 50) * 50);
+    const cashInjectionK = computeTakeoverCashInjectionK(state.club, cMult);
     pool.push({
       id: `late_takeover_${year}`,
       type: 'ownership_takeover_bid',
@@ -785,7 +799,7 @@ export function applyLateEraChoice(
 
     case 'ownership_takeover_bid':
       if (choice.id === 'accept_bid') {
-        const cashK = Math.max(400, Math.round((55000 * cMult) / 50) * 50);
+        const cashK = computeTakeoverCashInjectionK(state.club, cMult);
         return {
           ...base,
           budgetDeltaK: cashK,

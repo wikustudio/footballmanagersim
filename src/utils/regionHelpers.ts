@@ -10,6 +10,15 @@ export const getRegion = (country: string) => {
   return 'UEFA';
 };
 
+/**
+ * Squad Cost Ratio regulatory ceiling (% of operating revenue).
+ * UEFA enforces 70% across CL/EL/ECL; domestic leagues and non-UEFA confederations use 85%.
+ */
+export const getScrLimitPct = (euroStatus?: 'CL' | 'EL' | 'ECL' | null, country: string = 'GER'): number => {
+  if (euroStatus && getRegion(country) === 'UEFA') return 70;
+  return 85;
+};
+
 export const getContinentalCupNames = (country: string, isModActive: boolean = false) => {
   const region = getRegion(country);
   if (isModActive) {

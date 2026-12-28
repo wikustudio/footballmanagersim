@@ -131,10 +131,10 @@ test('computeUltraSecuritySlots places all stewards outside pitch bounds and fac
     assert.equal(s.rotY, -Math.PI / 2);
   }
   for (const s of rectSlots.awaySlots) {
-    assert.ok(s.z < -rectDims.pitchHalfZ, `away steward z=${s.z} must be behind North touchline`);
-    assert.ok(s.z > -rectDims.standInnerZ, `away steward z=${s.z} must stand in front of North stand`);
-    assert.ok(s.x > 0, `away steward x=${s.x} must stand in front of far-right Away Sector`);
-    assert.equal(s.rotY, Math.PI);
+    assert.ok(s.x > rectDims.pitchHalfX, `away steward x=${s.x} must be behind East goal line`);
+    assert.ok(s.x < rectDims.standInnerX, `away steward x=${s.x} must stand in front of East stand`);
+    assert.ok(s.z < 0, `away steward z=${s.z} must stand in front of North-East Away Sector`);
+    assert.equal(s.rotY, Math.PI / 2);
   }
 
   const smallOvalArch = computeStadiumArchitecture(6000, 'continental_bowl');

@@ -520,8 +520,8 @@ export function computeAwayCurvaProfile(
       sizeTier: isArgDomestic ? 'none' : isRegionalLively ? 'small' : 'tiny',
       hasAwayCurva: false,
       allowAwayStanding: false,
-      spanFrac: isArgDomestic ? 0.22 : isRegionalLively ? 0.68 : 0.42,
-      depthFrac: isArgDomestic ? 0.26 : isRegionalLively ? 0.66 : 0.44,
+      spanFrac: isArgDomestic ? 0.22 : isRegionalLively ? 0.96 : 0.42,
+      depthFrac: isArgDomestic ? 0.26 : isRegionalLively ? 0.96 : 0.44,
       turnoutScale,
       maxAwayFlags: !isArgDomestic && (isDerby || prox?.isPassionateCorridor) ? 1 : 0,
       maxAwayTwoSticks: 0,
@@ -1043,6 +1043,8 @@ export function resolveUltrasSectionAllocationPct(
 export interface AwaySectionGeometryScale {
   /** Normalized 0..1 slider fraction across 5%..15% */
   norm: number;
+  /** Rectangular East Goal Stand corner cf upper bound (0.09 at 1.5% .. 0.154 at 3% .. 0.24 at 5% .. 0.38 at 10% .. 0.52 at 15%) */
+  endEndCf: number;
   /** Rectangular North stand cf threshold where AwayEnd begins (0.90 at 5% .. 0.80 at 10% .. 0.62 at 15%) */
   sidelineStartCf: number;
   /** Oval bowl away-sector half cosine width (0.11 at 5% .. 0.21 at 10% .. 0.32 at 15%) */
@@ -1067,6 +1069,10 @@ export function computeAwaySectionGeometryScale(
   const norm = Math.max(0, Math.min(1, (pct - 5) / 10));
   const compactT = pct < 5 ? Math.max(0, Math.min(1, (pct - 1.5) / 3.5)) : 1;
 
+  const endEndCf =
+    pct < 5
+      ? 0.09 + compactT * 0.15
+      : Math.max(0.22, Math.min(0.56, 0.24 + norm * 0.28));
   const sidelineStartCf =
     pct < 5
       ? 0.955 - compactT * 0.055
@@ -1096,6 +1102,7 @@ export function computeAwaySectionGeometryScale(
       : Number((0.78 + norm * 0.46).toFixed(3));
   return {
     norm,
+    endEndCf: Number(endEndCf.toFixed(4)),
     sidelineStartCf: Number(sidelineStartCf.toFixed(4)),
     ovalHalfCos: Number(ovalHalfCos.toFixed(4)),
     ovalSinLimit: Number(ovalSinLimit.toFixed(4)),

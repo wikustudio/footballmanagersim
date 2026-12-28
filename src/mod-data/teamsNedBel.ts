@@ -1,18 +1,18 @@
 import type { FootballClub } from './teams';
 
 const nlLogo = (file: string) =>
-  `https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Netherlands%20-%20Eredivisie/${encodeURIComponent(file)}.png`;
+  `https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Netherlands%20-%20Eredivisie/${encodeURIComponent(decodeURIComponent(file))}.png`;
 
 const beLogo = (file: string) =>
-  `https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Belgium%20-%20Jupiler%20Pro%20League/${encodeURIComponent(file)}.png`;
+  `https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Belgium%20-%20Jupiler%20Pro%20League/${encodeURIComponent(decodeURIComponent(file))}.png`;
 
 const espnLogo = (id: number) => `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`;
 
 const wikiEn = (file: string) =>
-  `https://en.wikipedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=240`;
+  `https://en.wikipedia.org/wiki/Special:FilePath/${encodeURIComponent(decodeURIComponent(file))}?width=240`;
 
 const wikiCommons = (file: string) =>
-  `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(file)}?width=240`;
+  `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(decodeURIComponent(file))}?width=240`;
 
 /**
  * Mod-Only Database Expansion: Netherlands (Tier 1-3, 54 clubs) & Belgium (Tier 1-3, 54 clubs).
@@ -27,7 +27,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'PSV Eindhoven',
     tier: 1,
     country: 'NED',
-    baseOvr: 82,
+    baseOvr: 83,
     rep: 84,
     color: 'ed1c24',
     stadium: 35000,
@@ -42,7 +42,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'AFC Ajax',
     tier: 1,
     country: 'NED',
-    baseOvr: 81,
+    baseOvr: 82,
     rep: 88,
     color: 'd2122e',
     stadium: 55865,
@@ -57,7 +57,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Feyenoord',
     tier: 1,
     country: 'NED',
-    baseOvr: 81,
+    baseOvr: 82,
     rep: 83,
     color: 'ee1c25',
     stadium: 47500,
@@ -72,7 +72,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'AZ Alkmaar',
     tier: 1,
     country: 'NED',
-    baseOvr: 78,
+    baseOvr: 79,
     rep: 76,
     color: 'db0029',
     stadium: 19500,
@@ -87,7 +87,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'FC Twente',
     tier: 1,
     country: 'NED',
-    baseOvr: 77,
+    baseOvr: 78,
     rep: 74,
     color: 'e30613',
     stadium: 30205,
@@ -102,7 +102,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'FC Utrecht',
     tier: 1,
     country: 'NED',
-    baseOvr: 76,
+    baseOvr: 77,
     rep: 72,
     color: 'e51927',
     stadium: 23750,
@@ -117,7 +117,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'NEC Nijmegen',
     tier: 1,
     country: 'NED',
-    baseOvr: 74,
+    baseOvr: 75,
     rep: 68,
     color: 'd81e05',
     stadium: 12500,
@@ -132,7 +132,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Go Ahead Eagles',
     tier: 1,
     country: 'NED',
-    baseOvr: 74,
+    baseOvr: 75,
     rep: 68,
     color: 'c8102e',
     stadium: 10000,
@@ -147,7 +147,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'SC Heerenveen',
     tier: 1,
     country: 'NED',
-    baseOvr: 74,
+    baseOvr: 75,
     rep: 70,
     color: '005ca9',
     stadium: 27224,
@@ -162,7 +162,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Sparta Rotterdam',
     tier: 1,
     country: 'NED',
-    baseOvr: 74,
+    baseOvr: 75,
     rep: 70,
     color: 'd50032',
     stadium: 11026,
@@ -177,7 +177,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'FC Groningen',
     tier: 1,
     country: 'NED',
-    baseOvr: 73,
+    baseOvr: 74,
     rep: 69,
     color: '009640',
     stadium: 22550,
@@ -192,7 +192,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Fortuna Sittard',
     tier: 1,
     country: 'NED',
-    baseOvr: 72,
+    baseOvr: 73,
     rep: 66,
     color: 'ffd100',
     stadium: 12500,
@@ -207,7 +207,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'PEC Zwolle',
     tier: 1,
     country: 'NED',
-    baseOvr: 72,
+    baseOvr: 73,
     rep: 66,
     color: '005baa',
     stadium: 14000,
@@ -222,7 +222,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Heracles Almelo',
     tier: 1,
     country: 'NED',
-    baseOvr: 72,
+    baseOvr: 73,
     rep: 66,
     color: '18181b',
     stadium: 12080,
@@ -237,7 +237,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'NAC Breda',
     tier: 1,
     country: 'NED',
-    baseOvr: 72,
+    baseOvr: 73,
     rep: 68,
     color: 'ffcb05',
     stadium: 19000,
@@ -252,7 +252,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Willem II Tilburg',
     tier: 1,
     country: 'NED',
-    baseOvr: 71,
+    baseOvr: 72,
     rep: 67,
     color: '0038a8',
     stadium: 14700,
@@ -267,7 +267,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'RKC Waalwijk',
     tier: 1,
     country: 'NED',
-    baseOvr: 70,
+    baseOvr: 71,
     rep: 64,
     color: 'ffe600',
     stadium: 7508,
@@ -282,7 +282,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     name: 'Almere City FC',
     tier: 1,
     country: 'NED',
-    baseOvr: 70,
+    baseOvr: 71,
     rep: 62,
     color: 'e2001a',
     stadium: 4501,
@@ -700,7 +700,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 4500,
     fanBase: 50000,
     currentBudget: 840000,
-    logo: wikiCommons('GVVV_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/commons/8/86/GVVV-logo.png',
     historicContext: 'Veenendaal’s Blue-Whites at Sportpark Panhuis, known for disciplined defending and fierce regional derbies in Utrecht province.',
   },
   {
@@ -714,7 +714,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 3000,
     fanBase: 42000,
     currentBudget: 780000,
-    logo: wikiCommons('BVV_Barendrecht_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/4/43/BVV_Barendrecht_logo.svg',
     historicContext: 'Rotterdam-south suburban academy club fielding crisp passing football and one of the largest youth memberships in the Netherlands.',
   },
   {
@@ -756,7 +756,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 3000,
     fanBase: 41000,
     currentBudget: 740000,
-    logo: wikiCommons('ACV_Assen_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/2/2f/Asser_Christelijke_Voetbalvereniging_logo.svg',
     historicContext: 'Drenthe’s proud blue-and-black outfit from Assen, bringing northern grit and compact defending to the Tweede Divisie.',
   },
   {
@@ -770,7 +770,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 4500,
     fanBase: 39000,
     currentBudget: 720000,
-    logo: wikiCommons('ADO_%2720_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/8/89/ADO_%2720_logo.png',
     historicContext: 'North Holland’s historic 1920 club "De Supersonic" playing joyful attacking Sunday football on the coast.',
   },
   {
@@ -784,7 +784,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 4000,
     fanBase: 40000,
     currentBudget: 730000,
-    logo: wikiCommons('SVV_Scheveningen_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/0/00/SVV_Scheveningen_logo.png',
     historicContext: 'The Hague’s North Sea seaside club at Sportpark Houtrust, renowned for breezy coastal resilience and veteran smarts.',
   },
   {
@@ -1092,7 +1092,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 12266,
     fanBase: 240000,
     currentBudget: 8800000,
-    logo: wikiEn('Daring_Brussels-2025_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/e/e0/Daring_Brussels-2025_logo.svg',
     historicContext: 'Brussels’ working-class cult club at Edmond Machtens Stadium carrying the torch of the 1975 Belgian champions.',
   },
 
@@ -1250,7 +1250,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 7515,
     fanBase: 135000,
     currentBudget: 3200000,
-    logo: wikiCommons('KMSK_Deinze_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/fr/0/03/KMSK_Deinze_%28logo%29.svg',
     historicContext: 'East Flanders’ orange-and-black Tigers from Dakota Arena battling to re-establish themselves as promotion challengers.',
   },
   {
@@ -1278,7 +1278,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 4015,
     fanBase: 95000,
     currentBudget: 2600000,
-    logo: wikiCommons('R.E._Virton_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/fr/4/48/Logo_Royal_Excelsior_Virton_-_2013.svg',
     historicContext: 'Belgian Luxembourg’s southernmost club near the French border, nurturing Franco-Belgian prospects at Stade Yvan Georges.',
   },
   {
@@ -1292,7 +1292,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 6000,
     fanBase: 90000,
     currentBudget: 2500000,
-    logo: wikiCommons('KFC_Dessel_Sport_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/4/43/KFC_Dessel_Sport_logo.svg',
     historicContext: 'Well-run Antwerp-province outfit known for sharp tactical discipline and nurturing Belgian lower-tier talent.',
   },
   {
@@ -1396,7 +1396,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 8000,
     fanBase: 76000,
     currentBudget: 1120000,
-    logo: wikiCommons('R.A.E.C._Mons_logo.svg'),
+    logo: '/assets/club-crests/club_3938.svg',
     historicContext: 'Les Dragons of Mons—former top-flight Walloon club reborn and charging back upward inside Stade Charles Tondreau.',
   },
   {
@@ -1452,7 +1452,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 7000,
     fanBase: 50000,
     currentBudget: 860000,
-    logo: wikiCommons('K.S.K._Heist_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/2/23/K.S.K._Heist_logo.png',
     historicContext: 'De Zwanen ("The Swans") of Heist-op-den-Berg—a resilient Antwerp-province club steeped in local community spirit.',
   },
   {
@@ -1466,7 +1466,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 5000,
     fanBase: 46000,
     currentBudget: 840000,
-    logo: wikiCommons('Hoogstraten_VV_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/fr/2/22/Logo_Hoogstraten_VV.svg',
     historicContext: 'Borderland club near the Netherlands with proud red-and-white traditions and strong regional youth development.',
   },
   {
@@ -1494,7 +1494,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 2500,
     fanBase: 38000,
     currentBudget: 760000,
-    logo: wikiCommons('KFC_Merelbeke_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/9/94/K.F.C._Merelbeke_logo.png',
     historicContext: 'Ambitious Ghent-suburb climbers bringing energetic pressing football to Belgium’s third tier.',
   },
   {
@@ -1508,7 +1508,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 3000,
     fanBase: 40000,
     currentBudget: 750000,
-    logo: wikiCommons('KVK_Ninove_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/6/66/K.V.K._Ninove_logo.png',
     historicContext: 'East Flanders’ Dender-region fighters playing bold counter-attacking football at De Kloppers.',
   },
   {
@@ -1522,7 +1522,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 3300,
     fanBase: 42000,
     currentBudget: 770000,
-    logo: wikiCommons('R._Cappellen_FC_logo.svg'),
+    logo: '/assets/club-crests/club_3947.svg',
     historicContext: 'Matricule 43 founded in 1906 north of Antwerp—classic yellow-and-black heritage club.',
   },
   {
@@ -1536,7 +1536,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 4000,
     fanBase: 55000,
     currentBudget: 850000,
-    logo: wikiCommons('K._Lyra-Lierse_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/e/e4/K._Lyra-Lierse_Berlaar_logo.svg',
     historicContext: 'Supporter-owned Lier institution uniting Matricule 52 heritage with vibrant fan-trust democracy.',
   },
   {
@@ -1550,7 +1550,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 3500,
     fanBase: 48000,
     currentBudget: 780000,
-    logo: wikiCommons('UR_Namur_logo.svg'),
+    logo: '/assets/club-crests/club_3949.svg',
     historicContext: 'Les Merles ("The Blackbirds") of Wallonia’s regional capital at Stade Communal des Bas-Prés.',
   },
   {
@@ -1564,7 +1564,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 3000,
     fanBase: 36000,
     currentBudget: 720000,
-    logo: wikiCommons('RUS_Binche_logo.svg'),
+    logo: '/assets/club-crests/club_3950.svg',
     historicContext: 'Hainaut’s carnival-town club punching into the national divisions with fierce home pride.',
   },
   {
@@ -1578,7 +1578,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 8100,
     fanBase: 52000,
     currentBudget: 880000,
-    logo: wikiCommons('AFC_Tubize_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/fr/0/04/RoyaleUnionTubize-Braine_logo.png',
     historicContext: 'Walloon Brabant club next to Belgium’s national training center—Eden Hazard’s boyhood town and former Pro League side.',
   },
   {
@@ -1592,7 +1592,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     stadium: 5460,
     fanBase: 44000,
     currentBudget: 760000,
-    logo: wikiCommons('URSL_Vis%C3%A9_logo.svg'),
+    logo: 'https://upload.wikimedia.org/wikipedia/en/c/ca/URSL_Vise_logo.png',
     historicContext: 'Meuse valley club between Liège and Maastricht fighting to return to Belgian professional ranks.',
   },
   {

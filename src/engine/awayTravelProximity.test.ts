@@ -39,16 +39,16 @@ test('MLS / CAN / AUS / ARG shrink the AwayEnd guest pocket so home supporters f
   const gerAway = countSectionSeats(gerMulti.section, CrowdSection.AwayEnd);
   const usaAway = countSectionSeats(usaMulti.section, CrowdSection.AwayEnd);
   const argAway = countSectionSeats(argMulti.section, CrowdSection.AwayEnd);
-  const gerNorthHome = countSectionSeats(gerMulti.section, CrowdSection.NorthMain);
-  const usaNorthHome = countSectionSeats(usaMulti.section, CrowdSection.NorthMain);
+  const gerEastHome = countSectionSeats(gerMulti.section, CrowdSection.CornerAway);
+  const usaEastHome = countSectionSeats(usaMulti.section, CrowdSection.CornerAway);
 
   assert.equal(getStadiumFanAllocationPolicy('USA').awaySectionAllowed, false);
   assert.equal(getStadiumFanAllocationPolicy('USA').awayDefaultPct, 3);
-  assert.equal(usaMulti.awaySectionFootprint.isFullHeight, false, 'Multi-tier MLS guest pocket stays lower-tier only so home fans fill upper tier above');
+  assert.equal(usaMulti.awaySectionFootprint.isFullHeight, false, 'Multi-tier MLS guest pocket stays upper-tier only so home fans fill lower bowl below');
   assert.ok(usaAway > 0, `MLS still keeps a compact guest pocket (got ${usaAway})`);
   assert.ok(usaAway < gerAway * 0.45, `MLS guest pocket (${usaAway}) must be less than 45% of GER 10% away end (${gerAway})`);
   assert.ok(argAway <= usaAway, `ARG domestic ban sliver (${argAway}) <= MLS pocket (${usaAway})`);
-  assert.ok(usaNorthHome > gerNorthHome, `Reclaimed seats go straight to home fans in NorthMain (${usaNorthHome} > ${gerNorthHome})`);
+  assert.ok(usaEastHome > gerEastHome, `Reclaimed seats go straight to home fans on East Stand (${usaEastHome} > ${gerEastHome})`);
 
   // Single-tier MLS soccer-specific ground (22,000 seats)
   const singleArch = computeStadiumArchitecture(22000, 'english_box');

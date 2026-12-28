@@ -326,57 +326,61 @@ import {
   findClubInDbSafe,
   resolveEuroStatusForJoinedClub,
 } from './engine/clubChangeHelpers';
-import { OvrModal } from './components/OvrModal';
-import { GlobalTourModal } from './components/GlobalTourModal';
-import { PrestigeModal } from './components/PrestigeModal';
-import { MarketingModal } from './components/MarketingModal';
-import { ArenaEvent3DModal } from './components/ArenaEvent3DModal';
 import { AppStatusModals } from './components/AppStatusModals';
 import { dispatchNotificationAction } from './engine/notificationDispatch';
-import { LeagueTableModal } from './components/LeagueTableModal';
-import { LedgerModal } from './components/LedgerModal';
-import { TransferModal } from './components/TransferModal';
-import { CupRunModal } from './components/CupRunModal';
-import DecisionDayModal from './components/DecisionDayModal';
-import { TeamBondingModal } from './components/TeamBondingModal';
-import { FanBondingModal } from './components/FanBondingModal';
-import { CoachMarketModal } from './components/CoachMarketModal';
-import { CoachDossierModal } from './components/CoachDossierModal';
-import { CoachPressReleaseModal } from './components/CoachPressReleaseModal';
 import { MidSeasonDilemmaModal } from './components/MidSeasonDilemmaModal';
-import { MidSeasonModal } from './components/MidSeasonModal';
-import { PressureMomentModal } from './components/PressureMomentModal';
-import { WinterCampModal } from './components/WinterCampModal';
-import { PlayerRevealModal } from './components/PlayerRevealModal';
-import { OffSeasonEventModal } from './components/OffSeasonEventModal';
-import { ConfirmResetModal } from './components/ConfirmResetModal';
-import { YouthModal } from './components/YouthModal';
-import { YouthChampionshipModal } from './components/YouthChampionshipModal';
-import { ClubImpactModal } from './components/ClubImpactModal';
-import { JobMarketModal } from './components/JobMarketModal';
-import { FacilityModal } from './components/FacilityModal';
-import { ManagerSkillsModal } from './components/ManagerSkillsModal';
-import { StadiumModal } from './components/StadiumModal';
-import { NewBuildModal } from './components/NewBuildModal';
 import type { ClubCustomizationTab } from './components/ClubCustomizationModal';
 import { getOfficialModClubSponsor } from './engine/clubKitEngine';
 import type { ClubKitConfig } from './types';
 import { ClubIntroModal } from './components/ClubIntroModal';
-import { SquadRegistrationModal } from './components/SquadRegistrationModal';
-import { TransferSagaModal } from './components/TransferSagaModal';
-import { InternationalTournamentModal } from './components/InternationalTournamentModal';
-import { ManagerialWorldCupModal } from './components/ManagerialWorldCupModal';
-
-// Statically import all secondary views & end-of-season screens so rewriting web proxies
-// and stale chunk hashes can never resolve a dynamic import to undefined inside React.lazy.
 import { ModModal } from './components/ModModal';
-import { FeedbackModal } from './components/FeedbackModal';
-import { CareerSummary } from './components/CareerSummary';
-import { AboutPage } from './components/AboutPage';
-import { LeaderboardPage } from './components/LeaderboardPage';
-import { SeasonFinishModal } from './components/SeasonFinishModal';
-import { SeasonFinishErrorBoundary } from './components/SeasonFinishModal';
+import { SeasonFinishErrorBoundary } from './components/SeasonFinishErrorBoundary';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from './utils/safeStoragePolyfill';
+import {
+  ChunkErrorBoundary,
+  lazyDefaultWithRetry,
+  lazyNamedWithRetry,
+} from './utils/lazyWithRetry';
+
+// Code-split heavy modals, 3D arenas & secondary pages through safe retry + proxy-export validation.
+const ArenaEvent3DModal = lazyNamedWithRetry(() => import('./components/ArenaEvent3DModal'), 'ArenaEvent3DModal');
+const LeagueTableModal = lazyNamedWithRetry(() => import('./components/LeagueTableModal'), 'LeagueTableModal');
+const TransferModal = lazyNamedWithRetry(() => import('./components/TransferModal'), 'TransferModal');
+const CupRunModal = lazyNamedWithRetry(() => import('./components/CupRunModal'), 'CupRunModal');
+const DecisionDayModal = lazyDefaultWithRetry(() => import('./components/DecisionDayModal'), 'DecisionDayModal');
+const CoachMarketModal = lazyNamedWithRetry(() => import('./components/CoachMarketModal'), 'CoachMarketModal');
+const JobMarketModal = lazyNamedWithRetry(() => import('./components/JobMarketModal'), 'JobMarketModal');
+const ManagerSkillsModal = lazyNamedWithRetry(() => import('./components/ManagerSkillsModal'), 'ManagerSkillsModal');
+const StadiumModal = lazyNamedWithRetry(() => import('./components/StadiumModal'), 'StadiumModal');
+const NewBuildModal = lazyNamedWithRetry(() => import('./components/NewBuildModal'), 'NewBuildModal');
+const SquadRegistrationModal = lazyNamedWithRetry(() => import('./components/SquadRegistrationModal'), 'SquadRegistrationModal');
+const InternationalTournamentModal = lazyNamedWithRetry(() => import('./components/InternationalTournamentModal'), 'InternationalTournamentModal');
+const ManagerialWorldCupModal = lazyNamedWithRetry(() => import('./components/ManagerialWorldCupModal'), 'ManagerialWorldCupModal');
+const FeedbackModal = lazyNamedWithRetry(() => import('./components/FeedbackModal'), 'FeedbackModal');
+const CareerSummary = lazyNamedWithRetry(() => import('./components/CareerSummary'), 'CareerSummary');
+const AboutPage = lazyNamedWithRetry(() => import('./components/AboutPage'), 'AboutPage');
+const LeaderboardPage = lazyNamedWithRetry(() => import('./components/LeaderboardPage'), 'LeaderboardPage');
+const SeasonFinishModal = lazyNamedWithRetry(() => import('./components/SeasonFinishModal'), 'SeasonFinishModal');
+const OvrModal = lazyNamedWithRetry(() => import('./components/OvrModal'), 'OvrModal');
+const GlobalTourModal = lazyNamedWithRetry(() => import('./components/GlobalTourModal'), 'GlobalTourModal');
+const PrestigeModal = lazyNamedWithRetry(() => import('./components/PrestigeModal'), 'PrestigeModal');
+const MarketingModal = lazyNamedWithRetry(() => import('./components/MarketingModal'), 'MarketingModal');
+const LedgerModal = lazyNamedWithRetry(() => import('./components/LedgerModal'), 'LedgerModal');
+const TeamBondingModal = lazyNamedWithRetry(() => import('./components/TeamBondingModal'), 'TeamBondingModal');
+const FanBondingModal = lazyNamedWithRetry(() => import('./components/FanBondingModal'), 'FanBondingModal');
+const CoachDossierModal = lazyNamedWithRetry(() => import('./components/CoachDossierModal'), 'CoachDossierModal');
+const CoachPressReleaseModal = lazyNamedWithRetry(() => import('./components/CoachPressReleaseModal'), 'CoachPressReleaseModal');
+const MidSeasonModal = lazyNamedWithRetry(() => import('./components/MidSeasonModal'), 'MidSeasonModal');
+const PressureMomentModal = lazyNamedWithRetry(() => import('./components/PressureMomentModal'), 'PressureMomentModal');
+const WinterCampModal = lazyNamedWithRetry(() => import('./components/WinterCampModal'), 'WinterCampModal');
+const PlayerRevealModal = lazyNamedWithRetry(() => import('./components/PlayerRevealModal'), 'PlayerRevealModal');
+const OffSeasonEventModal = lazyNamedWithRetry(() => import('./components/OffSeasonEventModal'), 'OffSeasonEventModal');
+const ConfirmResetModal = lazyNamedWithRetry(() => import('./components/ConfirmResetModal'), 'ConfirmResetModal');
+const YouthModal = lazyNamedWithRetry(() => import('./components/YouthModal'), 'YouthModal');
+const YouthChampionshipModal = lazyNamedWithRetry(() => import('./components/YouthChampionshipModal'), 'YouthChampionshipModal');
+const ClubImpactModal = lazyNamedWithRetry(() => import('./components/ClubImpactModal'), 'ClubImpactModal');
+const FacilityModal = lazyNamedWithRetry(() => import('./components/FacilityModal'), 'FacilityModal');
+const TransferSagaModal = lazyNamedWithRetry(() => import('./components/TransferSagaModal'), 'TransferSagaModal');
 
 const safeReadLocalStorage = (key: string): string | null => safeStorageGet('local', key);
 
@@ -9505,7 +9509,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
           const posLabel = item.position 
             ? (isDe ? { GK: 'TW', DEF: 'ABW', MID: 'MF', FWD: 'ST' }[item.position] : item.position)
             : '';
-          const nameStr = posLabel ? `${item.name} [${posLabel}]` : (item.name || 'Talent');
+          const nameStr = posLabel ? `${item.name} (${posLabel})` : (item.name || 'Talent');
 
           if (item.status === 'loaned') {
             item.status = 'ready';
@@ -9516,21 +9520,21 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               state.transferIncome = (state.transferIncome || 0) + comp;
               showToast(
                 isDe
-                  ? `🎓 ${nameStr} (Alter ${item.age}) kehrt aus Leihe zurück und wechselt fest zu einem Profiklub! +${formatMoney(comp)} Ausbildungsentschädigung erhalten.`
-                  : `🎓 ${nameStr} (Age ${item.age}) returns from loan and signs permanently elsewhere! Received +${formatMoney(comp)} training compensation.`,
+                  ? `${nameStr} (Alter ${item.age}) wechselt nach Leihe fest! +${formatMoney(comp)} Ausbildungsentschädigung.`
+                  : `${nameStr} (Age ${item.age}) signed permanently after loan! +${formatMoney(comp)} compensation.`,
                 'success'
               );
-              graduatedYouths.push(`${nameStr} [${isDe ? 'Wechsel nach Leihe' : 'Sold After Loan'}]`);
+              graduatedYouths.push(`${nameStr} · ${isDe ? 'Verkauft' : 'Sold'}`);
               return false; // Departs pipeline
             }
 
-            graduatedYouths.push(`${nameStr} [${isDe ? 'Rückkehr aus Leihe' : 'Returned from Loan'}]`);
+            graduatedYouths.push(`${nameStr} · ${isDe ? 'Leihende' : 'Loan Return'}`);
             return true;
           }
 
           if (item.timer <= 0) {
             if (item.status !== 'ready') {
-              graduatedYouths.push(`${nameStr} [${isDe ? 'Reif im Internat' : 'Matured in Academy'}]`);
+              graduatedYouths.push(nameStr);
             }
             item.status = 'ready';
             item.timer = 0;
@@ -9558,8 +9562,8 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             item.boost += 1;
             showToast(
               isDe
-                ? ` Durchbruch: ${item.name} steigert sein Potential (+1 GES)!`
-                : ` Breakthrough: ${item.name} boosted potential (+1 OVR)!`,
+                ? `Akademie-Durchbruch: ${item.name} (+1 GES Potenzial)`
+                : `Academy Breakthrough: ${item.name} (+1 OVR potential)`,
               'info'
             );
           }
@@ -9624,10 +9628,15 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     state.academySpendHistory = recordSeasonAcademySpend(state, graduatedYouths.length);
 
     if (graduatedYouths.length > 0) {
+      const preview = graduatedYouths.slice(0, 2).join(', ');
+      const extraCount = graduatedYouths.length - 2;
+      const summary = extraCount > 0
+        ? (isDe ? `${preview} & ${extraCount} weitere` : `${preview} & ${extraCount} more`)
+        : preview;
       showToast(
         isDe
-          ? `🎓 Nachwuchsakademie: ${graduatedYouths.join(', ')}!`
-          : `🎓 Youth Academy Incubator: ${graduatedYouths.join(', ')}!`,
+          ? `Akademie bereit: ${summary}`
+          : `Academy Ready: ${summary}`,
         'success'
       );
     }
@@ -17923,8 +17932,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         toasts={toasts}
         onDismiss={dismissToast}
         dockBottom={Boolean(
-          showTransferModal ||
-            showStadiumModal ||
+          showStadiumModal ||
             showNewBuildModal ||
             showImpactModal ||
             showJobMarketModal ||
@@ -17940,6 +17948,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             showWinterCampModal
         )}
       />
+      <ChunkErrorBoundary label="TopOverlays">
       <React.Suspense fallback={null}>
       <AnimatePresence>
         {playerRevealData && gameState && (
@@ -18020,6 +18029,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         />
       )}
       </React.Suspense>
+      </ChunkErrorBoundary>
       {/* Navigation Header */}
       <Header
         lang={lang}
@@ -18483,6 +18493,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
       </main>
 
       {/* Modals */}
+      <ChunkErrorBoundary label="WorkspaceModals">
       <React.Suspense fallback={null}>
       <AnimatePresence>
       {showJobMarketModal && gameState && (
@@ -19570,6 +19581,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
         />
       )}
       </React.Suspense>
+      </ChunkErrorBoundary>
 
       <ConsentBanner />
 

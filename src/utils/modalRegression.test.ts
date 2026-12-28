@@ -1163,7 +1163,8 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       expect(pkgSrc.scripts.build).toBe('vite build');
       expect(mainSrc.startsWith("import './utils/safeStoragePolyfill';")).toBe(true);
       expect(mainSrc).toContain("window.location.hostname.endsWith('.run.app')");
-      expect(appSrc).toContain("import { SeasonFinishModal } from './components/SeasonFinishModal';");
+      expect(appSrc).toContain("const SeasonFinishModal = lazyNamedWithRetry(() => import('./components/SeasonFinishModal'), 'SeasonFinishModal');");
+      expect(appSrc).toContain("import { SeasonFinishErrorBoundary } from './components/SeasonFinishErrorBoundary';");
       expect(appSrc).toContain("import { MidSeasonDilemmaModal } from './components/MidSeasonDilemmaModal';");
       expect(appSrc).not.toContain('React.lazy(');
       expect(appSrc).toContain('<React.Suspense fallback={null}>');

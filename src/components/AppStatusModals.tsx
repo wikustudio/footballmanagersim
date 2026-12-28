@@ -9,9 +9,18 @@ import {
 import { evaluateClubFinancialHealth } from '../engine/financialHealthEngine';
 import { getOfficialModClubSponsor } from '../engine/clubKitEngine';
 import type { NamingRightsOffer } from '../engine/liveSimVisualEngine';
-import { ClubCustomizationModal, type ClubCustomizationTab } from './ClubCustomizationModal';
+import type { ClubCustomizationTab } from './ClubCustomizationModal';
 import { ManagerProfileModal } from './ManagerProfileModal';
-import { ClubProfileModal } from './ClubProfileModal';
+import { lazyNamedWithRetry, ChunkErrorBoundary } from '../utils/lazyWithRetry';
+
+const ClubCustomizationModal = lazyNamedWithRetry(
+  () => import('./ClubCustomizationModal'),
+  'ClubCustomizationModal',
+);
+const ClubProfileModal = lazyNamedWithRetry(
+  () => import('./ClubProfileModal'),
+  'ClubProfileModal',
+);
 import { MoraleModal } from './MoraleModal';
 import { ShieldsModal } from './ShieldsModal';
 import { StadiumNamingModal } from './StadiumNamingModal';
@@ -98,24 +107,28 @@ export const AppStatusModals: React.FC<AppStatusModalsProps> = ({
 }) => {
   return (
     <>
-      <AnimatePresence>
-        {showCustomizationModal && (
-          <ClubCustomizationModal
-            key={`ClubCustomizationModal-${gameState?.year || 'custom'}-${customizationModalTab}`}
-            state={gameState}
-            lang={lang}
-            isModActive={isModActive}
-            initialTab={customizationModalTab}
-            sponsorName={
-              recentSponsorName ||
-              getOfficialModClubSponsor(gameState.club, isModActive) ||
-              gameState.stadiumNamingRights?.partnerName
-            }
-            onSave={onSaveCustomization}
-            onClose={onCloseCustomization}
-          />
-        )}
-      </AnimatePresence>
+      <ChunkErrorBoundary label="ClubCustomizationModal">
+        <React.Suspense fallback={null}>
+          <AnimatePresence>
+            {showCustomizationModal && (
+              <ClubCustomizationModal
+                key={`ClubCustomizationModal-${gameState?.year || 'custom'}-${customizationModalTab}`}
+                state={gameState}
+                lang={lang}
+                isModActive={isModActive}
+                initialTab={customizationModalTab}
+                sponsorName={
+                  recentSponsorName ||
+                  getOfficialModClubSponsor(gameState.club, isModActive) ||
+                  gameState.stadiumNamingRights?.partnerName
+                }
+                onSave={onSaveCustomization}
+                onClose={onCloseCustomization}
+              />
+            )}
+          </AnimatePresence>
+        </React.Suspense>
+      </ChunkErrorBoundary>
 
       <AnimatePresence>
         {showProfileModal && (
@@ -129,20 +142,24 @@ export const AppStatusModals: React.FC<AppStatusModalsProps> = ({
         )}
       </AnimatePresence>
 
-      <AnimatePresence>
-        {showClubProfileModal && (
-          <ClubProfileModal
-            key={`ClubProfileModal-${gameState?.year || 'club'}`}
-            state={gameState}
-            lang={lang}
-            clubsDb={clubsDb}
-            isModActive={isModActive}
-            onClose={onCloseClubProfile}
-            onOpenWorldCupHistory={onOpenWorldCupHistory}
-            onSelectIdentity={onSelectIdentity}
-          />
-        )}
-      </AnimatePresence>
+      <ChunkErrorBoundary label="ClubProfileModal">
+        <React.Suspense fallback={null}>
+          <AnimatePresence>
+            {showClubProfileModal && (
+              <ClubProfileModal
+                key={`ClubProfileModal-${gameState?.year || 'club'}`}
+                state={gameState}
+                lang={lang}
+                clubsDb={clubsDb}
+                isModActive={isModActive}
+                onClose={onCloseClubProfile}
+                onOpenWorldCupHistory={onOpenWorldCupHistory}
+                onSelectIdentity={onSelectIdentity}
+              />
+            )}
+          </AnimatePresence>
+        </React.Suspense>
+      </ChunkErrorBoundary>
 
       <AnimatePresence>
         {showMoraleModal && (

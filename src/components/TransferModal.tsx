@@ -369,15 +369,15 @@ export const TransferModal: React.FC<TransferModalProps> = ({
               >
                 {isModActive
                   ? isWinter
-                    ? `Transfermarkt · ${calLabels.breakTitle}`
-                    : 'Transfermarkt · Market Values'
+                    ? `Transfermarkt.com · ${calLabels.breakTitle}`
+                    : 'Transfermarkt.com · Market Values'
                   : isWinter
                     ? `${calLabels.breakTitle} Window`
                     : 'Transfer Hub · Open Window'}
               </div>
               <h2 className="text-lg sm:text-xl font-bold text-[#18191F] tracking-tight leading-tight truncate">
                 {isModActive
-                  ? 'Transfermarkt'
+                  ? 'Transfermarkt.com'
                   : isWinter
                     ? calLabels.windowTitle
                     : 'Squad Market'}
@@ -462,38 +462,6 @@ export const TransferModal: React.FC<TransferModalProps> = ({
               </button>
             )}
           </div>
-          {lastDeal && (
-            <div
-              data-testid="transfer-last-deal-banner"
-              className={`mt-2 px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-xs ${
-                lastDeal.tone === 'success'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : lastDeal.tone === 'error'
-                  ? 'bg-rose-50 border-rose-200 text-rose-900'
-                  : lastDeal.tone === 'warning'
-                  ? 'bg-amber-50 border-amber-200 text-amber-900'
-                  : 'bg-sky-50 border-sky-200 text-sky-900'
-              }`}
-            >
-              <div className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span className="font-bold truncate">{lastDeal.title}</span>
-                <span className="font-mono text-[11px] opacity-90 tabular-nums">{lastDeal.detail}</span>
-              </div>
-              {onDismissLastDeal && (
-                <button
-                  type="button"
-                  aria-label="Dismiss deal notice"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onDismissLastDeal();
-                  }}
-                  className="w-6 h-6 rounded-full hover:bg-black/5 flex items-center justify-center shrink-0 cursor-pointer"
-                >
-                  <i className="fa-solid fa-xmark text-[10px]"></i>
-                </button>
-              )}
-            </div>
-          )}
         </div>
 
         {/* Scrollable Operations Body */}

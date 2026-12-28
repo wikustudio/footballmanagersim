@@ -40,7 +40,7 @@ import { formatNum, isReserveClub } from '../data/gameConstants';
 import { ClubLogo } from './ClubLogo';
 import { JumbotronOverlaySpec, NightFlashSpot, StadiumLivePitchLayer } from './StadiumLivePitchLayer';
 import { StadiumAtmosphereCanvas } from './StadiumAtmosphereCanvas';
-import { probeWebGLSupport } from '../utils/webglSafety';
+import { probeWebGLSupport } from '../utils/webglProbe';
 import {
   type GoalCelebrationSide,
   computeUltrasSectionTierScale,
@@ -55,11 +55,18 @@ import {
   resolveEffectiveHomeKitVariant,
   resolveOpponentMatchKitVariant,
 } from '../engine/clubKitEngine';
-import {
-  StadiumWebGL3D,
+import type {
   StadiumWebGL3DHandle,
+  StadiumWebGL3DProps,
   StadiumWebGLOrbitHudSnapshot,
 } from './StadiumWebGL3D';
+import { lazyNamedWithRetry } from '../utils/lazyWithRetry';
+
+const StadiumWebGL3D = lazyNamedWithRetry<
+  React.ForwardRefExoticComponent<
+    StadiumWebGL3DProps & React.RefAttributes<StadiumWebGL3DHandle>
+  >
+>(() => import('./StadiumWebGL3D'), 'StadiumWebGL3D');
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 import {
   buildBehindGoalBoardCopy,
@@ -104,13 +111,24 @@ import {
   resolveClubRegionalStadium,
   resolveClubStadiumRegion,
 } from '../engine/regionalStadiums';
-import {
-  IconicBomboneraPalcosStand,
-  IconicFacadeDetailLayer,
-  IconicForegroundLandmarkLayer,
-  IconicRenderContext,
-  IconicRoofLandmarkLayer,
-} from './IconicStadiumLayers';
+import type { IconicRenderContext } from './IconicStadiumLayers';
+
+const IconicBomboneraPalcosStand = lazyNamedWithRetry(
+  () => import('./IconicStadiumLayers'),
+  'IconicBomboneraPalcosStand',
+);
+const IconicFacadeDetailLayer = lazyNamedWithRetry(
+  () => import('./IconicStadiumLayers'),
+  'IconicFacadeDetailLayer',
+);
+const IconicForegroundLandmarkLayer = lazyNamedWithRetry(
+  () => import('./IconicStadiumLayers'),
+  'IconicForegroundLandmarkLayer',
+);
+const IconicRoofLandmarkLayer = lazyNamedWithRetry(
+  () => import('./IconicStadiumLayers'),
+  'IconicRoofLandmarkLayer',
+);
 import { shouldShow3DPyro } from '../engine/fanCultureEngine';
 import {
   MatchdayWeatherType,
@@ -4046,6 +4064,15 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             label="StadiumWebGL3D"
             onError={() => setWebglCrashed(true)}
           >
+            <React.Suspense
+              fallback={
+                <div className="w-full h-full flex items-center justify-center">
+                  <span className="text-[11px] font-semibold uppercase tracking-widest opacity-55">
+                    Loading 3D stadium…
+                  </span>
+                </div>
+              }
+            >
             <StadiumWebGL3D
               ref={webglRef}
               club={displayHostClub}
@@ -4120,6 +4147,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               onOrbitHudChange={handleWebGLOrbitHudChange}
               onWebGLUnavailable={() => setWebglCrashed(true)}
             />
+            </React.Suspense>
           </WebGLErrorBoundary>
         ) : (
         <div
@@ -6341,7 +6369,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           )}
 
           {/* 3C. ICONIC REAL-WORLD TIER 1 CLUB ROOF & SKYLINE LANDMARKS (Estádio da Luz 4 Arches, Allianz ETFE Oculus, Dortmund 8 Yellow Pylons, San Siro Red Girders, La Bombonera Open Cauldron Rim, etc.) */}
-          {iconicCtx && <IconicRoofLandmarkLayer ctx={iconicCtx} />}
+          {iconicCtx && (
+            <React.Suspense fallback={null}>
+              <IconicRoofLandmarkLayer ctx={iconicCtx} />
+            </React.Suspense>
+          )}
 
           {/* In-Stadium LED Video Scoreboard / Retro German Matrix Anzeigetafel on Upper Rim for >= 5,000 Seat Venues */}
           {capacity >= 5000 && renderCamera !== 'topdown' && (() => {
@@ -6856,7 +6888,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           {standGeom.hasBottomStand && (
             <g data-testid="foreground-bottom-stand">
               {isBomboneraLayout && iconicCtx ? (
-                <IconicBomboneraPalcosStand ctx={iconicCtx} />
+                <React.Suspense fallback={null}>
+                  <IconicBomboneraPalcosStand ctx={iconicCtx} />
+                </React.Suspense>
               ) : (
                 <>
                   <polygon
@@ -7373,17 +7407,19 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   )}
                   {/* Iconic Real-World Club Facade Signature Details (Allianz ETFE Diamonds, Bernabéu Louvers, San Siro Helical Towers, Parc Porticos, etc.) */}
                   {iconicCtx && !isBomboneraLayout && (
-                    <IconicFacadeDetailLayer
-                      ctx={iconicCtx}
-                      outerU={outerU}
-                      outerV={outerV}
-                      fgTopZ={fgTopZ}
-                      rightTopZ={rightTopZ}
-                      leftTopZ={leftTopZ}
-                      isEnclosedBox={isEnclosedBox}
-                      boxHalfU={boxHalfU}
-                      boxHalfV={boxHalfV}
-                    />
+                    <React.Suspense fallback={null}>
+                      <IconicFacadeDetailLayer
+                        ctx={iconicCtx}
+                        outerU={outerU}
+                        outerV={outerV}
+                        fgTopZ={fgTopZ}
+                        rightTopZ={rightTopZ}
+                        leftTopZ={leftTopZ}
+                        isEnclosedBox={isEnclosedBox}
+                        boxHalfU={boxHalfU}
+                        boxHalfV={boxHalfV}
+                      />
+                    </React.Suspense>
                   )}
                 </g>
               );
@@ -7393,7 +7429,11 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
           {memoizedForegroundCrowd}
 
           {/* Foreground-Side Iconic Real-World Landmarks (Estádio da Luz South Arch, Dortmund Foreground Yellow Pylons, San Siro Front Red Girder) */}
-          {iconicCtx && <IconicForegroundLandmarkLayer ctx={iconicCtx} />}
+          {iconicCtx && (
+            <React.Suspense fallback={null}>
+              <IconicForegroundLandmarkLayer ctx={iconicCtx} />
+            </React.Suspense>
+          )}
 
           {/* Endzone Right-Touchline (+v) Cantilevered Roof Canopy (Rendered above Layer 7 crowd for clean broadcast symmetry) */}
           {renderCamera === 'endzone' && standGeom.hasRoofCanopy && standGeom.isMegaArena && !isOpenAirCauldron && (

@@ -62,7 +62,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
 
   const cleanMessage = (raw: string) => {
     // Strip leading gaming emojis and clean up whitespace
-    return raw.replace(/^(?:🎖️|[\s🏆🥈🚀👑⭐✨🔥💥⚡🎉👏\-–—])+/u, '').trim();
+    return raw.replace(/^(?:🎖️|🎓|[\s🏆🥈🚀👑⭐✨🔥💥⚡🎉👏\-–—])+/u, '').trim();
   };
 
   const renderFormattedMessage = (msg: string) => {
@@ -197,7 +197,7 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
             layout
             initial={{ opacity: 0, y: -12, scale: 0.96 }}
             animate={{
-              opacity: isNewest ? 1 : 0.92,
+              opacity: 1,
               y: 0,
               scale: isNewest ? 1 : 0.985,
             }}

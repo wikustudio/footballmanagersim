@@ -47,11 +47,20 @@ import {
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
 import { calculateYouthCohortOvr, evaluateYouthChampionshipEntry } from '../engine/ovrAndYouthHelpers';
 import { StadiumBowl3D } from './StadiumBowl3D';
-import { StadiumConfiguratorDock } from './StadiumConfiguratorDock';
 import { ClubCampus3D } from './ClubCampus3D';
 import { computeCommercialLevelFromFacilities } from '../engine/campusAndBowlGeometry';
 import { ShotEfficiencyCard } from './ShotEfficiencyCard';
-import { SeasonHistoryTable } from './SeasonHistoryTable';
+import { LeagueWireStrip } from './LeagueWireStrip';
+import { ChunkErrorBoundary, lazyNamedWithRetry } from '../utils/lazyWithRetry';
+
+const StadiumConfiguratorDock = lazyNamedWithRetry(
+  () => import('./StadiumConfiguratorDock'),
+  'StadiumConfiguratorDock',
+);
+const SeasonHistoryTable = lazyNamedWithRetry(
+  () => import('./SeasonHistoryTable'),
+  'SeasonHistoryTable',
+);
 import { ClubKitPreview } from './ClubKitPreview';
 import {
   KIT_PATTERN_PRESETS,
@@ -66,7 +75,7 @@ import {
   computePreMatchPreview,
 } from '../engine/matchdayPreview';
 import { NamingRightsOffer } from '../engine/liveSimVisualEngine';
-import { getStadiumOptions } from './StadiumModal';
+import { getStadiumOptions } from '../engine/stadiumOptionsHelper';
 import { CompetitionLogo } from './CompetitionLogo';
 import { getRegion } from '../utils/regionHelpers';
 import {
@@ -113,6 +122,7 @@ import {
   getNonMatchdayArenaEvents,
 } from '../engine/macroRealismEngine';
 import { buildDynastyPulseSummary, computeStadiumAgingStep } from '../engine/lateEraEventsEngine';
+import { buildLeagueWorldPulse } from '../engine/leagueWorldPulse';
 import { buildCoachScoutingProfile } from '../engine/coachScoutingEngine';
 import { projectTacticalDialPreview } from '../engine/seasonPerformanceStats';
 import { resolveAcademyOperations, resolveMedicalOperations } from '../engine/facilitiesOperationsEngine';
@@ -472,6 +482,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   const [selectedSnapshotHistoryIdx, setSelectedSnapshotHistoryIdx] = useState<number | null>(null);
   const [snapshotYearMenuOpen, setSnapshotYearMenuOpen] = useState(false);
   const [dynastyDetailsOpen, setDynastyDetailsOpen] = useState(false);
+  const [leagueWireIdx, setLeagueWireIdx] = useState(0);
   const snapshotYearMenuRef = useRef<HTMLDivElement | null>(null);
 
   // Reset selected snapshot season and unpaid architecture preview whenever a new season starts or club changes
@@ -861,6 +872,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
       : 'HC';
 
     const dynastyPulse = buildDynastyPulseSummary({ state, tier: state.club.tier || 1 });
+    const leagueWireItems = buildLeagueWorldPulse({ state, clubsDb });
+    const activeWireIdx = leagueWireItems.length > 0 ? leagueWireIdx % leagueWireItems.length : 0;
     const activeLateEraEvent = state.activeLateEraEvent || null;
     const pulseBadgeClasses =
       dynastyPulse.stageTone === 'amber'
@@ -1353,10 +1366,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                               dynastyPulse.activeSurge.clubName.trim().toLowerCase() && (
                               <span
                                 data-testid="standings-rival-surge-tag"
-                                title={`${dynastyPulse.activeSurge.label}: +${dynastyPulse.activeSurge.ovrBoost} OVR for ${dynastyPulse.activeSurge.yearsRemaining} more season${dynastyPulse.activeSurge.yearsRemaining === 1 ? '' : 's'}`}
-                                className="px-1.5 py-0.5 rounded bg-rose-50 border border-rose-200 text-[9px] font-extrabold text-rose-700 leading-none shrink-0 tabular-nums"
+                                aria-label={`Rival Surge: +${dynastyPulse.activeSurge.ovrBoost} OVR`}
+                                title={`Rival Surge (${dynastyPulse.activeSurge.label}): +${dynastyPulse.activeSurge.ovrBoost} OVR squad boost for ${dynastyPulse.activeSurge.yearsRemaining} more season${dynastyPulse.activeSurge.yearsRemaining === 1 ? '' : 's'}`}
+                                className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-rose-50 border border-rose-200 text-rose-600 shrink-0"
                               >
-                                +{dynastyPulse.activeSurge.ovrBoost}
+                                <i className="fa-solid fa-fire-flame-curved text-[9px]" aria-hidden="true"></i>
                               </span>
                             )}
                         </div>
@@ -1372,6 +1386,25 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 })}
               </div>
             </div>
+            {!standingsCardData.isHistorical &&
+              dynastyPulse.activeSurge &&
+              (standingsCardData.country === dynastyPulse.activeSurge.country || !dynastyPulse.activeSurge.country) &&
+              standingsCardData.tier === dynastyPulse.activeSurge.tier && (
+                <div
+                  data-testid="standings-rival-surge-banner"
+                  className="mt-2 px-2.5 py-1.5 rounded-xl bg-rose-50/90 border border-rose-200/80 flex items-center gap-1.5 text-[10px] text-rose-900 leading-snug"
+                >
+                  <i className="fa-solid fa-fire-flame-curved text-rose-600 shrink-0" aria-hidden="true"></i>
+                  <span className="min-w-0 truncate">
+                    <span className="font-bold">Rival Surge:</span>{' '}
+                    {dynastyPulse.activeSurge.clubName}{' '}
+                    <span className="font-extrabold tabular-nums">+{dynastyPulse.activeSurge.ovrBoost} OVR</span>
+                    <span className="text-rose-700/80">
+                      {' '}· {dynastyPulse.activeSurge.yearsRemaining} {dynastyPulse.activeSurge.yearsRemaining === 1 ? 'season' : 'seasons'}
+                    </span>
+                  </span>
+                </div>
+              )}
             {standingsZoneLegend.length > 0 && (
               <div
                 data-testid="standings-zone-legend"
@@ -1767,16 +1800,28 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           className={`${showMobileGroup('overview_history') ? 'flex' : 'hidden'} order-3 lg:order-none lg:col-start-4 lg:col-span-6 lg:row-start-2 lg:flex flex-col h-full`}
           data-testid="overview-col-center"
         >
-          <SeasonHistoryTable
-            state={state}
-            lang={lang}
-            clubsDb={clubsDb}
-            isModActive={isModActive}
-            onOpenWorldCupHistory={onOpenWorldCupHistory}
-            onOpenDossier={onOpenClubProfile}
-            onOpenTrophyCabinet={onOpenTrophyCabinet}
-            onOpenTable={() => onOpenTable('current')}
-          />
+          <ChunkErrorBoundary label="SeasonHistoryTable" fallback={null}>
+            <React.Suspense
+              fallback={
+                <div className="editorial-card p-5 h-full min-h-[200px] flex items-center justify-center">
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                    Loading season archive…
+                  </span>
+                </div>
+              }
+            >
+              <SeasonHistoryTable
+                state={state}
+                lang={lang}
+                clubsDb={clubsDb}
+                isModActive={isModActive}
+                onOpenWorldCupHistory={onOpenWorldCupHistory}
+                onOpenDossier={onOpenClubProfile}
+                onOpenTrophyCabinet={onOpenTrophyCabinet}
+                onOpenTable={() => onOpenTable('current')}
+              />
+            </React.Suspense>
+          </ChunkErrorBoundary>
         </div>
 
         {/* ROW 1 · RIGHT (Tactical Outcome — stretches flush with Row 1 Stadium & Treasury) */}
@@ -2209,6 +2254,12 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
           )}
         </div>
       )}
+
+      <LeagueWireStrip
+        items={leagueWireItems}
+        activeIdx={activeWireIdx}
+        onChangeIdx={setLeagueWireIdx}
+      />
       </div>
     );
   }
@@ -4204,6 +4255,14 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
             {/* Smart Tabbed Stadium Configurator Dock (1 Focused Category at a Time) */}
             <div className="shrink-0">
+              <ChunkErrorBoundary label="StadiumConfiguratorDock" fallback={null}>
+                <React.Suspense
+                  fallback={
+                    <div className="editorial-card p-4 text-center text-[11px] font-semibold uppercase tracking-widest text-[#6B7280]">
+                      Loading Stadium Studio controls…
+                    </div>
+                  }
+                >
               <StadiumConfiguratorDock
                 club={state.club}
                 budget={state.budget}
@@ -4241,6 +4300,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 onChangePendingRemodel={setPendingRemodelStyle}
                 onChangePendingBlueprint={setPendingRemodelBlueprintId}
               />
+                </React.Suspense>
+              </ChunkErrorBoundary>
             </div>
           </div>
         </div>

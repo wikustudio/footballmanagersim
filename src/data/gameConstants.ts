@@ -10,6 +10,7 @@ import {
   getFanCultureInvestmentCostK,
   getFanCultureInvestmentProfile,
 } from '../engine/fanCultureInvestment';
+import { getScrLimitPct } from '../utils/regionHelpers';
 
 export { getCountryCurrency, setGlobalCurrencyCountry, getGlobalCurrencyCountry, registerCustomModCurrencies };
 
@@ -65,7 +66,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   FRA: {
     1: { name: "Ligue 1", tag: "LIGUE 1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 80, ticket: 42, tvPrize: 13000, wages: 28000, attBase: 26000, stadBase: 50000 },
-    2: { name: "Ligue 2", tag: "LIGUE 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 68, ticket: 20, tvPrize: 3000, wages: 5500, attBase: 9500, stadBase: 18000 },
+    2: { name: "Ligue 2", tag: "LIGUE 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 71, ticket: 20, tvPrize: 3000, wages: 5500, attBase: 9500, stadBase: 18000 },
     3: { name: "National 1", tag: "NAT", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 14, tvPrize: 700, wages: 1800, attBase: 3500, stadBase: 8000 },
     4: { name: "National 2", tag: "NAT 2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 53, ticket: 10, tvPrize: 100, wages: 520, attBase: 1200, stadBase: 4000 },
     5: { name: "National 3", tag: "NAT 3", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 7, tvPrize: 25, wages: 155, attBase: 500, stadBase: 2000 }
@@ -76,18 +77,18 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   USA: {
     1: { name: "Major League Soccer", tag: "MLS", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 77, ticket: 45, tvPrize: 10500, wages: 23500, attBase: 22000, stadBase: 45000 },
-    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 66, ticket: 22, tvPrize: 2400, wages: 4800, attBase: 5600, stadBase: 15000 },
+    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 70, ticket: 22, tvPrize: 2400, wages: 4800, attBase: 5600, stadBase: 15000 },
     3: { name: "USL League One", tag: "USL1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 700, wages: 1750, attBase: 2800, stadBase: 8000 },
     4: { name: "USL League Two", tag: "USL2", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 54, ticket: 10, tvPrize: 0, wages: 120, attBase: 1200, stadBase: 5000 },
     5: { name: "NPSL", tag: "NPSL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 47, ticket: 5, tvPrize: 0, wages: 30, attBase: 500, stadBase: 2500 }
   },
   SCO: {
-    1: { name: "Scottish Premiership", tag: "PREM", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 72, ticket: 25, tvPrize: 5000, wages: 12000, attBase: 15000, stadBase: 35000 },
-    2: { name: "Scottish Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 63, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 4000, stadBase: 10000 }
+    1: { name: "Scottish Premiership", tag: "PREM", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 69, ticket: 25, tvPrize: 5000, wages: 12000, attBase: 15000, stadBase: 35000 },
+    2: { name: "Scottish Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 60, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 4000, stadBase: 10000 }
   },
   WAL: {
-    1: { name: "Cymru Premier", tag: "CYM", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 60, ticket: 10, tvPrize: 500, wages: 650, attBase: 750, stadBase: 3500 },
-    2: { name: "Cymru North / South", tag: "CYM 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 52, ticket: 6, tvPrize: 90, wages: 180, attBase: 320, stadBase: 1800 }
+    1: { name: "Cymru Premier", tag: "CYM", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 56, ticket: 10, tvPrize: 500, wages: 650, attBase: 750, stadBase: 3500 },
+    2: { name: "Cymru North / South", tag: "CYM 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 50, ticket: 6, tvPrize: 90, wages: 180, attBase: 320, stadBase: 1800 }
   },
   BRA: {
     1: { name: "Brasileirão Série A", tag: "SERIE A", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 78, ticket: 15, tvPrize: 8000, wages: 18000, attBase: 26000, stadBase: 60000 },
@@ -129,7 +130,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Liga de Expansión MX", tag: "MEX2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 65, ticket: 9, tvPrize: 1300, wages: 2800, attBase: 5600, stadBase: 20000 }
   },
   CAN: {
-    1: { name: "Canadian Premier League", tag: "CPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 63, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 5000, stadBase: 15000 },
+    1: { name: "Canadian Premier League", tag: "CPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 60, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 5000, stadBase: 15000 },
     2: { name: "League1 Canada", tag: "L1CA", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 55, ticket: 7, tvPrize: 180, wages: 340, attBase: 1400, stadBase: 6000 }
   },
   TUR: {
@@ -138,64 +139,64 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     3: { name: "2. Lig", tag: "2. LIG", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 57, ticket: 6, tvPrize: 80, wages: 640, attBase: 1300, stadBase: 6000 }
   },
   IND: {
-    1: { name: "Indian Super League", tag: "ISL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 64, ticket: 10, tvPrize: 1200, wages: 2500, attBase: 9500, stadBase: 35000 },
-    2: { name: "I-League", tag: "I-LIG", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 55, ticket: 5, tvPrize: 200, wages: 350, attBase: 2400, stadBase: 12000 }
+    1: { name: "Indian Super League", tag: "ISL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 10, tvPrize: 1200, wages: 2500, attBase: 9500, stadBase: 35000 },
+    2: { name: "I-League", tag: "I-LIG", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 54, ticket: 5, tvPrize: 200, wages: 350, attBase: 2400, stadBase: 12000 }
   },
   SVK: {
-    1: { name: "Niké Liga", tag: "SVK 1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 68, ticket: 14, tvPrize: 2200, wages: 4200, attBase: 6500, stadBase: 18000 },
+    1: { name: "Niké Liga", tag: "SVK 1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 66, ticket: 14, tvPrize: 2200, wages: 4200, attBase: 6500, stadBase: 18000 },
     2: { name: "2. Liga", tag: "SVK 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 58, ticket: 8, tvPrize: 400, wages: 650, attBase: 1800, stadBase: 6000 }
   },
   PER: {
-    1: { name: "Liga 1 Perú", tag: "PER 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 71, ticket: 12, tvPrize: 2600, wages: 4500, attBase: 10500, stadBase: 35000 },
-    2: { name: "Liga 2 Perú", tag: "PER 2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 6, tvPrize: 450, wages: 850, attBase: 2200, stadBase: 12000 }
+    1: { name: "Liga 1 Perú", tag: "PER 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 68, ticket: 12, tvPrize: 2600, wages: 4500, attBase: 10500, stadBase: 35000 },
+    2: { name: "Liga 2 Perú", tag: "PER 2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 60, ticket: 6, tvPrize: 450, wages: 850, attBase: 2200, stadBase: 12000 }
   },
   DEN: {
-    1: { name: "Superligaen", tag: "SUPER", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 73, ticket: 22, tvPrize: 4000, wages: 8500, attBase: 11000, stadBase: 26000 },
-    2: { name: "1. Division", tag: "1. DIV", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 63, ticket: 12, tvPrize: 800, wages: 1500, attBase: 3500, stadBase: 10000 }
+    1: { name: "Superligaen", tag: "SUPER", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 22, tvPrize: 4000, wages: 8500, attBase: 11000, stadBase: 26000 },
+    2: { name: "1. Division", tag: "1. DIV", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 61, ticket: 12, tvPrize: 800, wages: 1500, attBase: 3500, stadBase: 10000 }
   },
   NOR: {
-    1: { name: "Eliteserien", tag: "ELITE", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 71, ticket: 20, tvPrize: 3800, wages: 7500, attBase: 9500, stadBase: 22000 },
-    2: { name: "1. Divisjon", tag: "1. DIV", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 62, ticket: 11, tvPrize: 700, wages: 1300, attBase: 2500, stadBase: 8000 }
+    1: { name: "Eliteserien", tag: "ELITE", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 20, tvPrize: 3800, wages: 7500, attBase: 9500, stadBase: 22000 },
+    2: { name: "1. Divisjon", tag: "1. DIV", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 61, ticket: 11, tvPrize: 700, wages: 1300, attBase: 2500, stadBase: 8000 }
   },
   SWE: {
-    1: { name: "Allsvenskan", tag: "ALLSV", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 71, ticket: 20, tvPrize: 3800, wages: 7500, attBase: 12000, stadBase: 30000 },
-    2: { name: "Superettan", tag: "SUPER", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 62, ticket: 11, tvPrize: 700, wages: 1300, attBase: 3000, stadBase: 9000 }
+    1: { name: "Allsvenskan", tag: "ALLSV", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 68, ticket: 20, tvPrize: 3800, wages: 7500, attBase: 12000, stadBase: 30000 },
+    2: { name: "Superettan", tag: "SUPER", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 60, ticket: 11, tvPrize: 700, wages: 1300, attBase: 3000, stadBase: 9000 }
   },
   IDN: {
-    1: { name: "Liga 1 Indonesia", tag: "LIGA 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 64, ticket: 8, tvPrize: 1000, wages: 2200, attBase: 10000, stadBase: 35000 },
-    2: { name: "Liga 2 Indonesia", tag: "LIGA 2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 56, ticket: 4, tvPrize: 180, wages: 420, attBase: 3100, stadBase: 12000 }
+    1: { name: "Liga 1 Indonesia", tag: "LIGA 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 63, ticket: 8, tvPrize: 1000, wages: 2200, attBase: 10000, stadBase: 35000 },
+    2: { name: "Liga 2 Indonesia", tag: "LIGA 2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 55, ticket: 4, tvPrize: 180, wages: 420, attBase: 3100, stadBase: 12000 }
   },
   KOR: {
-    1: { name: "K League 1", tag: "K1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 73, ticket: 18, tvPrize: 4500, wages: 9000, attBase: 11000, stadBase: 40000 },
-    2: { name: "K League 2", tag: "K2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 64, ticket: 10, tvPrize: 900, wages: 1600, attBase: 3400, stadBase: 18000 }
+    1: { name: "K League 1", tag: "K1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 71, ticket: 18, tvPrize: 4500, wages: 9000, attBase: 11000, stadBase: 40000 },
+    2: { name: "K League 2", tag: "K2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 63, ticket: 10, tvPrize: 900, wages: 1600, attBase: 3400, stadBase: 18000 }
   },
   BOL: {
-    1: { name: "División Profesional", tag: "BOL 1", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 68, ticket: 8, tvPrize: 1500, wages: 2800, attBase: 8500, stadBase: 25000 },
-    2: { name: "Copa Simón Bolívar", tag: "BOL 2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 58, ticket: 4, tvPrize: 240, wages: 520, attBase: 2100, stadBase: 10000 }
+    1: { name: "División Profesional", tag: "BOL 1", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 66, ticket: 8, tvPrize: 1500, wages: 2800, attBase: 8500, stadBase: 25000 },
+    2: { name: "Copa Simón Bolívar", tag: "BOL 2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 56, ticket: 4, tvPrize: 240, wages: 520, attBase: 2100, stadBase: 10000 }
   },
   PAR: {
-    1: { name: "Primera División de Paraguay", tag: "PAR 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 72, ticket: 10, tvPrize: 2200, wages: 4000, attBase: 8000, stadBase: 30000 },
-    2: { name: "División Intermedia", tag: "PAR 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 61, ticket: 5, tvPrize: 360, wages: 750, attBase: 2000, stadBase: 10000 }
+    1: { name: "Primera División de Paraguay", tag: "PAR 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 69, ticket: 10, tvPrize: 2200, wages: 4000, attBase: 8000, stadBase: 30000 },
+    2: { name: "División Intermedia", tag: "PAR 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 59, ticket: 5, tvPrize: 360, wages: 750, attBase: 2000, stadBase: 10000 }
   },
   CHI: {
-    1: { name: "Primera División de Chile", tag: "CHI 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 73, ticket: 14, tvPrize: 3200, wages: 6000, attBase: 9500, stadBase: 35000 },
-    2: { name: "Primera B de Chile", tag: "CHI 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 63, ticket: 7, tvPrize: 500, wages: 950, attBase: 2500, stadBase: 12000 }
+    1: { name: "Primera División de Chile", tag: "CHI 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 14, tvPrize: 3200, wages: 6000, attBase: 9500, stadBase: 35000 },
+    2: { name: "Primera B de Chile", tag: "CHI 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 61, ticket: 7, tvPrize: 500, wages: 950, attBase: 2500, stadBase: 12000 }
   },
   CRO: {
-    1: { name: "SuperSport HNL", tag: "HNL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 72, ticket: 16, tvPrize: 3000, wages: 6000, attBase: 8500, stadBase: 25000 },
-    2: { name: "Prva NL", tag: "1. NL", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 61, ticket: 8, tvPrize: 450, wages: 800, attBase: 1800, stadBase: 8000 }
+    1: { name: "SuperSport HNL", tag: "HNL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 16, tvPrize: 3000, wages: 6000, attBase: 8500, stadBase: 25000 },
+    2: { name: "Prva NL", tag: "1. NL", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 59, ticket: 8, tvPrize: 450, wages: 800, attBase: 1800, stadBase: 8000 }
   },
   GRE: {
-    1: { name: "Super League Greece", tag: "SLG", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 74, ticket: 20, tvPrize: 4200, wages: 8500, attBase: 12000, stadBase: 32000 },
-    2: { name: "Super League 2", tag: "SL2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 9, tvPrize: 600, wages: 1100, attBase: 2500, stadBase: 10000 }
+    1: { name: "Super League Greece", tag: "SLG", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 71, ticket: 20, tvPrize: 4200, wages: 8500, attBase: 12000, stadBase: 32000 },
+    2: { name: "Super League 2", tag: "SL2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 60, ticket: 9, tvPrize: 600, wages: 1100, attBase: 2500, stadBase: 10000 }
   },
   NED: {
-    1: { name: "Eredivisie", tag: "ERE", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 78, ticket: 28, tvPrize: 7500, wages: 18500, attBase: 19500, stadBase: 48000 },
+    1: { name: "Eredivisie", tag: "ERE", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 76, ticket: 28, tvPrize: 7500, wages: 18500, attBase: 19500, stadBase: 48000 },
     2: { name: "Keuken Kampioen Divisie", tag: "KKD", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 67, ticket: 11, tvPrize: 650, wages: 2100, attBase: 5500, stadBase: 14000 },
     3: { name: "Tweede Divisie", tag: "2E DIV", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 59, ticket: 8, tvPrize: 110, wages: 500, attBase: 1800, stadBase: 5000 }
   },
   BEL: {
-    1: { name: "Jupiler Pro League", tag: "JPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 77, ticket: 26, tvPrize: 6500, wages: 14500, attBase: 14000, stadBase: 30000 },
+    1: { name: "Jupiler Pro League", tag: "JPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 75, ticket: 26, tvPrize: 6500, wages: 14500, attBase: 14000, stadBase: 30000 },
     2: { name: "Challenger Pro League", tag: "CPL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 66, ticket: 10, tvPrize: 500, wages: 1650, attBase: 4200, stadBase: 12000 },
     3: { name: "1ste Nationale", tag: "1E NAT", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 58, ticket: 7, tvPrize: 90, wages: 420, attBase: 1400, stadBase: 4500 }
   }
@@ -3615,7 +3616,7 @@ export const calculateClubFinancials = (state: {
       }
     }
   }
-  const scrLimitPct = state.euroStatus ? 70 : 85;
+  const scrLimitPct = getScrLimitPct(state.euroStatus, country);
   const scrSafeRev = Math.max(1, estRevenue);
   const scrTotalCostK = pureWages + transferAmortizationK;
   const scrPct = Math.round((scrTotalCostK / scrSafeRev) * 100);

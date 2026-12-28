@@ -178,130 +178,142 @@ test('World Cup Poisson engine: continuous xG, non-doubled Grand Final scoring, 
   const maxSynergy = calculateDirectorSynergy(coach.preferredSquadDirection, coach.preferredInvestment, coach);
 
   // Direct QF/SF match vs split Grand Final (H1 + H2) should have comparable total goals (NO goal doubling!)
-  const N = 1000;
-  let directGoals = 0;
-  let splitGoals = 0;
-  let equalWins = 0;
-  let heavyFavWins = 0;
-  let shootoutCount = 0;
-  let maxAdvShootoutWins = 0;
-  let maxAdvShootoutTotal = 0;
+  const origRandom = Math.random;
+  let seed = 0x2f6e2b1;
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  try {
+    const N = 1000;
+    let directGoals = 0;
+    let splitGoals = 0;
+    let equalWins = 0;
+    let heavyFavWins = 0;
+    let shootoutCount = 0;
+    let maxAdvShootoutWins = 0;
+    let maxAdvShootoutTotal = 0;
 
-  for (let i = 0; i < N; i++) {
-    const direct = simulateInternationalMatch(
-      bra,
-      arg,
-      'Semi-Final',
-      'golden_generation',
-      'high_performance_camp',
-      coach,
-      neutralSynergy
-    );
-    directGoals += direct.teamGoals + direct.oppGoals;
-    if (direct.won) equalWins++;
-    if (direct.pens) shootoutCount++;
+    for (let i = 0; i < N; i++) {
+      const direct = simulateInternationalMatch(
+        bra,
+        arg,
+        'Semi-Final',
+        'golden_generation',
+        'high_performance_camp',
+        coach,
+        neutralSynergy
+      );
+      directGoals += direct.teamGoals + direct.oppGoals;
+      if (direct.won) equalWins++;
+      if (direct.pens) shootoutCount++;
 
-    const firstHalf = simulateInternationalFirstHalf(
-      bra,
-      arg,
-      'golden_generation',
-      'high_performance_camp',
-      coach,
-      neutralSynergy
-    );
-    const grandFinal = simulateInternationalMatch(
-      bra,
-      arg,
-      'Grand Final',
-      'golden_generation',
-      'high_performance_camp',
-      coach,
-      neutralSynergy,
-      undefined,
-      undefined,
-      undefined,
-      firstHalf
-    );
-    splitGoals += grandFinal.teamGoals + grandFinal.oppGoals;
+      const firstHalf = simulateInternationalFirstHalf(
+        bra,
+        arg,
+        'golden_generation',
+        'high_performance_camp',
+        coach,
+        neutralSynergy
+      );
+      const grandFinal = simulateInternationalMatch(
+        bra,
+        arg,
+        'Grand Final',
+        'golden_generation',
+        'high_performance_camp',
+        coach,
+        neutralSynergy,
+        undefined,
+        undefined,
+        undefined,
+        firstHalf
+      );
+      splitGoals += grandFinal.teamGoals + grandFinal.oppGoals;
 
-    const favMatch = simulateInternationalMatch(
-      bra,
-      bol,
-      'Quarter-Final',
-      'golden_generation',
-      'high_performance_camp',
-      coach,
-      maxSynergy
-    );
-    if (favMatch.won) heavyFavWins++;
+      const favMatch = simulateInternationalMatch(
+        bra,
+        bol,
+        'Quarter-Final',
+        'golden_generation',
+        'high_performance_camp',
+        coach,
+        maxSynergy
+      );
+      if (favMatch.won) heavyFavWins++;
 
-    // Test penalty shootout fairness even with mental_penalty_protocol + tournament_specialist
-    const penCoach = getNationalCoachCandidates(bra)[1];
-    const penMatch = simulateInternationalMatch(
-      bra,
-      arg,
-      'Quarter-Final',
-      'veteran_stalwarts',
-      'mental_penalty_protocol',
-      penCoach,
-      calculateDirectorSynergy('veteran_stalwarts', 'mental_penalty_protocol', penCoach),
-      'tactical_masterclass'
-    );
-    if (penMatch.pens) {
-      maxAdvShootoutTotal++;
-      if (penMatch.won) maxAdvShootoutWins++;
+      // Test penalty shootout fairness even with mental_penalty_protocol + tournament_specialist
+      const penCoach = getNationalCoachCandidates(bra)[1];
+      const penMatch = simulateInternationalMatch(
+        bra,
+        arg,
+        'Quarter-Final',
+        'veteran_stalwarts',
+        'mental_penalty_protocol',
+        penCoach,
+        calculateDirectorSynergy('veteran_stalwarts', 'mental_penalty_protocol', penCoach),
+        'tactical_masterclass'
+      );
+      if (penMatch.pens) {
+        maxAdvShootoutTotal++;
+        if (penMatch.won) maxAdvShootoutWins++;
+      }
     }
-  }
 
-  const avgDirect = directGoals / N;
-  const avgSplit = splitGoals / N;
-  assert.ok(avgDirect >= 2.0 && avgDirect <= 3.3, `avg direct WC goals ${avgDirect}`);
-  assert.ok(avgSplit >= 2.0 && avgSplit <= 3.4, `avg split Grand Final WC goals ${avgSplit}`);
-  assert.ok(
-    Math.abs(avgDirect - avgSplit) < 0.65,
-    `Grand Final H1+H2 avg goals (${avgSplit.toFixed(2)}) must match single-pass knockout avg (${avgDirect.toFixed(2)})`
-  );
+    const avgDirect = directGoals / N;
+    const avgSplit = splitGoals / N;
+    assert.ok(avgDirect >= 2.0 && avgDirect <= 3.3, `avg direct WC goals ${avgDirect}`);
+    assert.ok(avgSplit >= 2.0 && avgSplit <= 3.4, `avg split Grand Final WC goals ${avgSplit}`);
+    assert.ok(
+      Math.abs(avgDirect - avgSplit) < 0.65,
+      `Grand Final H1+H2 avg goals (${avgSplit.toFixed(2)}) must match single-pass knockout avg (${avgDirect.toFixed(2)})`
+    );
 
-  // Equal elite clash stays competitive (~44%..68% even with minor camp perks)
-  const equalWinRate = equalWins / N;
-  assert.ok(equalWinRate >= 0.42 && equalWinRate <= 0.68, `equal elite win rate ${equalWinRate}`);
+    // Equal elite clash stays competitive (~44%..68% even with minor camp perks)
+    const equalWinRate = equalWins / N;
+    assert.ok(equalWinRate >= 0.42 && equalWinRate <= 0.68, `equal elite win rate ${equalWinRate}`);
 
-  // Heavy favorite (BRA 88 + max synergy vs BOL 77) wins clearly without 100% determinism
-  const heavyFavRate = heavyFavWins / N;
-  assert.ok(heavyFavRate >= 0.72 && heavyFavRate <= 0.96, `heavy favorite win rate ${heavyFavRate}`);
+    // Heavy favorite (BRA 88 + max synergy vs BOL 77) wins clearly without 100% determinism
+    const heavyFavRate = heavyFavWins / N;
+    assert.ok(heavyFavRate >= 0.72 && heavyFavRate <= 0.96, `heavy favorite win rate ${heavyFavRate}`);
 
-  // Knockouts reach penalties at a realistic rate (~12%..36% for evenly matched elites)
-  const penRate = shootoutCount / N;
-  assert.ok(penRate >= 0.12 && penRate <= 0.36, `knockout shootout rate ${penRate}`);
+    // Knockouts reach penalties at a realistic rate (~12%..36% for evenly matched elites)
+    const penRate = shootoutCount / N;
+    assert.ok(penRate >= 0.12 && penRate <= 0.36, `knockout shootout rate ${penRate}`);
 
-  // Host-nation advantage applies cleanly in computeWorldCupExpectedGoals
-  const xgNeutral = computeWorldCupExpectedGoals({ teamOvr: 84, oppOvr: 84 });
-  const xgHost = computeWorldCupExpectedGoals({ teamOvr: 84, oppOvr: 84, isUserHost: true });
-  assert.ok(xgHost.teamXg > xgNeutral.teamXg && xgHost.oppXg < xgNeutral.oppXg, 'Host nation must gain xG edge');
+    // Host-nation advantage applies cleanly in computeWorldCupExpectedGoals
+    const xgNeutral = computeWorldCupExpectedGoals({ teamOvr: 84, oppOvr: 84 });
+    const xgHost = computeWorldCupExpectedGoals({ teamOvr: 84, oppOvr: 84, isUserHost: true });
+    assert.ok(xgHost.teamXg > xgNeutral.teamXg && xgHost.oppXg < xgNeutral.oppXg, 'Host nation must gain xG edge');
 
-  // Even full penalty prep should NOT turn shootouts into a 90%+ auto-win; keep sample large enough to avoid binomial flakes
-  let extraShootoutWins = maxAdvShootoutWins;
-  let extraShootoutTotal = maxAdvShootoutTotal;
-  const penCoach2 = getNationalCoachCandidates(bra)[1];
-  const penSyn2 = calculateDirectorSynergy('veteran_stalwarts', 'mental_penalty_protocol', penCoach2);
-  while (extraShootoutTotal < 250) {
-    const m = simulateInternationalMatch(bra, arg, 'Quarter-Final', 'veteran_stalwarts', 'mental_penalty_protocol', penCoach2, penSyn2, 'tactical_masterclass');
-    if (m.pens) {
-      extraShootoutTotal++;
-      if (m.won) extraShootoutWins++;
+    // Even full penalty prep should NOT turn shootouts into a 90%+ auto-win; keep sample large enough to avoid binomial flakes
+    let extraShootoutWins = maxAdvShootoutWins;
+    let extraShootoutTotal = maxAdvShootoutTotal;
+    const penCoach2 = getNationalCoachCandidates(bra)[1];
+    const penSyn2 = calculateDirectorSynergy('veteran_stalwarts', 'mental_penalty_protocol', penCoach2);
+    while (extraShootoutTotal < 250) {
+      const m = simulateInternationalMatch(bra, arg, 'Quarter-Final', 'veteran_stalwarts', 'mental_penalty_protocol', penCoach2, penSyn2, 'tactical_masterclass');
+      if (m.pens) {
+        extraShootoutTotal++;
+        if (m.won) extraShootoutWins++;
+      }
     }
-  }
-  const penWinRate = extraShootoutWins / extraShootoutTotal;
-  assert.ok(penWinRate >= 0.48 && penWinRate <= 0.80, `max-prep shootout win rate should stay dramatic (48-80%), got ${penWinRate}`);
+    const penWinRate = extraShootoutWins / extraShootoutTotal;
+    assert.ok(penWinRate >= 0.48 && penWinRate <= 0.80, `max-prep shootout win rate should stay dramatic (48-80%), got ${penWinRate}`);
 
-  // Group stage qualification for an 82 OVR challenger (Japan) should be competitive, not trivial or impossible
-  let jpnQual = 0;
-  const jpnCoach = getNationalCoachCandidates(jpn)[1];
-  const jpnSynergy = calculateDirectorSynergy('defensive_fortress', 'tactical_analytics', jpnCoach);
-  for (let i = 0; i < 150; i++) {
-    const gs = simulateGroupStage(jpn, host, 'defensive_fortress', 'tactical_analytics', jpnCoach, jpnSynergy, 'tactical_masterclass', 'low_block_counter');
-    if (gs.userQualified) jpnQual++;
+    // Group stage qualification for an 82 OVR challenger (Japan) should be competitive, not trivial or impossible
+    let jpnQual = 0;
+    const jpnCoach = getNationalCoachCandidates(jpn)[1];
+    const jpnSynergy = calculateDirectorSynergy('defensive_fortress', 'tactical_analytics', jpnCoach);
+    for (let i = 0; i < 150; i++) {
+      const gs = simulateGroupStage(jpn, host, 'defensive_fortress', 'tactical_analytics', jpnCoach, jpnSynergy, 'tactical_masterclass', 'low_block_counter');
+      if (gs.userQualified) jpnQual++;
+    }
+    const jpnQualRate = jpnQual / 150;
+    assert.ok(jpnQualRate >= 0.35 && jpnQualRate <= 0.88, `Japan challenger group qual rate should be realistic, got ${jpnQualRate}`);
+  } finally {
+    Math.random = origRandom;
   }
-  const jpnQualRate = jpnQual / 150;
-  assert.ok(jpnQualRate >= 0.35 && jpnQualRate <= 0.88, `Japan challenger group qual rate should be realistic, got ${jpnQualRate}`);
 });

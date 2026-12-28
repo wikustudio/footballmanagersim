@@ -113,43 +113,65 @@ test('resolveSafeNamedModule handles valid, default-wrapped, and proxy-corrupted
   }
 });
 
-test('App.tsx and Header.tsx contain zero fragile React.lazy or dynamic component imports', () => {
+test('App.tsx and components contain zero raw React.lazy calls and route dynamic imports through lazyWithRetry', () => {
   const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
   const headerSrc = fs.readFileSync('src/components/Header.tsx', 'utf-8');
 
-  assert.ok(!appSrc.includes('React.lazy('), 'App.tsx must not use React.lazy for modals or pages');
-  assert.ok(
-    !/import\(['"]\.\/components\//.test(appSrc),
-    'App.tsx must not dynamically import ./components/* modules'
-  );
+  assert.ok(!appSrc.includes('React.lazy('), 'App.tsx must not use raw React.lazy for modals or pages');
   assert.ok(
     !/import\(['"]\.\/LeaderboardPage['"]\)/.test(headerSrc),
     'Header.tsx must not dynamically prefetch LeaderboardPage'
   );
+  assert.ok(
+    appSrc.includes("from './utils/lazyWithRetry'"),
+    'App.tsx must route code-split modals/pages through ./utils/lazyWithRetry'
+  );
+  assert.ok(
+    appSrc.includes('ChunkErrorBoundary'),
+    'App.tsx must wrap Suspense boundaries with ChunkErrorBoundary'
+  );
 
+  // Instant-critical boot & safety modules remain static
   const requiredStaticImports = [
     "import { ClubIntroModal } from './components/ClubIntroModal';",
     "import { MidSeasonDilemmaModal } from './components/MidSeasonDilemmaModal';",
     "import { ModModal } from './components/ModModal';",
-    "import { FeedbackModal } from './components/FeedbackModal';",
-    "import { CareerSummary } from './components/CareerSummary';",
-    "import { AboutPage } from './components/AboutPage';",
-    "import { LeaderboardPage } from './components/LeaderboardPage';",
-    "import { SeasonFinishModal } from './components/SeasonFinishModal';",
+    "import { SeasonFinishErrorBoundary } from './components/SeasonFinishErrorBoundary';",
   ];
-
   for (const stmt of requiredStaticImports) {
     assert.ok(appSrc.includes(stmt), `Expected static import in App.tsx: ${stmt}`);
   }
 
-  // Verify no non-test component file anywhere in src/components introduces React.lazy
+  // Heavy modals & pages must use safe lazyNamedWithRetry / lazyDefaultWithRetry wrappers
+  const safeLazyTargets = [
+    'SeasonFinishModal',
+    'CupRunModal',
+    'DecisionDayModal',
+    'CoachMarketModal',
+    'CareerSummary',
+    'AboutPage',
+    'LeaderboardPage',
+    'FeedbackModal',
+    'TransferModal',
+    'StadiumModal',
+    'LeagueTableModal',
+  ];
+  for (const name of safeLazyTargets) {
+    assert.ok(
+      appSrc.includes(`const ${name} = lazyNamedWithRetry(`) ||
+        appSrc.includes(`const ${name} = lazyDefaultWithRetry(`),
+      `Expected ${name} to use lazyNamedWithRetry or lazyDefaultWithRetry in App.tsx`
+    );
+  }
+
+  // Verify no non-test component file anywhere in src/components introduces raw React.lazy
   for (const file of fs.readdirSync('src/components')) {
     if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue;
     if (file.includes('.test.')) continue;
     const content = fs.readFileSync(`src/components/${file}`, 'utf-8');
     assert.ok(
       !content.includes('React.lazy('),
-      `src/components/${file} must not use React.lazy`
+      `src/components/${file} must not use raw React.lazy`
     );
   }
 });

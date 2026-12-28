@@ -416,6 +416,34 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
     descEn: 'The 401 Derby / Canadian Classique—national bragging rights and Voyageurs pride on the line.',
   },
   {
+    derbyName: 'CPL Title Classic',
+    country: 'CAN',
+    clubAKeywords: ['forge fc'],
+    clubBKeywords: ['cavalry fc'],
+    descEn: 'The defining Canadian Premier League rivalry pits Hamilton steel against Calgary grit.',
+  },
+  {
+    derbyName: '905 Derby',
+    country: 'CAN',
+    clubAKeywords: ['forge fc'],
+    clubBKeywords: ['york united'],
+    descEn: 'Greater Toronto area bragging rights are on the line whenever Forge meets York United.',
+  },
+  {
+    derbyName: 'Al Classico',
+    country: 'CAN',
+    clubAKeywords: ['cavalry fc'],
+    clubBKeywords: ['fc edmonton'],
+    descEn: 'Alberta divides between Calgary and Edmonton in Canada’s fiercest provincial derby.',
+  },
+  {
+    derbyName: 'Salish Sea Derby',
+    country: 'CAN',
+    clubAKeywords: ['pacific fc'],
+    clubBKeywords: ['vancouver fc'],
+    descEn: 'Vancouver Island meets the Lower Mainland in British Columbia’s coastal clash.',
+  },
+  {
     derbyName: 'Cascadia Cup Derby',
     country: 'USA',
     clubAKeywords: ['seattle sounders', 'sounders', 'vancouver whitecaps', 'vancouver white'],
@@ -436,6 +464,268 @@ export const ICONIC_DERBIES: IconicDerbyEntry[] = [
     clubAKeywords: ['fc tokyo'],
     clubBKeywords: ['tokyo verdy', 'kawasaki', 'yokohama'],
     descEn: 'A vibrant Japanese capital clash driven by relentless supporter energy.',
+  },
+  // Chile
+  {
+    derbyName: 'Superclásico Chileno',
+    country: 'CHI',
+    clubAKeywords: ['colo-colo', 'colo colo'],
+    clubBKeywords: ['universidad de chile'],
+    descEn: 'Chile’s defining showdown between Los Albos and La U divides Santiago from Monumental to Nacional.',
+  },
+  {
+    derbyName: 'Clásico Universitario',
+    country: 'CHI',
+    clubAKeywords: ['universidad de chile'],
+    clubBKeywords: ['universidad católica', 'universidad catolica'],
+    descEn: 'Decades of university pride and tactical intensity power Chile’s oldest classic.',
+  },
+  {
+    derbyName: 'Clásico Porteño',
+    country: 'CHI',
+    clubAKeywords: ['everton de viña del mar', 'everton de vina del mar'],
+    clubBKeywords: ['santiago wanderers'],
+    descEn: 'A fierce coastal clash between Viña del Mar and Valparaíso.',
+  },
+  // Colombia
+  {
+    derbyName: 'Clásico Capitalino',
+    country: 'COL',
+    clubAKeywords: ['millonarios', 'bogotá azul', 'bogota azul'],
+    clubBKeywords: ['santa fe', 'bogotá rojo', 'bogota rojo'],
+    descEn: 'El Campín erupts in blue versus red whenever Bogotá’s historic giants meet.',
+  },
+  {
+    derbyName: 'Clásico Paisa',
+    country: 'COL',
+    clubAKeywords: ['atlético nacional', 'atletico nacional', 'medellín verde', 'medellin verde'],
+    clubBKeywords: ['independiente medellín', 'independiente medellin', 'medellín rojo', 'medellin rojo'],
+    descEn: 'Medellín splits right down the middle in Colombia’s loudest city derby.',
+  },
+  {
+    derbyName: 'Clásico Vallecaucano',
+    country: 'COL',
+    clubAKeywords: ['américa de cali', 'america de cali', 'cali rojo'],
+    clubBKeywords: ['deportivo cali', 'cali verde'],
+    descEn: 'Red versus green in Cali—passionate terraces and decades of trophy battles.',
+  },
+  {
+    derbyName: 'Superclásico Colombiano',
+    country: 'COL',
+    clubAKeywords: ['atlético nacional', 'atletico nacional', 'medellín verde', 'medellin verde'],
+    clubBKeywords: ['millonarios', 'bogotá azul', 'bogota azul'],
+    descEn: 'Colombia’s marquee rivalry between its two most storied national champions.',
+  },
+  // Bolivia
+  {
+    derbyName: 'Clásico Paceño',
+    country: 'BOL',
+    clubAKeywords: ['club bolívar', 'club bolivar'],
+    clubBKeywords: ['the strongest'],
+    descEn: 'High-altitude passion at Hernando Siles as La Paz divides between Bolívar and El Tigre.',
+  },
+  {
+    derbyName: 'Clásico Cruceño',
+    country: 'BOL',
+    clubAKeywords: ['oriente petrolero'],
+    clubBKeywords: ['club blooming'],
+    descEn: 'Santa Cruz roars in Bolivia’s fiercest lowland derby.',
+  },
+  {
+    derbyName: 'Clásico Cochabambino',
+    country: 'BOL',
+    clubAKeywords: ['jorge wilstermann'],
+    clubBKeywords: ['club aurora'],
+    descEn: 'Cochabamba’s oldest rivalry sparks pride and fierce terrace atmosphere.',
+  },
+  // Peru
+  {
+    derbyName: 'Superclásico Peruano',
+    country: 'PER',
+    clubAKeywords: ['universitario de deportes'],
+    clubBKeywords: ['alianza lima'],
+    descEn: 'Peru’s titanic clash between La U and Alianza splits Lima in two.',
+  },
+  {
+    derbyName: 'Clásico del Cusco',
+    country: 'PER',
+    clubAKeywords: ['cienciano'],
+    clubBKeywords: ['cusco fc'],
+    descEn: 'High-altitude city pride lights up Estadio Garcilaso in Cusco.',
+  },
+  // Paraguay
+  {
+    derbyName: 'Superclásico Paraguayo',
+    country: 'PAR',
+    clubAKeywords: ['club olimpia'],
+    clubBKeywords: ['cerro porteño', 'cerro porteno'],
+    descEn: 'Decades of dominance and thunderous Asunción crowds define Paraguay’s greatest rivalry.',
+  },
+  {
+    derbyName: 'Clásico Blanco y Negro',
+    country: 'PAR',
+    clubAKeywords: ['club olimpia'],
+    clubBKeywords: ['club libertad'],
+    descEn: 'Two Asunción heavyweights collide for title control in Paraguay.',
+  },
+  // South Korea
+  {
+    derbyName: 'Super Match',
+    country: 'KOR',
+    clubAKeywords: ['fc seoul'],
+    clubBKeywords: ['suwon samsung bluewings'],
+    descEn: 'South Korea’s flagship rivalry packs stadiums with fierce noise and iconic tifos.',
+  },
+  {
+    derbyName: 'Hyundai Derby',
+    country: 'KOR',
+    clubAKeywords: ['jeonbuk hyundai motors'],
+    clubBKeywords: ['ulsan hd fc'],
+    descEn: 'Modern K League titans clash in a high-stakes battle for Korean supremacy.',
+  },
+  {
+    derbyName: 'Suwon Derby',
+    country: 'KOR',
+    clubAKeywords: ['suwon samsung bluewings'],
+    clubBKeywords: ['suwon fc'],
+    descEn: 'City bragging rights ignite across Suwon whenever Bluewings meet Suwon FC.',
+  },
+  // Indonesia
+  {
+    derbyName: 'El Clasico Indonesia',
+    country: 'IDN',
+    clubAKeywords: ['persija jakarta'],
+    clubBKeywords: ['persib bandung'],
+    descEn: 'One of Southeast Asia’s loudest rivalries pits Jakarta against Bandung.',
+  },
+  {
+    derbyName: 'Derbi Jawa Timur',
+    country: 'IDN',
+    clubAKeywords: ['persebaya surabaya'],
+    clubBKeywords: ['arema fc'],
+    descEn: 'East Java stands still for this fierce regional clash between Surabaya and Malang.',
+  },
+  // India
+  {
+    derbyName: 'Kolkata Derby',
+    country: 'IND',
+    clubAKeywords: ['mohun bagan'],
+    clubBKeywords: ['east bengal'],
+    descEn: 'Over a century of heritage fills Salt Lake Stadium in India’s biggest football match.',
+  },
+  // Croatia
+  {
+    derbyName: 'Eternal Derby',
+    country: 'CRO',
+    clubAKeywords: ['dinamo zagreb'],
+    clubBKeywords: ['hajduk split'],
+    descEn: 'Zagreb meets Split in Croatia’s fierce clash of pride, pyro, and national titles.',
+  },
+  // Denmark
+  {
+    derbyName: 'New Firm Derby',
+    country: 'DEN',
+    clubAKeywords: ['fc copenhagen'],
+    clubBKeywords: ['brøndby', 'brondby'],
+    descEn: 'Copenhagen divides between Parken and Brøndby Stadion in Denmark’s fiercest derby.',
+  },
+  // Norway
+  {
+    derbyName: 'Eliteserien Classic',
+    country: 'NOR',
+    clubAKeywords: ['rosenborg'],
+    clubBKeywords: ['molde'],
+    descEn: 'Trondheim and Molde battle for Norwegian top-flight dominance.',
+  },
+  {
+    derbyName: 'Bergen vs Oslo Classic',
+    country: 'NOR',
+    clubAKeywords: ['sk brann'],
+    clubBKeywords: ['vålerenga', 'valerenga'],
+    descEn: 'Passionate west-vs-east supporter culture lights up Brann Stadion and Intility Arena.',
+  },
+  // Sweden
+  {
+    derbyName: 'Tvillingderbyt',
+    country: 'SWE',
+    clubAKeywords: ['aik solna'],
+    clubBKeywords: ['djurgårdens', 'djurgardens'],
+    descEn: 'Stockholm’s twin clubs wage an electric battle of tifos, chants, and city pride.',
+  },
+  {
+    derbyName: 'Stockholmsderby',
+    country: 'SWE',
+    clubAKeywords: ['hammarby'],
+    clubBKeywords: ['djurgårdens', 'djurgardens'],
+    descEn: 'Both ends shake at 3Arena when Södermalm meets Östermalm in Stockholm.',
+  },
+  {
+    derbyName: 'Klassikermötet',
+    country: 'SWE',
+    clubAKeywords: ['malmö ff', 'malmo ff'],
+    clubBKeywords: ['ifk göteborg', 'ifk goteborg'],
+    descEn: 'Sweden’s two most storied champions clash in a timeless southern showdown.',
+  },
+  // Austria
+  {
+    derbyName: 'Wiener Derby',
+    country: 'AUT',
+    clubAKeywords: ['rapid wien', 'wien hütteldorf', 'wien hutteldorf'],
+    clubBKeywords: ['austria wien', 'wien favoriten'],
+    descEn: 'Green versus violet in Vienna—Europe’s most played city derby outside Britain.',
+  },
+  {
+    derbyName: 'Linzer Derby',
+    country: 'AUT',
+    clubAKeywords: ['=lask', 'linz froschberg'],
+    clubBKeywords: ['blau-weiß linz', 'blau-weiss linz', 'linz donaupark'],
+    descEn: 'Steel-city intensity splits Linz between black-white and blue-white.',
+  },
+  // Switzerland
+  {
+    derbyName: 'Zürcher Derby',
+    country: 'SUI',
+    clubAKeywords: ['fc zürich', 'fc zurich', 'zürich letzigrund', 'zurich letzigrund'],
+    clubBKeywords: ['grasshopper', 'zürich hardturm', 'zurich hardturm'],
+    descEn: 'Both clubs share Letzigrund for Zürich’s fiery city clash.',
+  },
+  {
+    derbyName: 'Swiss Klassiker',
+    country: 'SUI',
+    clubAKeywords: ['fc basel', 'basel st. jakob'],
+    clubBKeywords: ['young boys', 'bern wankdorf'],
+    descEn: 'Switzerland’s marquee heavyweight showdown between Basel and Bern.',
+  },
+  // Slovakia
+  {
+    derbyName: 'Tradičné Derby',
+    country: 'SVK',
+    clubAKeywords: ['slovan bratislava'],
+    clubBKeywords: ['spartak trnava'],
+    descEn: 'Slovakia’s fiercest historical clash pits Bratislava against neighboring Trnava.',
+  },
+  // Australia
+  {
+    derbyName: 'Melbourne Derby',
+    country: 'AUS',
+    clubAKeywords: ['melbourne victory', 'melbourne olympic park'],
+    clubBKeywords: ['melbourne city', 'melbourne bundoora'],
+    descEn: 'AAMI Park erupts in navy versus sky blue for Melbourne’s biggest night.',
+  },
+  {
+    derbyName: 'Sydney Derby',
+    country: 'AUS',
+    clubAKeywords: ['=sydney fc', 'sydney moore park'],
+    clubBKeywords: ['western sydney wanderers', 'western sydney parramatta'],
+    descEn: 'Harbour City vs Western Sydney—electric tifos and relentless A-League noise.',
+  },
+  // Wales
+  {
+    derbyName: 'Cymru Title Clash',
+    country: 'WAL',
+    clubAKeywords: ['the new saints', 'croesoswallt'],
+    clubBKeywords: ["connah's quay", 'connahs quay'],
+    descEn: 'The defining modern rivalry at the summit of the Cymru Premier.',
   },
 ];
 

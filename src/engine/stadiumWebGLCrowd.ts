@@ -407,8 +407,8 @@ export function computeAwaySectionFootprint(
     const minRowFrac = isUpperTierOnly ? (dims.hasThirdTier ? 0.75 : 0.50) : 0.0;
     const maxRowFrac = 1.0;
     const isFullHeight = !isUpperTierOnly;
-    // Map allocation smoothly to a crisp corner block behind the opposing goal (24%..56% of stand width)
-    const endEndCf = Number(Math.max(0.22, Math.min(0.56, 0.24 + awayGeom.norm * 0.28)).toFixed(4));
+    // Map allocation smoothly to a crisp corner block behind the opposing goal (compact 9%..15.4% for ARG/MLS, 24%..52% for 5%..15%)
+    const endEndCf = awayGeom.endEndCf;
     const halfSpanZ = dims.straightHalfZ - 0.4;
     const colsEnd = computeHomeEndCols(dims);
     let lastAwayZ = -halfSpanZ;
@@ -2482,9 +2482,12 @@ export function isSeatOccupied(
       sectionFill = Math.min(1, seatProfile.awayEndFill * awayCurvaProfile.turnoutScale);
       if (awayCurvaProfile.spanFrac < 0.94 || awayCurvaProfile.depthFrac < 0.94) {
         const edgeNoise = hashDeterministic(index * 23.1 + layout.x[index] * 0.43 + layout.z[index] * 0.37);
+        const minAwayRf = layout.awaySectionFootprint?.minRowFrac || 0;
+        const spanAwayRf = Math.max(0.05, (layout.awaySectionFootprint?.maxRowFrac ?? 1) - minAwayRf);
+        const localAwayRf = Math.max(0, Math.min(1, (layout.rowFrac[index] - minAwayRf) / spanAwayRf));
         const env = evaluateOrganicCurvaEnvelope(
           layout.awayLocalLat[index],
-          layout.rowFrac[index],
+          localAwayRf,
           awayCurvaProfile.spanFrac,
           awayCurvaProfile.depthFrac,
           edgeNoise

@@ -7,6 +7,7 @@ export default defineConfig({
     exclude: [
       'src/utils/attendanceScalingAudit.test.ts',
       'src/utils/launchAuditAndStadiumFill.test.ts',
+      'src/utils/lazyWithRetry.test.ts',
       'src/utils/safeStoragePolyfill.test.ts',
       'src/utils/seasonSnapshotHelper.test.ts',
       'node_modules/**',

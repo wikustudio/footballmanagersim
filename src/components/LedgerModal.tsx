@@ -4,7 +4,7 @@ import { GameState } from '../types';
 import { getLeagueInfo, formatMoney, calculateClubFinancials, getCreditLimit, isReserveClub, getLuxuryTaxThresholds } from '../data/gameConstants';
 import { getFanCultureInvestmentProfile } from '../engine/fanCultureInvestment';
 import { evaluateClubFinancialHealth } from '../engine/financialHealthEngine';
-import { getRegion } from '../utils/regionHelpers';
+import { getRegion, getScrLimitPct } from '../utils/regionHelpers';
 import { t as translate } from '../data/translations';
 
 const EUROPEAN_PRIZE_COUNTRIES = new Set([
@@ -51,7 +51,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
   const transferAmortizationK = (fin as any).transferAmortizationK || 0;
   const scrInfo = (fin as any).scr || {
     scrPct: estRevenue > 0 ? Math.round((pureWages / estRevenue) * 100) : 0,
-    limitPct: state.euroStatus ? 70 : 85,
+    limitPct: getScrLimitPct(state.euroStatus, clubCountry),
     status: 'compliant',
     excessK: 0,
     fineK: 0,
@@ -181,7 +181,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               <div className="mt-1.5 space-y-1" data-testid="ledger-squad-cost-ratio">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] font-bold tabular-nums">
                   <span className="opacity-75">
-                    {state.euroStatus ? `${clubConfed} SCR (70% Cap):` : 'Domestic SCR (85% Cap):'}
+                    {state.euroStatus ? `${clubConfed} SCR (${scrInfo.limitPct}% Cap):` : 'Domestic SCR (85% Cap):'}
                   </span>
                   <span className={squadCostBand.tone}>
                     {squadCostRatioPct}% · {squadCostBand.label}

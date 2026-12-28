@@ -17,7 +17,8 @@ import { getClubCampusColors } from './liveSimVisualEngine';
 import type { CampusWebGLSceneRig } from './campusWebGLBuilder';
 import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 
-export type BoardroomMood = 'confident' | 'neutral' | 'tense';
+import { resolveBoardroomMood, type BoardroomMood } from './boardroomMood';
+export { resolveBoardroomMood, type BoardroomMood };
 
 export interface CampusBoardroomWebGLConfig {
   club: Club;
@@ -29,25 +30,6 @@ export interface CampusBoardroomWebGLConfig {
   boardConfidence: number;
   hasUltimatum?: boolean;
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
-}
-
-export function resolveBoardroomMood(params: {
-  boardConfidence: number;
-  hasUltimatum?: boolean;
-  rareEventType?: string | null;
-}): BoardroomMood {
-  if (
-    params.hasUltimatum ||
-    params.boardConfidence < 42 ||
-    params.rareEventType === 'ultra_strike' ||
-    params.rareEventType === 'stadium_ban'
-  ) {
-    return 'tense';
-  }
-  if (params.boardConfidence >= 68) {
-    return 'confident';
-  }
-  return 'neutral';
 }
 
 function safeHex(raw?: string | null, fallback = '#1D4ED8'): string {

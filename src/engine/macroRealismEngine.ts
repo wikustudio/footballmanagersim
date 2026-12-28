@@ -24,7 +24,7 @@ import {
   RecruitmentChannelId,
 } from '../types';
 import { getCountryMult, getLeagueInfo, getLeagueScaledVal, isReserveClub } from '../data/gameConstants';
-import { getRegion } from '../utils/regionHelpers';
+import { getRegion, getScrLimitPct } from '../utils/regionHelpers';
 
 // ============================================================================
 // 1. OPEN PYRAMID MOBILITY & CALENDAR SEASONALITY
@@ -176,7 +176,7 @@ export const evaluateSquadCostRatio = (params: {
   const safeAmort = Math.max(0, Number.isFinite(params.amortizationK) ? (params.amortizationK || 0) : 0);
   const totalSquadCostK = safeWages + safeAmort;
 
-  const limitPct = params.euroStatus ? 70 : 85;
+  const limitPct = getScrLimitPct(params.euroStatus, params.country || 'GER');
   const scrPct = Math.round((totalSquadCostK / safeRev) * 100);
   const allowedK = Math.floor(safeRev * (limitPct / 100));
   const excessK = Math.max(0, totalSquadCostK - allowedK);

@@ -9,7 +9,7 @@ import {
 } from '../engine/stadiumAtmosphereEngine';
 
 import type { GoalCelebrationSide } from '../engine/stadiumWebGLCrowd';
-import { subscribeBackgroundWebGLPause } from '../utils/webglSafety';
+import { subscribeBackgroundWebGLPause } from '../utils/webglProbe';
 
 export interface StadiumAtmosphereCanvasProps {
   layer: 'back' | 'front';

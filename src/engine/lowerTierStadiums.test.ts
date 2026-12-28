@@ -144,11 +144,11 @@ test('Real-world Tier 2–11 landmark spot checks across England, Germany, Polan
   assert.notEqual(speziaRegional.id, 'eu_victorian_brick_box');
 
   // Effective stadium display names resolve to authentic real-world Tier 2-6 landmarks
-  assert.equal(getEffectiveStadiumName(modByKey.get('ENG:772')), 'Stadium MK');
-  assert.equal(getEffectiveStadiumName(modByKey.get('ENG:800')), 'Gateshead International Stadium');
-  assert.equal(getEffectiveStadiumName(modByKey.get('ENG:775')), 'Valley Parade');
-  assert.equal(getEffectiveStadiumName(modByKey.get('POL:1520')), 'Polsat Plus Arena Gdańsk');
-  assert.equal(getEffectiveStadiumName(modByKey.get('TUR:2437')), 'Timsah Arena');
+  assert.equal(getEffectiveStadiumName(modByKey.get('ENG:772'), null, true), 'Stadium MK');
+  assert.equal(getEffectiveStadiumName(modByKey.get('ENG:800'), null, true), 'Gateshead International Stadium');
+  assert.equal(getEffectiveStadiumName(modByKey.get('ENG:775'), null, true), 'Valley Parade');
+  assert.equal(getEffectiveStadiumName(modByKey.get('POL:1520'), null, true), 'Polsat Plus Arena Gdańsk');
+  assert.equal(getEffectiveStadiumName(modByKey.get('TUR:2437'), null, true), 'Timsah Arena');
 });
 
 test('Unterhaching, Duisburg, and all non-iconic rectangular German clubs strictly render rectangular (non-oval) 3D stadiums', () => {
@@ -161,13 +161,13 @@ test('Unterhaching, Duisburg, and all non-iconic rectangular German clubs strict
   assert.equal(hachingIconic?.id, 'sportpark_unterhaching');
   assert.equal(hachingIconic?.baseStyle, 'english_box');
   assert.equal(hachingIconic?.filledCorners, false);
-  assert.equal(getEffectiveStadiumName(unterhaching), 'Alpenbauer Sportpark');
+  assert.equal(getEffectiveStadiumName(unterhaching, null, true), 'Alpenbauer Sportpark');
 
   const duisburgIconic = resolveIconicClubStadium(duisburg);
   assert.equal(duisburgIconic?.id, 'schauinsland_reisen_arena_duisburg');
   assert.equal(duisburgIconic?.baseStyle, 'english_box');
   assert.equal(duisburgIconic?.filledCorners, true);
-  assert.equal(getEffectiveStadiumName(duisburg), 'Schauinsland-Reisen-Arena');
+  assert.equal(getEffectiveStadiumName(duisburg, null, true), 'Schauinsland-Reisen-Arena');
 
   // Verify full geometry pipeline produces strictly non-oval rectangular bowls for iconic AND non-iconic German football grounds
   const rectangularGermanKeys = [

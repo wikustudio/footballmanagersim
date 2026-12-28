@@ -234,10 +234,11 @@ test('visible ManagerSkillsModal copy, SeasonFinishModal board target, mod club 
   assert.match(noGpsSlice, /getLeagueScaledFans\(tier,\s*50/);
 });
 
-test('Transfermarkt stays open across decisions and Fixture Load shows summary tooltip', () => {
+test('Transfermarkt.com stays open across decisions, uses pop-up toasts, and Fixture Load shows summary tooltip', () => {
   const transferSrc = fs.readFileSync(path.resolve('src/components/TransferModal.tsx'), 'utf8');
   assert.ok(transferSrc.includes('data-testid="inline-sell-options"'));
-  assert.ok(transferSrc.includes('data-testid="transfer-last-deal-banner"'));
+  assert.ok(transferSrc.includes("'Transfermarkt.com'"));
+  assert.ok(!transferSrc.includes('data-testid="transfer-last-deal-banner"'));
 
   const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
   assert.ok(appSrc.includes('pendingEvent && isValidGameEvent(pendingEvent) && !showTransferModal'));

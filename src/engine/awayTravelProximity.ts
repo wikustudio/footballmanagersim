@@ -50,7 +50,7 @@ interface GeoCityPoint {
 
 const NORTH_AMERICA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
   // Canadian MLS + CPL major hubs
-  { keywords: ['toronto', 'york ontario', 'york united', 'vaughan', 'barrie', 'guelph'], point: { lat: 43.6532, lon: -79.3832, regionKey: 'toronto' } },
+  { keywords: ['toronto', 'york ontario', 'york united', 'vaughan', 'barrie', 'simcoe county', 'guelph'], point: { lat: 43.6532, lon: -79.3832, regionKey: 'toronto' } },
   { keywords: ['hamilton', 'forge'], point: { lat: 43.2557, lon: -79.8711, regionKey: 'hamilton' } },
   { keywords: ['london ontario', 'london'], point: { lat: 42.9849, lon: -81.2453, regionKey: 'london_on' } },
   { keywords: ['montreal', 'montréal', 'cf montreal', 'cf montréal', 'laval', 'saint-laurent'], point: { lat: 45.5017, lon: -73.5673, regionKey: 'montreal' } },
@@ -59,9 +59,9 @@ const NORTH_AMERICA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: 
   { keywords: ['winnipeg', 'valour'], point: { lat: 49.8951, lon: -97.1384, regionKey: 'winnipeg' } },
   { keywords: ['calgary', 'cavalry'], point: { lat: 51.0447, lon: -114.0719, regionKey: 'calgary' } },
   { keywords: ['edmonton'], point: { lat: 53.5461, lon: -113.4938, regionKey: 'edmonton' } },
-  { keywords: ['vancouver', 'burnaby', 'langley'], point: { lat: 49.2827, lon: -123.1207, regionKey: 'vancouver' } },
+  { keywords: ['vancouver', 'burnaby', 'tss rovers', 'langley'], point: { lat: 49.2827, lon: -123.1207, regionKey: 'vancouver' } },
   { keywords: ['victoria', 'langford', 'pacific fc'], point: { lat: 48.4284, lon: -123.3656, regionKey: 'victoria' } },
-  { keywords: ['kamloops'], point: { lat: 50.6745, lon: -120.3273, regionKey: 'kamloops' } },
+  { keywords: ['kamloops', 'rivers fc'], point: { lat: 50.6745, lon: -120.3273, regionKey: 'kamloops' } },
 
   // US Northeast & Mid-Atlantic
   { keywords: ['new york', 'nycfc', 'nyrb', 'red bulls', 'brooklyn', 'westchester'], point: { lat: 40.7128, lon: -74.0060, regionKey: 'new_york' } },
@@ -125,15 +125,121 @@ const NORTH_AMERICA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: 
 ];
 
 const AUSTRALIA_NZ_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
-  { keywords: ['sydney', 'moore park', 'parramatta', 'campbelltown', 'belmore', 'leichhardt', 'bossley'], point: { lat: -33.8688, lon: 151.2093, regionKey: 'sydney' } },
+  { keywords: ['sydney', 'moore park', 'parramatta', 'campbelltown', 'macarthur', 'belmore', 'leichhardt', 'bossley', 'marconi'], point: { lat: -33.8688, lon: 151.2093, regionKey: 'sydney' } },
   { keywords: ['gosford', 'central coast'], point: { lat: -33.4269, lon: 151.3417, regionKey: 'gosford' } },
   { keywords: ['newcastle'], point: { lat: -32.9283, lon: 151.7817, regionKey: 'newcastle_au' } },
-  { keywords: ['melbourne', 'bundoora', 'olympic park', 'tarneit', 'albert park', 'preston'], point: { lat: -37.8136, lon: 144.9631, regionKey: 'melbourne' } },
+  { keywords: ['melbourne', 'western united', 'bundoora', 'olympic park', 'tarneit', 'albert park', 'preston'], point: { lat: -37.8136, lon: 144.9631, regionKey: 'melbourne' } },
   { keywords: ['brisbane', 'milton'], point: { lat: -27.4705, lon: 153.0260, regionKey: 'brisbane' } },
   { keywords: ['adelaide', 'hindmarsh'], point: { lat: -34.9285, lon: 138.6007, regionKey: 'adelaide' } },
   { keywords: ['perth', 'swan river'], point: { lat: -31.9505, lon: 115.8605, regionKey: 'perth_au' } },
   { keywords: ['wellington', 'nix'], point: { lat: -41.2865, lon: 174.7762, regionKey: 'wellington' } },
   { keywords: ['auckland', 'mount smart'], point: { lat: -36.8485, lon: 174.7633, regionKey: 'auckland' } },
+];
+
+const JAPAN_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['tokyo', 'machida', 'verdy', 'chiba', 'kashiwa', 'urawa', 'kawasaki', 'yokohama', 'shonan', 'kofu', 'mito', 'tochigi'], point: { lat: 35.6762, lon: 139.6503, regionKey: 'kanto' } },
+  { keywords: ['osaka', 'gamba', 'cerezo', 'kobe', 'kyoto'], point: { lat: 34.6937, lon: 135.5023, regionKey: 'kansai' } },
+  { keywords: ['nagoya', 'iwata', 'shimizu'], point: { lat: 35.1815, lon: 136.9066, regionKey: 'chubu' } },
+  { keywords: ['sapporo', 'consadole'], point: { lat: 43.0618, lon: 141.3545, regionKey: 'hokkaido' } },
+  { keywords: ['sendai', 'vegalta'], point: { lat: 38.2682, lon: 140.8694, regionKey: 'sendai' } },
+  { keywords: ['yamagata', 'montedio'], point: { lat: 38.2554, lon: 140.3396, regionKey: 'yamagata' } },
+  { keywords: ['akita', 'blaublitz'], point: { lat: 39.7200, lon: 140.1026, regionKey: 'akita' } },
+  { keywords: ['niigata', 'albirex'], point: { lat: 37.9162, lon: 139.0364, regionKey: 'niigata' } },
+  { keywords: ['kashima', 'antlers'], point: { lat: 35.9656, lon: 140.6448, regionKey: 'kashima' } },
+  { keywords: ['hiroshima', 'sanfrecce'], point: { lat: 34.3853, lon: 132.4553, regionKey: 'hiroshima' } },
+  { keywords: ['okayama', 'fagiano'], point: { lat: 34.6551, lon: 133.9195, regionKey: 'okayama' } },
+  { keywords: ['yamaguchi', 'renofa'], point: { lat: 34.1785, lon: 131.4737, regionKey: 'yamaguchi' } },
+  { keywords: ['tokushima', 'vortis'], point: { lat: 34.0703, lon: 134.5548, regionKey: 'tokushima' } },
+  { keywords: ['ehime'], point: { lat: 33.8392, lon: 132.7657, regionKey: 'ehime' } },
+  { keywords: ['fukuoka', 'avispa'], point: { lat: 33.5902, lon: 130.4017, regionKey: 'fukuoka' } },
+  { keywords: ['tosu', 'sagan'], point: { lat: 33.3778, lon: 130.5061, regionKey: 'tosu' } },
+  { keywords: ['nagasaki', 'v-varen'], point: { lat: 32.7503, lon: 129.8777, regionKey: 'nagasaki' } },
+  { keywords: ['oita', 'trinita'], point: { lat: 33.2382, lon: 131.6126, regionKey: 'oita' } },
+  { keywords: ['kumamoto', 'roasso'], point: { lat: 32.8031, lon: 130.7079, regionKey: 'kumamoto' } },
+];
+
+const KOREA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['seoul', 'seongnam', 'anyang', 'bucheon', 'incheon', 'suwon', 'ansan', 'gimpo', 'hwaseong', 'siheung', 'paju', 'yangpyeong'], point: { lat: 37.5665, lon: 126.9780, regionKey: 'seoul_metro' } },
+  { keywords: ['ulsan'], point: { lat: 35.5384, lon: 129.3114, regionKey: 'ulsan' } },
+  { keywords: ['busan'], point: { lat: 35.1796, lon: 129.0756, regionKey: 'busan' } },
+  { keywords: ['pohang'], point: { lat: 36.0190, lon: 129.3435, regionKey: 'pohang' } },
+  { keywords: ['gyeongju'], point: { lat: 35.8562, lon: 129.2247, regionKey: 'gyeongju' } },
+  { keywords: ['daegu'], point: { lat: 35.8714, lon: 128.6014, regionKey: 'daegu' } },
+  { keywords: ['gimcheon'], point: { lat: 36.1398, lon: 128.1136, regionKey: 'gimcheon' } },
+  { keywords: ['daejeon', 'cheongju', 'asan', 'cheonan'], point: { lat: 36.3504, lon: 127.3845, regionKey: 'chungcheong' } },
+  { keywords: ['jeonbuk', 'jeonju'], point: { lat: 35.8242, lon: 127.1480, regionKey: 'jeonju' } },
+  { keywords: ['gwangju'], point: { lat: 35.1595, lon: 126.8526, regionKey: 'gwangju' } },
+  { keywords: ['jeonnam', 'mokpo'], point: { lat: 34.9367, lon: 127.6959, regionKey: 'jeonnam' } },
+  { keywords: ['gangwon', 'gangneung'], point: { lat: 37.7519, lon: 128.8761, regionKey: 'gangwon' } },
+  { keywords: ['gyeongnam', 'changwon', 'gimhae'], point: { lat: 35.2280, lon: 128.6811, regionKey: 'gyeongnam' } },
+  { keywords: ['jeju'], point: { lat: 33.4996, lon: 126.5312, regionKey: 'jeju' } },
+];
+
+const INDIA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['mohun bagan', 'east bengal', 'mohammedan'], point: { lat: 22.5726, lon: 88.3639, regionKey: 'kolkata' } },
+  { keywords: ['mumbai'], point: { lat: 19.0760, lon: 72.8777, regionKey: 'mumbai' } },
+  { keywords: ['goa', 'churchill'], point: { lat: 15.2993, lon: 74.1240, regionKey: 'goa' } },
+  { keywords: ['kerala blasters', 'kochi'], point: { lat: 9.9312, lon: 76.2673, regionKey: 'kochi' } },
+  { keywords: ['gokulam'], point: { lat: 11.2588, lon: 75.7804, regionKey: 'kozhikode' } },
+  { keywords: ['bengaluru'], point: { lat: 12.9716, lon: 77.5946, regionKey: 'bengaluru' } },
+  { keywords: ['chennaiyin'], point: { lat: 13.0827, lon: 80.2707, regionKey: 'chennai' } },
+  { keywords: ['hyderabad'], point: { lat: 17.3850, lon: 78.4867, regionKey: 'hyderabad' } },
+  { keywords: ['odisha'], point: { lat: 20.2961, lon: 85.8245, regionKey: 'bhubaneswar' } },
+  { keywords: ['jamshedpur'], point: { lat: 22.8046, lon: 86.2029, regionKey: 'jamshedpur' } },
+  { keywords: ['punjab'], point: { lat: 28.6139, lon: 77.2090, regionKey: 'delhi_punjab' } },
+  { keywords: ['kashmir'], point: { lat: 34.0837, lon: 74.7973, regionKey: 'srinagar' } },
+  { keywords: ['northeast', 'guwahati'], point: { lat: 26.1445, lon: 91.7362, regionKey: 'guwahati' } },
+  { keywords: ['shillong'], point: { lat: 25.5788, lon: 91.8933, regionKey: 'shillong' } },
+  { keywords: ['aizawl'], point: { lat: 23.7271, lon: 92.7176, regionKey: 'aizawl' } },
+];
+
+const INDONESIA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['jakarta', 'persija', 'dewa', 'persita', 'tangerang'], point: { lat: -6.2088, lon: 106.8456, regionKey: 'jakarta' } },
+  { keywords: ['bandung', 'persib'], point: { lat: -6.9175, lon: 107.6191, regionKey: 'bandung' } },
+  { keywords: ['semarang', 'psis'], point: { lat: -6.9667, lon: 110.4167, regionKey: 'semarang' } },
+  { keywords: ['solo', 'persis', 'sleman', 'pss'], point: { lat: -7.7956, lon: 110.3695, regionKey: 'yogyakarta_solo' } },
+  { keywords: ['surabaya', 'persebaya', 'madura'], point: { lat: -7.2575, lon: 112.7521, regionKey: 'surabaya' } },
+  { keywords: ['arema', 'malang'], point: { lat: -7.9666, lon: 112.6326, regionKey: 'malang' } },
+  { keywords: ['kediri', 'persik'], point: { lat: -7.8480, lon: 112.0178, regionKey: 'kediri' } },
+  { keywords: ['bali'], point: { lat: -8.5400, lon: 115.3200, regionKey: 'bali' } },
+  { keywords: ['padang', 'semen'], point: { lat: -0.9471, lon: 100.4172, regionKey: 'padang' } },
+  { keywords: ['borneo', 'samarinda'], point: { lat: -0.5022, lon: 117.1536, regionKey: 'samarinda' } },
+  { keywords: ['barito'], point: { lat: -3.3186, lon: 114.5944, regionKey: 'banjarmasin' } },
+  { keywords: ['makassar', 'psm'], point: { lat: -5.1477, lon: 119.4327, regionKey: 'makassar' } },
+  { keywords: ['malut', 'ternate'], point: { lat: 0.7893, lon: 127.3770, regionKey: 'ternate' } },
+  { keywords: ['biak', 'psbs'], point: { lat: -1.1833, lon: 136.0833, regionKey: 'biak' } },
+];
+
+const BRAZIL_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['flamengo', 'fluminense', 'vasco', 'botafogo'], point: { lat: -22.9068, lon: -43.1729, regionKey: 'rio' } },
+  { keywords: ['palmeiras', 'corinthians', 'sao paulo', 'são paulo', 'santos', 'bragantino'], point: { lat: -23.5505, lon: -46.6333, regionKey: 'sao_paulo' } },
+  { keywords: ['atletico mineiro', 'atlético mineiro', 'cruzeiro', 'america mineiro', 'américa mineiro'], point: { lat: -19.9167, lon: -43.9345, regionKey: 'belo_horizonte' } },
+  { keywords: ['gremio', 'grêmio', 'internacional', 'juventude'], point: { lat: -30.0346, lon: -51.2177, regionKey: 'porto_alegre' } },
+  { keywords: ['bahia', 'vitoria', 'vitória'], point: { lat: -12.9714, lon: -38.5014, regionKey: 'salvador' } },
+  { keywords: ['fortaleza', 'ceara', 'ceará'], point: { lat: -3.7319, lon: -38.5267, regionKey: 'fortaleza' } },
+  { keywords: ['sport recife', 'nautico', 'santa cruz'], point: { lat: -8.0476, lon: -34.8770, regionKey: 'recife' } },
+  { keywords: ['athletico paranaense', 'coritiba'], point: { lat: -25.4284, lon: -49.2733, regionKey: 'curitiba' } },
+  { keywords: ['cuiaba', 'cuiabá'], point: { lat: -15.6014, lon: -56.0979, regionKey: 'cuiaba' } },
+  { keywords: ['goias', 'goiás', 'atletico goianiense', 'vila nova'], point: { lat: -16.6869, lon: -49.2648, regionKey: 'goiania' } },
+  { keywords: ['criciuma', 'criciúma', 'avai', 'avaí', 'chapecoense'], point: { lat: -27.5954, lon: -48.5480, regionKey: 'santa_catarina' } },
+];
+
+const ARGENTINA_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['boca', 'river', 'racing', 'independiente', 'san lorenzo', 'velez', 'vélez', 'huracan', 'huracán', 'lanus', 'lanús', 'banfield', 'defensa', 'argentinos', 'platense', 'tigre', 'barracas', 'estudiantes', 'gimnasia'], point: { lat: -34.6037, lon: -58.3816, regionKey: 'buenos_aires' } },
+  { keywords: ['rosario', 'newell'], point: { lat: -32.9442, lon: -60.6505, regionKey: 'rosario' } },
+  { keywords: ['talleres', 'belgrano', 'instituto'], point: { lat: -31.4201, lon: -64.1888, regionKey: 'cordoba' } },
+  { keywords: ['tucuman', 'tucumán'], point: { lat: -26.8083, lon: -65.2176, regionKey: 'tucuman' } },
+  { keywords: ['godoy cruz', 'mendoza'], point: { lat: -32.8895, lon: -68.8458, regionKey: 'mendoza' } },
+  { keywords: ['santa fe', 'colon', 'colón', 'union'], point: { lat: -31.6107, lon: -60.6973, regionKey: 'santa_fe' } },
+];
+
+const MEXICO_CITIES: ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }> = [
+  { keywords: ['america', 'américa', 'cruz azul', 'pumas', 'toluca', 'pachuca', 'queretaro', 'querétaro', 'puebla'], point: { lat: 19.4326, lon: -99.1332, regionKey: 'cdmx' } },
+  { keywords: ['guadalajara', 'chivas', 'atlas', 'necaxa', 'leon', 'león', 'san luis'], point: { lat: 20.6597, lon: -103.3496, regionKey: 'guadalajara' } },
+  { keywords: ['monterrey', 'tigres', 'santos laguna'], point: { lat: 25.6866, lon: -100.3161, regionKey: 'monterrey' } },
+  { keywords: ['tijuana'], point: { lat: 32.5149, lon: -117.0382, regionKey: 'tijuana' } },
+  { keywords: ['juarez', 'juárez'], point: { lat: 31.6904, lon: -106.4245, regionKey: 'juarez' } },
+  { keywords: ['mazatlan', 'mazatlán'], point: { lat: 23.2494, lon: -106.4111, regionKey: 'mazatlan' } },
 ];
 
 /**
@@ -170,6 +276,14 @@ const PASSIONATE_CORRIDOR_PAIRS: ReadonlySet<string> = new Set([
   'gosford|sydney',
   'newcastle_au|sydney',
   'auckland|wellington',
+  'bandung|jakarta',
+  'malang|surabaya',
+  'kansai|kanto',
+  'fukuoka|tosu',
+  'busan|ulsan',
+  'rio|sao_paulo',
+  'buenos_aires|rosario',
+  'cdmx|guadalajara',
 ]);
 
 function makePairKey(a: string, b: string): string {
@@ -212,6 +326,26 @@ export function resolveClubTravelCoordinates(club?: TravelClubRef | null): GeoCi
       }
     }
     return null;
+  }
+
+  const tableMap: Record<string, ReadonlyArray<{ keywords: readonly string[]; point: GeoCityPoint }>> = {
+    JPN: JAPAN_CITIES,
+    KOR: KOREA_CITIES,
+    IND: INDIA_CITIES,
+    IDN: INDONESIA_CITIES,
+    BRA: BRAZIL_CITIES,
+    ARG: ARGENTINA_CITIES,
+    MEX: MEXICO_CITIES,
+  };
+  const table = tableMap[country];
+  if (table) {
+    for (const entry of table) {
+      for (const kw of entry.keywords) {
+        if (name.includes(normalizeName(kw))) {
+          return entry.point;
+        }
+      }
+    }
   }
 
   return null;

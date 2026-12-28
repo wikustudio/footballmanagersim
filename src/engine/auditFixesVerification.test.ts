@@ -3,13 +3,14 @@ import assert from 'node:assert/strict';
 import { generateCoachMarket } from './coachEngine';
 import { getCapitalVentureOffers } from './financialHealthEngine';
 import { getClubGovernanceModel, getNonMatchdayArenaEvents } from './macroRealismEngine';
-import { computeDynastyStreak, evaluateLateEraEvent } from './lateEraEventsEngine';
+import { computeDynastyStreak, computeTakeoverCashInjectionK, evaluateLateEraEvent } from './lateEraEventsEngine';
 import { generateBoardVision, updateBoardVisionSeasonEnd } from './boardVisionEngine';
 import { getStructuredLoanQuotes } from './creditFacilityEngine';
-import { getLoanOptions, getLeagueInfo } from '../data/gameConstants';
+import { getLoanOptions, getLeagueInfo, calculateClubFinancials } from '../data/gameConstants';
 import { evaluateTrophyHunterMilestones } from './dynastyMilestonesEngine';
 import { calculateAcademySubLedger } from './subLedgerEngine';
 import { resolveClubMatchVenueConfig } from './clubLiveArenaHelpers';
+import { getScrLimitPct } from '../utils/regionHelpers';
 import type { GameState } from '../types';
 
 test('Capital Ventures keep risk-free bonds modest and expected value bounded even at max upgrades', () => {
@@ -229,4 +230,45 @@ test('Low-win-rate coaches never roll Award-Winning Pedigree or Continental Lege
       }
     }
   }
+});
+
+test('SCR enforces 70% strictly for UEFA continental clubs and 85% for domestic and non-UEFA confederations', () => {
+  assert.equal(getScrLimitPct('CL', 'GER'), 70);
+  assert.equal(getScrLimitPct('EL', 'ENG'), 70);
+  assert.equal(getScrLimitPct('ECL', 'ITA'), 70);
+  assert.equal(getScrLimitPct(null, 'GER'), 85);
+  assert.equal(getScrLimitPct('CL', 'USA'), 85);
+  assert.equal(getScrLimitPct('CL', 'BRA'), 85);
+  assert.equal(getScrLimitPct('EL', 'JPN'), 85);
+
+  const usaFin = calculateClubFinancials({
+    year: 2026,
+    budget: 20000,
+    club: { id: 1, name: 'Chicago Fire FC', country: 'USA', tier: 1, baseOvr: 90, ovr: 90, stadium: 35000, rep: 85, fanBase: 90000 },
+    euroStatus: 'CL',
+    transferAmortization: [],
+  } as unknown as GameState);
+  assert.equal(usaFin.scr.limitPct, 85);
+  assert.equal(usaFin.scr.status === 'breach', false, `Expected baseline USA CL club not to breach 85% cap, got ${usaFin.scr.scrPct}%`);
+
+  const braFin = calculateClubFinancials({
+    year: 2026,
+    budget: 20000,
+    club: { id: 2, name: 'Goias EC', country: 'BRA', tier: 1, baseOvr: 86, ovr: 86, stadium: 32000, rep: 78, fanBase: 80000 },
+    euroStatus: 'CL',
+    transferAmortization: [],
+  } as unknown as GameState);
+  assert.equal(braFin.scr.limitPct, 85);
+  assert.equal(braFin.scr.status === 'breach', false, `Expected baseline BRA CL club not to breach 85% cap, got ${braFin.scr.scrPct}%`);
+});
+
+test('Consortium takeover cash injection scales by stadium capacity and OVR instead of flat Tier-1 payout', () => {
+  const promotedEng = computeTakeoverCashInjectionK({ stadium: 25000, baseOvr: 82 }, 1.4);
+  const superclubEng = computeTakeoverCashInjectionK({ stadium: 75000, baseOvr: 95 }, 1.4);
+  const promotedGer = computeTakeoverCashInjectionK({ stadium: 30000, baseOvr: 85 }, 1.0);
+  const superclubGer = computeTakeoverCashInjectionK({ stadium: 75000, baseOvr: 95 }, 1.0);
+
+  assert.ok(promotedEng < superclubEng * 0.65, `Promoted ENG (${promotedEng}) should sit well below superclub (${superclubEng})`);
+  assert.ok(promotedGer <= 35000, `Promoted GER (${promotedGer}) should stay modest instead of flat 55M`);
+  assert.ok(superclubGer >= 45000 && superclubGer <= 55000, `Superclub GER (${superclubGer}) should stay transformative but bounded`);
 });
