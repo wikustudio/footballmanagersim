@@ -613,7 +613,7 @@ const HISTORICAL_TIER1_COACHES_BY_COUNTRY: Record<string, Record<number, string>
     2000: 'Felix Magath', 2001: 'Felix Magath', 2002: 'Matthias Sammer', 2003: 'Felix Magath', 2004: 'Thomas Schaaf',
     2005: 'Felix Magath', 2006: 'Felix Magath', 2007: 'Armin Veh', 2008: 'Felix Magath', 2009: 'Felix Magath',
     2010: 'Jupp Heynckes', 2011: 'Jürgen Klopp', 2012: 'Jürgen Klopp', 2013: 'Jupp Heynckes', 2014: 'Jupp Heynckes',
-    2015: 'Jupp Heynckes', 2016: 'Jupp Heynckes', 2017: 'Jupp Heynckes', 2018: 'Jupp Heynckes', 2019: 'Niko Kovač',
+    2015: 'Pep Guardiola', 2016: 'Pep Guardiola', 2017: 'Carlo Ancelotti', 2018: 'Jupp Heynckes', 2019: 'Niko Kovač',
     2020: 'Hansi Flick', 2021: 'Hansi Flick', 2022: 'Julian Nagelsmann', 2023: 'Thomas Tuchel', 2024: 'Xabi Alonso', 2025: 'Vincent Kompany',
   },
   ENG: {
@@ -630,8 +630,8 @@ const HISTORICAL_TIER1_COACHES_BY_COUNTRY: Record<string, Record<number, string>
     2000: 'Steve McClaren', 2001: 'Steve McClaren', 2002: 'Arsène Wenger', 2003: 'Arsène Wenger', 2004: 'Arsène Wenger',
     2005: 'Rafa Benítez', 2006: 'Rafa Benítez', 2007: 'Steve McClaren', 2008: 'Steve McClaren', 2009: 'Arsène Wenger',
     2010: 'Roberto Mancini', 2011: 'Sir Alex Ferguson', 2012: 'Roberto Mancini', 2013: 'Sir Alex Ferguson', 2014: 'Manuel Pellegrini',
-    2015: 'José Mourinho', 2016: 'Claudio Ranieri', 2017: 'José Mourinho', 2018: 'Manuel Pellegrini', 2019: 'Mauricio Pochettino',
-    2020: 'Arne Slot', 2021: 'Pep Guardiola', 2022: 'Pep Guardiola', 2023: 'Pep Guardiola', 2024: 'Pep Guardiola', 2025: 'Arne Slot',
+    2015: 'José Mourinho', 2016: 'Claudio Ranieri', 2017: 'Antonio Conte', 2018: 'Pep Guardiola', 2019: 'Pep Guardiola',
+    2020: 'Jürgen Klopp', 2021: 'Pep Guardiola', 2022: 'Pep Guardiola', 2023: 'Pep Guardiola', 2024: 'Pep Guardiola', 2025: 'Arne Slot',
   },
   ESP: {
     1950: 'Enrique Fernández', 1951: 'Enrique Fernández', 1952: 'Ferdinand Daučík', 1953: 'Ferdinand Daučík', 1954: 'Enrique Fernández',
@@ -646,9 +646,9 @@ const HISTORICAL_TIER1_COACHES_BY_COUNTRY: Record<string, Record<number, string>
     1995: 'Jorge Valdano', 1996: 'Radomir Antić', 1997: 'Javier Irureta', 1998: 'Louis van Gaal', 1999: 'Louis van Gaal',
     2000: 'Gregorio Manzano', 2001: 'Luis Aragonés', 2002: 'Rafael Benítez Sr.', 2003: 'Luis Aragonés', 2004: 'Rafael Benítez Sr.',
     2005: 'Frank Rijkaard', 2006: 'Frank Rijkaard', 2007: 'Juande Ramos', 2008: 'Quique Sánchez Flores', 2009: 'Frank Rijkaard',
-    2010: 'Tito Vilanova', 2011: 'Tito Vilanova', 2012: 'Zinedine Zidane', 2013: 'Tito Vilanova', 2014: 'Vicente del Bosque',
+    2010: 'Tito Vilanova', 2011: 'Tito Vilanova', 2012: 'José Mourinho', 2013: 'Tito Vilanova', 2014: 'Vicente del Bosque',
     2015: 'Luis Enrique', 2016: 'Luis Enrique', 2017: 'Zinedine Zidane', 2018: 'Ernesto Valverde', 2019: 'Ernesto Valverde',
-    2020: 'Carlo Ancelotti', 2021: 'Diego Simeone', 2022: 'Carlo Ancelotti', 2023: 'Xavi Hernández', 2024: 'Carlo Ancelotti', 2025: 'Xavi Hernández',
+    2020: 'Carlo Ancelotti', 2021: 'Diego Simeone', 2022: 'Carlo Ancelotti', 2023: 'Xavi Hernández', 2024: 'Carlo Ancelotti', 2025: 'Hansi Flick',
   },
   ITA: {
     1950: 'Jesse Carver', 1951: 'Lajos Czeizler', 1952: 'György Sárosi', 1953: 'Alfredo Foni', 1954: 'Alfredo Foni',
@@ -732,7 +732,7 @@ const HISTORICAL_INTL_CUP_COACHES: Record<string, Record<number, string>> = {
     2005: 'Rafa Benítez', 2006: 'Frank Rijkaard', 2007: 'Luciano Spalletti', 2008: 'Steve McClaren', 2009: 'Frank Rijkaard',
     2010: 'José Mourinho', 2011: 'Tito Vilanova', 2012: 'Roberto Di Matteo', 2013: 'Jupp Heynckes', 2014: 'Zinedine Zidane',
     2015: 'Luis Enrique', 2016: 'Zinedine Zidane', 2017: 'Zinedine Zidane', 2018: 'Zinedine Zidane', 2019: 'Jürgen Klopp',
-    2020: 'Hansi Flick', 2021: 'Thomas Tuchel', 2022: 'Carlo Ancelotti', 2023: 'Pep Guardiola', 2024: 'Carlo Ancelotti', 2025: 'Christophe Galtier',
+    2020: 'Hansi Flick', 2021: 'Thomas Tuchel', 2022: 'Carlo Ancelotti', 2023: 'Pep Guardiola', 2024: 'Carlo Ancelotti', 2025: 'Luis Enrique',
   },
   'euro-cup': {
     1972: 'Bill Shankly', 1973: 'Bill Shankly', 1975: 'Hennes Weisweiler', 1976: 'Bob Paisley', 1977: 'Carlo Parola', 1979: 'Udo Lattek',
@@ -789,7 +789,7 @@ const HISTORICAL_INTL_CUP_COACHES: Record<string, Record<number, string>> = {
     1990: 'Arrigo Sacchi', 1991: 'Ljupko Petrović', 1992: 'Paulo César Carpegiani', 1993: 'Vanderlei Luxemburgo', 1994: 'Carlos Bianchi', 1995: 'Louis van Gaal', 1996: 'Cesare Maldini', 1997: 'Ottmar Hitzfeld', 1998: 'Jorge Valdano', 1999: 'Alex Ferguson',
     2000: 'Alfio Basile', 2001: 'Felix Magath', 2002: 'Luis Aragonés', 2003: 'Miguel Ángel Russo', 2004: 'Jesualdo Ferreira', 2005: 'Paulo Autuori', 2006: 'Abel Braga', 2007: 'Luciano Spalletti', 2008: 'Steve McClaren', 2009: 'Frank Rijkaard',
     2010: 'José Mourinho', 2011: 'Tito Vilanova', 2012: 'Tite Bacchi', 2013: 'Jupp Heynckes', 2014: 'Zinedine Zidane', 2015: 'Luis Enrique', 2016: 'Zinedine Zidane', 2017: 'Zinedine Zidane', 2018: 'Zinedine Zidane', 2019: 'Jürgen Klopp',
-    2020: 'Hansi Flick', 2021: 'Thomas Tuchel', 2022: 'Carlo Ancelotti', 2023: 'Pep Guardiola', 2024: 'Carlo Ancelotti', 2025: 'Christophe Galtier',
+    2020: 'Hansi Flick', 2021: 'Thomas Tuchel', 2022: 'Carlo Ancelotti', 2023: 'Pep Guardiola', 2024: 'Carlo Ancelotti', 2025: 'Luis Enrique',
   },
 };
 

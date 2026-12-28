@@ -17,6 +17,7 @@ import {
 import { getEffectiveStadiumName, resolveClubStadiumStyle } from '../engine/liveSimVisualEngine';
 import { getClubHistoricContext } from '../data/gameConstants';
 import { getClubCatchment } from '../engine/catchmentEngine';
+import { safeStorageRemove, safeStorageSet } from './safeStoragePolyfill';
 
 describe('BSG Stahl Brandenburg / FC Brandenburg swap (ID 183) & database integrity', () => {
   it('replaces Kraichgau Eppingen with FC Brandenburg in base non-mod database without breaking GER tier counts', () => {
@@ -157,9 +158,14 @@ describe('BSG Stahl Brandenburg / FC Brandenburg swap (ID 183) & database integr
     const baseClub = getSafeDefaultClubs().find((c) => c.id === 183)!;
     const bscSud = getBaseModClubs().find((c) => c.id === 122)!;
 
-    expect(getEffectiveStadiumName(modClub)).toBe('Stadion am Quenz');
-    expect(getEffectiveStadiumName(baseClub)).toBe('Stadion am Quenz');
-    expect(getEffectiveStadiumName(bscSud)).not.toBe('Stadion am Quenz');
+    safeStorageSet('local', 'fms_real_mod_active', 'true');
+    try {
+      expect(getEffectiveStadiumName(modClub)).toBe('Stadion am Quenz');
+      expect(getEffectiveStadiumName(baseClub)).toBe('Stadion am Quenz');
+      expect(getEffectiveStadiumName(bscSud)).not.toBe('Stadion am Quenz');
+    } finally {
+      safeStorageRemove('local', 'fms_real_mod_active');
+    }
     expect(resolveClubStadiumStyle(modClub)).toBe('olympic_track');
     expect(resolveClubStadiumStyle(baseClub)).toBe('olympic_track');
 

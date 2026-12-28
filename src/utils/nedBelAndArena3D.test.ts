@@ -26,6 +26,7 @@ import {
 } from './competitionLogos';
 import { getBroadcastNetwork } from './broadcastNetworks';
 import { getCountryCurrency } from './currencyHelpers';
+import { safeStorageRemove, safeStorageSet } from './safeStoragePolyfill';
 import fs from 'fs';
 import {
   getArenaEvent3DConfig,
@@ -120,8 +121,13 @@ describe('Netherlands & Belgium Mod-Only Tier 1–3 Expansion + 3D Arena Event S
     expect(resolveCuratedTier1StadiumStyle(brugge)).toBeTruthy();
     expect(resolveIconicClubStadium(ajax)?.displayLandmarkName).toContain('Cruijff');
     expect(resolveIconicClubStadium(brugge)?.displayLandmarkName).toContain('Jan Breydel');
-    expect(getEffectiveStadiumName(ajax)).toBe('Johan Cruijff ArenA');
-    expect(getEffectiveStadiumName(brugge)).toBe('Jan Breydelstadion');
+    safeStorageSet('local', 'fms_real_mod_active', 'true');
+    try {
+      expect(getEffectiveStadiumName(ajax)).toBe('Johan Cruijff ArenA');
+      expect(getEffectiveStadiumName(brugge)).toBe('Jan Breydelstadion');
+    } finally {
+      safeStorageRemove('local', 'fms_real_mod_active');
+    }
 
     // Broadcast networks (mod-only)
     expect(getBroadcastNetwork('NED', 'league', false, 1)).toBeNull();

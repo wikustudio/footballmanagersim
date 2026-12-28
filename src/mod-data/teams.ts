@@ -15,6 +15,7 @@ export interface FootballClub {
   historicContext?: string;
   isCustomLore?: boolean;
   reserve?: boolean;
+  isReserve?: boolean;
   parentClub?: string;
 }
 
@@ -561,7 +562,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 800000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/6/67/Borussia_Dortmund_logo.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/Borussia%20Dortmund.png",
-    "historicContext": "The high-intensity proving ground at the historic Stadion Rote Erde, cultivating Dortmund's renowned tradition of brave, attacking youth prodigies."
+    "historicContext": "The high-intensity proving ground at the historic Stadion Rote Erde, cultivating Dortmund's renowned tradition of brave, attacking youth prodigies.",
+    "isReserve": true
   },
   {
     "id": 38,
@@ -575,7 +577,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 306076,
     "currentBudget": 800000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/c/cd/Hannover_96_Logo.svg",
-    "historicContext": "The 96 academy side that made history in 2024 by earning an unprecedented promotion to the professional nationwide 3. Liga."
+    "historicContext": "The 96 academy side that made history in 2024 by earning an unprecedented promotion to the professional nationwide 3. Liga.",
+    "isReserve": true
   },
   {
     "id": 39,
@@ -590,7 +593,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 800000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/e/eb/VfB_Stuttgart_1893_Logo.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/VfB%20Stuttgart.png",
-    "historicContext": "The Cannstatt reserve ranks who laid the foundation for German international icons like Mario Gómez, Sami Khedira, and Timo Werner."
+    "historicContext": "The Cannstatt reserve ranks who laid the foundation for German international icons like Mario Gómez, Sami Khedira, and Timo Werner.",
+    "isReserve": true
   },
   {
     "id": 40,
@@ -1179,7 +1183,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 253692,
     "currentBudget": 80000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/4/48/TSV_1860_M%C3%BCnchen.svg",
-    "historicContext": "The Giesing development squad, maintaining the gritty working-class traditions of TSV 1860 at the Grünwalder training pitches."
+    "historicContext": "The Giesing development squad, maintaining the gritty working-class traditions of TSV 1860 at the Grünwalder training pitches.",
+    "isReserve": true
   },
   {
     "id": 82,
@@ -1319,7 +1324,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 26278,
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/8/84/1._FC_Magdeburg.svg",
-    "historicContext": "1. FC Magdeburg's U23 reserve side sharing the Avnet Arena while developing East Germany's brightest young talents for the first team."
+    "historicContext": "1. FC Magdeburg's U23 reserve side sharing the Avnet Arena while developing East Germany's brightest young talents for the first team.",
+    "isReserve": true
   },
   {
     "id": 92,
@@ -1432,7 +1438,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/8/81/Hertha_BSC_Logo_2012.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/history/2022-23/Germany%20-%20Bundesliga/Hertha%20BSC.png",
-    "historicContext": "The Amateurstadion academy ranks that consistently forge some of the most technically gifted young street-footballers in Berlin."
+    "historicContext": "The Amateurstadion academy ranks that consistently forge some of the most technically gifted young street-footballers in Berlin.",
+    "isReserve": true
   },
   {
     "id": 100,
@@ -1446,7 +1453,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 44853,
     "currentBudget": 94000,
     "logo": "https://upload.wikimedia.org/wikipedia/de/8/86/VfB_L%C3%BCbeck.svg",
-    "historicContext": "The Lohmühle academy reserves honing northern Germany's most resilient young talents for first-team senior football."
+    "historicContext": "The Lohmühle academy reserves honing northern Germany's most resilient young talents for first-team senior football.",
+    "isReserve": true
   },
   {
     "id": 101,
@@ -1517,7 +1525,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/0/01/1._FC_Koeln_Logo_2014%E2%80%93.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/1.FC%20K%C3%B6ln.png",
-    "historicContext": "The Franz-Kremer-Stadion academy that birthed cathedral icons like Lukas Podolski and generations of passionate Geißböcke."
+    "historicContext": "The Franz-Kremer-Stadion academy that birthed cathedral icons like Lukas Podolski and generations of passionate Geißböcke.",
+    "isReserve": true
   },
   {
     "id": 106,
@@ -1532,7 +1541,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/8/81/Borussia_M%C3%B6nchengladbach_logo.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/Borussia%20M%C3%B6nchengladbach.png",
-    "historicContext": "The Borussia-Park feeder squad dedicated to preserving the iconic 'Fohlen' philosophy of fluid, fearless youth development."
+    "historicContext": "The Borussia-Park feeder squad dedicated to preserving the iconic 'Fohlen' philosophy of fluid, fearless youth development.",
+    "isReserve": true
   },
   {
     "id": 107,
@@ -1547,7 +1557,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/6/6d/FC_Schalke_04_Logo.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/FC%20Schalke%2004.png",
-    "historicContext": "The legendary 'Knappenschmiede' academy powerhouse that produced generational world-class talents like Manuel Neuer, Mesut Özil, and Leroy Sané."
+    "historicContext": "The legendary 'Knappenschmiede' academy powerhouse that produced generational world-class talents like Manuel Neuer, Mesut Özil, and Leroy Sané.",
+    "isReserve": true
   },
   {
     "id": 108,
@@ -1561,7 +1572,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 78698,
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/9/94/Fortuna_D%C3%BCsseldorf.svg",
-    "historicContext": "The Paul-Janes-Stadion development pipeline continuing Düsseldorf's storied tradition of technical Rheinland talent."
+    "historicContext": "The Paul-Janes-Stadion development pipeline continuing Düsseldorf's storied tradition of technical Rheinland talent.",
+    "isReserve": true
   },
   {
     "id": 109,
@@ -1576,7 +1588,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/6/67/SC_Paderborn_07_Logo_new.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/SC%20Paderborn%2007.png",
-    "historicContext": "The East Westphalian reserve outfit instilling high-pressing tactical courage into rising Bundesliga prospects."
+    "historicContext": "The East Westphalian reserve outfit instilling high-pressing tactical courage into rising Bundesliga prospects.",
+    "isReserve": true
   },
   {
     "id": 110,
@@ -1619,7 +1632,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 94000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Logo_Mainz_05.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/1.FSV%20Mainz%2005.png",
-    "historicContext": "The Bruchwegstadion development forge where the high-tempo tactical principles of Klopp and Tuchel are instilled into the next generation."
+    "historicContext": "The Bruchwegstadion development forge where the high-tempo tactical principles of Klopp and Tuchel are instilled into the next generation.",
+    "isReserve": true
   },
   {
     "id": 113,
@@ -1634,7 +1648,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 94000,
     "logo": "https://upload.wikimedia.org/wikipedia/de/3/32/Logo_Eintracht_Frankfurt_1998.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/Eintracht%20Frankfurt.png",
-    "historicContext": "The Riederwald development ranks nurturing the next wave of high-pressing talent to soar with Frankfurt's Bundesliga eagles."
+    "historicContext": "The Riederwald development ranks nurturing the next wave of high-pressing talent to soar with Frankfurt's Bundesliga eagles.",
+    "isReserve": true
   },
   {
     "id": 114,
@@ -1662,7 +1677,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 426217,
     "currentBudget": 200000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/8/8d/FC_Bayern_M%C3%BCnchen_logo_%282024%29.svg",
-    "historicContext": "The Säbener Straße academy powerhouse that shaped global icons from Thomas Müller and Bastian Schweinsteiger to Jamal Musiala."
+    "historicContext": "The Säbener Straße academy powerhouse that shaped global icons from Thomas Müller and Bastian Schweinsteiger to Jamal Musiala.",
+    "isReserve": true
   },
   {
     "id": 116,
@@ -1677,7 +1693,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 20000,
     "logo": "https://upload.wikimedia.org/wikipedia/de/b/b5/Logo_FC_Augsburg.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Germany%20-%20Bundesliga/FC%20Augsburg.png",
-    "historicContext": "The Rosenaustadion reserve squad grooming determined young prospects to uphold Augsburg's blue-collar underdog identity."
+    "historicContext": "The Rosenaustadion reserve squad grooming determined young prospects to uphold Augsburg's blue-collar underdog identity.",
+    "isReserve": true
   },
   {
     "id": 117,
@@ -1691,7 +1708,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 77566,
     "currentBudget": 50000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/f/fa/1._FC_N%C3%BCrnberg_logo.svg",
-    "historicContext": "The Valznerweiher academy ranks entrusted with upholding the lofty historic standards of Franconia's greatest football heritage."
+    "historicContext": "The Valznerweiher academy ranks entrusted with upholding the lofty historic standards of Franconia's greatest football heritage.",
+    "isReserve": true
   },
   {
     "id": 118,
@@ -2405,7 +2423,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 9081,
     "currentBudget": 8000,
     "logo": "https://upload.wikimedia.org/wikipedia/de/7/7e/SC_Preussen_Muenster_Logo_2018.svg",
-    "historicContext": "The Westphalian development pipeline grooming future professional leaders for Preußen Münster's senior squad."
+    "historicContext": "The Westphalian development pipeline grooming future professional leaders for Preußen Münster's senior squad.",
+    "isReserve": true
   },
   {
     "id": 169,
@@ -3183,7 +3202,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 480000,
     "logo": "https://upload.wikimedia.org/wikipedia/pt/d/de/Sport_Lisboa_e_Benfica.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Portugal%20-%20Liga%20Portugal/SL%20Benfica.png",
-    "historicContext": "The Seixal academy wonder-lab, widely considered one of the world's most lucrative talent factories, minting stars like Rúben Dias and Bernardo Silva."
+    "historicContext": "The Seixal academy wonder-lab, widely considered one of the world's most lucrative talent factories, minting stars like Rúben Dias and Bernardo Silva.",
+    "isReserve": true
   },
   {
     "id": 235,
@@ -3198,7 +3218,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 480000,
     "logo": "https://upload.wikimedia.org/wikipedia/pt/c/c5/F.C._Porto_logo.png",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Portugal%20-%20Liga%20Portugal/FC%20Porto.png",
-    "historicContext": "The Olival proving ground, instilling the relentless 'Mística' of FC Porto into the next generation of Portuguese and South American warriors."
+    "historicContext": "The Olival proving ground, instilling the relentless 'Mística' of FC Porto into the next generation of Portuguese and South American warriors.",
+    "isReserve": true
   },
   {
     "id": 236,
@@ -3228,7 +3249,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 300000,
     "logo": "https://upload.wikimedia.org/wikipedia/pt/9/97/Sporting_Clube_de_Portugal_logo_%282026%29.svg",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Portugal%20-%20Liga%20Portugal/Sporting%20CP.png",
-    "historicContext": "The famed Alcochete academy springboard that molded Ballon d'Or winners Luís Figo and Cristiano Ronaldo."
+    "historicContext": "The famed Alcochete academy springboard that molded Ballon d'Or winners Luís Figo and Cristiano Ronaldo.",
+    "isReserve": true
   },
   {
     "id": 238,
@@ -3453,7 +3475,8 @@ export const TEAMS: FootballClub[] = [
     "currentBudget": 190000,
     "logo": "https://upload.wikimedia.org/wikipedia/pt/f/f9/150px-Sporting_Clube_Braga.png",
     "fallbackLogo": "https://cdn.jsdelivr.net/gh/luukhopman/football-logos@master/logos/Portugal%20-%20Liga%20Portugal/SC%20Braga.png",
-    "historicContext": "The Cidade Desportiva development squad, grooming young Braga prospects in modern high-intensity tactical football."
+    "historicContext": "The Cidade Desportiva development squad, grooming young Braga prospects in modern high-intensity tactical football.",
+    "isReserve": true
   },
   {
     "id": 254,
@@ -3467,7 +3490,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 189692,
     "currentBudget": 160000,
     "logo": "https://upload.wikimedia.org/wikipedia/pt/b/b3/VitoriaGuimaraes.png",
-    "historicContext": "The Guimarães development ranks, preparing young prospects to withstand the ferocious pressure of the passionate Afonso Henriques cauldron."
+    "historicContext": "The Guimarães development ranks, preparing young prospects to withstand the ferocious pressure of the passionate Afonso Henriques cauldron.",
+    "isReserve": true
   },
   {
     "id": 255,
@@ -3691,7 +3715,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 40513,
     "currentBudget": 45000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/0/0b/Gondomar_Sc_Emblema.png",
-    "historicContext": "The reserve talent squad from Gondomar, preparing prospects for first-team football in the Porto metropolitan area."
+    "historicContext": "The reserve talent squad from Gondomar, preparing prospects for first-team football in the Porto metropolitan area.",
+    "isReserve": true
   },
   {
     "id": 271,
@@ -4197,7 +4222,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 17926,
     "currentBudget": 8800,
     "logo": "https://upload.wikimedia.org/wikipedia/en/3/3b/SC_Olhanense.png",
-    "historicContext": "The development squad of Olhanense, preparing young Algarve prospects for senior professional football in southern Portugal."
+    "historicContext": "The development squad of Olhanense, preparing young Algarve prospects for senior professional football in southern Portugal.",
+    "isReserve": true
   },
   {
     "id": 307,
@@ -4211,7 +4237,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 22278,
     "currentBudget": 8000,
     "logo": "https://upload.wikimedia.org/wikipedia/en/5/58/Lusitano_G.C._logo.svg",
-    "historicContext": "The Évora academy ranks, preparing young Alentejo talents to uphold the rich historical standards of Lusitano."
+    "historicContext": "The Évora academy ranks, preparing young Alentejo talents to uphold the rich historical standards of Lusitano.",
+    "isReserve": true
   },
   {
     "id": 401,
@@ -6858,7 +6885,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 13598,
     "currentBudget": 10000,
     "logo": "https://upload.wikimedia.org/wikipedia/en/6/69/Real_Zaragoza_logo.svg",
-    "historicContext": "The prestigious academy proving ground of Real Zaragoza, who shaped generations of Aragonese icons and cup winners."
+    "historicContext": "The prestigious academy proving ground of Real Zaragoza, who shaped generations of Aragonese icons and cup winners.",
+    "isReserve": true
   },
   {
     "id": 597,
@@ -9130,7 +9158,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 1028775,
     "currentBudget": 310000,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Club_de_Alto_Rendimiento_Especializado_Independiente_del_Valle_logo.svg",
-    "historicContext": "The high-altitude talent nursery for Independiente del Valle, where future European stars and Copa Sudamericana winners cut their teeth."
+    "historicContext": "The high-altitude talent nursery for Independiente del Valle, where future European stars and Copa Sudamericana winners cut their teeth.",
+    "isReserve": true
   },
   {
     "id": 872,
@@ -11592,7 +11621,8 @@ export const TEAMS: FootballClub[] = [
     "fanBase": 195521,
     "currentBudget": 420000,
     "logo": "https://upload.wikimedia.org/wikipedia/en/1/16/Portland_Timbers_2_logo.svg",
-    "historicContext": "The Rose City development squad preparing the next generation of Pacific Northwest talent to step before the roaring Timbers Army."
+    "historicContext": "The Rose City development squad preparing the next generation of Pacific Northwest talent to step before the roaring Timbers Army.",
+    "isReserve": true
   },
   {
     "id": 1061,

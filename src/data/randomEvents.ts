@@ -2,6 +2,7 @@ import { GameState, GameEvent } from '../types';
 import { formatMoney, getLeagueScaledFans, getLeagueScaledVal, getDomesticCupInfo, isCanadianMLSClub, calculateClubFinancials, getLeagueInfo, isReserveClub } from './gameConstants';
 import { getContinentalCupNames, getRegion } from '../utils/regionHelpers';
 import { isLicensedRealClubEventType } from '../engine/realismAndFlowRules';
+import { getClubGovernanceModel } from '../engine/macroRealismEngine';
 
 
 
@@ -84,6 +85,8 @@ export const generateSemifinalEvent = (cupId: string, state: GameState): GameEve
       isForced: true
     };
 };
+
+const RECENT_RANDOM_EVENT_TYPES: string[] = [];
 
 export const generateRandomEvent = (currentState: GameState, isModActive: boolean = false): GameEvent | null => {
     
@@ -197,7 +200,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Refund fans', de: 'Fans entschädigen' }, 
         goodPct: 100, 
-        goodTxt: { en: `Fans appreciate it (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +5 Rep, +1000 Fans)`, de: `Fans sind dankbar (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +5 Rep, +1000 Fans)` } 
+        goodTxt: { en: `Fans appreciate it (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +5 Rep, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fans sind dankbar (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +5 Rep, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans)` } 
       },
       extraData: {
         opt1Good: { budget: getLeagueScaledVal(tier, 500, clubCountry), rep: 2 },
@@ -218,9 +221,9 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Support him', de: 'Unterstützen' }, 
         goodPct: 40, 
-        goodTxt: { en: 'Pizza lovers unite! (+10 Morale, +500 Fans)', de: 'Pizza-Liebhaber vereint! (+500 Fans, +10 Moral)' },
+        goodTxt: { en: `Pizza lovers unite! (+10 Morale, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Pizza-Liebhaber vereint! (+${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans, +10 Moral)` },
         badPct: 60,
-        badTxt: { en: 'Internet hates you (-500 Fans, -2 Rep)', de: 'Das Internet hasst dich (-500 Fans, -2 Rep)' }
+        badTxt: { en: `Internet hates you (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans, -2 Rep)`, de: `Das Internet hasst dich (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans, -2 Rep)` }
       },
       extraData: {
         opt1Good: { budget: getLeagueScaledVal(tier, 500, clubCountry), morale: -10 },
@@ -242,7 +245,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Forfeit Match', de: 'Spiel aufgeben' }, 
         goodPct: 100, 
-        goodTxt: { en: 'Embarrassing forfeit (-500 Fans, -3 Rep)', de: 'Peinliche Aufgabe (-500 Fans, -3 Rep)' } 
+        goodTxt: { en: `Embarrassing forfeit (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans, -3 Rep)`, de: `Peinliche Aufgabe (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans, -3 Rep)` } 
       },
       extraData: {
         opt1Cost: getLeagueScaledVal(tier, 500, clubCountry),
@@ -258,7 +261,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Capitalize on merch', de: 'Merch verkaufen' }, 
         goodPct: 60, 
-        goodTxt: { en: `Viral hit! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +500 Fans)`, de: `Viraler Hit! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +500 Fans)` },
+        goodTxt: { en: `Viral hit! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Viraler Hit! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 40,
         badTxt: { en: 'Backlash! (-10 Morale, -2 Rep)', de: 'Shitstorm! (-2 Rep, -10 Moral)' }
       },
@@ -280,7 +283,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Adopt dog', de: 'Hund adoptieren' }, 
         goodPct: 80, 
-        goodTxt: { en: 'Fans love the new mascot! (+10 Morale, +1000 Fans)', de: 'Fans lieben das neue Maskottchen! (+1000 Fans, +10 Moral)' },
+        goodTxt: { en: `Fans love the new mascot! (+10 Morale, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fans lieben das neue Maskottchen! (+${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans, +10 Moral)` },
         badPct: 20,
         badTxt: { en: 'Dog bit the manager (-5 Morale, -1 Rep)', de: 'Hund hat den Trainer gebissen (-1 Rep, -5 Moral)' }
       },
@@ -302,7 +305,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Accept', de: 'Annehmen' }, 
         goodPct: 50, 
-        goodTxt: { en: `It became a cult classic! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +500 Fans)`, de: `Ein Kult-Klassiker! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +500 Fans)` },
+        goodTxt: { en: `It became a cult classic! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Ein Kult-Klassiker! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 50,
         badTxt: { en: 'Players hate it (-1 OVR, -2 Rep)', de: 'Spieler hassen es (-1 GES, -2 Rep)' }
       },
@@ -445,7 +448,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 50, 
         goodTxt: { en: 'Drama fades away (No effect)', de: 'Drama verblasst (Kein Effekt)' },
         badPct: 50,
-        badTxt: { en: 'Fans turn on him (-1 OVR, -500 Fans)', de: 'Fans wenden sich gegen ihn (-1 GES, -500 Fans)' }
+        badTxt: { en: `Fans turn on him (-1 OVR, -${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fans wenden sich gegen ihn (-1 GES, -${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` }
       },
       extraData: {
         opt1Good: { budget: getLeagueScaledVal(tier, 500, clubCountry), morale: -5 },
@@ -487,7 +490,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: "Claim it's art", de: 'Als Kunst deklarieren' }, 
         goodPct: 30, 
-        goodTxt: { en: 'Hipsters love it! (+1000 Fans, +1 Rep)', de: 'Hipster lieben es! (+1000 Fans, +1 Rep)' },
+        goodTxt: { en: `Hipsters love it! (+${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Hipster lieben es! (+${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 70,
         badTxt: { en: 'FA is not amused (-10 Morale, -3 Rep)', de: 'Verband ist nicht amüsiert (-3 Rep, -10 Moral)' }
       },
@@ -582,7 +585,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Promote song', de: 'Song promoten' }, 
         goodPct: 50, 
-        goodTxt: { en: `It topped the charts! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +500 Fans)`, de: `Platz 1 der Charts! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +500 Fans)` },
+        goodTxt: { en: `It topped the charts! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Platz 1 der Charts! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 50,
         badTxt: { en: 'Cringefest (-10 Morale, -2 Rep)', de: 'Cringe pur (-2 Rep, -10 Moral)' }
       },
@@ -690,14 +693,14 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Lower prices', de: 'Preise senken' }, 
         goodPct: 100, 
-        goodTxt: { en: `Fans are happy (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +1000 Fans)`, de: `Fans sind glücklich (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +1000 Fans)` } 
+        goodTxt: { en: `Fans are happy (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fans sind glücklich (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans)` } 
       },
       opt2: { 
         title: { en: 'Keep prices', de: 'Preise behalten' }, 
         goodPct: 30, 
-        goodTxt: { en: 'Protests fade (-100 Fans)', de: 'Proteste verblassen (-100 Fans)' },
+        goodTxt: { en: `Protests fade (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Proteste verblassen (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 70,
-        badTxt: { en: 'Empty stadium! (-10 Morale, -1000 Fans)', de: 'Leeres Stadion! (-1000 Fans, -10 Moral)' }
+        badTxt: { en: `Empty stadium! (-10 Morale, -${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Leeres Stadion! (-${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans, -10 Moral)` }
       },
       extraData: {
         opt1Cost: getLeagueScaledVal(tier, 500, clubCountry),
@@ -720,7 +723,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Ignore', de: 'Ignorieren' }, 
         goodPct: 100, 
-        goodTxt: { en: 'Cleaned up quickly (-500 Fans)', de: 'Schnell aufgeräumt (-500 Fans)' } 
+        goodTxt: { en: `Cleaned up quickly (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Schnell aufgeräumt (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` } 
       },
       extraData: {
         opt1Good: { ovr: 1, rep: -1 },
@@ -743,7 +746,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Embrace the ghosts', de: 'Geister nutzen' }, 
         goodPct: 50, 
-        goodTxt: { en: `Ghost tours sold out! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +1000 Fans)`, de: `Geister-Touren ausverkauft! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +1000 Fans)` },
+        goodTxt: { en: `Ghost tours sold out! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Geister-Touren ausverkauft! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 50,
         badTxt: { en: 'Players are terrified (-1 OVR, -15 Morale)', de: 'Spieler sind verängstigt (-1 GES, -15 Moral)' }
       },
@@ -764,7 +767,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 40, 
         goodTxt: { en: 'Confidence boosted! (+1 OVR, +10 Morale)', de: 'Selbstvertrauen gestärkt! (+1 GES, +10 Moral)' },
         badPct: 60,
-        badTxt: { en: 'Fans turn on you both (-500 Fans, -2 Rep)', de: 'Fans wenden sich gegen euch (-500 Fans, -2 Rep)' }
+        badTxt: { en: `Fans turn on you both (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans, -2 Rep)`, de: `Fans wenden sich gegen euch (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans, -2 Rep)` }
       },
       opt2: { 
         title: { en: 'Fine him', de: 'Geldstrafe' }, 
@@ -835,7 +838,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Wear the bibs', de: 'Leibchen tragen' }, 
         goodPct: 50, 
-        goodTxt: { en: 'Fans found it hilarious (+500 Fans)', de: 'Fans fanden es lustig (+500 Fans)' },
+        goodTxt: { en: `Fans found it hilarious (+${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fans fanden es lustig (+${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 50,
         badTxt: { en: 'Humiliating look (-5 Morale, -2 Rep)', de: 'Demütigender Look (-5 Moral, -2 Rep)' }
       },
@@ -907,7 +910,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Play on ice', de: 'Auf Eis spielen' }, 
         goodPct: 40, 
-        goodTxt: { en: 'Hilarious sliding goals! (+1000 Fans)', de: 'Lustige Rutsch-Tore! (+1000 Fans)' },
+        goodTxt: { en: `Hilarious sliding goals! (+${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Lustige Rutsch-Tore! (+${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: '3 players injured (-1 OVR, -2 Rep)', de: '3 Verletzte (-1 GES, -2 Rep)' }
       },
@@ -975,7 +978,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Embrace the dark side', de: 'Dunkle Seite nutzen' }, 
         goodPct: 80, 
-        goodTxt: { en: 'Intimidated the opponent! (+1 OVR, +1000 Fans)', de: 'Gegner eingeschüchtert! (+1 GES, +1000 Fans)' },
+        goodTxt: { en: `Intimidated the opponent! (+1 OVR, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Gegner eingeschüchtert! (+1 GES, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 20,
         badTxt: {
           en: `${getRegion(clubCountry)} fined you (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -1 Rep)`,
@@ -1095,7 +1098,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Play basic 4-4-2', de: 'Klassisches 4-4-2' }, 
         goodPct: 100, 
-        goodTxt: { en: 'Boring but safe (-500 Fans)', de: 'Langweilig aber sicher (-500 Fans)' } 
+        goodTxt: { en: `Boring but safe (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Langweilig aber sicher (-${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans)` } 
       },
       extraData: {
         opt1Good: { ovr: 2, rep: 2 },
@@ -1162,7 +1165,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 30, 
         goodTxt: { en: 'They acted as extra defenders! (+1 OVR)', de: 'Waren wie extra Verteidiger! (+1 GES)' },
         badPct: 70,
-        badTxt: { en: 'Match abandoned (-1000 Fans, -3 Rep)', de: 'Spiel abgebrochen (-1000 Fans, -3 Rep)' }
+        badTxt: { en: `Match abandoned (-${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans, -3 Rep)`, de: `Spiel abgebrochen (-${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans, -3 Rep)` }
       },
       extraData: {
         opt1Cost: getLeagueScaledVal(tier, 500, clubCountry),
@@ -1296,7 +1299,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Sell flat-earth merch', de: 'Flacherd-Merch verkaufen' }, 
         goodPct: 40, 
-        goodTxt: { en: `Huge sales! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +1000 Fans)`, de: `Riesige Verkäufe! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +1000 Fans)` },
+        goodTxt: { en: `Huge sales! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Riesige Verkäufe! (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, +${getLeagueScaledFans(tier, 1000, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: `Sponsors pulled out (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -3 Rep)`, de: `Sponsoren steigen aus (-${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -3 Rep)` }
       },
@@ -1314,7 +1317,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Accept', de: 'Annehmen' }, 
         goodPct: 30, 
-        goodTxt: { en: `Futuristic viral hit! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +50 Fans, +2 Rep)`, de: `Futuristischer Hit! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +50 Fans, +2 Rep)` },
+        goodTxt: { en: `Futuristic viral hit! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans, +2 Rep)`, de: `Futuristischer Hit! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans, +2 Rep)` },
         badPct: 70,
         badTxt: { en: 'Two players got motion sickness (-1 OVR, -10 Morale)', de: 'Zwei Spieler haben Motion Sickness (-1 GES, -10 Moral)' }
       },
@@ -1344,7 +1347,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Walk it', de: 'Laufen' }, 
         goodPct: 30, 
-        goodTxt: { en: `Great warm-up! (+5 Morale, +50 Fans)`, de: `Tolles Aufwärmen! (+5 Moral, +50 Fans)` },
+        goodTxt: { en: `Great warm-up! (+5 Morale, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Tolles Aufwärmen! (+5 Moral, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 70,
         badTxt: { en: 'Exhausted before kickoff (-2 OVR, -5 Morale)', de: 'Erschöpft vorm Anpfiff (-2 GES, -5 Moral)' }
       },
@@ -1370,7 +1373,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Make it a trend', de: 'Zum Trend machen' }, 
         goodPct: 40, 
-        goodTxt: { en: `Fans love it! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +100 Fans)`, de: `Fans lieben es! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +100 Fans)` },
+        goodTxt: { en: `Fans love it! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fans lieben es! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: 'He gets mocked online (-15 Morale, -1 Rep)', de: 'Wird im Netz verspottet (-15 Moral, -1 Rep)' }
       },
@@ -1395,7 +1398,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Claim he dived', de: 'Schwalbe reklamieren' }, 
         goodPct: 20, 
-        goodTxt: { en: 'Pundits agree, it was soft! (+50 Fans, +1 Rep)', de: 'Experten stimmen zu, war harmlos! (+50 Fans, +1 Rep)' },
+        goodTxt: { en: `Pundits agree, it was soft! (+${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Experten stimmen zu, war harmlos! (+${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 80,
         badTxt: { en: `Massive FA fine (-${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, -2 Rep)`, de: `Riesige Verbandsstrafe (-${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, -2 Rep)` }
       },
@@ -1436,7 +1439,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Sell merch of it', de: 'Merch verkaufen' }, 
         goodPct: 60, 
-        goodTxt: { en: `Viral hit! (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +100 Fans)`, de: `Viraler Hit! (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +100 Fans)` },
+        goodTxt: { en: `Viral hit! (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Viraler Hit! (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 40,
         badTxt: { en: `It backfired horribly (-${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, -15 Morale)`, de: `Ging nach hinten los (-${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, -15 Moral)` }
       },
@@ -1459,14 +1462,17 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Force him', de: 'Zwingen' }, 
         goodPct: 50, 
-        goodTxt: { en: 'He scored and flexed it (+1 OVR, +50 Fans)', de: 'Traf und zeigte ihn stolz (+1 GES, +50 Fans)' },
+        goodTxt: {
+          en: `He scored and flexed it (+1 OVR, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString()} Fans)`,
+          de: `Traf und zeigte ihn stolz (+1 GES, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString()} Fans)`
+        },
         badPct: 50,
         badTxt: { en: 'He threw a tantrum (-1 OVR, -15 Morale)', de: 'Er bekam einen Wutanfall (-1 GES, -15 Moral)' }
       },
       opt2: { 
         title: { en: 'Let it slide', de: 'Durchgehen lassen' }, 
         goodPct: 100, 
-        goodTxt: { en: 'No data, but hes happy (-1 OVR, +10 Morale)', de: 'Keine Daten, aber glücklich (-1 GES, +10 Moral)' } 
+        goodTxt: { en: "No data, but he's happy (-1 OVR, +10 Morale)", de: 'Keine Daten, aber glücklich (-1 GES, +10 Moral)' } 
       },
       extraData: {
         opt1Good: { ovr: 1, fans: getLeagueScaledFans(tier, 50, clubCountry, tier) },
@@ -1503,7 +1509,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Own it', de: 'Dazu stehen' }, 
         goodPct: 60, 
-        goodTxt: { en: `Underwear brand sponsored you! (+${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, +100 Fans)`, de: `Unterwäsche-Sponsor zahlt! (+${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, +100 Fans)` },
+        goodTxt: { en: `Underwear brand sponsored you! (+${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Unterwäsche-Sponsor zahlt! (+${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 40,
         badTxt: { en: 'Embarrassing memes (-15 Morale, -2 Rep)', de: 'Peinliche Memes (-15 Moral, -2 Rep)' }
       },
@@ -1550,12 +1556,12 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 50, 
         goodTxt: { en: 'Player is satisfied (+1 OVR, +5 Morale)', de: 'Spieler ist zufrieden (+1 GES, +5 Moral)' },
         badPct: 50,
-        badTxt: { en: 'Fans loved the mascot (-100 Fans, -1 Rep)', de: 'Fans liebten das Maskottchen (-100 Fans, -1 Rep)' }
+        badTxt: { en: `Fans loved the mascot (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, -1 Rep)`, de: `Fans liebten das Maskottchen (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, -1 Rep)` }
       },
       opt2: { 
         title: { en: 'Make a Joke', de: 'Als Witz verkaufen' }, 
         goodPct: 40, 
-        goodTxt: { en: `Went viral! (+${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry))}, +50 Fans)`, de: `Ging viral! (+${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry))}, +50 Fans)` },
+        goodTxt: { en: `Went viral! (+${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Ging viral! (+${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: `Medical bills (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, -2 OVR, -15 Morale)`, de: `Arztkosten (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, -2 GES, -15 Moral)` }
       },
@@ -1601,7 +1607,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Leave it', de: 'Lassen' }, 
         goodPct: 30, 
-        goodTxt: { en: 'Intimidated the opponents! (+1 OVR, +50 Fans)', de: 'Gegner eingeschüchtert! (+1 GES, +50 Fans)' },
+        goodTxt: { en: `Intimidated the opponents! (+1 OVR, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Gegner eingeschüchtert! (+1 GES, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 70,
         badTxt: { en: `FA deduction (-${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, -2 Rep)`, de: `Verbandsstrafe (-${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, -2 Rep)` }
       },
@@ -1624,7 +1630,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'GK clears them', de: 'Keeper klärt das' }, 
         goodPct: 20, 
-        goodTxt: { en: 'Absolute madman! (+1 OVR, +100 Fans)', de: 'Absoluter Verrückter! (+1 GES, +100 Fans)' },
+        goodTxt: { en: `Absolute madman! (+1 OVR, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Absoluter Verrückter! (+1 GES, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 80,
         badTxt: { en: `Hospitalized (-${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry))}, -2 OVR, -20 Morale)`, de: `Im Krankenhaus (-${formatMoney(getLeagueScaledVal(tier, 3000, clubCountry))}, -2 GES, -20 Moral)` }
       },
@@ -1687,7 +1693,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Play it', de: 'Spielen' }, 
         goodPct: 40, 
-        goodTxt: { en: `Huge overseas fanbase! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +150 Fans, +1 Rep)`, de: `Riesige Fanbase! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +150 Fans, +1 Rep)` },
+        goodTxt: { en: `Huge overseas fanbase! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Riesige Fanbase! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 60,
         badTxt: { en: `Everyone fell asleep (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, -2 OVR, -20 Morale)`, de: `Alle eingeschlafen (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, -2 GES, -20 Moral)` }
       },
@@ -1710,14 +1716,14 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Honor the vote', de: 'Ergebnis akzeptieren' }, 
         goodPct: 60, 
-        goodTxt: { en: 'Meme magic! (+100 Fans, +1 Rep)', de: 'Meme-Magie! (+100 Fans, +1 Rep)' },
+        goodTxt: { en: `Meme magic! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Meme-Magie! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 40,
         badTxt: { en: 'Sponsors pulled out (-15 Morale, -2 Rep)', de: 'Sponsoren sprangen ab (-15 Moral, -2 Rep)' }
       },
       opt2: { 
         title: { en: 'Rig it', de: 'Manipulieren' }, 
         goodPct: 100, 
-        goodTxt: { en: 'Called it "Legends Stand" (-50 Fans, +1 Rep)', de: 'Heißt nun "Legenden" (-50 Fans, +1 Rep)' } 
+        goodTxt: { en: `Called it "Legends Stand" (-${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Heißt nun "Legenden" (-${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` } 
       },
       extraData: {
         opt1Good: { fans: getLeagueScaledFans(tier, 100, clubCountry, tier), rep: 1 },
@@ -1830,7 +1836,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Play through it', de: 'Durchziehen' }, 
         goodPct: 10, 
-        goodTxt: { en: 'They ran very fast! (+3 OVR, +50 Fans)', de: 'Sie liefen extrem schnell! (+3 GES, +50 Fans)' },
+        goodTxt: { en: `They ran very fast! (+3 OVR, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Sie liefen extrem schnell! (+3 GES, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 90,
         badTxt: { en: 'An absolute disaster... (-3 OVR, -30 Morale, -3 Rep)', de: 'Eine absolute Katastrophe... (-3 GES, -30 Moral, -3 Rep)' }
       },
@@ -1855,7 +1861,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Adopt the dog', de: 'Hund adoptieren' }, 
         goodPct: 80, 
-        goodTxt: { en: `New team mascot! (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, +20 Morale, +100 Fans)`, de: `Neues Maskottchen! (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, +20 Moral, +100 Fans)` },
+        goodTxt: { en: `New team mascot! (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, +20 Morale, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Neues Maskottchen! (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, +20 Moral, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 20,
         badTxt: { en: `Dog bit the captain (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, -1 OVR, -20 Morale)`, de: `Hund biss Kapitän (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, -1 GES, -20 Moral)` }
       },
@@ -1907,7 +1913,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 30, 
         goodTxt: { en: `Lucrative deal! (+${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, -1 Rep)`, de: `Lukrativer Deal! (+${formatMoney(getLeagueScaledVal(tier, 6000, clubCountry))}, -1 Rep)` },
         badPct: 70,
-        badTxt: { en: 'Parents complained! (-10 Morale, -100 Fans, -3 Rep)', de: 'Eltern beschweren sich! (-10 Moral, -100 Fans, -3 Rep)' }
+        badTxt: { en: `Parents complained! (-10 Morale, -${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, -3 Rep)`, de: `Eltern beschweren sich! (-10 Moral, -${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, -3 Rep)` }
       },
       extraData: {
         opt1Cost: getLeagueScaledVal(tier, 2000, clubCountry),
@@ -1930,7 +1936,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Sign it', de: 'Unterschreiben' }, 
         goodPct: 20, 
-        goodTxt: { en: 'Elon Musk became a fan! (+500 Fans, +1 Rep)', de: 'Elon Musk ist jetzt Fan! (+500 Fans, +1 Rep)' },
+        goodTxt: { en: `Elon Musk became a fan! (+${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Elon Musk ist jetzt Fan! (+${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 80,
         badTxt: { en: `Legal fees (-${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, -2 Rep)`, de: `Anwaltskosten (-${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, -2 Rep)` }
       },
@@ -1953,7 +1959,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Post video', de: 'Video posten' }, 
         goodPct: 40, 
-        goodTxt: { en: `Went viral! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +50 Fans)`, de: `Ging viral! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +50 Fans)` },
+        goodTxt: { en: `Went viral! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Ging viral! (+${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: 'Player is furious (-1 OVR, -15 Morale)', de: 'Spieler ist wütend (-1 GES, -15 Moral)' }
       },
@@ -1976,7 +1982,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Let him drive', de: 'Ihn fahren lassen' }, 
         goodPct: 20, 
-        goodTxt: { en: 'Bonded with fans on the way! (+10 Morale, +50 Fans)', de: 'Hat Fans auf dem Weg getroffen! (+10 Moral, +50 Fans)' },
+        goodTxt: { en: `Bonded with fans on the way! (+10 Morale, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Hat Fans auf dem Weg getroffen! (+10 Moral, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 80,
         badTxt: { en: 'Missed the match (-1 OVR, -20 Morale)', de: 'Verpasste das Spiel (-1 GES, -20 Moral)' }
       },
@@ -2019,7 +2025,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Adopt it', de: 'Adoptieren' }, 
         goodPct: 40, 
-        goodTxt: { en: `New mascot! (-${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +15 Morale, +50 Fans)`, de: `Neues Maskottchen! (-${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +15 Moral, +50 Fans)` },
+        goodTxt: { en: `New mascot! (-${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +15 Morale, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Neues Maskottchen! (-${formatMoney(getLeagueScaledVal(tier, 2000, clubCountry))}, +15 Moral, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: `Ruined the pitch (-${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, -10 Morale)`, de: `Rasen zerstört (-${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, -10 Moral)` }
       },
@@ -2042,14 +2048,14 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Tell press it was tactical', de: 'Presse anlügen' }, 
         goodPct: 50, 
-        goodTxt: { en: 'Tactical genius! (+100 Fans, +1 Rep)', de: 'Taktisches Genie! (+100 Fans, +1 Rep)' },
+        goodTxt: { en: `Tactical genius! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Taktisches Genie! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 50,
         badTxt: { en: 'Media mocked you (-15 Morale, -2 Rep)', de: 'Medien verspotten dich (-15 Moral, -2 Rep)' }
       },
       opt2: { 
         title: { en: 'Launch boot brand', de: 'Schuhmarke gründen' }, 
         goodPct: 30, 
-        goodTxt: { en: `Sold out! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +50 Fans)`, de: `Ausverkauft! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +50 Fans)` },
+        goodTxt: { en: `Sold out! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Ausverkauft! (+${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 70,
         badTxt: { en: `Terrible investment (-${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, -10 Morale)`, de: `Mieses Investment (-${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, -10 Moral)` }
       },
@@ -2072,7 +2078,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Encourage him', de: 'Ermutigen' }, 
         goodPct: 10, 
-        goodTxt: { en: 'Next time he scores! (+2 OVR, +20 Morale, +100 Fans)', de: 'Nächstes Mal trifft er! (+2 GES, +20 Moral, +100 Fans)' },
+        goodTxt: { en: `Next time he scores! (+2 OVR, +20 Morale, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Nächstes Mal trifft er! (+2 GES, +20 Moral, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 90,
         badTxt: { en: 'Conceded another goal (-2 OVR, -20 Morale, -2 Rep)', de: 'Noch ein Gegentor kassiert (-2 GES, -20 Moral, -2 Rep)' }
       },
@@ -2094,7 +2100,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt2: { 
         title: { en: 'Merch opportunity', de: 'Merch Chance' }, 
         goodPct: 40, 
-        goodTxt: { en: `Sold fake tattoos! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +50 Fans)`, de: `Fake-Tattoos verkauft! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +50 Fans)` },
+        goodTxt: { en: `Sold fake tattoos! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Fake-Tattoos verkauft! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 60,
         badTxt: { en: 'Sponsors hate it (-15 Morale, -2 Rep)', de: 'Sponsoren hassen es (-15 Moral, -2 Rep)' }
       },
@@ -2161,12 +2167,12 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 70, 
         goodTxt: { en: 'Media praises you (+10 Morale, +2 Rep)', de: 'Presse lobt dich (+10 Moral, +2 Rep)' },
         badPct: 30,
-        badTxt: { en: 'Ultras are angry (-100 Fans, -15 Morale)', de: 'Ultras sind wütend (-100 Fans, -15 Moral)' }
+        badTxt: { en: `Ultras are angry (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, -15 Morale)`, de: `Ultras sind wütend (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, -15 Moral)` }
       },
       opt2: { 
         title: { en: 'BBQ time', de: 'Grillparty' }, 
         goodPct: 20, 
-        goodTxt: { en: 'Legendary response! (+100 Fans, +1 Rep)', de: 'Legendäre Reaktion! (+100 Fans, +1 Rep)' },
+        goodTxt: { en: `Legendary response! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Legendäre Reaktion! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 80,
         badTxt: { en: `Massive fine (-${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, -3 Rep)`, de: `Riesige Strafe (-${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, -3 Rep)` }
       },
@@ -2207,7 +2213,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Join the beef', de: 'Mitstreiten' }, 
         goodPct: 40, 
-        goodTxt: { en: 'Viral marketing! (+100 Fans, +1 Rep)', de: 'Virales Marketing! (+100 Fans, +1 Rep)' },
+        goodTxt: { en: `Viral marketing! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Virales Marketing! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 60,
         badTxt: { en: 'Chain roasted you (-15 Morale, -2 Rep)', de: 'Kette hat dich zerstört (-15 Moral, -2 Rep)' }
       },
@@ -2229,7 +2235,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Sign the streaker', de: 'Flitzer verpflichten' }, 
         goodPct: 20, 
-        goodTxt: { en: `New pace merchant! (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +1 OVR, +50 Fans)`, de: `Neuer Tempodribbler! (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +1 GES, +50 Fans)` },
+        goodTxt: { en: `New pace merchant! (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +1 OVR, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Neuer Tempodribbler! (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +1 GES, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 80,
         badTxt: { en: 'He ran away again (-15 Morale, -2 Rep)', de: 'Ist wieder weggerannt (-15 Moral, -2 Rep)' }
       },
@@ -2281,7 +2287,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 30, 
         goodTxt: { en: 'Solid basics (+1 OVR, +5 Morale)', de: 'Solide Basics (+1 GES, +5 Moral)' },
         badPct: 70,
-        badTxt: { en: 'Fans are bored (-50 Fans, -10 Morale)', de: 'Fans sind gelangweilt (-50 Fans, -10 Moral)' }
+        badTxt: { en: `Fans are bored (-${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans, -10 Morale)`, de: `Fans sind gelangweilt (-${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans, -10 Moral)` }
       },
       extraData: {
         opt1Cost: getLeagueScaledVal(tier, 1000, clubCountry),
@@ -2297,7 +2303,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Post the fail', de: 'Fail posten' }, 
         goodPct: 70, 
-        goodTxt: { en: `Viral money! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +100 Fans)`, de: `Virales Geld! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +100 Fans)` },
+        goodTxt: { en: `Viral money! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Virales Geld! (+${formatMoney(getLeagueScaledVal(tier, 5000, clubCountry))}, +${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 30,
         badTxt: { en: 'Players humiliated (-1 OVR, -20 Morale)', de: 'Spieler gedemütigt (-1 GES, -20 Moral)' }
       },
@@ -2370,12 +2376,12 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         goodPct: 20, 
         goodTxt: { en: `Huge payout! (+${formatMoney(getLeagueScaledVal(tier, 10000, clubCountry))}, -1 Rep)`, de: `Riesige Auszahlung! (+${formatMoney(getLeagueScaledVal(tier, 10000, clubCountry))}, -1 Rep)` },
         badPct: 80,
-        badTxt: { en: `Fans rioted (+${formatMoney(getLeagueScaledVal(tier, 10000, clubCountry))}, -150 Fans, -25 Morale, -3 Rep)`, de: `Fans rebellieren (+${formatMoney(getLeagueScaledVal(tier, 10000, clubCountry))}, -150 Fans, -25 Moral, -3 Rep)` }
+        badTxt: { en: `Fans rioted (+${formatMoney(getLeagueScaledVal(tier, 10000, clubCountry))}, -${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('en-US')} Fans, -25 Morale, -3 Rep)`, de: `Fans rebellieren (+${formatMoney(getLeagueScaledVal(tier, 10000, clubCountry))}, -${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('de-DE')} Fans, -25 Moral, -3 Rep)` }
       },
       opt2: { 
         title: { en: 'Refuse', de: 'Ablehnen' }, 
         goodPct: 100, 
-        goodTxt: { en: `Tradition kept (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +50 Fans, +1 Rep)`, de: `Tradition bewahrt (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +50 Fans, +1 Rep)` } 
+        goodTxt: { en: `Tradition kept (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Tradition bewahrt (-${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` } 
       },
       extraData: {
         opt1Good: { budget: getLeagueScaledVal(tier, 10000, clubCountry), rep: -1 },
@@ -2391,7 +2397,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Agree with him', de: 'Ihm zustimmen' }, 
         goodPct: 40, 
-        goodTxt: { en: 'Started a debate! (+50 Fans, +1 Rep)', de: 'Debatte gestartet! (+50 Fans, +1 Rep)' },
+        goodTxt: { en: `Started a debate! (+${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Debatte gestartet! (+${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
         badPct: 60,
         badTxt: { en: 'Everyone thinks you are insane (-15 Morale, -2 Rep)', de: 'Alle halten euch für verrückt (-15 Moral, -2 Rep)' }
       },
@@ -2413,7 +2419,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Let him', de: 'Zulassen' }, 
         goodPct: 30, 
-        goodTxt: { en: 'Style icon! (+1 OVR, +50 Fans)', de: 'Style-Ikone! (+1 GES, +50 Fans)' },
+        goodTxt: { en: `Style icon! (+1 OVR, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Style-Ikone! (+1 GES, +${getLeagueScaledFans(tier, 50, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
         badPct: 70,
         badTxt: { en: 'Could not see the ball (-2 OVR, -15 Morale)', de: 'Hat den Ball nicht gesehen (-2 GES, -15 Moral)' }
       },
@@ -2435,7 +2441,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       opt1: { 
         title: { en: 'Rehire mascot', de: 'Wieder einstellen' }, 
         goodPct: 50, 
-        goodTxt: { en: 'Fans rejoiced! (+100 Fans, +15 Morale)', de: 'Fans jubeln! (+100 Fans, +15 Moral)' },
+        goodTxt: { en: `Fans rejoiced! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, +15 Morale)`, de: `Fans jubeln! (+${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, +15 Moral)` },
         badPct: 50,
         badTxt: { en: `FA fine (-${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, -2 Rep)`, de: `Verbandsstrafe (-${formatMoney(getLeagueScaledVal(tier, 8000, clubCountry))}, -2 Rep)` }
       },
@@ -2470,6 +2476,396 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         opt1Good: { ovr: 3, morale: 20 },
         opt1Bad: { ovr: -3, morale: -20 },
         opt2Good: { ovr: -2, morale: 10, rep: 1 }
+      }
+    },
+    // --- FRESH VARIETY EVENTS (SCALED FANS & FINANCES) ---
+    {
+      type: 'club_late_night_scouting_tip',
+      title: { en: 'MIDNIGHT SCOUTING TIP', de: 'MITTERNACHTS-SCOUTING-TIPP' },
+      desc: { en: "A retired groundskeeper insists an overlooked lower-league full-back is ready for a step up.", de: "Ein pensionierter Platzwart schwört, dass ein übersehener Außenverteidiger bereit für den Sprung ist." },
+      opt1: {
+        title: { en: 'Fly a scout out immediately', de: 'Sofort einen Scout schicken' },
+        goodPct: 65,
+        goodTxt: { en: `Hidden gem uncovered! (-${formatMoney(getLeagueScaledVal(tier, 700, clubCountry))}, +1 OVR, +${getLeagueScaledFans(tier, 120, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Juwel entdeckt! (-${formatMoney(getLeagueScaledVal(tier, 700, clubCountry))}, +1 GES, +${getLeagueScaledFans(tier, 120, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
+        badPct: 35,
+        badTxt: { en: `Just a Sunday-league myth (-${formatMoney(getLeagueScaledVal(tier, 700, clubCountry))})`, de: `Nur ein Kreisliga-Mythos (-${formatMoney(getLeagueScaledVal(tier, 700, clubCountry))})` }
+      },
+      opt2: {
+        title: { en: 'Stick to the database', de: 'Bei der Datenbank bleiben' },
+        goodPct: 100,
+        goodTxt: { en: 'Disciplined process (+3 Morale)', de: 'Disziplinierter Prozess (+3 Moral)' }
+      },
+      extraData: {
+        opt1Cost: getLeagueScaledVal(tier, 700, clubCountry),
+        opt1Good: { ovr: 1, fans: getLeagueScaledFans(tier, 120, clubCountry, tier) },
+        opt1Bad: {},
+        opt2Good: { morale: 3 }
+      }
+    },
+    {
+      type: 'club_training_ground_snow',
+      title: { en: 'UNEXPECTED BLIZZARD', de: 'PLÖTZLICHER SCHNEESTURM' },
+      desc: { en: "Overnight snow buried the training pitches 48 hours before a key league fixture.", de: "Über Nacht hat Schnee den Trainingsplatz 48 Stunden vor einem wichtigen Ligaspiel begraben." },
+      opt1: {
+        title: { en: 'Rent an indoor dome', de: 'Sporthalle anmieten' },
+        goodPct: 100,
+        goodTxt: { en: `Sharp preparation (-${formatMoney(getLeagueScaledVal(tier, 900, clubCountry))}, +6 Morale, +1 OVR)`, de: `Perfekte Vorbereitung (-${formatMoney(getLeagueScaledVal(tier, 900, clubCountry))}, +6 Moral, +1 GES)` }
+      },
+      opt2: {
+        title: { en: 'Shovel it with the fans', de: 'Gemeinsam mit Fans schippen' },
+        goodPct: 75,
+        goodTxt: { en: `Brilliant club bonding! (+10 Morale, +${getLeagueScaledFans(tier, 220, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Großartiger Zusammenhalt! (+10 Moral, +${getLeagueScaledFans(tier, 220, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
+        badPct: 25,
+        badTxt: { en: 'Two tweaked ankles (-1 OVR, -5 Morale)', de: 'Zwei verstauchte Knöchel (-1 GES, -5 Moral)' }
+      },
+      extraData: {
+        opt1Cost: getLeagueScaledVal(tier, 900, clubCountry),
+        opt1Good: { ovr: 1, morale: 6 },
+        opt2Good: { morale: 10, fans: getLeagueScaledFans(tier, 220, clubCountry, tier) },
+        opt2Bad: { ovr: -1, morale: -5 }
+      }
+    },
+    {
+      type: 'club_tunnel_cam_viral',
+      title: { en: 'TUNNEL CAM LEAK', de: 'KABINENKAMERA-LEAK' },
+      desc: { en: "A fiery clip from your halftime team talk accidentally aired live on the club's YouTube stream.", de: "Ein feuriger Ausschnitt deiner Halbzeitansprache lief versehentlich live auf YouTube." },
+      opt1: {
+        title: { en: 'Own the passion', de: 'Zur Leidenschaft stehen' },
+        goodPct: 70,
+        goodTxt: { en: `Supporters love the fire! (+${getLeagueScaledFans(tier, 350, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Fans lieben das Feuer! (+${getLeagueScaledFans(tier, 350, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
+        badPct: 30,
+        badTxt: { en: `Media calls it unhinged (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('en-US')} Fans, -1 Rep)`, de: `Medien nennen es überzogen (-${getLeagueScaledFans(tier, 100, clubCountry, tier).toLocaleString('de-DE')} Fans, -1 Rep)` }
+      },
+      opt2: {
+        title: { en: 'Issue a dry apology', de: 'Sachliche Entschuldigung' },
+        goodPct: 100,
+        goodTxt: { en: 'Calm heads restored (+1 Rep, -4 Morale)', de: 'Ruhe wiederhergestellt (+1 Rep, -4 Moral)' }
+      },
+      extraData: {
+        opt1Good: { fans: getLeagueScaledFans(tier, 350, clubCountry, tier), rep: 1 },
+        opt1Bad: { fans: -getLeagueScaledFans(tier, 100, clubCountry, tier), rep: -1 },
+        opt2Good: { rep: 1, morale: -4 }
+      }
+    },
+    {
+      type: 'club_local_bakery_sponsorship',
+      title: { en: 'HISTORIC BAKERY DEAL', de: 'TRADITIONSBÄCKEREI-DEAL' },
+      desc: { en: "A beloved 90-year-old local bakery offers to sponsor the matchday warm-up tops.", de: "Eine beliebte 90 Jahre alte Bäckerei will die Aufwärmtrikots sponsern." },
+      opt1: {
+        title: { en: 'Sign with the local icon', de: 'Mit der Kult-Bäckerei unterschreiben' },
+        goodPct: 100,
+        goodTxt: { en: `Beloved partnership! (+${formatMoney(getLeagueScaledVal(tier, 2200, clubCountry))}, +${getLeagueScaledFans(tier, 180, clubCountry, tier).toLocaleString('en-US')} Fans, +5 Morale)`, de: `Beliebte Partnerschaft! (+${formatMoney(getLeagueScaledVal(tier, 2200, clubCountry))}, +${getLeagueScaledFans(tier, 180, clubCountry, tier).toLocaleString('de-DE')} Fans, +5 Moral)` }
+      },
+      opt2: {
+        title: { en: 'Hold out for a corporate bid', de: 'Auf Großkonzern warten' },
+        goodPct: 45,
+        goodTxt: { en: `Bigger sponsor bites! (+${formatMoney(getLeagueScaledVal(tier, 5500, clubCountry))})`, de: `Größerer Sponsor steigt ein! (+${formatMoney(getLeagueScaledVal(tier, 5500, clubCountry))})` },
+        badPct: 55,
+        badTxt: { en: `Empty chest & grumpy locals (-${getLeagueScaledFans(tier, 120, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Leere Kasse & enttäuschte Fans (-${getLeagueScaledFans(tier, 120, clubCountry, tier).toLocaleString('de-DE')} Fans)` }
+      },
+      extraData: {
+        opt1Good: { budget: getLeagueScaledVal(tier, 2200, clubCountry), fans: getLeagueScaledFans(tier, 180, clubCountry, tier), morale: 5 },
+        opt2Good: { budget: getLeagueScaledVal(tier, 5500, clubCountry) },
+        opt2Bad: { fans: -getLeagueScaledFans(tier, 120, clubCountry, tier) }
+      }
+    },
+    {
+      type: 'club_goalkeeper_podcast',
+      title: { en: 'BACKUP KEEPER PODCAST', de: 'ERSATZTORWART-PODCAST' },
+      desc: { en: "Your reserve goalkeeper's brutally honest dressing-room podcast just hit the Top 10.", de: "Der schonungslos ehrliche Kabinen-Podcast deines Ersatztorwarts ist in den Top 10 gelandet." },
+      opt1: {
+        title: { en: 'Let him keep recording', de: 'Weiter aufnehmen lassen' },
+        goodPct: 60,
+        goodTxt: { en: `Relatable club voice! (+${getLeagueScaledFans(tier, 250, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Authentische Stimme! (+${getLeagueScaledFans(tier, 250, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` },
+        badPct: 40,
+        badTxt: { en: 'Awkward quotes leak (-8 Morale, -1 OVR)', de: 'Heikle Zitate geleakt (-8 Moral, -1 GES)' }
+      },
+      opt2: {
+        title: { en: 'Pause it until summer', de: 'Bis Sommer pausieren' },
+        goodPct: 100,
+        goodTxt: { en: 'Focus stays inside the building (+4 Morale)', de: 'Fokus bleibt intern (+4 Moral)' }
+      },
+      extraData: {
+        opt1Good: { fans: getLeagueScaledFans(tier, 250, clubCountry, tier), rep: 1 },
+        opt1Bad: { morale: -8, ovr: -1 },
+        opt2Good: { morale: 4 }
+      }
+    },
+    {
+      type: 'club_retro_away_kit',
+      title: { en: '90s RETRO KIT REVIVAL', de: '90ER RETRO-TRIKOT' },
+      desc: { en: "The kit supplier uncovered an iconic 1994 geometric away shirt pattern in the archive.", de: "Der Ausrüster hat ein ikonisches Auswärtstrikot-Muster von 1994 im Archiv gefunden." },
+      opt1: {
+        title: { en: 'Launch limited retro drop', de: 'Limitierte Retro-Edition bringen' },
+        goodPct: 80,
+        goodTxt: { en: `Sold out in 2 hours! (+${formatMoney(getLeagueScaledVal(tier, 3800, clubCountry))}, +${getLeagueScaledFans(tier, 280, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `In 2 Stunden ausverkauft! (+${formatMoney(getLeagueScaledVal(tier, 3800, clubCountry))}, +${getLeagueScaledFans(tier, 280, clubCountry, tier).toLocaleString('de-DE')} Fans)` },
+        badPct: 20,
+        badTxt: { en: 'Print defect delays delivery (-5 Morale)', de: 'Druckfehler verzögert Lieferung (-5 Moral)' }
+      },
+      opt2: {
+        title: { en: 'Keep the clean modern shirt', de: 'Modernes Trikot behalten' },
+        goodPct: 100,
+        goodTxt: { en: 'Safe brand consistency (+1 Rep)', de: 'Stabile Markenlinie (+1 Rep)' }
+      },
+      extraData: {
+        opt1Good: { budget: getLeagueScaledVal(tier, 3800, clubCountry), fans: getLeagueScaledFans(tier, 280, clubCountry, tier) },
+        opt1Bad: { morale: -5 },
+        opt2Good: { rep: 1 }
+      }
+    },
+    {
+      type: 'club_pitch_invasion_cat',
+      title: { en: 'STRAY CAT ON THE PITCH', de: 'KATZE AUF DEM RASEN' },
+      desc: { en: "A fearless tabby sprinted across the penalty box in the 63rd minute and evaded three stewards.", de: "Eine furchtlose Katze sprintete in der 63. Minute durch den Strafraum und narrte drei Ordner." },
+      opt1: {
+        title: { en: 'Adopt her as stadium mascot', de: 'Als Stadion-Maskottchen adoptieren' },
+        goodPct: 100,
+        goodTxt: { en: `Instant fan favorite! (+${getLeagueScaledFans(tier, 300, clubCountry, tier).toLocaleString('en-US')} Fans, +8 Morale)`, de: `Sofortiger Fanliebling! (+${getLeagueScaledFans(tier, 300, clubCountry, tier).toLocaleString('de-DE')} Fans, +8 Moral)` }
+      },
+      opt2: {
+        title: { en: 'Rehome quietly after full-time', de: 'Nach Abpfiff ruhig vermitteln' },
+        goodPct: 100,
+        goodTxt: { en: 'Good deed, zero fuss (+1 Rep)', de: 'Gute Tat ohne Rummel (+1 Rep)' }
+      },
+      extraData: {
+        opt1Good: { fans: getLeagueScaledFans(tier, 300, clubCountry, tier), morale: 8 },
+        opt2Good: { rep: 1 }
+      }
+    },
+    {
+      type: 'club_sports_science_sleep',
+      title: { en: 'SLEEP COACH PROPOSAL', de: 'SCHLAF-COACH-KONZEPT' },
+      desc: { en: "A sports scientist wants blackout nap pods installed beside the recovery room for double-match weeks.", de: "Ein Sportwissenschaftler will Ruheräume mit Schlafkapseln für Englische Wochen einrichten." },
+      opt1: {
+        title: { en: 'Fund the recovery pods', de: 'Schlafkapseln finanzieren' },
+        goodPct: 100,
+        goodTxt: { en: `Fresher late-game legs (-${formatMoney(getLeagueScaledVal(tier, 1800, clubCountry))}, +1 OVR, +6 Morale)`, de: `Frischere Beine (-${formatMoney(getLeagueScaledVal(tier, 1800, clubCountry))}, +1 GES, +6 Moral)` }
+      },
+      opt2: {
+        title: { en: 'Stick to strong espresso', de: 'Bei starkem Espresso bleiben' },
+        goodPct: 100,
+        goodTxt: { en: 'Traditional dressing room laughs (+3 Morale)', de: 'Kabine lacht darüber (+3 Moral)' }
+      },
+      extraData: {
+        opt1Cost: getLeagueScaledVal(tier, 1800, clubCountry),
+        opt1Good: { ovr: 1, morale: 6 },
+        opt2Good: { morale: 3 }
+      }
+    },
+    {
+      type: 'club_ballboy_quick_throw',
+      title: { en: 'GENIUS BALLBOY ASSIST', de: 'BALLJUNGEN-ASSIST' },
+      desc: { en: "A quick-thinking academy ballboy tossed the ball in seconds to spark a 92nd-minute winner.", de: "Ein blitzschneller Balljunge warf den Ball perfekt ein und leitete den Siegtreffer in der 92. Minute ein." },
+      opt1: {
+        title: { en: 'Give him a signed shirt on the pitch', de: 'Signiertes Trikot auf dem Platz' },
+        goodPct: 100,
+        goodTxt: { en: `Pure football romance! (+${getLeagueScaledFans(tier, 260, clubCountry, tier).toLocaleString('en-US')} Fans, +10 Morale, +1 Rep)`, de: `Fußballromantik pur! (+${getLeagueScaledFans(tier, 260, clubCountry, tier).toLocaleString('de-DE')} Fans, +10 Moral, +1 Rep)` }
+      },
+      opt2: {
+        title: { en: 'Fast-track him to U19 trials', de: 'Sofort ins U19-Probetraining' },
+        goodPct: 50,
+        goodTxt: { en: 'Turns out he has serious vision! (+1 OVR)', de: 'Er hat tatsächlich starkes Spielverständnis! (+1 GES)' },
+        badPct: 50,
+        badTxt: { en: 'Better with his hands than feet (+2 Morale)', de: 'Mit den Händen stärker als mit dem Fuß (+2 Moral)' }
+      },
+      extraData: {
+        opt1Good: { fans: getLeagueScaledFans(tier, 260, clubCountry, tier), morale: 10, rep: 1 },
+        opt2Good: { ovr: 1 },
+        opt2Bad: { morale: 2 }
+      }
+    },
+    {
+      type: 'club_referee_var_mic',
+      title: { en: 'LIVE REFEREE AUDIO TRIAL', de: 'SCHIRI-MIKROFON-TEST' },
+      desc: { en: "The league asks your club to volunteer for a televised match with live referee microphone audio.", de: "Die Liga bittet euren Klub, bei einem TV-Spiel mit Live-Schiedsrichtermikrofon mitzumachen." },
+      opt1: {
+        title: { en: 'Volunteer for transparency', de: 'Für Transparenz zustimmen' },
+        goodPct: 75,
+        goodTxt: { en: `Praise from across the league! (+${formatMoney(getLeagueScaledVal(tier, 2600, clubCountry))}, +${getLeagueScaledFans(tier, 200, clubCountry, tier).toLocaleString('en-US')} Fans, +2 Rep)`, de: `Lob aus der ganzen Liga! (+${formatMoney(getLeagueScaledVal(tier, 2600, clubCountry))}, +${getLeagueScaledFans(tier, 200, clubCountry, tier).toLocaleString('de-DE')} Fans, +2 Rep)` },
+        badPct: 25,
+        badTxt: { en: 'Your captain swore on live TV (-2 Rep)', de: 'Kapitän flucht live im TV (-2 Rep)' }
+      },
+      opt2: {
+        title: { en: 'Decline politely', de: 'Höflich ablehnen' },
+        goodPct: 100,
+        goodTxt: { en: 'Zero distractions on matchday (+2 Morale)', de: 'Keine Ablenkung am Spieltag (+2 Moral)' }
+      },
+      extraData: {
+        opt1Good: { budget: getLeagueScaledVal(tier, 2600, clubCountry), fans: getLeagueScaledFans(tier, 200, clubCountry, tier), rep: 2 },
+        opt1Bad: { rep: -2 },
+        opt2Good: { morale: 2 }
+      }
+    },
+    {
+      type: 'club_stadium_floodlight_flicker',
+      title: { en: 'FLOODLIGHT FLICKER', de: 'FLUTLICHT-FLACKERN' },
+      desc: { en: "One corner floodlight tower flickered dramatically during evening preparations.", de: "Ein Flutlichtmast flackerte dramatisch während der Abendvorbereitung." },
+      opt1: {
+        title: { en: 'Replace the full LED bank', de: 'Kompletten LED-Block tauschen' },
+        goodPct: 100,
+        goodTxt: { en: `Crystal-clear night games (-${formatMoney(getLeagueScaledVal(tier, 2400, clubCountry))}, +${getLeagueScaledFans(tier, 160, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Taghelle Abendspiele (-${formatMoney(getLeagueScaledVal(tier, 2400, clubCountry))}, +${getLeagueScaledFans(tier, 160, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` }
+      },
+      opt2: {
+        title: { en: 'Patch it for one more winter', de: 'Noch einen Winter flicken' },
+        goodPct: 60,
+        goodTxt: { en: 'Holds up under pressure (+3 Morale)', de: 'Hält dem Druck stand (+3 Moral)' },
+        badPct: 40,
+        badTxt: { en: `12-minute blackout embarrassment (-${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('en-US')} Fans, -1 Rep)`, de: `12 Minuten Dunkelheit (-${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('de-DE')} Fans, -1 Rep)` }
+      },
+      extraData: {
+        opt1Cost: getLeagueScaledVal(tier, 2400, clubCountry),
+        opt1Good: { fans: getLeagueScaledFans(tier, 160, clubCountry, tier), rep: 1 },
+        opt2Good: { morale: 3 },
+        opt2Bad: { fans: -getLeagueScaledFans(tier, 150, clubCountry, tier), rep: -1 }
+      }
+    },
+    {
+      type: 'club_veteran_boots_charity',
+      title: { en: 'CHARITY BOOT AUCTION', de: 'BENEFIZ-SCHUH-AUKTION' },
+      desc: { en: "A club veteran wants to auction his match-worn derby boots to refurbish local youth cages.", de: "Ein Routinier will seine Derby-Schuhe versteigern, um lokale Bolzplätze zu sanieren." },
+      opt1: {
+        title: { en: 'Match the auction total', de: 'Auktionssumme verdoppeln' },
+        goodPct: 100,
+        goodTxt: { en: `City stands proud! (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, +${getLeagueScaledFans(tier, 320, clubCountry, tier).toLocaleString('en-US')} Fans, +2 Rep)`, de: `Die Stadt ist stolz! (-${formatMoney(getLeagueScaledVal(tier, 1000, clubCountry))}, +${getLeagueScaledFans(tier, 320, clubCountry, tier).toLocaleString('de-DE')} Fans, +2 Rep)` }
+      },
+      opt2: {
+        title: { en: 'Promote it on club channels', de: 'Über Klub-Kanäle bewerben' },
+        goodPct: 100,
+        goodTxt: { en: `Warm local response (+${getLeagueScaledFans(tier, 140, clubCountry, tier).toLocaleString('en-US')} Fans, +1 Rep)`, de: `Schönes lokales Echo (+${getLeagueScaledFans(tier, 140, clubCountry, tier).toLocaleString('de-DE')} Fans, +1 Rep)` }
+      },
+      extraData: {
+        opt1Cost: getLeagueScaledVal(tier, 1000, clubCountry),
+        opt1Good: { fans: getLeagueScaledFans(tier, 320, clubCountry, tier), rep: 2 },
+        opt2Good: { fans: getLeagueScaledFans(tier, 140, clubCountry, tier), rep: 1 }
+      }
+    },
+    {
+      type: 'club_tactical_espionage_binoculars',
+      title: { en: 'ROOFTOP BINOCULARS', de: 'FERNGLAS AUF DEM DACH' },
+      desc: { en: "Your analyst spotted a stranger filming closed set-piece drills from an apartment balcony.", de: "Dein Analyst entdeckte einen Fremden mit Kamera auf einem Balkon beim Geheimtraining." },
+      opt1: {
+        title: { en: 'Run fake decoy routines', de: 'Falsche Standards einstudieren' },
+        goodPct: 75,
+        goodTxt: { en: 'Opponent fell right into the trap! (+1 OVR, +6 Morale)', de: 'Gegner lief voll in die Falle! (+1 GES, +6 Moral)' },
+        badPct: 25,
+        badTxt: { en: 'Squad got confused too (-5 Morale)', de: 'Eigener Kader auch verwirrt (-5 Moral)' }
+      },
+      opt2: {
+        title: { en: 'Install taller privacy screening', de: 'Höheren Sichtschutz bauen' },
+        goodPct: 100,
+        goodTxt: { en: `Fortress training pitch (-${formatMoney(getLeagueScaledVal(tier, 1200, clubCountry))}, +1 Rep)`, de: `Abgeschirmter Platz (-${formatMoney(getLeagueScaledVal(tier, 1200, clubCountry))}, +1 Rep)` }
+      },
+      extraData: {
+        opt1Good: { ovr: 1, morale: 6 },
+        opt1Bad: { morale: -5 },
+        opt2Cost: getLeagueScaledVal(tier, 1200, clubCountry),
+        opt2Good: { rep: 1 }
+      }
+    },
+    {
+      type: 'club_striker_penalty_ritual',
+      title: { en: 'SUPERSTITIOUS NO. 9', de: 'ABERGLÄUBISCHER STÜRMER' },
+      desc: { en: "Your top striker insists the kitman must place his left boot inside a bucket of ice before every game.", de: "Dein Torjäger besteht darauf, dass der Zeugwart seinen linken Schuh vor jedem Spiel in Eis stellt." },
+      opt1: {
+        title: { en: 'Play along — don\'t touch the streak', de: 'Mitspielen — Serie nicht stören' },
+        goodPct: 70,
+        goodTxt: { en: 'He scores twice on Saturday! (+1 OVR, +8 Morale)', de: 'Doppelpack am Samstag! (+1 GES, +8 Moral)' },
+        badPct: 30,
+        badTxt: { en: 'Freezing toes, missed sitter (-6 Morale)', de: 'Kalte Zehen, Großchance vergeben (-6 Moral)' }
+      },
+      opt2: {
+        title: { en: 'Book a sports psychologist', de: 'Sportpsychologen hinzuziehen' },
+        goodPct: 100,
+        goodTxt: { en: 'Calmer pre-match routine (+5 Morale)', de: 'Ruhigere Routine vor Anpfiff (+5 Moral)' }
+      },
+      extraData: {
+        opt1Good: { ovr: 1, morale: 8 },
+        opt1Bad: { morale: -6 },
+        opt2Good: { morale: 5 }
+      }
+    },
+    {
+      type: 'club_away_ticket_subsidy',
+      title: { en: 'AWAY TICKET PRICE CAP', de: 'AUSWÄRTSTICKET-DECKEL' },
+      desc: { en: "Supporters face steep travel and ticket prices for the longest away trip of the season.", de: "Die Fans zahlen horrende Preise für die weiteste Auswärtsfahrt der Saison." },
+      opt1: {
+        title: { en: 'Subsidize the away allocation', de: 'Auswärtstickets bezuschussen' },
+        goodPct: 100,
+        goodTxt: { en: `Roaring travelling end! (-${formatMoney(getLeagueScaledVal(tier, 1100, clubCountry))}, +${getLeagueScaledFans(tier, 350, clubCountry, tier).toLocaleString('en-US')} Fans, +10 Morale)`, de: `Lautstarker Gästeblock! (-${formatMoney(getLeagueScaledVal(tier, 1100, clubCountry))}, +${getLeagueScaledFans(tier, 350, clubCountry, tier).toLocaleString('de-DE')} Fans, +10 Moral)` }
+      },
+      opt2: {
+        title: { en: 'Keep finances tight', de: 'Budget zusammenhalten' },
+        goodPct: 100,
+        goodTxt: { en: `Muted reaction online (-${getLeagueScaledFans(tier, 110, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Gedämpfte Stimmung (-${getLeagueScaledFans(tier, 110, clubCountry, tier).toLocaleString('de-DE')} Fans)` }
+      },
+      extraData: {
+        opt1Cost: getLeagueScaledVal(tier, 1100, clubCountry),
+        opt1Good: { fans: getLeagueScaledFans(tier, 350, clubCountry, tier), morale: 10 },
+        opt2Good: { fans: -getLeagueScaledFans(tier, 110, clubCountry, tier) }
+      }
+    },
+    {
+      type: 'club_documentary_camera_crew',
+      title: { en: 'STREAMING DOCUSERIES', de: 'STREAMING-DOKUMENTATION' },
+      desc: { en: "A global streaming platform wants all-access dressing-room cameras for the run-in.", de: "Ein Streaming-Riese bietet Geld für exklusive Kabinen-Einblicke im Saisonfinale." },
+      opt1: {
+        title: { en: 'Open the dressing room', de: 'Kabinentür öffnen' },
+        goodPct: 55,
+        goodTxt: { en: `Global hit series! (+${formatMoney(getLeagueScaledVal(tier, 7500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('en-US')} Fans, +2 Rep)`, de: `Weltweiter Serienhit! (+${formatMoney(getLeagueScaledVal(tier, 7500, clubCountry))}, +${getLeagueScaledFans(tier, 500, clubCountry, tier).toLocaleString('de-DE')} Fans, +2 Rep)` },
+        badPct: 45,
+        badTxt: { en: `Too much drama on camera (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, -10 Morale, -1 OVR)`, de: `Zu viel Drama vor der Kamera (+${formatMoney(getLeagueScaledVal(tier, 4000, clubCountry))}, -10 Moral, -1 GES)` }
+      },
+      opt2: {
+        title: { en: 'Protect the inner sanctum', de: 'Kabine schützen' },
+        goodPct: 100,
+        goodTxt: { en: 'Players appreciate the privacy (+6 Morale, +1 Rep)', de: 'Spieler schätzen den Schutz (+6 Moral, +1 Rep)' }
+      },
+      extraData: {
+        opt1Good: { budget: getLeagueScaledVal(tier, 7500, clubCountry), fans: getLeagueScaledFans(tier, 500, clubCountry, tier), rep: 2 },
+        opt1Bad: { budget: getLeagueScaledVal(tier, 4000, clubCountry), morale: -10, ovr: -1 },
+        opt2Good: { morale: 6, rep: 1 }
+      }
+    },
+    {
+      type: 'club_bus_traffic_escort',
+      title: { en: 'DERBY TRAFFIC JAM', de: 'DERBY-STAU' },
+      desc: { en: "A highway closure trapped the team bus 1.5 km from the stadium 50 minutes before kickoff.", de: "Eine Sperrung stoppte den Mannschaftsbus 1,5 km vor dem Stadion 50 Minuten vor Anpfiff." },
+      opt1: {
+        title: { en: 'Jog the final mile in tracksuits', de: 'Letzte Meile im Trainingsanzug joggen' },
+        goodPct: 75,
+        goodTxt: { en: `Iconic derby walk-in! (+${getLeagueScaledFans(tier, 280, clubCountry, tier).toLocaleString('en-US')} Fans, +10 Morale)`, de: `Legendärer Einlauf! (+${getLeagueScaledFans(tier, 280, clubCountry, tier).toLocaleString('de-DE')} Fans, +10 Moral)` },
+        badPct: 25,
+        badTxt: { en: 'Heavy legs in the opening 15 minutes (-1 OVR)', de: 'Schwere Beine in der Anfangsphase (-1 GES)' }
+      },
+      opt2: {
+        title: { en: 'Request a 15-minute kickoff delay', de: '15 Minuten später anpfeifen' },
+        goodPct: 100,
+        goodTxt: { en: 'Safe arrival, mild jeers (-3 Morale)', de: 'Sichere Ankunft, leichte Pfiffe (-3 Moral)' }
+      },
+      extraData: {
+        opt1Good: { fans: getLeagueScaledFans(tier, 280, clubCountry, tier), morale: 10 },
+        opt1Bad: { ovr: -1 },
+        opt2Good: { morale: -3 }
+      }
+    },
+    {
+      type: 'club_captain_wedding_clash',
+      title: { en: 'FAMILY WEDDING CLASH', de: 'FAMILIENHOCHZEIT AM SPIELTAG' },
+      desc: { en: "Your vice-captain's sister accidentally booked her wedding on the same evening as a midweek cup tie.", de: "Die Schwester deines Vizekapitäns hat ihre Hochzeit auf denselben Abend wie das Pokalspiel gelegt." },
+      opt1: {
+        title: { en: 'Grant compassionate leave', de: 'Für die Familie freistellen' },
+        goodPct: 100,
+        goodTxt: { en: 'Huge dressing-room respect (+12 Morale, -1 OVR)', de: 'Riesiger Respekt in der Kabine (+12 Moral, -1 GES)' }
+      },
+      opt2: {
+        title: { en: 'Arrange a late charter flight', de: 'Späten Charterflug organisieren' },
+        goodPct: 100,
+        goodTxt: { en: `He makes both events! (-${formatMoney(getLeagueScaledVal(tier, 1500, clubCountry))}, +6 Morale, +${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('en-US')} Fans)`, de: `Er schafft beide Termine! (-${formatMoney(getLeagueScaledVal(tier, 1500, clubCountry))}, +6 Moral, +${getLeagueScaledFans(tier, 150, clubCountry, tier).toLocaleString('de-DE')} Fans)` }
+      },
+      extraData: {
+        opt1Good: { morale: 12, ovr: -1 },
+        opt2Cost: getLeagueScaledVal(tier, 1500, clubCountry),
+        opt2Good: { morale: 6, fans: getLeagueScaledFans(tier, 150, clubCountry, tier) }
       }
     },
     {
@@ -4566,7 +4962,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         opt2: {
           title: { en: 'Leave Fans to Travel Independently', de: 'Fans individuell anreisen lassen' },
           goodPct: 100,
-          goodTxt: { en: 'Subdued Away End (-500 Fans)', de: 'Geschwchter Auswrtsblock (-500 Fans)' },
+          goodTxt: { en: `Subdued Away End (-${getLeagueScaledFans(tier, 500, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Geschwächter Auswärtsblock (-${getLeagueScaledFans(tier, 500, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         cost: getLeagueScaledVal(tier, 25, clubCountry),
       },
@@ -5387,7 +5783,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
     const isBVB = !isReserve && isGermany && (cName.includes('borussia west') || cName.includes('westphalia yellow') || cName.includes('prussia dortmund') || cName.includes('borussia dortmund') || cName === 'dortmund');
     const isLeverkusen = !isReserve && isGermany && (cName.includes('bayer leverkusen') || cName.includes('bayer 04 leverkusen') || cName.includes('rhine red-black') || cName.includes('leverkusen'));
     const isArsenal = !isReserve && isEngland && (cName.includes('north london red') || cName === 'arsenal' || cName === 'arsenal fc');
-    const isChelsea = !isReserve && isEngland && (cName.includes('london blue') || cName.includes('west london') || cName === 'chelsea' || cName === 'chelsea fc');
+    const isChelsea = !isReserve && isEngland && (cName.includes('london blue') || cName.includes('west london blue') || cName === 'chelsea' || cName === 'chelsea fc');
     const isSpurs = !isReserve && isEngland && (cName.includes('north east london') || cName.includes('north london white') || cName.includes('tottenham'));
     const isManCity = !isReserve && isEngland && (cName.includes('manchester blue') || cName.includes('manchester city') || cName === 'man city');
     const isLiverpool = !isReserve && isEngland && (cName.includes('merseyside red') || cName === 'liverpool red' || cName === 'liverpool' || cName === 'liverpool fc');
@@ -5494,7 +5890,11 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       if (ev.type.startsWith('arg_river_') && !isRiver) return false;
 
       // Saudi takeover is handled manually with a 0.01% chance
-      if (ev.type === 'generic_saudi_takeover') return false; 
+      if (ev.type === 'generic_saudi_takeover') return false;
+
+      // Enforce club governance: 50+1 and Socio member-owned clubs block external ownership buyouts
+      const govModel = getClubGovernanceModel(currentState.club);
+      if (govModel.blocksHostileTakeover && ev.type === 'dyn_takeover') return false;
 
 
       return true;
@@ -5503,8 +5903,9 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
     
     let chosen: GameEvent | null = null;
     
-    // 1% chance for Saudi Takeover (Only for League 1 or 2 clubs)
-    if (Math.random() < 0.01 && currentState.club.tier <= 2) {
+    // 1% chance for Sovereign Wealth Takeover (Only Tier 1-2 clubs NOT protected by 50+1 or Socio governance)
+    const canAcceptExternalTakeover = !getClubGovernanceModel(currentState.club).blocksHostileTakeover;
+    if (canAcceptExternalTakeover && Math.random() < 0.01 && currentState.club.tier <= 2) {
       const saudiEvent = events.find(e => e.type === 'generic_saudi_takeover');
       if (saudiEvent) {
         return saudiEvent;
@@ -5568,43 +5969,47 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       );
     };
 
-    // Stadium Policy Event Balancing:
-    // 1. Executive Hospitality ('commercial'): alienates active terraces -> 72% weight towards ultras protests,
-    //    with strong priority (60% of those) on direct supporter boycotts.
-    // 2. Fortress Curva ('ultras'): lacks corporate hospitality cash, so it deals with much more money issue events (60% weight towards financial shortfalls/fines).
-    // 3. Balanced Tradition & Grassroots/Family: normal event distribution, same as family (unweighted standard pool).
-    if (isCommercialPolicy && Math.random() < 0.72) {
+    const pickWithoutRecentRepeat = (pool: GameEvent[]): GameEvent => {
+      const candidates = pool.length > 1
+        ? pool.filter((e) => !RECENT_RANDOM_EVENT_TYPES.includes(e.type))
+        : pool;
+      const source = candidates.length > 0 ? candidates : pool;
+      const picked = source[Math.floor(Math.random() * source.length)] || events[0];
+      if (picked?.type) {
+        RECENT_RANDOM_EVENT_TYPES.push(picked.type);
+        if (RECENT_RANDOM_EVENT_TYPES.length > 25) RECENT_RANDOM_EVENT_TYPES.shift();
+      }
+      return picked;
+    };
+
+    // Stadium Policy Event Balancing (moderated so the full event variety still shines):
+    // 1. Executive Hospitality ('commercial'): meaningfully drives ultras protests (65%) and boycotts while keeping variety.
+    // 2. Fortress Curva ('ultras'): leans towards financial shortfalls/fines (40%).
+    // 3. Balanced Tradition & Grassroots/Family: full unweighted pool.
+    if (isCommercialPolicy && Math.random() < 0.65) {
       const boycottPool = filteredEvents.filter(isBoycottEvent);
-      if (boycottPool.length > 0 && Math.random() < 0.60) {
-        return boycottPool[Math.floor(Math.random() * boycottPool.length)];
+      if (boycottPool.length > 0 && Math.random() < 0.48) {
+        return pickWithoutRecentRepeat(boycottPool);
       }
       const ultrasPool = filteredEvents.filter(isUltrasEvent);
       if (ultrasPool.length > 0) {
-        return ultrasPool[Math.floor(Math.random() * ultrasPool.length)];
+        return pickWithoutRecentRepeat(ultrasPool);
       }
-    } else if (isUltrasPolicy && Math.random() < 0.60) {
+    } else if (isUltrasPolicy && Math.random() < 0.40) {
       const moneyPool = filteredEvents.filter(isMoneyIssueEvent);
       if (moneyPool.length > 0) {
-        return moneyPool[Math.floor(Math.random() * moneyPool.length)];
+        return pickWithoutRecentRepeat(moneyPool);
       }
     }
 
     if (isRichmond && Math.random() < 0.55) {
       const richmondEvents = filteredEvents.filter((e) => e.type.startsWith('afc_richmond_'));
-      if (richmondEvents.length > 0) {
-        chosen = richmondEvents[Math.floor(Math.random() * richmondEvents.length)];
-      } else {
-        chosen = filteredEvents[Math.floor(Math.random() * filteredEvents.length)] || events[0];
-      }
+      chosen = pickWithoutRecentRepeat(richmondEvents.length > 0 ? richmondEvents : filteredEvents);
     } else if (isTopClub && Math.random() < 0.15) {
       const topClubEvents = filteredEvents.filter((e) => e.type.startsWith('top_club_'));
-      if (topClubEvents.length > 0) {
-        chosen = topClubEvents[Math.floor(Math.random() * topClubEvents.length)];
-      } else {
-        chosen = filteredEvents[Math.floor(Math.random() * filteredEvents.length)] || events[0];
-      }
+      chosen = pickWithoutRecentRepeat(topClubEvents.length > 0 ? topClubEvents : filteredEvents);
     } else {
-      chosen = filteredEvents[Math.floor(Math.random() * filteredEvents.length)] || events[0];
+      chosen = pickWithoutRecentRepeat(filteredEvents);
     }
 
     return chosen;

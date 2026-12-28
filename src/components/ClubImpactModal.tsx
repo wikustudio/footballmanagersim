@@ -521,12 +521,8 @@ export const ClubImpactModal: React.FC<ClubImpactModalProps> = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                      <span className={`px-3 py-1 rounded-xl text-xs font-semibold border tabular-nums ${
-                        state.currentCoach.ovrBoost >= 0
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-rose-50 text-rose-700 border-rose-200'
-                      }`}>
-                        {state.currentCoach.ovrBoost >= 0 ? `+${state.currentCoach.ovrBoost}` : state.currentCoach.ovrBoost} OVR Tactical Boost
+                      <span className="px-3 py-1 rounded-xl text-xs font-semibold border tabular-nums bg-[#FAF9F6] text-[#18191F] border-[#E6E3DC]">
+                        {state.currentCoach.winRate !== undefined ? `${state.currentCoach.winRate}% Win Rate` : state.currentCoach.style}
                       </span>
                     </div>
                   </div>

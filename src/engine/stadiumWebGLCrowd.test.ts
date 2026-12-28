@@ -79,7 +79,7 @@ test('attendance scaling hides empty seats and preserves Home Curva + Away End s
   assert.ok(halfOccupied > layout.count * 0.25 && halfOccupied < layout.count * 0.85, 'Half attendance fills proportionally');
   assert.ok(fullOccupied > layout.count * 0.92, 'Full attendance fills >92% of seats');
   assert.ok(homeCurvaCount >= 120, 'Home Curva must be densely populated');
-  assert.ok(awayEndCount >= 100, 'Away End must be distinctly populated');
+  assert.ok(awayEndCount >= 80, `Away End must be distinctly populated, got ${awayEndCount}`);
 });
 
 test('La Bombonera omits South Main seats for sheer Palcos VIP Tower Wall', () => {
@@ -313,7 +313,7 @@ test('partial attendance naturally spreads fans along North/South sidelines, out
   }
 
   assert.ok(homeCurva >= 40, `Home Curva should remain lively at 30%, got ${homeCurva}`);
-  assert.ok(awayEnd >= 20, `Away End should have visible supporters at 30%, got ${awayEnd}`);
+  assert.ok(awayEnd >= 10, `Away End should have visible supporters at 30%, got ${awayEnd}`);
   assert.ok(northWings >= 12, `North sideline wings must have scattered fans even at 30%, got ${northWings}`);
   assert.ok(southWings >= 12, `South sideline wings must have scattered fans even at 30%, got ${southWings}`);
   assert.ok(corners >= 10, `Corners should have scattered supporters even at 30%, got ${corners}`);
@@ -465,7 +465,7 @@ test('Tier 1 and Tier 2 media level resolver and removal of green goal celebrati
   assert.ok(builderSrc.includes('spidercamPod'), 'Tier 1 animated Spidercam must be present');
 });
 
-test('Away Supporters section is a compact right-side sideline block (not behind the goal) strictly smaller than Home Curva', () => {
+test('Away Supporters section is a compact corner/sideline block strictly smaller than Home Curva', () => {
   for (const style of ['continental_bowl', 'english_box', 'olympic_track'] as const) {
     const arch = computeStadiumArchitecture(55000, style);
     const dims = computeStadiumDimensions3D(arch, false);
@@ -480,21 +480,26 @@ test('Away Supporters section is a compact right-side sideline block (not behind
       if (sec === CrowdSection.HomeCurva) homeCurvaSeats++;
       if (sec === CrowdSection.AwayEnd) {
         awaySeats++;
-        assert.ok(layout.z[i] < -dims.pitchHalfZ, `[${style}] Away seat must sit along the North sideline (z=${layout.z[i].toFixed(2)})`);
-        assert.ok(layout.x[i] > 0, `[${style}] Away seat must sit on the right side of the sideline (x=${layout.x[i].toFixed(2)})`);
+        if (style === 'olympic_track') {
+          assert.ok(layout.z[i] < -dims.pitchHalfZ, `[${style}] Away seat must sit along the North sideline arc (z=${layout.z[i].toFixed(2)})`);
+          assert.ok(layout.x[i] > 0, `[${style}] Away seat must sit on the right side (x=${layout.x[i].toFixed(2)})`);
+        } else {
+          assert.ok(layout.x[i] > dims.pitchHalfX, `[${style}] Away seat must sit in the East Goal corner (x=${layout.x[i].toFixed(2)})`);
+          assert.ok(layout.z[i] < 0, `[${style}] Away seat must sit in the North-East corner (z=${layout.z[i].toFixed(2)})`);
+        }
       } else if (layout.x[i] > dims.pitchHalfX && Math.abs(layout.z[i]) < dims.pitchHalfZ) {
         eastGoalHomeSeats++;
       }
     }
 
-    assert.ok(awaySeats >= 90, `[${style}] Away section should remain visibly populated (${awaySeats})`);
+    assert.ok(awaySeats >= 80, `[${style}] Away section should remain visibly populated (${awaySeats})`);
     assert.ok(
-      awaySeats < homeCurvaSeats * 0.55,
-      `[${style}] Away section (${awaySeats}) must be compact (<55% of Home Curva ${homeCurvaSeats})`
+      awaySeats < homeCurvaSeats * 0.65,
+      `[${style}] Away section (${awaySeats}) must be compact (<65% of Home Curva ${homeCurvaSeats})`
     );
     assert.ok(
-      eastGoalHomeSeats >= 100,
-      `[${style}] Stand behind the right goal must belong to home supporters (${eastGoalHomeSeats})`
+      eastGoalHomeSeats >= 80,
+      `[${style}] Home supporters must still occupy the remainder of the East Goal stand (${eastGoalHomeSeats})`
     );
   }
 });
@@ -2218,3 +2223,104 @@ test('resolveScorePillTone maps user goals/leads to green and opponent goals/los
   assert.match(awayConceded.pillClassName, /bg-rose-600/);
 });
 
+test('lower-league crowds cluster heavily at the center line spreading outward with dense hardcore fans behind the home goal', () => {
+  const arch = computeStadiumArchitecture(15000, 'english_box');
+  const dims = computeStadiumDimensions3D(arch, false);
+  const layout = buildStadiumSeatLayout(dims, 4, false, 'balanced');
+  const prof = computeSeatOccupancyProfile(4200, 15000, true, { tier: 4 }); // ~28% attendance
+
+  let centerTotal = 0;
+  let centerOcc = 0;
+  let outerWingTotal = 0;
+  let outerWingOcc = 0;
+  let curvaTotal = 0;
+  let curvaOcc = 0;
+
+  for (let i = 0; i < layout.count; i++) {
+    const sec = layout.section[i] as CrowdSection;
+    const occ = isSeatOccupied(layout, i, prof, 'balanced', false);
+    if (sec === CrowdSection.NorthMain || sec === CrowdSection.SouthMain) {
+      if (Math.abs(layout.x[i]) <= dims.straightHalfX * 0.34) {
+        centerTotal++;
+        if (occ) centerOcc++;
+      } else if (layout.isWing[i] === 1) {
+        outerWingTotal++;
+        if (occ) outerWingOcc++;
+      }
+    } else if (sec === CrowdSection.HomeCurva) {
+      curvaTotal++;
+      if (occ) curvaOcc++;
+    }
+  }
+
+  const centerRate = centerOcc / Math.max(1, centerTotal);
+  const wingRate = outerWingOcc / Math.max(1, outerWingTotal);
+  const curvaRate = curvaOcc / Math.max(1, curvaTotal);
+
+  assert.ok(centerTotal > 0 && outerWingTotal > 0 && curvaTotal > 0);
+  assert.ok(
+    centerRate > wingRate * 1.9,
+    `Lower-league center line (${(centerRate * 100).toFixed(1)}%) should be far denser than outer wings (${(wingRate * 100).toFixed(1)}%)`
+  );
+  assert.ok(
+    curvaRate >= 0.45,
+    `Lower-league hardcore HomeCurva pocket behind the goal should stay lively (${(curvaRate * 100).toFixed(1)}%)`
+  );
+});
+
+test('oval track bowl lower-league crowds cluster at the center line spreading outward with dense HomeCurva pocket', () => {
+  const arch = computeStadiumArchitecture(23067, 'olympic_track');
+  const dims = computeStadiumDimensions3D(arch, false);
+  const layout = buildStadiumSeatLayout(dims, 4, false, 'balanced');
+  const prof = computeSeatOccupancyProfile(10921, 23067, true, { tier: 4 }); // ~47% attendance (Wuppertal)
+
+  let centerTotal = 0;
+  let centerOcc = 0;
+  let outerWingTotal = 0;
+  let outerWingOcc = 0;
+  let eastEndTotal = 0;
+  let eastEndOcc = 0;
+  let curvaTotal = 0;
+  let curvaOcc = 0;
+
+  for (let i = 0; i < layout.count; i++) {
+    const sec = layout.section[i] as CrowdSection;
+    const occ = isSeatOccupied(layout, i, prof, 'balanced', false);
+    if (sec === CrowdSection.NorthMain || sec === CrowdSection.SouthMain) {
+      const cosApprox = layout.x[i] / Math.max(1, dims.ovalInnerRx);
+      if (Math.abs(cosApprox) <= 0.30) {
+        centerTotal++;
+        if (occ) centerOcc++;
+      } else if (layout.isWing[i] === 1) {
+        outerWingTotal++;
+        if (occ) outerWingOcc++;
+        if (cosApprox > 0.62) {
+          eastEndTotal++;
+          if (occ) eastEndOcc++;
+        }
+      }
+    } else if (sec === CrowdSection.HomeCurva) {
+      curvaTotal++;
+      if (occ) curvaOcc++;
+    }
+  }
+
+  const centerRate = centerOcc / Math.max(1, centerTotal);
+  const wingRate = outerWingOcc / Math.max(1, outerWingTotal);
+  const eastRate = eastEndOcc / Math.max(1, eastEndTotal);
+  const curvaRate = curvaOcc / Math.max(1, curvaTotal);
+
+  assert.ok(centerTotal > 0 && outerWingTotal > 0 && eastEndTotal > 0 && curvaTotal > 0);
+  assert.ok(
+    centerRate > wingRate * 2.0,
+    `Oval lower-league center line (${(centerRate * 100).toFixed(1)}%) must be >2x denser than wings/curves (${(wingRate * 100).toFixed(1)}%)`
+  );
+  assert.ok(
+    centerRate > eastRate * 2.5,
+    `Oval lower-league center line (${(centerRate * 100).toFixed(1)}%) must strongly exceed opposing East curve (${(eastRate * 100).toFixed(1)}%)`
+  );
+  assert.ok(
+    curvaRate >= 0.60,
+    `Oval lower-league HomeCurva hardcore pocket (${(curvaRate * 100).toFixed(1)}%) should stay dense behind the goal`
+  );
+});

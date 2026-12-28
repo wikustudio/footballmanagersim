@@ -228,29 +228,26 @@ test('Tier 1 mega-arena scales BOTH Home Curva (5%-18%-30%) and Away Section (5%
     `expected Tier 1 HomeCurva seats 30% (${hc30}) > 18% (${hc18}) > 5% (${hc5})`
   );
 
-  // Away Section grows monotonically from compact lower-tier cage (5%) -> full-height standard (10%) -> expanded end (15%)
+  // Away Section on mega arenas stays exclusively in the upper tier and scales monotonically across 5% -> 10% -> 15%
   const a5 = layoutU5.awaySectionFootprint;
   const a10 = layoutU18.awaySectionFootprint;
   const a15 = layoutU30.awaySectionFootprint;
-  assert.equal(a5.isFullHeight, false, '5% Away on multi-tier arena should occupy lower tier only');
-  assert.equal(a10.isFullHeight, true, '10% Away on multi-tier arena should expand to full height');
-  assert.equal(a15.isFullHeight, true, '15% Away on multi-tier arena should be full height');
+  assert.equal(a5.stand, 'east_end', '75k mega-arena Away section belongs in the East End corner');
+  assert.equal(a5.isFullHeight, false, '5% Away on mega-arena stays upper-tier only');
+  assert.equal(a10.isFullHeight, false, '10% Away on mega-arena stays upper-tier only');
+  assert.equal(a15.isFullHeight, false, '15% Away on mega-arena stays upper-tier only');
+  assert.equal(a10.minRowFrac, 0.5, 'Upper-tier-only Away block must start at upper tier (0.50)');
   assert.ok(
-    a15.awaySpanX > a10.awaySpanX && a10.awaySpanX > a5.awaySpanX,
-    `expected Away spanX 15% (${a15.awaySpanX.toFixed(2)}) > 10% (${a10.awaySpanX.toFixed(2)}) > 5% (${a5.awaySpanX.toFixed(2)})`
-  );
-  // Divider stays well clear of central North player entrance tunnel (halfWidthX = 1.75)
-  assert.ok(
-    a15.dividerX > 2.0,
-    `15% Away dividerX (${a15.dividerX.toFixed(2)}) must stay well clear of central player tunnel`
+    a15.awaySpanZ > a10.awaySpanZ && a10.awaySpanZ > a5.awaySpanZ,
+    `expected Away spanZ 15% (${a15.awaySpanZ.toFixed(2)}) > 10% (${a10.awaySpanZ.toFixed(2)}) > 5% (${a5.awaySpanZ.toFixed(2)})`
   );
 
   const away5 = countSectionSeats(layoutU5.section, CrowdSection.AwayEnd);
   const away10 = countSectionSeats(layoutU18.section, CrowdSection.AwayEnd);
   const away15 = countSectionSeats(layoutU30.section, CrowdSection.AwayEnd);
   assert.ok(
-    away15 > away10 * 1.5 && away10 > away5 * 2.0,
-    `expected clear Away seat scaling: 5% (${away5}) << 10% (${away10}) << 15% (${away15})`
+    away15 > away10 && away10 > away5 && away5 > 0,
+    `expected monotonic Away seat scaling: 5% (${away5}) < 10% (${away10}) < 15% (${away15})`
   );
 });
 

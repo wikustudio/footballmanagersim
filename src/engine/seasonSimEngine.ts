@@ -88,11 +88,89 @@ export const VETERAN_RINGER_POOL: Record<string, VeteranRingerProfile[]> = {
   ],
 };
 
-export function pickVeteranRinger(country: string = 'GER', seedYear: number = 2026, clubId: number = 0): VeteranRingerProfile {
-  const countryPool = VETERAN_RINGER_POOL[country] || [];
-  const pool = countryPool.length > 0 ? [...countryPool, ...VETERAN_RINGER_POOL.INTL] : [...VETERAN_RINGER_POOL.INTL];
+export const FICTIONAL_VETERAN_RINGER_POOL: Record<string, VeteranRingerProfile[]> = {
+  GER: [
+    { name: 'Hendrik Baumann (38)', age: 38, position: 'ST', nationality: 'GER', accoladeEn: 'Seasoned Top-Flight Striker · Promotion Specialist', accoladeDe: 'Erfahrener Torjäger · Aufstiegsspezialist' },
+    { name: 'Lukas Brenner (39)', age: 39, position: 'CM', nationality: 'GER', accoladeEn: 'Veteran Playmaker · 400+ League Appearances', accoladeDe: 'Erfahrener Spielmacher · 400+ Ligaspiele' },
+    { name: 'Tobias Kästner (37)', age: 37, position: 'CB', nationality: 'GER', accoladeEn: 'Aerial Commander · Dressing Room Leader', accoladeDe: 'Abwehrchef · Führungsspieler' },
+  ],
+  ENG: [
+    { name: 'Callum Whitaker (38)', age: 38, position: 'ST', nationality: 'ENG', accoladeEn: 'Veteran Finisher · Multiple Promotion Campaigns', accoladeDe: 'Erfahrener Knipser · Mehrere Aufstiege' },
+    { name: 'Gareth Halstead (37)', age: 37, position: 'CM', nationality: 'ENG', accoladeEn: 'Tireless Box-to-Box Captain · Set-Piece Specialist', accoladeDe: 'Unermüdlicher Kapitän · Standardspezialist' },
+    { name: 'Darren Aldridge (39)', age: 39, position: 'CB', nationality: 'ENG', accoladeEn: '450+ EFL Appearances · Cult Terrace Favorite', accoladeDe: '450+ EFL-Spiele · Publikumsliebling' },
+  ],
+  ESP: [
+    { name: 'Álvaro Salgado (38)', age: 38, position: 'CAM', nationality: 'ESP', accoladeEn: 'Crafty Veteran Playmaker · Dead-Ball Specialist', accoladeDe: 'Erfahrener Spielmacher · Freistoßspezialist' },
+    { name: 'Iñaki Mendizábal (39)', age: 39, position: 'ST', nationality: 'ESP', accoladeEn: 'Clinical Target Man · 180+ Career Goals', accoladeDe: 'Treffsicherer Zielspieler · 180+ Tore' },
+    { name: 'Sergio Valdivia (37)', age: 37, position: 'RW', nationality: 'ESP', accoladeEn: 'Experienced Winger · Big-Game Composure', accoladeDe: 'Erfahrener Flügelspieler · Nervenstark' },
+  ],
+  ITA: [
+    { name: 'Matteo Ferretti (39)', age: 39, position: 'ST', nationality: 'ITA', accoladeEn: 'Veteran Fox-in-the-Box · Serie B Golden Boot', accoladeDe: 'Erfahrener Strafraumstürmer · Torschützenkönig' },
+    { name: 'Davide Santoro (38)', age: 38, position: 'CM', nationality: 'ITA', accoladeEn: 'Tactical Regista · 380+ Domestic Caps', accoladeDe: 'Taktischer Regista · 380+ Ligaspiele' },
+    { name: 'Fabio Conti (39)', age: 39, position: 'GK', nationality: 'ITA', accoladeEn: 'Veteran Shot-Stopper · Penalty Specialist', accoladeDe: 'Routinierter Torwart · Elfmeterkiller' },
+  ],
+  FRA: [
+    { name: 'Romain Delacroix (38)', age: 38, position: 'ST', nationality: 'FRA', accoladeEn: 'Veteran Striker · 150+ League Goals', accoladeDe: 'Erfahrener Stürmer · 150+ Ligatore' },
+    { name: 'Benoît Marchand (39)', age: 39, position: 'CB', nationality: 'FRA', accoladeEn: 'Composed Sweeper · 400+ Senior Matches', accoladeDe: 'Ruhiger Abwehrchef · 400+ Pflichtspiele' },
+    { name: 'Cédric Laurent (37)', age: 37, position: 'CM', nationality: 'FRA', accoladeEn: 'Midfield Anchor · Promotion Veteran', accoladeDe: 'Mittelfeld-Anker · Aufstiegsroutinier' },
+  ],
+  POR: [
+    { name: 'Diogo Tavares (38)', age: 38, position: 'CB', nationality: 'POR', accoladeEn: 'Veteran Captain · 350+ Top-Flight Games', accoladeDe: 'Routinierter Kapitän · 350+ Erstligaspiele' },
+    { name: 'Tiago Nogueira (37)', age: 37, position: 'RW', nationality: 'POR', accoladeEn: 'Silky Veteran Winger · Cup Final Experience', accoladeDe: 'Erfahrener Flügelspieler · Pokalfinal-Erfahrung' },
+  ],
+  INTL: [
+    { name: 'Nikola Kovačić (38)', age: 38, position: 'CM', nationality: 'CRO', accoladeEn: 'Veteran Midfield General · 90+ Caps', accoladeDe: 'Mittelfeld-Stratege · 90+ Länderspiele' },
+    { name: 'Henrik Solberg (39)', age: 39, position: 'ST', nationality: 'NOR', accoladeEn: 'Seasoned Striker · Two-Time League Top Scorer', accoladeDe: 'Erfahrener Torjäger · Zweimaliger Torschützenkönig' },
+    { name: 'Tomás Echeverría (38)', age: 38, position: 'CAM', nationality: 'ARG', accoladeEn: 'Cult Veteran Playmaker · Free-Kick Specialist', accoladeDe: 'Spielmacher · Freistoßspezialist' },
+    { name: 'Mikkel Dalgaard (37)', age: 37, position: 'CB', nationality: 'DEN', accoladeEn: 'Iron Defender · Club Captain Pedigree', accoladeDe: 'Eisenharter Verteidiger · Führungsspieler' },
+  ],
+};
+
+export const LOWER_TIER_VETERAN_POOL: Record<string, VeteranRingerProfile[]> = {
+  GER: [
+    { name: 'Stefan Holzer (37)', age: 37, position: 'ST', nationality: 'GER', accoladeEn: '2. Bundesliga Journeyman · 110+ Career Goals', accoladeDe: 'Zweitliga-Routinier · 110+ Karrieretore' },
+    { name: 'Martin Schröder (36)', age: 36, position: 'CM', nationality: 'GER', accoladeEn: '3. Liga Captain · Set-Piece Specialist', accoladeDe: 'Drittliga-Kapitän · Standardspezialist' },
+    { name: 'Jonas Bergmann (38)', age: 38, position: 'CB', nationality: 'GER', accoladeEn: 'Lower-League Promotion Veteran · 320+ Caps', accoladeDe: 'Aufstiegsroutinier · 320+ Pflichtspiele' },
+  ],
+  ENG: [
+    { name: 'Dean Hargreaves (37)', age: 37, position: 'ST', nationality: 'ENG', accoladeEn: 'EFL Target Man · 130+ League One & Two Goals', accoladeDe: 'EFL-Zielspieler · 130+ Tore' },
+    { name: 'Craig Pemberton (36)', age: 36, position: 'CM', nationality: 'ENG', accoladeEn: 'Two-Time EFL Promotion Skipper', accoladeDe: 'Zweimaliger EFL-Aufstiegskapitän' },
+    { name: 'Liam Sutcliffe (38)', age: 38, position: 'CB', nationality: 'ENG', accoladeEn: 'Battle-Hardened EFL Centre-Back · 400+ Games', accoladeDe: 'Erfahrener EFL-Verteidiger · 400+ Spiele' },
+  ],
+  INTL: [
+    { name: 'Patrik Lindholm (37)', age: 37, position: 'ST', nationality: 'SWE', accoladeEn: 'Seasoned Second-Tier Finisher · Promotion Expert', accoladeDe: 'Erfahrener Zweitliga-Knipser' },
+    { name: 'Rafael Mendes (36)', age: 36, position: 'CM', nationality: 'POR', accoladeEn: 'Experienced Playmaker · Free-Agent Veteran', accoladeDe: 'Erfahrener Spielmacher · Ablösefrei' },
+    { name: 'Kevin O’Brien (38)', age: 38, position: 'CB', nationality: 'IRL', accoladeEn: 'Lower-League Veteran · Dressing Room Leader', accoladeDe: 'Erfahrener Abwehrspieler · Kabinen-Anführer' },
+  ],
+};
+
+export interface PickVeteranRingerOptions {
+  isModActive?: boolean;
+  tier?: number;
+  rep?: number;
+}
+
+export function pickVeteranRinger(
+  country: string = 'GER',
+  seedYear: number = 2026,
+  clubId: number = 0,
+  options?: PickVeteranRingerOptions
+): VeteranRingerProfile {
+  const isModActive = Boolean(options?.isModActive);
+  const tier = typeof options?.tier === 'number' ? options.tier : 3;
+  const rep = typeof options?.rep === 'number' ? options.rep : 65;
+  const canSignGlobalLegend = isModActive && tier <= 2 && rep >= 75;
+
+  const sourcePool = canSignGlobalLegend
+    ? VETERAN_RINGER_POOL
+    : (tier >= 3 || rep < 70)
+      ? LOWER_TIER_VETERAN_POOL
+      : FICTIONAL_VETERAN_RINGER_POOL;
+
+  const countryPool = sourcePool[country] || [];
+  const pool = countryPool.length > 0 ? [...countryPool, ...sourcePool.INTL] : [...sourcePool.INTL];
   if (pool.length === 0) {
-    return VETERAN_RINGER_POOL.INTL[0];
+    return LOWER_TIER_VETERAN_POOL.INTL[0];
   }
   const countryHash = (country || 'GER').split('').reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
   const seed = Math.abs((seedYear * 31) + (clubId * 17) + countryHash);
@@ -372,11 +450,11 @@ export interface FacilityMilestoneInfo {
 export const ACADEMY_MILESTONES: FacilityMilestoneInfo[] = [
   {
     level: 1,
-    titleEn: 'Local Grassroots',
+    titleEn: 'Basic Pitches',
     titleDe: 'Lokale Basis',
     badgeEn: '1 Scout & 1 Call-Up / yr',
     badgeDe: '1 Scout & 1 Berufung / Jahr',
-    perkEn: '1 Scout & 1 Call-Up / Season (6 incubator slots)',
+    perkEn: 'Local trials, 1 scout mission & 1 senior call-up per season (6 incubator slots)',
     perkDe: '1 Scout & 1 Berufung / Saison (6 Internatsplätze)',
     descEn: '1 youth scout mission & 1 senior graduation call-up per season (6 incubator slots).',
     descDe: '1 Jugend-Scouting & 1 Kader-Beförderung pro Saison (6 Internatsplätze).',
@@ -384,8 +462,8 @@ export const ACADEMY_MILESTONES: FacilityMilestoneInfo[] = [
   },
   {
     level: 2,
-    titleEn: 'Regional Hub',
-    titleDe: 'Regionales Zentrum',
+    titleEn: 'Youth Wing',
+    titleDe: 'Jugendtrakt',
     badgeEn: '2 Scouts & Poach Shield 🛡️',
     badgeDe: '2 Scouts & Abwerbe-Schutz 🛡️',
     perkEn: '2 Scouts / Season (8 incubator slots) + Poach Shield (50% fewer poaches)',
@@ -396,8 +474,8 @@ export const ACADEMY_MILESTONES: FacilityMilestoneInfo[] = [
   },
   {
     level: 3,
-    titleEn: 'National Academy (NLZ)',
-    titleDe: 'Leistungszentrum (NLZ)',
+    titleEn: 'Regional Hub',
+    titleDe: 'Regionales Zentrum',
     badgeEn: '4 Scouts & +1 OVR Incubation 🌱',
     badgeDe: '4 Scouts & +1 GES Reifung 🌱',
     perkEn: '4 Scouts & 2 Call-Ups / Season (10 slots) + +1 OVR Incubation Bonus on call-up',
@@ -408,20 +486,20 @@ export const ACADEMY_MILESTONES: FacilityMilestoneInfo[] = [
   },
   {
     level: 4,
-    titleEn: 'Elite Continental Hub',
-    titleDe: 'Kontinentales Elite-Zentrum',
-    badgeEn: '6 Scouts & 15% Golden Boy 🌟',
-    badgeDe: '6 Scouts & 15% Golden Boy 🌟',
-    perkEn: '6 Scouts & 2 Call-Ups / Season (11 slots) + 15% Golden Boy Wonderkid Roll (+3 OVR)',
-    perkDe: '6 Scouts & 2 Berufungen / Saison (11 Plätze) + 15% Golden-Boy-Chance (+3 GES)',
-    descEn: 'Unlocks 6 youth scouts/yr (11 incubator slots) + 15% Golden Boy Wonderkid Roll (+3 OVR).',
+    titleEn: 'National Centre',
+    titleDe: 'Nationales Zentrum',
+    badgeEn: '6 Scouts & Cycle Bonus',
+    badgeDe: '6 Scouts & Jahrgangs-Bonus',
+    perkEn: 'Residential campus, 6 scouts & 2 call-ups/yr (11 slots) + stronger annual intake cycles',
+    perkDe: '6 Scouts & 2 Berufungen / Saison (11 Plätze) + stärkere Jahrgänge',
+    descEn: 'Unlocks 6 youth scouts/yr (11 incubator slots) and stronger annual intake odds.',
     descDe: 'Schaltet 6 Scouts/Jahr (11 Internatsplätze) + 15% Golden-Boy-Chance (+3 GES) frei.',
     icon: 'fa-earth-americas',
   },
   {
     level: 5,
-    titleEn: 'World-Class La Masia Complex',
-    titleDe: 'Weltklasse La-Masia-Komplex',
+    titleEn: 'Global Benchmark',
+    titleDe: 'Global Benchmark',
     badgeEn: '10 Scouts & Solidarity Dividend 👑',
     badgeDe: '10 Scouts & Solidaritätsdividende 👑',
     perkEn: '10 Scouts & 3 Call-Ups / Season (12 slots) + Annual Solidarity Dividend & Poach Immunity',
@@ -435,23 +513,23 @@ export const ACADEMY_MILESTONES: FacilityMilestoneInfo[] = [
 export const MEDICAL_MILESTONES: FacilityMilestoneInfo[] = [
   {
     level: 1,
-    titleEn: 'Basic Physio Room',
+    titleEn: 'Matchday Physio',
     titleDe: 'Basis-Physioraum',
     badgeEn: 'Baseline Care',
     badgeDe: 'Basis-Betreuung',
-    perkEn: 'Standard seasonal squad wear-and-tear and baseline injury exposure',
+    perkEn: 'Part-time treatment room handling routine knocks and standard match load',
     perkDe: 'Standardmäßiger saisonaler Verschleiß und normale Verletzungsanfälligkeit',
-    descEn: 'Standard seasonal squad wear-and-tear and baseline injury exposure.',
+    descEn: 'Part-time treatment room handling routine knocks and standard match load.',
     descDe: 'Standardmäßiger saisonaler Verschleiß und normale Verletzungsanfälligkeit.',
     icon: 'fa-briefcase-medical',
   },
   {
     level: 2,
-    titleEn: 'Sports Rehab Clinic',
-    titleDe: 'Sport-Rehaklinik',
+    titleEn: 'Club Clinic',
+    titleDe: 'Vereinsklinik',
     badgeEn: '-50% Rehab Costs ❄️',
     badgeDe: '-50% Reha-Kosten ❄️',
-    perkEn: 'Halves mid-season injury rehab costs (-50%) and reduces minor fatigue decay',
+    perkEn: 'Dedicated physio team halving emergency rehab costs and lowering minor fatigue',
     perkDe: 'Halbiert Reha-Kosten bei Saison-Dilemmas (-50%) und senkt Ermüdung',
     descEn: 'Reduces seasonal aging/fatigue OVR decay odds and halves mid-season injury rehab costs.',
     descDe: 'Senkt Altersverfall-Risiko und halbiert Reha-Kosten bei Saison-Dilemmas um 50%.',
@@ -459,11 +537,11 @@ export const MEDICAL_MILESTONES: FacilityMilestoneInfo[] = [
   },
   {
     level: 3,
-    titleEn: 'Cryo & Biomechanics Lab',
-    titleDe: 'Kryo- & Biomechanik-Labor',
-    badgeEn: 'Wear-and-Tear Shield 🧬',
-    badgeDe: 'Verschleiß-Schutzschild 🧬',
-    perkEn: 'Shields squad from severe unbonded wear-and-tear (dramaticDecay = 0)',
+    titleEn: 'Sports Science Lab',
+    titleDe: 'Sportwissenschafts-Labor',
+    badgeEn: 'Load Tracking 🧬',
+    badgeDe: 'Belastungssteuerung 🧬',
+    perkEn: 'GPS tracking and cryo recovery shielding against severe soft-tissue wear',
     perkDe: 'Schützt vor schwerem Kaderverfall (dramaticDecay = 0) & halbiert Altersabzug',
     descEn: 'Shields squad from severe unbonded decay (dramaticDecay = 0) and reduces aging/retirement OVR penalties by 50%.',
     descDe: 'Schützt vor schwerem Kaderverfall und reduziert Alters-/Karriereende-Abzüge um 50%.',
@@ -471,26 +549,26 @@ export const MEDICAL_MILESTONES: FacilityMilestoneInfo[] = [
   },
   {
     level: 4,
-    titleEn: 'High-Performance Performance Hub',
-    titleDe: 'Hochleistungs-Performance-Hub',
-    badgeEn: '80% Decay Negation ⚡',
-    badgeDe: '80% Verfalls-Schutz ⚡',
-    perkEn: '80% probability to negate natural OVR decay for veteran squads + +5 Morale/yr',
-    perkDe: '80% Chance, natürlichen Altersverfall komplett zu verhindern + +5 Moral/Jahr',
-    descEn: 'High probability (80%) to negate natural OVR decay for veteran squads (85+ OVR) and +5 baseline squad morale each season.',
-    descDe: '80% Chance, natürlichen Altersverfall bei Top-Kadern (85+ GES) komplett zu verhindern + 5 Basis-Moral pro Saison.',
+    titleEn: 'Performance Centre',
+    titleDe: 'Performance-Zentrum',
+    badgeEn: 'Veteran Buffer ⚡',
+    badgeDe: 'Veteranen-Schutz ⚡',
+    perkEn: 'Integrated conditioning hub buffering veteran decline and boosting recovery',
+    perkDe: 'Hohe Chance, natürlichen Altersverfall abzufedern + +5 Moral/Jahr',
+    descEn: 'High probability to buffer natural OVR decay for veteran squads (85+ OVR) and +5 baseline squad morale each season.',
+    descDe: 'Hohe Chance, natürlichen Altersverfall bei Top-Kadern (85+ GES) abzufedern + 5 Basis-Moral pro Saison.',
     icon: 'fa-bolt',
   },
   {
     level: 5,
-    titleEn: 'World-Class Sports Science & Longevity Institute',
-    titleDe: 'Weltklasse Sportwissenschafts- & Longevity-Institut',
-    badgeEn: '100% Wear Immunity 🏆',
-    badgeDe: '100% Verschleiß-Immunität 🏆',
-    perkEn: '100% immunity to off-season wear-and-tear OVR loss + Free Injury Screening',
-    perkDe: '100% Immunität gegen Saisonende-Verschleiß + Gratis Präventiv-Screening',
-    descEn: '100% immunity to off-season wear-and-tear OVR loss, co-immunity from "Target on the Back" fatigue tax, and free Preventative Screening.',
-    descDe: '100% Immunität gegen Saisonende-Verschleiß, Schutz vor Meister-Ermüdung und kostenloses Präventiv-Screening.',
+    titleEn: 'Elite Biomechanics Hub',
+    titleDe: 'Biomechanik-Zentrum',
+    badgeEn: 'Preventative Care 🏆',
+    badgeDe: 'Präventiv-Medizin 🏆',
+    perkEn: 'Cutting-edge injury analytics with preventative screening and peak longevity',
+    perkDe: 'Präventiv-Screening, Spitzen-Regeneration und starke Verletzungsprophylaxe',
+    descEn: 'Top-tier biomechanics analytics reducing soft-tissue risk and protecting squad longevity across congested schedules.',
+    descDe: 'Spitzen-Biomechanik zur Belastungssteuerung und Langlebigkeit bei vollem Spielplan.',
     icon: 'fa-heart-pulse',
   },
 ];
@@ -995,15 +1073,41 @@ export function buildExactFootballScorelines(
     finalScores[mIdx].oppGoals = lossMargins[i];
   });
 
-  // Heavy-tailed per-match "openness" weight so a realistic mix of cagey clean sheets
-  // (0:0, 1:0, 2:0) and open shootouts (3:3, 4:3, 5:2, 6:1, 1:6) appears every season.
-  const isDefStyle =
+  // Heavy-tailed per-match "openness" weight tuned to each tactical identity:
+  // - Park the Bus / Defensive / Catenaccio: lowest-scoring, cagey clean sheets (0:0, 1:0, 2:0)
+  // - Direct Counter: low-scoring & compact (1:0, 2:0, 2:1)
+  // - Tiki-Taka: controlled clean-sheet wins (1:0, 2:0, 3:0) with fewer wild end-to-end shootouts
+  // - Gegenpressing / Total Football: wider variance & open thrillers (3:2, 4:2, 5:2, 3:3)
+  const isLowBlockStyle =
     tactic === 'Defensive' || tactic === 'Catenaccio' || tactic === 'Park the Bus';
+  const isDirectCounterStyle = tactic === 'Direct Counter' || tactic === 'Counter-Attack';
+  const isTikiTakaStyle = tactic === 'Tiki-Taka';
   const isAttackingStyle = tactic === 'Gegenpressing' || tactic === 'Total Football';
 
   const openness = outcomes.map(() => {
     const r = rng();
-    const styleBoost = isAttackingStyle ? 1.18 : isDefStyle ? 0.84 : 1.0;
+    const styleBoost = isAttackingStyle
+      ? 1.24
+      : isLowBlockStyle
+      ? 0.80
+      : isDirectCounterStyle
+      ? 0.86
+      : isTikiTakaStyle
+      ? 0.90
+      : 1.0;
+    if (isTikiTakaStyle) {
+      // Controlled tempo: fewer wild thrillers, more disciplined games
+      if (r < 0.30) return 0.28 * styleBoost;
+      if (r < 0.78) return (0.70 + rng() * 0.45) * styleBoost;
+      if (r < 0.95) return (1.30 + rng() * 0.65) * styleBoost;
+      return (2.1 + rng() * 1.1) * styleBoost;
+    }
+    if (isLowBlockStyle || isDirectCounterStyle) {
+      if (r < 0.34) return 0.25 * styleBoost;
+      if (r < 0.76) return (0.65 + rng() * 0.45) * styleBoost;
+      if (r < 0.94) return (1.25 + rng() * 0.65) * styleBoost;
+      return (2.2 + rng() * 1.2) * styleBoost;
+    }
     if (r < 0.22) return 0.32 * styleBoost; // Tight tactical battle
     if (r < 0.64) return (0.75 + rng() * 0.55) * styleBoost; // Normal match
     if (r < 0.86) return (1.55 + rng() * 0.95) * styleBoost; // Open match
@@ -1023,12 +1127,20 @@ export function buildExactFootballScorelines(
         if (loserGoals >= maxLoserGoals || winnerGoals >= maxWinnerGoals) return 0;
 
         let w = openness[i];
-        // Slight clean-sheet preservation so 0:0, 1:0, 2:0, 3:0 remain common alongside high-scoring games.
+        // Clean-sheet preservation tuned by style (Tiki-Taka & low-block favor 1:0, 2:0, 3:0)
         if (loserGoals === 0) {
-          w *= isDefStyle ? 0.36 : isAttackingStyle ? 0.88 : 0.58;
+          w *= isLowBlockStyle
+            ? 0.32
+            : isTikiTakaStyle
+            ? 0.36
+            : isDirectCounterStyle
+            ? 0.42
+            : isAttackingStyle
+            ? 0.94
+            : 0.58;
         } else {
           const isWild = openness[i] >= 2.2;
-          const decayBase = isWild ? 0.88 : 0.64;
+          const decayBase = isWild ? 0.88 : isTikiTakaStyle ? 0.56 : 0.64;
           w *= Math.pow(decayBase, loserGoals);
         }
         // Never freeze 3:0/4:0 wins — only gently taper past 6 goals to prevent absurd basketball scores.
@@ -1101,6 +1213,8 @@ export function calculateProbabilisticSeason(
     existing._meta?.ovrAtCalculation === currentOvr &&
     existing._meta?.moraleAtCalculation === currentMorale &&
     existing._meta?.tacticAtCalculation === currentTactic &&
+    (existing._meta?.tempoAtCalculation ?? 'balanced') === (state.tacticalTempo ?? 'balanced') &&
+    (existing._meta?.pressingAtCalculation ?? 'mid') === (state.tacticalPressing ?? 'mid') &&
     (existing._meta?.coachIdAtCalculation ?? currentCoachId) === currentCoachId &&
     (existing._meta?.coachStyleAtCalculation ?? currentCoachStyle) === currentCoachStyle &&
     (existing._meta?.hasBounceAtCalculation ?? currentHasBounce) === currentHasBounce &&
@@ -1261,8 +1375,11 @@ export function calculateProbabilisticSeason(
     philosophyOvrBonus += evaluateFixtureCongestion({
       activeFronts,
       tactic: currentTactic,
+      tacticalTempo: state.tacticalTempo,
+      tacticalPressing: state.tacticalPressing,
       squadSize: state.club?.squadSize ?? 24,
       medicalLevel: state.club?.medicalLevel ?? 1,
+      medicalInvestment: state.medicalInvestment,
       squadAvgAge: state.squadAvgAge,
       cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
     }).ovrPenalty;
@@ -1926,6 +2043,8 @@ export function calculateProbabilisticSeason(
       ovrAtCalculation: currentOvr,
       moraleAtCalculation: currentMorale,
       tacticAtCalculation: currentTactic,
+      tempoAtCalculation: state.tacticalTempo ?? 'balanced',
+      pressingAtCalculation: state.tacticalPressing ?? 'mid',
       lockedFirstHalfAnchorPos,
       lockedFirstHalfAnchorPts,
       lockedFirstHalfAnchorGd,
@@ -1989,6 +2108,8 @@ export function calculateProbabilisticSeason(
       ovrAtCalculation: currentOvr,
       moraleAtCalculation: currentMorale,
       tacticAtCalculation: currentTactic,
+      tempoAtCalculation: state.tacticalTempo ?? 'balanced',
+      pressingAtCalculation: state.tacticalPressing ?? 'mid',
       coachIdAtCalculation: currentCoachId,
       coachStyleAtCalculation: currentCoachStyle,
       hasBounceAtCalculation: currentHasBounce,

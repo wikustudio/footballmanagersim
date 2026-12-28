@@ -155,7 +155,7 @@ export function buildFallbackSeasonFinishPayload(
     wages: fallbackWages,
     netProfit: fallbackRevenue - fallbackWages,
     endBudget: prev.budget,
-    trophiesThisYear: (matchesCompletedSeason && histAny?.trophies) || {},
+    trophiesThisYear: (matchesCompletedSeason && histAny?.trophiesThisYear) || {},
     euroNextSeason: prev.euroStatus || null,
     euroThisSeason: prev.euroStatus || null,
     newBaseOvr: prev.club.baseOvr,

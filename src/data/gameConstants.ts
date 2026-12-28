@@ -18,9 +18,9 @@ export const MAX_SEASONS = 35;
 
 export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   GER: {
-    1: { name: "1. Bundesliga", tag: "GER 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 80, ticket: 48, tvPrize: 14000, wages: 32000, attBase: 38000, stadBase: 89000 },
-    2: { name: "2. Bundesliga", tag: "GER 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 71, ticket: 28, tvPrize: 3500, wages: 6800, attBase: 20000, stadBase: 40000 },
-    3: { name: "3. Liga", tag: "3. LIGA", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 64, ticket: 18, tvPrize: 800, wages: 3200, attBase: 8500, stadBase: 27000 },
+    1: { name: "1. Bundesliga", tag: "GER 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 80, ticket: 44, tvPrize: 14000, wages: 39500, attBase: 38000, stadBase: 89000 },
+    2: { name: "2. Bundesliga", tag: "GER 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 71, ticket: 22, tvPrize: 3500, wages: 12000, attBase: 20000, stadBase: 40000 },
+    3: { name: "3. Liga", tag: "3. LIGA", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 64, ticket: 18, tvPrize: 800, wages: 4150, attBase: 8500, stadBase: 27000 },
     4: { name: "Regionalliga", tag: "REG", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 57, ticket: 12, tvPrize: 120, wages: 820, attBase: 2200, stadBase: 13000 },
     5: { name: "Oberliga", tag: "OBER", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 53, ticket: 9, tvPrize: 20, wages: 240, attBase: 800, stadBase: 3200 },
     6: { name: "Verbandsliga", tag: "VERB", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 51, ticket: 7, tvPrize: 8, wages: 120, attBase: 500, stadBase: 1800 },
@@ -40,7 +40,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   ESP: {
     1: { name: "La Liga", tag: "LA LIGA", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 80, ticket: 45, tvPrize: 14000, wages: 30000, attBase: 28000, stadBase: 70000 },
-    2: { name: "Segunda División", tag: "LIGA 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 6000, attBase: 12000, stadBase: 25000 },
+    2: { name: "Segunda División", tag: "LIGA 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 8100, attBase: 12000, stadBase: 25000 },
     3: { name: "Primera Federación", tag: "1. FED", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 62, ticket: 15, tvPrize: 750, wages: 2100, attBase: 4500, stadBase: 12000 },
     4: { name: "Segunda Federación", tag: "2. FED", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 54, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 6000 },
     5: { name: "Tercera Federación", tag: "3. FED", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 45, ticket: 8, tvPrize: 28, wages: 230, attBase: 800, stadBase: 3000 },
@@ -48,17 +48,17 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   ENG: {
     1: { name: "English Premier Div", tag: "PL", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 80, ticket: 78, tvPrize: 28600, wages: 72000, attBase: 38000, stadBase: 85000 },
-    2: { name: "English Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 72, ticket: 46, tvPrize: 7800, wages: 18500, attBase: 22000, stadBase: 42000 },
-    3: { name: "English League One", tag: "L1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 65, ticket: 29, tvPrize: 1950, wages: 6240, attBase: 9500, stadBase: 25000 },
+    2: { name: "English Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 72, ticket: 34, tvPrize: 6400, wages: 23500, attBase: 21000, stadBase: 42000 },
+    3: { name: "English League One", tag: "L1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 65, ticket: 20, tvPrize: 1850, wages: 7400, attBase: 9200, stadBase: 25000 },
     4: { name: "English League Two", tag: "L2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 59, ticket: 21, tvPrize: 585, wages: 2080, attBase: 4200, stadBase: 12000 },
     5: { name: "National Premier", tag: "NAT L", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 56, ticket: 18, tvPrize: 195, wages: 910, attBase: 2200, stadBase: 8000 },
     6: { name: "National North/South", tag: "NAT N/S", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 50, ticket: 12, tvPrize: 80, wages: 400, attBase: 1000, stadBase: 4000 },
     7: { name: "Regional Premier", tag: "REG PREM", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 45, ticket: 8, tvPrize: 30, wages: 200, attBase: 500, stadBase: 2000 }
   },
   ITA: {
-    1: { name: "Serie A", tag: "SERIE A", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 80, ticket: 45, tvPrize: 14000, wages: 30000, attBase: 27000, stadBase: 65000 },
-    2: { name: "Serie B", tag: "SERIE B", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 6000, attBase: 11000, stadBase: 22000 },
-    3: { name: "Serie C", tag: "SERIE C", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 750, wages: 2100, attBase: 4200, stadBase: 10000 },
+    1: { name: "Serie A", tag: "SERIE A", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 80, ticket: 45, tvPrize: 14000, wages: 37500, attBase: 27000, stadBase: 65000 },
+    2: { name: "Serie B", tag: "SERIE B", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 8000, attBase: 11000, stadBase: 22000 },
+    3: { name: "Serie C", tag: "SERIE C", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 750, wages: 2650, attBase: 4200, stadBase: 10000 },
     4: { name: "Serie D", tag: "SERIE D", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 57, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 5000 },
     5: { name: "Eccellenza", tag: "ECC", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 48, ticket: 8, tvPrize: 28, wages: 170, attBase: 750, stadBase: 2500 },
     6: { name: "Promozione", tag: "PROM", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 42, ticket: 5, tvPrize: 10, wages: 100, attBase: 350, stadBase: 1500 }
@@ -71,12 +71,12 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     5: { name: "National 3", tag: "NAT 3", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 7, tvPrize: 25, wages: 155, attBase: 500, stadBase: 2000 }
   },
   ECU: {
-    1: { name: "Liga Pro Serie A", tag: "ECU 1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 74, ticket: 12, tvPrize: 2500, wages: 3800, attBase: 9500, stadBase: 35000 },
+    1: { name: "Liga Pro Serie A", tag: "ECU 1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 74, ticket: 12, tvPrize: 2500, wages: 4400, attBase: 9500, stadBase: 35000 },
     2: { name: "Liga Pro Serie B", tag: "ECU 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 64, ticket: 6, tvPrize: 400, wages: 1200, attBase: 2200, stadBase: 12000 }
   },
   USA: {
-    1: { name: "Major League Soccer", tag: "MLS", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 77, ticket: 45, tvPrize: 18000, wages: 28000, attBase: 22000, stadBase: 45000 },
-    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 72, ticket: 22, tvPrize: 3000, wages: 5500, attBase: 5600, stadBase: 15000 },
+    1: { name: "Major League Soccer", tag: "MLS", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 77, ticket: 45, tvPrize: 10500, wages: 23500, attBase: 22000, stadBase: 45000 },
+    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 66, ticket: 22, tvPrize: 2400, wages: 4800, attBase: 5600, stadBase: 15000 },
     3: { name: "USL League One", tag: "USL1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 700, wages: 1750, attBase: 2800, stadBase: 8000 },
     4: { name: "USL League Two", tag: "USL2", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 54, ticket: 10, tvPrize: 0, wages: 120, attBase: 1200, stadBase: 5000 },
     5: { name: "NPSL", tag: "NPSL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 47, ticket: 5, tvPrize: 0, wages: 30, attBase: 500, stadBase: 2500 }
@@ -94,7 +94,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Brasileirão Série B", tag: "SERIE B", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 68, ticket: 8, tvPrize: 2000, wages: 5000, attBase: 8500, stadBase: 25000 }
   },
   POL: {
-    1: { name: "Ekstraklasa", tag: "POL1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 68, ticket: 15, tvPrize: 3000, wages: 5000, attBase: 10000, stadBase: 25000 },
+    1: { name: "Ekstraklasa", tag: "POL1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 68, ticket: 15, tvPrize: 3000, wages: 6200, attBase: 10000, stadBase: 25000 },
     2: { name: "I Liga", tag: "POL2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 62, ticket: 10, tvPrize: 800, wages: 1500, attBase: 4500, stadBase: 12000 },
     3: { name: "II Liga", tag: "POL3", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 56, ticket: 7, tvPrize: 250, wages: 600, attBase: 2000, stadBase: 6000 },
     4: { name: "III Liga", tag: "POL4", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 54, ticket: 5, tvPrize: 60, wages: 200, attBase: 900, stadBase: 3000 },
@@ -105,11 +105,11 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "2. Liga", tag: "2. LIGA", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 61, ticket: 11, tvPrize: 750, wages: 1450, attBase: 2800, stadBase: 10000 }
   },
   SUI: {
-    1: { name: "Swiss Super League", tag: "SUPER", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 25, tvPrize: 5000, wages: 9000, attBase: 15000, stadBase: 30000 },
+    1: { name: "Swiss Super League", tag: "SUPER", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 25, tvPrize: 5000, wages: 11200, attBase: 15000, stadBase: 30000 },
     2: { name: "Challenge League", tag: "CHALL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 13, tvPrize: 900, wages: 1650, attBase: 3400, stadBase: 12000 }
   },
   AUS: {
-    1: { name: "A-League", tag: "A-L", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 68, ticket: 20, tvPrize: 3000, wages: 6000, attBase: 9200, stadBase: 25000 },
+    1: { name: "A-League", tag: "A-L", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 68, ticket: 20, tvPrize: 3000, wages: 6900, attBase: 9200, stadBase: 25000 },
     2: { name: "Australian Championship", tag: "AUS 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 59, ticket: 11, tvPrize: 500, wages: 1050, attBase: 2200, stadBase: 10000 }
   },
   ARG: {
@@ -117,7 +117,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Primera Nacional", tag: "PRIM N", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 67, ticket: 5, tvPrize: 1000, wages: 1900, attBase: 6800, stadBase: 20000 }
   },
   JPN: {
-    1: { name: "J1 League", tag: "J1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 72, ticket: 22, tvPrize: 6000, wages: 10000, attBase: 19500, stadBase: 40000 },
+    1: { name: "J1 League", tag: "J1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 72, ticket: 22, tvPrize: 6000, wages: 13800, attBase: 19500, stadBase: 40000 },
     2: { name: "J2 League", tag: "J2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 64, ticket: 10, tvPrize: 1500, wages: 4000, attBase: 6400, stadBase: 20000 }
   },
   COL: {
@@ -129,13 +129,13 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Liga de Expansión MX", tag: "MEX2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 65, ticket: 9, tvPrize: 1300, wages: 2800, attBase: 5600, stadBase: 20000 }
   },
   CAN: {
-    1: { name: "Canadian Premier League", tag: "CPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 63, ticket: 12, tvPrize: 1000, wages: 1500, attBase: 5000, stadBase: 15000 },
+    1: { name: "Canadian Premier League", tag: "CPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 63, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 5000, stadBase: 15000 },
     2: { name: "League1 Canada", tag: "L1CA", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 55, ticket: 7, tvPrize: 180, wages: 340, attBase: 1400, stadBase: 6000 }
   },
   TUR: {
-    1: { name: "Süper Lig", tag: "SÜPER", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 76, ticket: 24, tvPrize: 4500, wages: 8500, attBase: 13000, stadBase: 35000 },
-    2: { name: "1. Lig", tag: "1. LIG", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 66, ticket: 12, tvPrize: 600, wages: 1400, attBase: 3500, stadBase: 15000 },
-    3: { name: "2. Lig", tag: "2. LIG", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 57, ticket: 6, tvPrize: 80, wages: 480, attBase: 1300, stadBase: 6000 }
+    1: { name: "Süper Lig", tag: "SÜPER", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 76, ticket: 24, tvPrize: 4500, wages: 12200, attBase: 13000, stadBase: 35000 },
+    2: { name: "1. Lig", tag: "1. LIG", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 66, ticket: 12, tvPrize: 600, wages: 1950, attBase: 3500, stadBase: 15000 },
+    3: { name: "2. Lig", tag: "2. LIG", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 57, ticket: 6, tvPrize: 80, wages: 640, attBase: 1300, stadBase: 6000 }
   },
   IND: {
     1: { name: "Indian Super League", tag: "ISL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 64, ticket: 10, tvPrize: 1200, wages: 2500, attBase: 9500, stadBase: 35000 },
@@ -190,12 +190,12 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Super League 2", tag: "SL2", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 9, tvPrize: 600, wages: 1100, attBase: 2500, stadBase: 10000 }
   },
   NED: {
-    1: { name: "Eredivisie", tag: "ERE", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 78, ticket: 28, tvPrize: 7500, wages: 16000, attBase: 19500, stadBase: 48000 },
+    1: { name: "Eredivisie", tag: "ERE", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 78, ticket: 28, tvPrize: 7500, wages: 18500, attBase: 19500, stadBase: 48000 },
     2: { name: "Keuken Kampioen Divisie", tag: "KKD", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 67, ticket: 11, tvPrize: 650, wages: 2100, attBase: 5500, stadBase: 14000 },
     3: { name: "Tweede Divisie", tag: "2E DIV", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 59, ticket: 8, tvPrize: 110, wages: 500, attBase: 1800, stadBase: 5000 }
   },
   BEL: {
-    1: { name: "Jupiler Pro League", tag: "JPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 77, ticket: 26, tvPrize: 6500, wages: 13500, attBase: 14000, stadBase: 30000 },
+    1: { name: "Jupiler Pro League", tag: "JPL", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 77, ticket: 26, tvPrize: 6500, wages: 14500, attBase: 14000, stadBase: 30000 },
     2: { name: "Challenger Pro League", tag: "CPL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 66, ticket: 10, tvPrize: 500, wages: 1650, attBase: 4200, stadBase: 12000 },
     3: { name: "1ste Nationale", tag: "1E NAT", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 58, ticket: 7, tvPrize: 90, wages: 420, attBase: 1400, stadBase: 4500 }
   }
@@ -347,7 +347,79 @@ export const getMaxTier = (country: string = 'GER', customOrClubs?: number | Clu
   return BASE_MAX_TIERS[code] || 1;
 };
 
-export const getLeagueInfo = (tier: number, country: string = 'GER', customName?: string): LeagueInfo => {
+export const REAL_LEAGUE_NAMES: Record<string, Record<number, string>> = {
+  ENG: {
+    1: 'Premier League',
+    2: 'EFL Championship',
+    3: 'EFL League One',
+    4: 'EFL League Two',
+    5: 'National League',
+    6: 'National League North/South',
+    7: 'Regional Premier Divisions',
+  },
+  ESP: {
+    1: 'LaLiga',
+    2: 'LaLiga Hypermotion',
+  },
+  GER: {
+    1: 'Bundesliga',
+  },
+  POR: {
+    1: 'Liga Portugal',
+  },
+  ECU: {
+    1: 'LigaPro Serie A',
+    2: 'LigaPro Serie B',
+  },
+  ARG: {
+    1: 'Liga Profesional',
+  },
+  AUS: {
+    1: 'A-League Men',
+  },
+};
+
+const REAL_LEAGUE_TEXT_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bEnglish Premier Div\b/gi, 'Premier League'],
+  [/\bEnglish Championship\b/gi, 'EFL Championship'],
+  [/\bEnglish League One\b/gi, 'EFL League One'],
+  [/\bEnglish League Two\b/gi, 'EFL League Two'],
+  [/\bNational North\/South\b/gi, 'National League North/South'],
+  [/\bNational Premier\b/gi, 'National League'],
+  [/\bRegional Premier\b(?!\s+Divisions)/gi, 'Regional Premier Divisions'],
+  [/\b1\. Bundesliga\b/gi, 'Bundesliga'],
+  [/\bPrimeira Liga\b/gi, 'Liga Portugal'],
+  [/\bLa Liga\b/gi, 'LaLiga'],
+  [/\bSegunda Divisi[oó]n\b/gi, 'LaLiga Hypermotion'],
+  [/\bLiga Pro Serie A\b/gi, 'LigaPro Serie A'],
+  [/\bLiga Pro Serie B\b/gi, 'LigaPro Serie B'],
+  [/\bPrimera Divisi[oó]n\b(?!\s+de\s+(?:Paraguay|Chile))/gi, 'Liga Profesional'],
+  [/\bA-League\b(?!\s+Men)/gi, 'A-League Men'],
+];
+
+/**
+ * Remaps persisted generic/unlicensed league names (e.g. from saved history or trophy entries)
+ * to authentic real-world names when the Real-Name Mod is active.
+ */
+export const localizeLeagueNameForMod = (
+  rawName?: string,
+  isModActive: boolean = isRealModActiveFlag()
+): string => {
+  if (!rawName) return '';
+  if (!isModActive) return rawName;
+  let result = rawName;
+  for (const [pattern, replacement] of REAL_LEAGUE_TEXT_REPLACEMENTS) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+};
+
+export const getLeagueInfo = (
+  tier: number,
+  country: string = 'GER',
+  customName?: string,
+  isModActive: boolean = isRealModActiveFlag()
+): LeagueInfo => {
   const code = normalizeCountryCode(country);
   const safeCustomName = typeof customName === 'string' && customName.trim().length > 0 ? customName : undefined;
   // Strictly prevent phantom tiers in countries with static pyramids (e.g. Japan only has Tier 1 and 2)
@@ -355,13 +427,18 @@ export const getLeagueInfo = (tier: number, country: string = 'GER', customName?
     return COUNTRY_LEAGUES.JPN[2];
   }
   const countryLeagues = COUNTRY_LEAGUES[code];
+  const modLeagueName = isModActive ? REAL_LEAGUE_NAMES[code]?.[tier] : undefined;
   
-  // 1. If explicit league exists in static dictionary, return it
+  // 1. If explicit league exists in static dictionary, return it (applying Real-Name Mod override when active)
   if (countryLeagues && countryLeagues[tier]) {
-    if (!safeCustomName) return countryLeagues[tier];
+    const baseInfo = countryLeagues[tier];
+    const resolvedName = safeCustomName
+      ? localizeLeagueNameForMod(safeCustomName, isModActive)
+      : (modLeagueName || baseInfo.name);
+    if (resolvedName === baseInfo.name) return baseInfo;
     return {
-      ...countryLeagues[tier],
-      name: safeCustomName
+      ...baseInfo,
+      name: resolvedName
     };
   }
 
@@ -1108,10 +1185,10 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Board Favorite",
     nameDe: "Vorstandsliebling",
     icon: "fa-user-tie",
-    descEn: "Builds deep trust with directors, drastically reducing pressure and giving you a higher tolerance floor during crisis periods.",
-    descDe: "Erwirbt tiefes Vertrauen der Klubfuehrung, verringert den Druck des Vorstands bei Durststrecken.",
-    effectEn: "+15 Board Satisfaction Floor & delays warnings by 1 season",
-    effectDe: "+15 Vorstands-Toleranz & verzoegert Abmahnungen um 1 Saison",
+    descEn: "Builds deep trust with directors and cushions dynamic press heat and media pressure, giving you a higher tolerance floor during crisis periods.",
+    descDe: "Erwirbt tiefes Vertrauen der Klubfuehrung und federt Medien- & Pressedruck bei Durststrecken ab.",
+    effectEn: "+15 Board Satisfaction Floor, calmer press heat & delays warnings by 1 season",
+    effectDe: "+15 Vorstands-Toleranz, gedämpfter Pressedruck & verzögert Abmahnungen um 1 Saison",
     cost: 15
   },
   'talentscout': {
@@ -1119,10 +1196,10 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Talent Scout",
     nameDe: "Talentscout",
     icon: "fa-binoculars",
-    descEn: "Sharp eye for supreme prodigies — boosts youth graduate output and halves talent poaching rates.",
-    descDe: "Schaerft den Blick fuer absolute Ausnahmetalente — erhoeht Erfolgschance in der Jugendakademie.",
-    effectEn: "+25% youth grad chance, +1 OVR boost on youth events & -50% poaching",
-    effectDe: "+25% Akademie-Erfolg, +1 GES bei Talent-Events & 50% weniger Abwerbung",
+    descEn: "Sharp eye for emerging prodigies — boosts academy breakthrough odds alongside your Youth Scouting Intensity dial and halves talent poaching.",
+    descDe: "Schärft den Blick für Ausnahmetalente — erhöht Akademie-Durchbruchschancen zusammen mit dem Jugend-Scouting-Regler und halbiert Abwerbungen.",
+    effectEn: "+25% academy grad chance, boosts Youth Intensity dial, +1 OVR youth events & -50% poaching",
+    effectDe: "+25% Akademie-Erfolg, stärkt Jugend-Scouting-Regler, +1 GES bei Talent-Events & -50% Abwerbung",
     cost: 15
   },
   'ultraliebling': {
@@ -1130,10 +1207,10 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Fan Icon",
     nameDe: "Ultraliebling",
     icon: "fa-bullhorn",
-    descEn: "Inspirational relationship with supporters, driving electric stadium atmosphere and ticket revenue.",
-    descDe: "Hautnahe Bindung zu den Fans, sorgt fuer kochende Stadien und hoehere Auslastung.",
+    descEn: "Inspirational relationship with supporters, driving electric home atmosphere, higher matchday turnout, and loyalty revenue.",
+    descDe: "Hautnahe Bindung zu den Fans, sorgt für kochende Stadien und höhere Auslastung.",
     effectEn: "+15% stadium attendance & boosted fan loyalty income",
-    effectDe: "+15% hoehere Zuschauerzahlen & gesteigerte Treue-Einnahmen",
+    effectDe: "+15% höhere Zuschauerzahlen & gesteigerte Treue-Einnahmen",
     cost: 15
   },
   'salesmaster': {
@@ -1141,8 +1218,8 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Commercial Negotiator",
     nameDe: "Chef-Unterhaendler",
     icon: "fa-briefcase",
-    descEn: "Master commercial negotiator, attracting elite corporate sponsors and maximizing deal payouts.",
-    descDe: "Verhandlungsgeschick auf Spitzenniveau, lockt internationale Grossponsoren an.",
+    descEn: "Master commercial negotiator who extracts maximum value from every capped seasonal sponsor pitch and attracts Mega-Deals.",
+    descDe: "Verhandlungsgeschick auf Spitzenniveau — maximiert jede begrenzte Sponsoren-Anfrage pro Saison.",
     effectEn: "+20% base sponsor income, +10% pitch payouts & 55% Mega-Deal odds",
     effectDe: "+20% Basis-Sponsoreneinnahmen, +10% Pitch-Bonus & 55% Mega-Deal-Chance",
     cost: 15
@@ -1152,10 +1229,10 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Bargain Hunter",
     nameDe: "Rosinenpicker",
     icon: "fa-tags",
-    descEn: "Unrivaled transfer market acumen — secures key player acquisitions at discount prices.",
-    descDe: "Meisterhafte Transferverhandlungen — kauft Verstaerkungen zu Schnaeppchenpreisen.",
-    effectEn: "-20% squad upgrade costs & +1 OVR bonus on key transfers",
-    effectDe: "-20% Kader-Upgrade-Kosten & +1 GES-Bonus bei Key-Transfers",
+    descEn: "Unrivaled market acumen — trims transfer fees across Red/Yellow/Green squad-need profiles in the uncapped market and boosts Key signing impact.",
+    descDe: "Meisterhafte Transferverhandlungen — senkt Ablösen über alle Rot/Gelb/Grün-Zielprofile im unbegrenzten Markt und stärkt Schlüsselspieler-Transfers.",
+    effectEn: "-20% fees on uncapped Red/Yellow/Green targets, +1 OVR on Key signings",
+    effectDe: "-20% Kosten auf unbegrenzte Rot/Gelb/Grün-Ziele, +1 GES bei Key-Transfers",
     cost: 15
   },
   'untouchable': {
@@ -1163,8 +1240,8 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Board Darling",
     nameDe: "Unkuendbar",
     icon: "fa-shield-halved",
-    descEn: "Board expectations are heavily relaxed. You won't be fired for missing targets, allowing you to survive relegation and rebuild.",
-    descDe: "Board expectations are heavily relaxed. You won't be fired for missing targets, allowing you to survive relegation and rebuild.",
+    descEn: "Board expectations are heavily relaxed. You won't be fired for missing targets, letting you survive rebuilds and relegation battles.",
+    descDe: "Die Erwartungen des Vorstands sind stark gelockert — du kannst auch bei verfehlten Zielen oder Abstieg weiter aufbauen.",
     effectEn: "Immune to Board sackings (WHYDFML protocol bypass).",
     effectDe: "Immun gegen Entlassungen durch den Vorstand (WHYDFML-Schutz).",
     cost: 8
@@ -1174,10 +1251,10 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Star Magnet",
     nameDe: "Star-Magnet",
     icon: "fa-star",
-    descEn: "Your elite reputation attracts top talent. Increases the maximum number of Key Player signings per season from 2 to 3.",
-    descDe: "Dein exzellenter Ruf lockt Top-Talente an. Erhoeht die maximale Anzahl an Schluesselspieler-Transfers pro Saison von 2 auf 3.",
-    effectEn: "+1 Max Key Player Transfer per season (3 instead of 2)",
-    effectDe: "+1 max. Schluesselspieler-Transfer pro Saison (3 statt 2)",
+    descEn: "Your elite reputation pulls top-tier talent in an uncapped market — slashing flop risk on Key signings and keeping multi-signing disruption in check.",
+    descDe: "Dein exzellenter Ruf zieht Top-Talente im unbegrenzten Transfermarkt an und senkt das Flop-Risiko bei Mehrfach-Transfers.",
+    effectEn: "-15% Key flop risk, +1 OVR on Key signings & caps multi-deal risk at +10%",
+    effectDe: "-15% Flop-Risiko & +1 GES bei Key-Transfers (max. +10% Mehrfach-Risiko)",
     cost: 15
   },
   'tactical_mastermind': {
@@ -1185,10 +1262,10 @@ export const MANAGER_SKILLS: Record<string, ManagerSkillInfo> = {
     nameEn: "Tactical Genius",
     nameDe: "Spielstil-Meister",
     icon: "fa-chess-knight",
-    descEn: "Grants a tactical advantage in match simulations. Also reveals opponent tactics and scout reports during Cup matches.",
-    descDe: "Perfektioniert die Taktik in der Simulation. Offenbart die gegnerische Taktik und Scout-Reports in Pokal- & Entscheidungsspielen.",
-    effectEn: "+2 OVR tactical bonus & unlocks Fog of War",
-    effectDe: "+2 GES taktischer Bonus & entschleiert Gegner-Taktik",
+    descEn: "Sharpens match simulations with a tactical edge and unlocks full opponent system & odds scouting during Cup and Decision Day ties.",
+    descDe: "Perfektioniert die Taktik in der Simulation und entschleiert Gegner-Taktik sowie Quoten in Pokal- & Entscheidungsspielen.",
+    effectEn: "+2 OVR tactical bonus & reveals Cup / Decision Day tactics & odds",
+    effectDe: "+2 GES taktischer Bonus & entschleiert Pokal-/Entscheidungsspiel-Taktik",
     cost: 15
   }
 };
@@ -1817,11 +1894,11 @@ const GIANT_BY_COUNTRY: Record<string, string[]> = {
   GRE: ['olympiacos', 'piraeus', 'panathinaikos', 'aek athens', 'paok'],
   CRO: ['hajduk split', 'hajduk', 'dinamo zagreb'],
   BRA: ['flamengo', 'corinthians', 'palmeiras', 'sao paulo', 'gremio', 'internacional', 'cruzeiro', 'atletico mineiro', 'bahia', 'vasco', 'santos', 'botafogo', 'fluminense', 'fortaleza', 'athletico paranaense'],
-  ARG: ['river plate', 'boca juniors', 'racing club', 'independiente', 'san lorenzo', 'rosario central', 'newell', 'talleres'],
+  ARG: ['river plate', 'boca juniors', 'racing club', 'ca independiente', 'club atletico independiente', 'san lorenzo', 'rosario central', 'newell', 'talleres'],
   MEX: ['club america', 'cf america', 'guadalajara', 'chivas', 'tigres', 'monterrey', 'cruz azul', 'pumas'],
   USA: ['atlanta united', 'seattle sounders', 'inter miami', 'la galaxy', 'lafc', 'los angeles fc', 'charlotte fc', 'fc cincinnati', 'cincinnati', 'portland timbers', 'nashville'],
   JPN: ['urawa', 'yokohama f. marinos', 'yokohama marinos', 'fc tokyo', 'gamba osaka', 'nagoya', 'albirex'],
-  KOR: ['fc seoul', 'ulsan', 'jeonbuk', 'suwon samsung'],
+  KOR: ['fc seoul', 'ulsan hd', 'ulsan hyundai', 'jeonbuk', 'suwon samsung'],
   COL: ['atletico nacional', 'millonarios', 'america de cali', 'junior', 'santa fe', 'independiente medellin'],
   PER: ['universitario', 'alianza lima', 'sporting cristal'],
   CHI: ['colo-colo', 'colo colo', 'universidad de chile', 'universidad catolica'],
@@ -2114,16 +2191,12 @@ export const computeDynastyWageInflationPct = (params: {
   isReserve?: boolean;
 }): number => {
   const { tier, consecutiveTitles, squadOvr, isReserve } = params;
-  if (isReserve || tier !== 1) return 0;
-  let pct = 0;
-  if (consecutiveTitles >= 2) {
-    pct += Math.min(15, (consecutiveTitles - 1) * 2.5);
+  if (isReserve || tier !== 1 || consecutiveTitles < 2) return 0;
+  let pct = Math.min(15, (consecutiveTitles - 1) * 2.0);
+  if (squadOvr > 89) {
+    pct += Math.min(6, squadOvr - 89);
   }
-  if (consecutiveTitles >= 1 && squadOvr >= 92) {
-    const eliteRamp = Math.min(3, squadOvr - 91); // 92->1, 93->2, 94+->3
-    pct += eliteRamp * 2.0; // +2% at 92, +4% at 93, +6% at 94+
-  }
-  return Math.round(Math.max(0, Math.min(21, pct)) * 10) / 10;
+  return Math.round(Math.max(0, Math.min(26, pct)) * 10) / 10;
 };
 
 export const getStadiumConditionUpkeepMultiplier = (condition?: number): number => {
@@ -2534,7 +2607,7 @@ export const calculateInitialFanBase = (stadium: number, tier: number, isReserve
       'manchester united', 'man utd', 'man red', 'manchester red',
       'manchester city', 'man city', 'man blue', 'manchester blue',
       'arsenal fc', 'north london red',
-      'chelsea fc', 'west london', 'london blue',
+      'chelsea fc', 'west london blue', 'london blue',
       'bayern munich', 'bayern munchen', 'fc bayern', 'munich red', 'fc bavaria',
       'borussia dortmund', 'dortmund yellow', 'borussia west',
       'paris saint-germain', 'paris sg',
@@ -2903,7 +2976,13 @@ export const getPrestigeCosts = (country: string = 'GER') => {
  * GER/ESP benchmark: €60M / €150M / €300M; ENG: £96M / £240M / £480M; smaller nations scale down to 5% floor.
  */
 export const getLuxuryTaxThresholds = (country: string = 'GER'): { t1: number; t2: number; t3: number } => {
-  const taxScale = Math.max(0.05, getCountryMult(country));
+  const cMult = getCountryMult(country);
+  const normCountry = normalizeCountryCode(country);
+  const t1Wages = COUNTRY_LEAGUES[normCountry]?.[1]?.wages || 0;
+  // In non-Top-5 markets where cMult lags actual payroll scale, anchor Luxury Tax
+  // to league wage scale (~1.88x T1 wages, matching GER €60M/€32M) so normal Day-1 clubs aren't falsely taxed.
+  const wageFloorScale = cMult < 0.45 && t1Wages > 0 ? t1Wages / 32000 : 0;
+  const taxScale = Math.max(0.05, cMult, wageFloorScale);
   return {
     t1: Math.round(60000 * taxScale),
     t2: Math.round(150000 * taxScale),
@@ -3092,8 +3171,12 @@ export const calculateClubFinancials = (state: {
   const tierUpkeepMultiplier = tier === 1 ? 1.0 : tier === 2 ? 0.6 : tier === 3 ? 0.3 : tier === 4 ? 0.15 : tier === 5 ? 0.08 : tier === 6 ? 0.03 : tier === 7 ? 0.015 : tier === 8 ? 0.008 : tier === 9 ? 0.004 : 0.002;
   
   const baseFacilityCost = 300; // Base cost at tier 1 for Germany/Spain (values are in thousands, so 300 = €300K)
-  let academyUpkeep = Math.floor((baseFacilityCost * tierUpkeepMultiplier * cMult) * Math.pow(1.5, academyLevel - 1));
-  let medicalUpkeep = Math.floor((baseFacilityCost * tierUpkeepMultiplier * cMult) * Math.pow(1.5, medicalLevel - 1));
+  const acadInvMult =
+    (state as any).academyInvestment === 'ambitious' ? 1.28 : (state as any).academyInvestment === 'lean' ? 0.82 : 1.0;
+  const medInvMult =
+    (state as any).medicalInvestment === 'ambitious' ? 1.28 : (state as any).medicalInvestment === 'lean' ? 0.82 : 1.0;
+  let academyUpkeep = Math.floor((baseFacilityCost * tierUpkeepMultiplier * cMult) * Math.pow(1.5, academyLevel - 1) * acadInvMult);
+  let medicalUpkeep = Math.floor((baseFacilityCost * tierUpkeepMultiplier * cMult) * Math.pow(1.5, medicalLevel - 1) * medInvMult);
 
   let severanceTotal = 0;
   if (state.severances) {
@@ -3146,6 +3229,28 @@ export const calculateClubFinancials = (state: {
       severanceTotal;
   }
 
+  // Pro-tier big-crowd squad wage expectations (Tiers 1-3, non-superclubs):
+  // High-drawing clubs (1.5x-6.8x division average across Europe, Americas & APAC) face
+  // proportionally higher squad wage demands instead of converting massive crowds to pure profit.
+  // Skip clubs already paying over-division superstar wage premiums (squadOvr > leagueAvgOvr + 5).
+  if (!isReserve && tier <= 3 && league.attBase > 0 && squadOvrForWages <= leagueAvgOvr + 5) {
+    const crowdScaleRatio = expectedAtt / league.attBase;
+    if (crowdScaleRatio > 1.5) {
+      const statureWageBoost = Math.min(1.28, 1 + Math.pow(crowdScaleRatio - 1.35, 0.72) * 0.13);
+      pureWages = Math.floor(pureWages * statureWageBoost);
+      totalWages =
+        pureWages +
+        veteranRingerWageSurcharge +
+        stadiumMaintenance +
+        venueRentFee +
+        luxuryTax +
+        youthMaintenance +
+        academyUpkeep +
+        medicalUpkeep +
+        severanceTotal;
+    }
+  }
+
   const hasUltraliebling = (state.managerSkills || []).includes('ultraliebling');
   const hasSalesmaster = (state.managerSkills || []).includes('salesmaster');
 
@@ -3158,6 +3263,15 @@ export const calculateClubFinancials = (state: {
   }
   matchdayMult *= getRareStadiumEventGateMultiplier(state.activeRareStadiumEvent);
   const matchdayIncomeK = Math.floor(((expectedAtt * league.ticket * 17) / 1000) * matchdayMult);
+
+  // Variable matchday policing, stewarding, ticketing & turnstile staffing in Tiers 1-3
+  // (~12-14% of gate receipts in Americas, APAC, and Europe so packed 40K-85K venues carry authentic operating costs)
+  if (!isReserve && tier <= 3 && matchdayIncomeK > 0) {
+    const matchdayOpsShare = tier === 1 ? 0.12 : tier === 2 ? 0.13 : 0.14;
+    const matchdayOpsK = Math.floor(matchdayIncomeK * matchdayOpsShare);
+    stadiumMaintenance += matchdayOpsK;
+    totalWages += matchdayOpsK;
+  }
 
   const basePosPrizeK =
     tier === 1 ? 5000
@@ -3441,9 +3555,32 @@ export const calculateClubFinancials = (state: {
       ? Math.round(stadiumMaintenance * (stadiumConditionUpkeepMult - 1.0))
       : 0;
 
+  // Demand-side payroll premium from stacking scarce profiles (Finishers, Ball Handlers, Creators)
+  const bonusMap = (state as any).squadProfileBonus as Record<string, number> | undefined;
+  let profileWagePct = 0;
+  if (bonusMap && !isReserve) {
+    const weights: Record<string, number> = {
+      direct_finishers: 2.0,
+      ball_handlers: 1.5,
+      fluid_creators: 1.2,
+      pressing_engines: 0.8,
+      box_defenders: 0,
+    };
+    for (const [k, w] of Object.entries(weights)) {
+      const units = bonusMap[k];
+      if (typeof units === 'number' && units > 0) {
+        profileWagePct += Math.min(3, units) * w;
+      }
+    }
+    profileWagePct = Math.min(12, Math.round(profileWagePct * 10) / 10);
+  }
+  const profileWagePremiumK =
+    !isReserve && profileWagePct > 0 ? Math.round((pureWages * profileWagePct) / 100) : 0;
+
   const operatingExpensesBeforeDividend =
     pureWages +
     dynastyWageInflationK +
+    profileWagePremiumK +
     stadiumOp +
     stadiumAgingUpkeepK +
     fanCultureCostK +

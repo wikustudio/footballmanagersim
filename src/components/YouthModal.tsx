@@ -5,6 +5,7 @@ import { formatMoney, sanitizePlayerName, getAcademyCallUpCap, getAcademyScoutCa
 import { t as tr } from '../data/translations';
 import { YouthChampionshipModal } from './YouthChampionshipModal';
 import { getIncubatorCapacity, calculateTrainingCompensationK, getSeniorIntegrationOdds } from '../engine/incubatorEngine';
+import { resolveAcademyOperations } from '../engine/facilitiesOperationsEngine';
 
 interface YouthModalProps {
   protectionCost?: number;
@@ -81,6 +82,26 @@ export const YouthModal: React.FC<YouthModalProps> = ({
   const currentScoutingDial = Math.max(0, Math.min(50, state.academyScoutingDial ?? 0));
   const extraScoutingCostK = (clubFin as any).scoutingDialExtraK ?? 0;
   const totalAcademyOpK = (clubFin as any).academyOp ?? (baseAcademyOpK + extraScoutingCostK);
+  const acadOps = resolveAcademyOperations({
+    academyLevel: academyLvl,
+    investment: state.academyInvestment,
+    scoutingDialPct: currentScoutingDial,
+    year: state.year,
+    clubId: state.club.id ?? state.club.name,
+    existingIntakeYear: state.academyIntakeYear,
+    existingIntakeCycle: state.academyIntakeCycle,
+    coach: state.currentCoach,
+    clubIdentity: state.clubIdentity,
+    hasTalentscoutSkill: (state.managerSkills || []).includes('talentscout'),
+  });
+  const intakeBadgeTone =
+    acadOps.intakeTone === 'amber'
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : acadOps.intakeTone === 'emerald'
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : acadOps.intakeTone === 'rose'
+      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      : 'bg-sky-50 text-sky-700 border-sky-200';
 
   return (
     <motion.div 
@@ -131,16 +152,16 @@ export const YouthModal: React.FC<YouthModalProps> = ({
 
         {/* Content Body */}
         <div className="p-4 sm:p-6 overflow-y-auto overscroll-contain custom-scrollbar flex-1 min-h-0 space-y-4 relative z-10">
-          {/* Compact Academy Milestone & Capacity Bar */}
+          {/* Operational Academy Tier & Annual Intake Cycle */}
           <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5 flex flex-col gap-2 text-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[#18191F] flex items-center gap-2 font-semibold">
-                <i className="fas fa-seedling text-emerald-700 text-xs"></i>
-                {t(
-                  `Academy Level ${academyLvl}/5 Milestones`,
-                  `Akademie Stufe ${academyLvl}/5 Meilensteine`
-                )}
-              </span>
+              <div className="flex items-center gap-2 min-w-0">
+                <i className="fas fa-seedling text-emerald-700 text-xs shrink-0"></i>
+                <span className="text-[#18191F] font-bold truncate">{acadOps.tierLabel}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${intakeBadgeTone}`}>
+                  {state.year}: {acadOps.intakeLabel}
+                </span>
+              </div>
               <div className="flex items-center gap-2 text-[11px] tracking-tight tabular-nums">
                 <span className="text-sky-700 font-bold">
                   {t(`Scouts ${scoutsUsed}/${scoutCap}`, `Scouts ${scoutsUsed}/${scoutCap}`)}
@@ -151,23 +172,19 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                 </span>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-2 border-t border-[#E6E3DC] text-[10px] tracking-tight tabular-nums">
-              <span className={academyLvl >= 2 ? 'text-emerald-700 font-semibold' : 'text-[#9A9890]'}>
-                L2 {t('Poach Shield', 'Abwerbe-Schutz')}
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pt-2 border-t border-[#E6E3DC] text-[10px] tracking-tight tabular-nums">
+              <span className="text-[#4B5563]">
+                Pathway <strong className="text-[#18191F]">{acadOps.pathwayScore}/100</strong> · Breakthrough <strong className="text-emerald-700">{acadOps.starChancePct}%</strong> · Top <strong className="text-[#18191F]">{acadOps.topChancePct}%</strong>
               </span>
-              <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
-              <span className={academyLvl >= 3 ? 'text-emerald-700 font-semibold' : 'text-[#9A9890]'}>
-                L3 +1 OVR {t('Graduation', 'Reife-Bonus')}
-              </span>
-              <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
-              <span className={academyLvl >= 4 ? 'text-amber-700 font-semibold' : 'text-[#9A9890]'}>
-                L4 15% {t('Wonderkid', 'Wunderkind')}
-              </span>
-              <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
-              <span className={academyLvl >= 5 ? 'text-sky-700 font-semibold' : 'text-[#9A9890]'}>
-                L5 {formatMoney(getAcademySolidarityDividendK(state.club.country || 'GER', state.club.tier || 1), state.club.country)} {t('Dividend/yr', 'Dividende/J')}
+              <span className={academyLvl >= 5 ? 'text-sky-700 font-semibold' : 'text-[#6B7280]'}>
+                {academyLvl >= 5
+                  ? `${formatMoney(getAcademySolidarityDividendK(state.club.country || 'GER', state.club.tier || 1), state.club.country)} ${t('Dividend/yr', 'Dividende/J')}`
+                  : acadOps.investmentLabel + ' spend'}
               </span>
             </div>
+            <p className="text-[10px] text-[#6B7280] leading-snug">
+              {acadOps.intakeDesc} {acadOps.coachSynergyNote}
+            </p>
           </div>
 
           {/* Youth Scouting Boost Control (Reflected in Financial Ledger) */}
@@ -588,7 +605,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                     {!isReady && !isLoaned && p.boost >= 3 && academyLvl >= 5 && (
                       <div className="self-start mt-0.5 text-emerald-700 flex items-center gap-1.5 text-xs font-medium">
                         <i className="fas fa-shield-halved text-[10px]"></i>
-                        <span>{t('La Masia Complex: 100% Automatic Poach Immunity', 'La-Masia-Komplex: 100% Automatischer Abwerbe-Schutz')}</span>
+                        <span>{t('Global Benchmark: Full Contract Poach Protection', 'Global Benchmark: Voller Vertragsschutz')}</span>
                       </div>
                     )}
                     {p.isProtected && academyLvl < 5 && (
@@ -709,7 +726,7 @@ export const YouthModal: React.FC<YouthModalProps> = ({
                   {isFull
                     ? t('Academy Full', 'Akademie voll')
                     : isScoutCapped
-                    ? t(`Scout Cap Reached (${scoutsUsed}/${scoutCap} Lvl ${academyLvl})`, `Scout-Limit erreicht (${scoutsUsed}/${scoutCap} Lvl ${academyLvl})`)
+                    ? t(`Scout Cap Reached (${scoutsUsed}/${scoutCap})`, `Scout-Limit erreicht (${scoutsUsed}/${scoutCap})`)
                     : t(`Scout New Talent (${scoutsUsed}/${scoutCap})`, `Talent scouten (${scoutsUsed}/${scoutCap})`)}
                 </span>
               </div>

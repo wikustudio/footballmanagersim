@@ -260,7 +260,8 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
     assert.ok(appSrc.includes("const m = metaTac === 'Catenaccio' || metaTac === 'Defensive' ? 'Park the Bus' : metaTac;"));
     assert.ok(youthSrc.includes('getAcademySolidarityDividendK('));
     assert.ok(fanBondingSrc.includes('getLeagueScaledFans(') && !fanBondingSrc.includes('>+5,000<'));
-    assert.ok(workspaceSrc.includes("coach.ovrBoost >= 0 ? '+' : ''"));
+    assert.ok(workspaceSrc.includes('buildCoachScoutingProfile(') && !workspaceSrc.includes("coach.ovrBoost >= 0 ? '+' : ''"));
+    assert.ok(workspaceSrc.includes('tactical-dials-panel'));
     assert.ok(decisionSrc.includes('leg1Result.me + liveScore.me'));
     assert.ok(wcSrc.includes('if (isFreshInvite)') && wcSrc.includes('localStorage.removeItem(storageKey)'));
     assert.ok(cupSrc.includes('mpSpent?: number'));

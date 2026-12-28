@@ -38,15 +38,15 @@ export function calculateAcademySubLedger(state: GameState): AcademyRoiReport {
 
   if (rollingSpend3YrK <= 0) {
     rollingSpend3YrK = totalAcademyOp * 3;
-    totalGraduates3Yr = Math.max(1, (state.youthPipeline || []).length);
+    totalGraduates3Yr = (state.youthPipeline || []).length;
   } else if (windowRecords.length < 3) {
     // In Seasons 1 & 2, scale the recorded spend to a 3-year equivalent weight so ROI is not distorted
     const avgAnnualSpendK = rollingSpend3YrK / windowRecords.length;
     rollingSpend3YrK = Math.round(avgAnnualSpendK * 3);
   }
 
-  // Cost per asset produced
-  const effectiveCostPerGraduateK = Math.round(rollingSpend3YrK / Math.max(1, totalGraduates3Yr));
+  // Cost per asset produced (0 when zero graduates so UI/reports never fabricate a fake unit cost)
+  const effectiveCostPerGraduateK = totalGraduates3Yr > 0 ? Math.round(rollingSpend3YrK / totalGraduates3Yr) : 0;
 
   // Benchmark: Buying equivalent division-standard talent on open transfer market (country & tier scaled)
   const tier = state.club.tier || 1;
@@ -59,8 +59,10 @@ export function calculateAcademySubLedger(state: GameState): AcademyRoiReport {
       ? Math.max(12, Math.round(1400 * cMult))
       : Math.max(5, getLeagueScaledVal(tier, 2800, country));
 
-  const savingsVsMarketK = Math.max(0, marketBenchmarkCostK - effectiveCostPerGraduateK);
-  const roiMultiplier = Number((marketBenchmarkCostK / Math.max(1, effectiveCostPerGraduateK)).toFixed(1));
+  const savingsVsMarketK = totalGraduates3Yr > 0 ? Math.max(0, marketBenchmarkCostK - effectiveCostPerGraduateK) : 0;
+  const roiMultiplier = totalGraduates3Yr > 0 && effectiveCostPerGraduateK > 0
+    ? Number((marketBenchmarkCostK / effectiveCostPerGraduateK).toFixed(1))
+    : 0;
 
   return {
     rollingSpend3YrK,

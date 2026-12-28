@@ -498,8 +498,8 @@ test('3D Live Match Choreography delivers rich 1v1 action, penalties, sliding ta
   const belenenses = modClubs.find((c) => c.id === 236)!;
   const aucas = modClubs.find((c) => c.id === 857)!;
 
-  assert.equal(getEffectiveStadiumName(belenenses, null), 'Estádio do Restelo');
-  assert.equal(getEffectiveStadiumName(aucas, null), 'Estadio Gonzalo Pozo Ripalda');
+  assert.equal(getEffectiveStadiumName(belenenses, null, true), 'Estádio do Restelo');
+  assert.equal(getEffectiveStadiumName(aucas, null, true), 'Estadio Gonzalo Pozo Ripalda');
   assert.equal(
     getEffectiveStadiumName(belenenses, {
       partnerName: 'Lisbon Air',

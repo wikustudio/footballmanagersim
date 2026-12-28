@@ -53,7 +53,7 @@ export const CompetitionLogo: React.FC<CompetitionLogoProps> = ({
       <span
         aria-label={alt}
         data-testid={testId}
-        className={`${className} rounded-lg bg-white/12 border border-white/25 inline-flex items-center justify-center text-[9px] font-black tracking-tight text-white/95 font-mono select-none`}
+        className={`${className} rounded-md bg-[#18191F] border border-[#18191F]/20 inline-flex items-center justify-center text-[8px] font-black leading-none tracking-tight text-white font-mono select-none`}
       >
         {label}
       </span>

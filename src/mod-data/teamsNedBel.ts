@@ -539,6 +539,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: espnLogo(10597),
     fallbackLogo: wikiCommons('Ajax_Amsterdam.svg'),
     historicContext: 'AFC Ajax’s famed U23 proving ground at Sportpark De Toekomst—ineligible for Eredivisie promotion, but a relentless factory of future stars.',
+    isReserve: true,
   },
   {
     id: 3836,
@@ -556,6 +557,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: espnLogo(9983),
     fallbackLogo: wikiCommons('PSV_Eindhoven.svg'),
     historicContext: 'PSV Eindhoven’s elite academy reserve side at De Herdgang, testing teenage Dutch internationals against hardened second-tier professionals.',
+    isReserve: true,
   },
 
   // =========================================================================
@@ -801,6 +803,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: espnLogo(18748),
     fallbackLogo: wikiCommons('AZ_Alkmaar.svg'),
     historicContext: 'AZ Alkmaar’s Youth League-winning academy reserve squad sharpening elite Dutch teenagers in senior competition.',
+    isReserve: true,
   },
   {
     id: 3854,
@@ -818,6 +821,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: nlLogo('Sparta Rotterdam'),
     fallbackLogo: wikiCommons('Sparta_Rotterdam_logo.svg'),
     historicContext: 'Sparta Rotterdam’s famed Nieuw Terbregge talent factory bridging prospects from youth academies to Het Kasteel.',
+    isReserve: true,
   },
 
   // =========================================================================
@@ -1307,6 +1311,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: espnLogo(132604),
     fallbackLogo: wikiCommons('Club_Brugge_KV_logo.svg'),
     historicContext: 'Club Brugge’s state-of-the-art U23 development squad competing in the Challenger Pro League to forge future Champions League starters.',
+    isReserve: true,
   },
   {
     id: 3934,
@@ -1324,6 +1329,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: beLogo('RSC Anderlecht'),
     fallbackLogo: wikiCommons('RSC_Anderlecht_logo.svg'),
     historicContext: 'Anderlecht’s celebrated Neerpede U23 academy team—continuing the legacy that produced Vincent Kompany, Romelu Lukaku, and Jeremy Doku.',
+    isReserve: true,
   },
   {
     id: 3935,
@@ -1341,6 +1347,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: beLogo('KRC Genk'),
     fallbackLogo: wikiCommons('KRC_Genk_logo.svg'),
     historicContext: 'KRC Genk’s famed Jos Vaessen Talent Academy U23 side grooming Belgium’s next wave of midfielders and wingers.',
+    isReserve: true,
   },
   {
     id: 3936,
@@ -1358,6 +1365,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: beLogo('Standard Liège'),
     fallbackLogo: wikiCommons('Standard_de_Li%C3%A8ge_logo.svg'),
     historicContext: 'Standard Liège’s Matricule 16 academy reserve squad forged at the Académie Robert Louis-Dreyfus.',
+    isReserve: true,
   },
 
   // =========================================================================
@@ -1603,6 +1611,7 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: beLogo('KAA Gent'),
     fallbackLogo: wikiCommons('KAA_Gent_logo.svg'),
     historicContext: 'KAA Gent’s U23 development squad honing technical East Flanders prospects in senior 1ste Nationale battles.',
+    isReserve: true,
   },
   {
     id: 3954,
@@ -1620,5 +1629,6 @@ export const NED_BEL_MOD_TEAMS: FootballClub[] = [
     logo: beLogo('Royal Antwerp FC'),
     fallbackLogo: wikiCommons('Royal_Antwerp_FC_logo.svg'),
     historicContext: 'Royal Antwerp FC’s U23 talent incubator sharpening young Red-Whites for first-team nights at the Bosuil.',
+    isReserve: true,
   },
 ];

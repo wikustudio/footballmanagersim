@@ -12,9 +12,10 @@ export interface ToastItem {
 interface ToastContainerProps {
   toasts: ToastItem[];
   onDismiss?: (id: string) => void;
+  dockBottom?: boolean;
 }
 
-export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss }) => {
+export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismiss, dockBottom = false }) => {
   const seenToasts = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -89,7 +90,13 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
   };
 
   return (
-    <div className="fixed top-3 sm:top-5 pt-safe inset-x-0 z-[99999] pointer-events-none flex flex-col items-center gap-2 px-3 sm:px-4">
+    <div
+      className={
+        dockBottom
+          ? 'fixed bottom-3 sm:bottom-5 right-0 sm:right-5 left-0 sm:left-auto z-[99999] pointer-events-none flex flex-col items-center sm:items-end gap-2 px-3 sm:px-0'
+          : 'fixed top-3 sm:top-5 pt-safe inset-x-0 z-[99999] pointer-events-none flex flex-col items-center gap-2 px-3 sm:px-4'
+      }
+    >
       <AnimatePresence initial={false}>
       {toasts.map((toast, index) => {
         const isNewest = index === toasts.length - 1;
@@ -97,9 +104,41 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
         const lower = msg.toLowerCase();
 
         // Specific toast classifications for winning a league or getting promoted as runner-up
-        const isLeagueChampion = lower.includes('champion') || lower.includes('meister') || lower.includes('league title');
-        const isRunnerUpPromotion = lower.includes('runner-up') || lower.includes('vizemeister');
-        const isGeneralPromotion = !isLeagueChampion && !isRunnerUpPromotion && (lower.includes('promoted') || lower.includes('aufstieg'));
+        const isNegativeOrNonTitle =
+          toast.type === 'error' ||
+          toast.type === 'warning' ||
+          lower.includes('champions league') ||
+          lower.includes('runner-up') ||
+          lower.includes('vizemeister') ||
+          lower.includes('qualif') ||
+          lower.includes('bonus') ||
+          lower.includes('lost') ||
+          lower.includes('defeat') ||
+          lower.includes('missed') ||
+          lower.includes('eliminated') ||
+          lower.includes('knocked out') ||
+          lower.includes('relegat') ||
+          lower.includes('semi-final') ||
+          lower.includes('quarter-final') ||
+          lower.includes('finalist');
+        const isLeagueChampion =
+          !isNegativeOrNonTitle &&
+          (lower.includes('league champion') ||
+            lower.includes('tier champion') ||
+            lower.includes('won the league') ||
+            lower.includes('league title won') ||
+            lower.includes('league title secured') ||
+            lower.includes('meistertitel') ||
+            /\bmeister\b/.test(lower) && !lower.includes('vizemeister'));
+        const isRunnerUpPromotion =
+          toast.type !== 'error' &&
+          (lower.includes('runner-up') || lower.includes('vizemeister')) &&
+          (lower.includes('promot') || lower.includes('aufstieg'));
+        const isGeneralPromotion =
+          toast.type !== 'error' &&
+          !isLeagueChampion &&
+          !isRunnerUpPromotion &&
+          (lower.includes('promoted') || lower.includes('aufstieg'));
 
         let icon = 'fa-circle-info text-sky-700';
         let badgeBg = 'bg-sky-50 border-sky-200 text-sky-700';

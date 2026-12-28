@@ -1,5 +1,9 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { validateSponsorContent } from '../utils/sponsorModeration';
+import {
+  resolveLeaderboardScoringVersion,
+  sanitizeLeaderboardManagerName,
+} from '../utils/leaderboardCalibration';
 
 export interface PressSponsor {
   id: string;
@@ -128,6 +132,8 @@ export interface LeaderboardEntry {
   trophies: number;
   date: string;
   startTier?: number;
+  currentTier?: number;
+  scoringVersion?: 'legacy_v1' | 'calibrated_v2';
 }
 
 const LOCAL_HIGHSCORES_KEY = 'fms_local_highscores_v1';
@@ -185,12 +191,14 @@ export async function fetchTop50Highscores(): Promise<LeaderboardEntry[]> {
       if (Array.isArray(data) && data.length > 0) {
         const remoteList: LeaderboardEntry[] = data.map((item: any, idx: number) => ({
           id: item.id || `hs-${idx}-${item.score}`,
-          managerName: String(item.managerName || item.manager_name || 'Manager').trim(),
+          managerName: sanitizeLeaderboardManagerName(String(item.managerName || item.manager_name || 'Manager')),
           clubName: String(item.clubName || item.club_name || 'Club').trim(),
           score: typeof item.score === 'number' ? item.score : parseInt(item.score, 10) || 0,
           trophies: typeof item.trophies === 'number' ? item.trophies : parseInt(item.trophies, 10) || 0,
           date: item.date || (item.created_at ? new Date(item.created_at).toLocaleDateString() : ''),
           startTier: item.start_tier || item.startTier,
+          currentTier: item.current_tier || item.currentTier,
+          scoringVersion: resolveLeaderboardScoringVersion(item),
         }));
 
         const map = new Map<string, LeaderboardEntry>();
@@ -493,8 +501,10 @@ export async function submitAuthenticatedHighscore(entry: {
     return false;
   }
 
+  const sanitizedManagerName = sanitizeLeaderboardManagerName(String(entry.managerName || 'Manager'));
+
   try {
-    const signature = await computeHighscoreSignature(entry.score, entry.clubName, entry.managerName);
+    const signature = await computeHighscoreSignature(entry.score, entry.clubName, sanitizedManagerName);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3500);
 
@@ -504,6 +514,7 @@ export async function submitAuthenticatedHighscore(entry: {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         ...entry,
+        managerName: sanitizedManagerName,
         signature
       })
     });
@@ -516,7 +527,7 @@ export async function submitAuthenticatedHighscore(entry: {
   if (supabase) {
     try {
       const { error } = await supabase.from('highscores').insert({
-        managerName: String(entry.managerName).trim().slice(0, 50),
+        managerName: sanitizedManagerName.slice(0, 50),
         clubName: String(entry.clubName).trim().slice(0, 50),
         score: numScore,
         trophies: numTrophies,

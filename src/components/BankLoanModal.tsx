@@ -58,7 +58,7 @@ export const BankLoanModal: React.FC<BankLoanModalProps> = ({
   const earlyPayoffCost = loanProgress
     ? loanProgress.earlyPayoffCost
     : activeLoan
-    ? Math.round(activeLoan.principal * 0.92)
+    ? Math.round(activeLoan.principal)
     : 0;
   const canPayoffEarly = Boolean(activeLoan && onPayoffLoan && currentBudget >= earlyPayoffCost);
 
@@ -169,9 +169,28 @@ export const BankLoanModal: React.FC<BankLoanModalProps> = ({
               <span>Remaining Principal: <strong className="text-[#18191F] tabular-nums">{fmt(activeLoan.principal)}</strong></span>
               <span>Annual Service: <strong className="text-rose-700 tabular-nums">-{fmt(activeLoan.annualPayment)}/yr</strong></span>
             </div>
-            <div className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 mb-2.5">
-              Early payoff saves 8% interest & rewards <strong>+2 Reputation & +5 Squad Morale</strong>.
-            </div>
+            {(() => {
+              const pctPaid = loanProgress?.percentPaidOff ?? 0;
+              if (pctPaid < 10) {
+                return (
+                  <div className="text-[10px] text-amber-900 bg-amber-100/70 border border-amber-300 rounded-xl px-2.5 py-1.5 mb-2.5">
+                    Early buyout (&lt;10% repaid) carries a <strong>5% fee</strong>. Settles with <strong>+2 Reputation &amp; +5 Squad Morale</strong>.
+                  </div>
+                );
+              }
+              if (pctPaid <= 50) {
+                return (
+                  <div className="text-[10px] text-sky-900 bg-sky-50 border border-sky-200 rounded-xl px-2.5 py-1.5 mb-2.5">
+                    Standard payoff at <strong>face value (0% fee)</strong>. Pass 50% repaid for an 8% discount. Awards <strong>+2 Reputation &amp; +5 Squad Morale</strong>.
+                  </div>
+                );
+              }
+              return (
+                <div className="text-[10px] text-emerald-800 bg-emerald-50 border border-emerald-200 rounded-xl px-2.5 py-1.5 mb-2.5">
+                  Early payoff (&gt;50% repaid) saves <strong>8% interest</strong> &amp; rewards <strong>+2 Reputation &amp; +5 Squad Morale</strong>.
+                </div>
+              );
+            })()}
             {onPayoffLoan && (
               <button
                 type="button"

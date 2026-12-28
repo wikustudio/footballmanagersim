@@ -1,5 +1,6 @@
 import type {
   ActiveRareStadiumEvent,
+  CorePlayer,
   FanCultureIncident,
   GameState,
   RareStadiumEventType,
@@ -28,67 +29,68 @@ export interface RareStadiumEventRollParams {
   isPublic: boolean;
   fanCultureIncident?: FanCultureIncident | null;
   lastRareStadiumEventYear?: number;
+  clubCore?: CorePlayer[];
   rng?: () => number;
 }
 
 const RARE_EVENT_COOLDOWN_SEASONS = 4;
 
 const LEGEND_FIRST_NAMES: Record<string, string[]> = {
-  GER: ['Lukas', 'Stefan', 'Bastian', 'Marco', 'Thomas', 'Philipp', 'Miroslav', 'Julian'],
-  AUT: ['David', 'Andreas', 'Martin', 'Christoph', 'Stefan', 'Marko'],
-  SUI: ['Granit', 'Xherdan', 'Stephan', 'Fabian', 'Yann', 'Valon'],
-  ENG: ['Steven', 'Frank', 'Alan', 'Jamie', 'Wayne', 'Gary', 'Michael', 'John'],
-  SCO: ['Kenny', 'Scott', 'Callum', 'Ally', 'Darren', 'Andrew'],
-  WAL: ['Gareth', 'Aaron', 'Ian', 'Craig', 'Joe', 'Ben'],
-  ESP: ['Andres', 'Raul', 'Iker', 'Sergio', 'Xavi', 'David', 'Fernando', 'Joaquin'],
-  ITA: ['Francesco', 'Alessandro', 'Paolo', 'Daniele', 'Andrea', 'Gianluigi', 'Roberto'],
-  FRA: ['Thierry', 'Zinedine', 'Antoine', 'Laurent', 'Dimitri', 'Olivier', 'Karim'],
-  POR: ['Rui', 'Luis', 'Joao', 'Bruno', 'Ricardo', 'Nuno', 'Pedro'],
-  NED: ['Dennis', 'Arjen', 'Wesley', 'Robin', 'Dirk', 'Rafael', 'Ruud'],
-  BEL: ['Eden', 'Vincent', 'Kevin', 'Jan', 'Mousa', 'Axel'],
+  GER: ['Markus', 'Stefan', 'Tobias', 'Christian', 'Martin', 'Daniel', 'Florian'],
+  AUT: ['Andreas', 'Michael', 'Philipp', 'Christoph', 'Matthias', 'Patrick'],
+  SUI: ['Fabian', 'Reto', 'Roman', 'Nicolas', 'Pascal', 'Cedric'],
+  ENG: ['Liam', 'Callum', 'Nathan', 'Ben', 'Owen', 'Jack', 'Harry', 'Sam'],
+  SCO: ['Callum', 'Fraser', 'Gordon', 'Craig', 'Rory', 'Euan'],
+  WAL: ['Rhys', 'Gareth', 'Owain', 'Dylan', 'Tomos', 'Iwan'],
+  ESP: ['Sergio', 'Javier', 'Pablo', 'Raul', 'Alvaro', 'Carlos', 'Mario', 'Adrian'],
+  ITA: ['Marco', 'Matteo', 'Lorenzo', 'Davide', 'Simone', 'Andrea', 'Filippo'],
+  FRA: ['Antoine', 'Julien', 'Mathieu', 'Nicolas', 'Romain', 'Sebastien', 'Thomas'],
+  POR: ['Joao', 'Bruno', 'Diogo', 'Pedro', 'Miguel', 'Ricardo', 'Tiago'],
+  NED: ['Daan', 'Bram', 'Jeroen', 'Sander', 'Tim', 'Pieter', 'Bas'],
+  BEL: ['Wouter', 'Bram', 'Joris', 'Pieter', 'Maarten', 'Stijn'],
   BRA: ['Marcos', 'Gabriel', 'Lucas', 'Thiago', 'Rafael', 'Diego', 'Danilo'],
   ARG: ['Javier', 'Diego', 'Pablo', 'Esteban', 'Hernan', 'Gabriel', 'Juan'],
-  MEX: ['Cuauhtemoc', 'Rafael', 'Andres', 'Carlos', 'Guillermo', 'Javier'],
-  USA: ['Landon', 'Clint', 'Michael', 'Christian', 'Tim', 'Brian'],
-  JPN: ['Shunsuke', 'Keisuke', 'Shinji', 'Makoto', 'Yasuhito', 'Maya'],
-  KOR: ['Ji-Sung', 'Heung-Min', 'Sung-Yueng', 'Dong-Gook', 'Ja-Cheol'],
-  TUR: ['Hakan', 'Arda', 'Emre', 'Burak', 'Volkan', 'Selcuk'],
-  GRE: ['Giorgos', 'Kostas', 'Angelos', 'Vasilis', 'Nikos', 'Theodoros'],
-  CRO: ['Luka', 'Ivan', 'Darijo', 'Mario', 'Zvonimir', 'Marcelo'],
-  POL: ['Robert', 'Jakub', 'Lukasz', 'Kamil', 'Grzegorz', 'Piotr'],
-  SWE: ['Henrik', 'Freddie', 'Olof', 'Emil', 'Kim', 'Andreas'],
-  NOR: ['Ole', 'Martin', 'John', 'Morten', 'Erling', 'Steffen'],
-  DEN: ['Michael', 'Brian', 'Christian', 'Daniel', 'Thomas', 'Kasper'],
-  AUS: ['Tim', 'Harry', 'Mark', 'Mile', 'Mathew', 'Craig'],
+  MEX: ['Rafael', 'Andres', 'Carlos', 'Guillermo', 'Javier', 'Luis'],
+  USA: ['Michael', 'Christian', 'Brian', 'Ryan', 'Kevin', 'Tyler'],
+  JPN: ['Daichi', 'Haruto', 'Kaito', 'Ren', 'Sota', 'Yuto'],
+  KOR: ['Min-jae', 'Ji-hoon', 'Hyun-woo', 'Seung-ho', 'Do-hyun'],
+  TUR: ['Burak', 'Emre', 'Kerem', 'Yusuf', 'Mert', 'Ozan'],
+  GRE: ['Giorgos', 'Kostas', 'Vasilis', 'Nikos', 'Petros', 'Spyros'],
+  CRO: ['Luka', 'Ivan', 'Marko', 'Josip', 'Mateo', 'Filip'],
+  POL: ['Jakub', 'Lukasz', 'Kamil', 'Piotr', 'Tomasz', 'Michal'],
+  SWE: ['Anders', 'Emil', 'Henrik', 'Johan', 'Erik', 'Oscar'],
+  NOR: ['Anders', 'Morten', 'Steffen', 'Hakon', 'Jonas', 'Eirik'],
+  DEN: ['Christian', 'Daniel', 'Thomas', 'Kasper', 'Rasmus', 'Mikkel'],
+  AUS: ['Lachlan', 'Callum', 'Mitchell', 'Bailey', 'Cameron', 'Liam'],
 };
 
 const LEGEND_LAST_NAMES: Record<string, string[]> = {
-  GER: ['Kroos', 'Reus', 'Lahm', 'Schweinsteiger', 'Klose', 'Schneider', 'Weber', 'Brandt'],
-  AUT: ['Herzog', 'Polster', 'Alaba', 'Sabitzer', 'Fuchs', 'Prödl'],
-  SUI: ['Frei', 'Shaqiri', 'Lichtsteiner', 'Behrami', 'Sommer', 'Schar'],
-  ENG: ['Gerrard', 'Lampard', 'Shearer', 'Carragher', 'Wright', 'Neville', 'Vardy', 'Cole'],
-  SCO: ['Dalglish', 'Brown', 'McCoist', 'Fletcher', 'Robertson', 'McGinn'],
-  WAL: ['Rush', 'Bale', 'Ramsey', 'Bellamy', 'Davies', 'Allen'],
-  ESP: ['Iniesta', 'Casillas', 'Puyol', 'Villa', 'Torres', 'Silva', 'Navas', 'Alonso'],
-  ITA: ['Totti', 'Del Piero', 'Maldini', 'De Rossi', 'Pirlo', 'Baggio', 'Chiellini'],
-  FRA: ['Henry', 'Vieira', 'Ribery', 'Payet', 'Giroud', 'Lloris', 'Pires'],
-  POR: ['Costa', 'Figo', 'Moutinho', 'Carvalho', 'Pepe', 'Quaresma', 'Nani'],
-  NED: ['Bergkamp', 'Robben', 'Sneijder', 'Kuyt', 'Van Persie', 'Seedorf', 'Blind'],
-  BEL: ['Kompany', 'Hazard', 'Vertonghen', 'Witsel', 'Mertens', 'Dembele'],
+  GER: ['Weber', 'Keller', 'Bauer', 'Hoffmann', 'Richter', 'Schulz', 'Kramer', 'Seidel'],
+  AUT: ['Hofer', 'Gruber', 'Huber', 'Wagner', 'Steiner', 'Moser'],
+  SUI: ['Meyer', 'Schmid', 'Keller', 'Baumann', 'Suter', 'Gerber'],
+  ENG: ['Turner', 'Bennett', 'Parker', 'Carter', 'Mitchell', 'Foster', 'Brooks', 'Reid'],
+  SCO: ['Campbell', 'Stewart', 'Morrison', 'Fraser', 'Mackay', 'Hamilton'],
+  WAL: ['Evans', 'Morgan', 'Hughes', 'Price', 'Griffiths', 'Owen'],
+  ESP: ['Navarro', 'Romero', 'Serrano', 'Molina', 'Castro', 'Ortega', 'Morales', 'Delgado'],
+  ITA: ['Romano', 'Ricci', 'Marino', 'Greco', 'Conti', 'Gallo', 'Lombardi'],
+  FRA: ['Laurent', 'Bernard', 'Moreau', 'Simon', 'Leroy', 'Roux', 'Girard'],
+  POR: ['Ferreira', 'Pereira', 'Oliveira', 'Costa', 'Martins', 'Sousa', 'Ribeiro'],
+  NED: ['Bakker', 'Jansen', 'Visser', 'Smit', 'Mulder', 'Bos', 'Peters'],
+  BEL: ['Peeters', 'Janssens', 'Maes', 'Jacobs', 'Mertens', 'Claes'],
   BRA: ['Silva', 'Pereira', 'Oliveira', 'Santos', 'Costa', 'Mendes', 'Teixeira'],
-  ARG: ['Zanetti', 'Riquelme', 'Milito', 'Veron', 'Crespo', 'Aimar', 'Mascherano'],
-  MEX: ['Marquez', 'Guardado', 'Blanco', 'Ochoa', 'Vela', 'Hernandez'],
-  USA: ['Donovan', 'Dempsey', 'Bradley', 'Howard', 'McBride', 'Bocanegra'],
-  JPN: ['Nakamura', 'Honda', 'Kagawa', 'Hasebe', 'Endo', 'Yoshida'],
-  KOR: ['Park', 'Son', 'Ki', 'Lee', 'Koo', 'Cha'],
-  TUR: ['Sukur', 'Turan', 'Belozoglu', 'Yilmaz', 'Demirel', 'Inan'],
-  GRE: ['Karagounis', 'Zagorakis', 'Charisteas', 'Torosidis', 'Katsouranis', 'Mitroglou'],
-  CRO: ['Modric', 'Srna', 'Rakitic', 'Mandzukic', 'Boban', 'Perisic'],
-  POL: ['Blaszczykowski', 'Piszczek', 'Glik', 'Krychowiak', 'Zielinski', 'Grosicki'],
-  SWE: ['Larsson', 'Ljungberg', 'Mellberg', 'Forsberg', 'Kallstrom', 'Granqvist'],
-  NOR: ['Solskjaer', 'Riise', 'Pedersen', 'Carew', 'Odegaard', 'Iversen'],
-  DEN: ['Laudrup', 'Agger', 'Eriksen', 'Schmeichel', 'Delaney', 'Kjaer'],
-  AUS: ['Cahill', 'Kewell', 'Viduka', 'Jedinak', 'Schwarzer', 'Mooy'],
+  ARG: ['Fernandez', 'Lopez', 'Diaz', 'Romero', 'Ruiz', 'Torres', 'Herrera'],
+  MEX: ['Ramirez', 'Flores', 'Vargas', 'Castillo', 'Mendoza', 'Cruz'],
+  USA: ['Miller', 'Davis', 'Wilson', 'Clark', 'Lewis', 'Walker'],
+  JPN: ['Sato', 'Takahashi', 'Watanabe', 'Ito', 'Kobayashi', 'Kato'],
+  KOR: ['Kim', 'Lee', 'Park', 'Choi', 'Jung', 'Kang'],
+  TUR: ['Kaya', 'Demir', 'Celik', 'Yildiz', 'Aydin', 'Ozturk'],
+  GRE: ['Papadopoulos', 'Georgiou', 'Petridis', 'Nikolaou', 'Vasilakis', 'Karalis'],
+  CRO: ['Horvat', 'Kovacic', 'Babic', 'Maric', 'Juric', 'Novak'],
+  POL: ['Nowak', 'Kowalski', 'Wisniewski', 'Wojcik', 'Kowalczyk', 'Kaminski'],
+  SWE: ['Andersson', 'Johansson', 'Karlsson', 'Nilsson', 'Eriksson', 'Lindholm'],
+  NOR: ['Hansen', 'Johansen', 'Olsen', 'Larsen', 'Andersen', 'Nilsen'],
+  DEN: ['Jensen', 'Nielsen', 'Hansen', 'Pedersen', 'Andersen', 'Madsen'],
+  AUS: ['Thompson', 'Anderson', 'Harris', 'Martin', 'Roberts', 'Clarke'],
 };
 
 const FALLBACK_FIRST = ['Marco', 'Lukas', 'Carlos', 'Mateo', 'Daniel', 'Tomas', 'Henrik', 'David'];
@@ -135,9 +137,10 @@ export function buildRareStadiumEvent(
     country: string;
     triggerReason: string;
     stadiumPolicy?: StadiumPolicy;
+    clubCore?: CorePlayer[];
   }
 ): ActiveRareStadiumEvent {
-  const { year, clubName, clubId, country, triggerReason, stadiumPolicy } = params;
+  const { year, clubName, clubId, country, triggerReason, stadiumPolicy, clubCore } = params;
 
   if (type === 'ultra_strike') {
     const isCommercialBacklash = stadiumPolicy === 'commercial';
@@ -210,7 +213,20 @@ export function buildRareStadiumEvent(
     };
   }
 
-  const legend = generateClubLegendProfile(country, clubId, clubName, year);
+  const coreVeteran = Array.isArray(clubCore) && clubCore.length > 0
+    ? [...clubCore]
+        .filter((p) => p && typeof p.name === 'string' && p.name.trim().length > 0)
+        .sort((a, b) => ((b.seasonsAtClub || 0) - (a.seasonsAtClub || 0)) || ((b.age || 0) - (a.age || 0)) || ((b.loyalty || 0) - (a.loyalty || 0)))[0]
+    : undefined;
+  const fallbackLegend = generateClubLegendProfile(country, clubId, clubName, year);
+  const legend = coreVeteran
+    ? {
+        name: coreVeteran.name.trim(),
+        shortSurname: coreVeteran.name.trim().split(/\s+/).slice(-1)[0].toUpperCase(),
+        shirtNumber: coreVeteran.role === 'talisman' ? 9 : coreVeteran.role === 'engine' ? 8 : 4,
+        appearances: Math.max(220, (coreVeteran.seasonsAtClub || 6) * 42),
+      }
+    : fallbackLegend;
   return {
     id: `rare_legend_testimonial_${year}`,
     type: 'club_legend_testimonial',
@@ -406,6 +422,7 @@ export function evaluateRareStadiumEventForNewSeason(
         clubId: params.clubId,
         country: params.country,
         triggerReason: reason,
+        clubCore: params.clubCore,
       });
     }
 

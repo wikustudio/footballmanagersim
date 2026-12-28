@@ -2,7 +2,7 @@
  * Macro Sporting Director & Global Football Realism Engine
  *
  * Pure, dependency-free domain logic covering:
- * - Closed top-flight rules (MLS USA Tier 1)
+ * - Open global pyramid & league structure rules
  * - Spring–Autumn vs Autumn–Spring calendar labels
  * - Smart coach tenure staleness (no arbitrary Year-3 punishment for thriving dynasties)
  * - UEFA 70% / Domestic 85% Squad Cost Ratio (SCR), merit-scaled TV/position prizes, transfer amortization & Parachute Payments
@@ -94,7 +94,7 @@ export const getMidSeasonCalendarLabels = (country?: string): MidSeasonCalendarL
       campSubtitle: 'Mid-Season Preparation',
       windowTitle: 'Mid-Season Transfer Market',
       windowBanner:
-        'July Window Open: +2 Regular & +1 Key Transfer slots unlocked. Optional Training Camp & Squad Bonding available in the dashboard.',
+        'July Window Open: Permanent signings uncapped · Incoming loans max 4/season. Optional Training Camp & Squad Bonding available in the dashboard.',
       injuryTitle: 'Mid-Season Camp Injury',
       injuryDesc:
         'A key starting player suffered a severe ligament injury during the mid-season training camp!',
@@ -110,7 +110,7 @@ export const getMidSeasonCalendarLabels = (country?: string): MidSeasonCalendarL
     campSubtitle: 'Mid-Season Preparation',
     windowTitle: 'Winter Transfer Market',
     windowBanner:
-      'January Window Open: +2 Regular & +1 Key Transfer slots unlocked. Optional Training Camp & Squad Bonding available in the dashboard.',
+      'January Window Open: Permanent signings uncapped · Incoming loans max 4/season. Optional Training Camp & Squad Bonding available in the dashboard.',
     injuryTitle: 'Winter Camp Injury',
     injuryDesc:
       'A key starting player suffered a severe ligament injury during the winter training camp!',
@@ -530,18 +530,22 @@ export interface FixtureCongestionAssessment {
 export const evaluateFixtureCongestion = (params: {
   activeFronts?: number;
   tactic?: string;
+  tacticalTempo?: 'cautious' | 'balanced' | 'aggressive';
+  tacticalPressing?: 'low' | 'mid' | 'high';
   euroStatus?: 'CL' | 'EL' | 'ECL' | null;
   tier?: number;
   country?: string;
   isReserve?: boolean;
+  clubName?: string;
   squadSize?: number;
   medicalLevel?: number;
+  medicalInvestment?: 'lean' | 'standard' | 'ambitious';
   squadAvgAge?: number;
   cmoLevel?: number;
 }): FixtureCongestionAssessment => {
   const tier = params.tier || 1;
   const country = params.country || 'GER';
-  const isReserve = Boolean(params.isReserve);
+  const isReserve = Boolean(params.isReserve) || isReserveClub(params.clubName || '');
 
   let activeFronts =
     typeof params.activeFronts === 'number' && params.activeFronts >= 1
@@ -554,7 +558,7 @@ export const evaluateFixtureCongestion = (params: {
   }
 
   const tactic = params.tactic || 'Total Football';
-  const tacticIntensity =
+  const baseTacticIntensity =
     tactic === 'Gegenpressing'
       ? 1.35
       : tactic === 'Total Football'
@@ -564,6 +568,11 @@ export const evaluateFixtureCongestion = (params: {
       : tactic === 'Direct Counter'
       ? 0.90
       : 0.80; // Park the Bus / Catenaccio / Defensive
+  const tempoWear =
+    params.tacticalTempo === 'aggressive' ? 0.1 : params.tacticalTempo === 'cautious' ? -0.07 : 0;
+  const pressWear =
+    params.tacticalPressing === 'high' ? 0.12 : params.tacticalPressing === 'low' ? -0.07 : 0;
+  const tacticIntensity = Math.max(0.68, baseTacticIntensity + tempoWear + pressWear);
 
   const ageProfile = evaluateSquadAgeProfile(params.squadAvgAge);
   const squadSize = params.squadSize ?? 24;
@@ -572,8 +581,10 @@ export const evaluateFixtureCongestion = (params: {
 
   // Depth cushion: 24 is baseline; <22 hurts heavily on 3-4 fronts; 26-30 cushions well
   const depthFactor = squadSize < 22 ? 1.25 : squadSize >= 28 ? 0.78 : squadSize >= 26 ? 0.88 : 1.0;
-  // Medical Center Lv 1..5 reduces wear from 1.0 down to 0.68; Chief Medical Officer reduces up to another 45%
-  const medicalRelief = 1.0 - (medicalLvl - 1) * 0.08;
+  // Medical Center Lv 1..5 reduces wear from 1.0 down to 0.68; operating investment nudges +/-8%
+  const invRelief =
+    params.medicalInvestment === 'ambitious' ? 0.92 : params.medicalInvestment === 'lean' ? 1.08 : 1.0;
+  const medicalRelief = (1.0 - (medicalLvl - 1) * 0.08) * invRelief;
   const cmoRelief = cmoLvl === 3 ? 0.55 : cmoLvl === 2 ? 0.68 : cmoLvl === 1 ? 0.82 : 1.0;
 
   const baseFrontLoad = activeFronts === 1 ? 18 : activeFronts === 2 ? 40 : activeFronts === 3 ? 64 : 84;
@@ -642,16 +653,19 @@ export interface ClubGovernanceProfile {
   summary: string;
 }
 
-const GERMAN_50_PLUS_1_EXEMPT = [
-  'rb leipzig',
-  'rasenball',
-  'leipzig',
-  'bayer leverkusen',
-  'leverkusen',
-  'vfl wolfsburg',
-  'wolfsburg',
-  'hoffenheim',
-];
+const isGerman50Plus1Exempt = (rawLowerName: string): boolean => {
+  const n = rawLowerName.trim().replace(/\s+/g, ' ');
+  return (
+    n === 'leipzig' ||
+    n === 'leverkusen' ||
+    n === 'wolfsburg' ||
+    n === 'hoffenheim' ||
+    /\brb leipzig\b|\brb\s*\/\s*leipzig\b|\brasenball(?:sport)?\b|\bleipzig red\b/.test(n) ||
+    /\bbayer(?:\s*04)?\s+leverkusen\b|\brhine red-black\b/.test(n) ||
+    /\bvfl\s+wolfsburg\b/.test(n) ||
+    /\btsg(?:\s*1899)?\s+hoffenheim\b|\b1899\s+hoffenheim\b/.test(n)
+  );
+};
 
 const SPANISH_SOCIO_CLUBS = [
   'real madrid',
@@ -691,7 +705,7 @@ export const getClubGovernanceModel = (
     };
   }
 
-  if (country === 'GER' && !GERMAN_50_PLUS_1_EXEMPT.some((ex) => lowerName.includes(ex))) {
+  if (country === 'GER' && !isGerman50Plus1Exempt(lowerName)) {
     const desc = 'Members hold majority voting rights (50%+1). Blocks hostile external takeovers and anchors terrace culture.';
     return {
       id: 'fifty_plus_one',
@@ -1157,11 +1171,14 @@ export const getNonMatchdayArenaEvents = (params: {
   country?: string;
   tier?: number;
   isReserve?: boolean;
+  clubName?: string;
 }): ArenaNonMatchdayEventOffer[] => {
   const cap = params.stadiumCap || 0;
-  const isRes = Boolean(params.isReserve);
+  const tier = Math.max(1, params.tier || 1);
+  const isRes = Boolean(params.isReserve) || isReserveClub(params.clubName || '');
   const country = params.country || 'GER';
-  const cMult = Math.max(0.15, Math.min(1.5, getCountryMult(country)));
+  const cMult = Math.max(0.02, Math.min(1.5, getCountryMult(country)));
+  const tierFactor = tier === 1 ? 1.0 : tier === 2 ? 0.55 : tier === 3 ? 0.25 : tier === 4 ? 0.12 : 0.06;
   const capScale = Math.max(0.6, Math.min(3.8, cap / 25000));
 
   const esportsDesc = 'Zero pitch wear, strong Gen-Z fanbase expansion, and steady hospitality yield.';
@@ -1175,8 +1192,8 @@ export const getNonMatchdayArenaEvents = (params: {
       icon: 'fa-gamepad',
       minCapacity: 15000,
       unlocked: !isRes && cap >= 15000,
-      revenueK: Math.max(25, Math.round(1150 * capScale * cMult)),
-      fanBonus: Math.round(1800 * capScale),
+      revenueK: Math.max(15, Math.round(1150 * capScale * tierFactor * cMult)),
+      fanBonus: Math.round(1800 * capScale * Math.max(0.35, tierFactor)),
       moraleDelta: 1,
       desc: esportsDesc,
       description: esportsDesc,
@@ -1187,8 +1204,8 @@ export const getNonMatchdayArenaEvents = (params: {
       icon: 'fa-football',
       minCapacity: 28000,
       unlocked: !isRes && cap >= 28000,
-      revenueK: Math.max(35, Math.round(1500 * capScale * cMult)),
-      fanBonus: Math.round(1200 * capScale),
+      revenueK: Math.max(25, Math.round(1500 * capScale * tierFactor * cMult)),
+      fanBonus: Math.round(1200 * capScale * Math.max(0.35, tierFactor)),
       moraleDelta: 0,
       desc: showcaseDesc,
       description: showcaseDesc,
@@ -1199,8 +1216,8 @@ export const getNonMatchdayArenaEvents = (params: {
       icon: 'fa-music',
       minCapacity: 42000,
       unlocked: !isRes && cap >= 42000,
-      revenueK: Math.max(40, Math.round(1850 * capScale * cMult)),
-      fanBonus: Math.round(600 * capScale),
+      revenueK: Math.max(35, Math.round(1850 * capScale * tierFactor * cMult)),
+      fanBonus: Math.round(600 * capScale * Math.max(0.35, tierFactor)),
       moraleDelta: -1,
       desc: concertDesc,
       description: concertDesc,

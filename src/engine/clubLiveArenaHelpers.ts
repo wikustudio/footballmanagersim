@@ -258,7 +258,7 @@ export function resolveClubMatchVenueConfig(params: {
       gameState.activeRareStadiumEvent?.type === 'stadium_ban' ||
         gameState.activeRareStadiumEvent?.emptyAllStands
     );
-    const fillRate = isDecisionDay || isDerby ? 0.99 : 0.94;
+    const fillRate = isDecisionDay || isDerby ? (isLowerCup ? 0.85 : 0.99) : isLowerCup ? 0.72 : 0.94;
     const attendance = isClosedDoors ? 0 : Math.min(capacity, Math.round(capacity * fillRate));
     const stadiumName = getEffectiveStadiumName(club, gameState.stadiumNamingRights);
     const homeRegion = resolveClubStadiumRegion(club.country);
@@ -310,6 +310,10 @@ export function resolveClubMatchVenueConfig(params: {
         ? 'Behind Closed Doors · Stadium Ban'
         : isDecisionDay
         ? 'Home Fortress · Sold Out'
+        : isLowerCup
+        ? 'Regional Cup Tie'
+        : timeOfDay === 'day'
+        ? 'Home Cup Tie'
         : 'Home Cup Night',
       stadiumBlueprintId: validBlueprintId,
       stadiumColor: gameState.stadiumColor,
@@ -336,7 +340,7 @@ export function resolveClubMatchVenueConfig(params: {
       (isAwayClubHost ? hostClub?.stadium : undefined) ||
       (isFinal ? 72000 : isLowerCup ? 8500 : 38000)
   );
-  const fillRate = isFinal ? 0.995 : isContinental ? 0.97 : 0.93;
+  const fillRate = isFinal ? 0.995 : isContinental ? 0.97 : isLowerCup ? 0.68 : 0.93;
   const attendance = Math.min(capacity, Math.round(capacity * fillRate));
   const stadiumStyle: StadiumArchitectureStyle =
     isAwayClubHost && hostClub

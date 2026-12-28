@@ -85,9 +85,17 @@ export const TransferSagaModal: React.FC<TransferSagaModalProps> = ({ saga, onSe
                 {saga.playerPos}
               </div>
               <div className="min-w-0 flex-1">
-                <div className="font-bold text-sm sm:text-base text-[#18191F] break-words">{saga.playerName}</div>
+                <div className="font-bold text-sm sm:text-base text-[#18191F] break-words flex flex-wrap items-center gap-1.5">
+                  <span>{saga.playerName}</span>
+                  {saga.isCoreIcon && (
+                    <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                      Club Core
+                    </span>
+                  )}
+                </div>
                 <div className="text-[11px] sm:text-xs text-[#6B6A64] tabular-nums">
-                  Overall Rating: <span className="font-mono font-bold text-amber-700">{saga.playerOvr} OVR</span>
+                  {saga.playerAge ? `${saga.playerAge}y · ` : ''}
+                  <span className="font-mono font-bold text-amber-700">{saga.playerOvr} OVR</span>
                 </div>
               </div>
             </div>
@@ -162,6 +170,11 @@ export const TransferSagaModal: React.FC<TransferSagaModalProps> = ({ saga, onSe
                     {opt.successRate !== undefined && (
                       <span className="text-[9px] sm:text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 border border-sky-200">
                         {Math.round(opt.successRate * 100)}% Success
+                      </span>
+                    )}
+                    {opt.riskTag && (
+                      <span className="text-[9px] sm:text-[10px] font-semibold px-2 py-0.5 rounded-full bg-white text-[#52525B] border border-[#E6E3DC]">
+                        {opt.riskTag}
                       </span>
                     )}
                   </div>

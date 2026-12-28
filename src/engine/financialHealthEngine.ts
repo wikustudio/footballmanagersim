@@ -429,9 +429,9 @@ export const evaluateSeasonDebtSanctions = (
 
 /**
  * Generates 3 tier-scaled Strategic Capital Ventures for the Commercial Desk:
- * 1. Club Treasury Bonds (Low Risk, Guaranteed +14%)
- * 2. Talent Scouting Syndicate (Calculated Risk, 2.05x upside, boosted by Academy)
- * 3. Global Broadcast & Merch Venture (High Risk, 2.60x upside + fans/rep, boosted by Stature)
+ * 1. Club Treasury Bonds (Low Risk, Guaranteed +5%)
+ * 2. Talent Scouting Syndicate (Calculated Risk, 1.65x upside, boosted by Academy)
+ * 3. Global Broadcast & Merch Venture (High Risk, 2.15x upside + fans/rep, boosted by Stature)
  */
 export const getCapitalVentureOffers = (params: {
   budget: number;
@@ -473,20 +473,20 @@ export const getCapitalVentureOffers = (params: {
   };
 
   const bondStake = buildStake(0.20, 1.0, 0.75);
-  const bondMult = 1.14;
+  const bondMult = 1.05;
   const bondPayout = Math.max(bondStake + 1, Math.round(bondStake * bondMult));
 
   const scoutStake = buildStake(0.28, 1.2, 0.90);
-  const scoutOdds = Math.min(78, 56 + (academyLevel - 1) * 4 + primeEdge);
-  const scoutMult = 2.05;
+  const scoutOdds = Math.min(62, 42 + (academyLevel - 1) * 3 + Math.min(3, primeEdge));
+  const scoutMult = 1.65;
   const scoutPayout = Math.round(scoutStake * scoutMult);
-  const scoutFailReturn = Math.round(scoutStake * 0.40);
+  const scoutFailReturn = Math.round(scoutStake * 0.25);
 
   const mediaStake = buildStake(0.38, 1.5, 1.15);
-  const mediaOdds = Math.min(62, 40 + Math.floor((reputation - 20) / 8) * 2 + primeEdge);
-  const mediaMult = 2.60;
+  const mediaOdds = Math.min(46, 28 + Math.floor((reputation - 20) / 10) * 2 + Math.min(3, primeEdge));
+  const mediaMult = 2.15;
   const mediaPayout = Math.round(mediaStake * mediaMult);
-  const mediaFailReturn = Math.round(mediaStake * 0.15);
+  const mediaFailReturn = Math.round(mediaStake * 0.10);
 
   const lockForStake = (stake: number): string | undefined => {
     if (globalLock) return globalLock;
@@ -522,7 +522,7 @@ export const getCapitalVentureOffers = (params: {
       stakeK: scoutStake,
       successChancePct: scoutOdds,
       successMultiplier: scoutMult,
-      failRecoveryRatio: 0.40,
+      failRecoveryRatio: 0.25,
       potentialPayoutK: scoutPayout,
       potentialProfitK: scoutPayout - scoutStake,
       failReturnK: scoutFailReturn,
@@ -539,7 +539,7 @@ export const getCapitalVentureOffers = (params: {
       stakeK: mediaStake,
       successChancePct: mediaOdds,
       successMultiplier: mediaMult,
-      failRecoveryRatio: 0.15,
+      failRecoveryRatio: 0.10,
       potentialPayoutK: mediaPayout,
       potentialProfitK: mediaPayout - mediaStake,
       failReturnK: mediaFailReturn,

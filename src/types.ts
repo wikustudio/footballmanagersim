@@ -330,6 +330,11 @@ export interface BankLoan {
   totalPaidK?: number; // Cumulative principal amortized
 }
 
+export type TacticalTempo = 'cautious' | 'balanced' | 'aggressive';
+export type TacticalPressing = 'low' | 'mid' | 'high';
+export type FacilityInvestmentLevel = 'lean' | 'standard' | 'ambitious';
+export type YouthIntakeCycle = 'dry_spell' | 'steady_crop' | 'promising_class' | 'golden_generation';
+
 export interface GameState {
   pendingForcedEvent?: GameEvent;
   currentCoach?: Coach;
@@ -371,6 +376,10 @@ export interface GameState {
   academyScoutingDial?: number; // 0 to 50 (%)
   academySpendHistory?: { year: number; spendK: number; graduatesCount: number }[];
   academyCallUpsThisSeason?: number;
+  academyInvestment?: FacilityInvestmentLevel;
+  medicalInvestment?: FacilityInvestmentLevel;
+  academyIntakeYear?: number;
+  academyIntakeCycle?: YouthIntakeCycle;
 
   winterTransfers?: number;
   winterKeyTransfers?: number;
@@ -388,6 +397,8 @@ export interface GameState {
   year: number;
   seasonCount?: number;
   tactic: string;
+  tacticalTempo?: TacticalTempo;
+  tacticalPressing?: TacticalPressing;
   
   club: Club;
   budget: number;
@@ -409,6 +420,7 @@ export interface GameState {
   jobMarketSearchesThisSeason: number;
   loansThisSeason?: number;
   activeLoanOvrBoost?: number;
+  transferEmbargoActive?: boolean;
   isNewSeasonRender: boolean;
   initialRenderDone: boolean;
   clWins: number;
@@ -473,7 +485,10 @@ export interface GameState {
       | 'stadium_refurbishment'
       | 'naming_rights_renewal'
       | 'golden_era_transition'
-      | 'hegemony_fatigue';
+      | 'hegemony_fatigue'
+      | 'aging_core_cliff'
+      | 'dressing_room_mutiny'
+      | 'broadcast_market_correction';
     year: number;
     title: string;
     badge: string;
@@ -661,6 +676,9 @@ export interface GameState {
   // Macro Sporting Director Systems (backward-compatible optional fields)
   squadAvgAge?: number;
   recruitmentChannel?: RecruitmentChannelId;
+  transferTargetProfile?: TransferTargetProfileId;
+  squadProfileBonus?: Partial<Record<TransferTargetProfileId, number>>;
+  clubCore?: CorePlayer[];
   bosmanUsedThisSeason?: boolean;
   pendingSellOnClauses?: PendingSellOnClause[];
   transferAmortization?: TransferAmortizationEntry[];
@@ -676,6 +694,13 @@ export interface GameState {
 }
 
 export type RecruitmentChannelId = 'balanced' | 'bosman_free' | 'emerging_gems' | 'relegated_raids';
+
+export type TransferTargetProfileId =
+  | 'ball_handlers'
+  | 'pressing_engines'
+  | 'fluid_creators'
+  | 'direct_finishers'
+  | 'box_defenders';
 
 export interface PendingSellOnClause {
   id: string;
@@ -780,6 +805,8 @@ export interface PendingSeasonState {
     ovrAtCalculation: number;
     moraleAtCalculation: number;
     tacticAtCalculation: string;
+    tempoAtCalculation?: TacticalTempo;
+    pressingAtCalculation?: TacticalPressing;
     coachIdAtCalculation?: string;
     coachStyleAtCalculation?: string;
     hasBounceAtCalculation?: boolean;
@@ -877,6 +904,22 @@ export interface BoardVision {
   status: 'active' | 'completed' | 'failed';
 }
 
+export type CorePlayerRole = 'anchor' | 'engine' | 'talisman';
+
+export interface CorePlayer {
+  id: string;
+  role: CorePlayerRole;
+  name: string;
+  pos: 'GK' | 'DEF' | 'MID' | 'FWD';
+  age: number;
+  ovr: number;
+  loyalty: number; // 0..100
+  seasonsAtClub: number;
+  status: 'rising' | 'prime' | 'aging' | 'decline';
+  isHomegrown?: boolean;
+  isMarquee?: boolean;
+}
+
 export interface TransferSagaOption {
   title: string;
   desc: string;
@@ -886,6 +929,8 @@ export interface TransferSagaOption {
   moraleChange: number;
   reputationChange?: number;
   successRate?: number;
+  riskTag?: string;
+  replacesCoreName?: string;
 }
 
 export interface TransferSaga {
@@ -895,6 +940,8 @@ export interface TransferSaga {
   playerName: string;
   playerPos: 'GK' | 'DEF' | 'MID' | 'FWD';
   playerOvr: number;
+  playerAge?: number;
+  isCoreIcon?: boolean;
   suitorClub: string;
   suitorCountry?: string;
   narrative: string;

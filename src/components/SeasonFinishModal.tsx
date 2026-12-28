@@ -19,6 +19,8 @@ import { computeRivalryStory } from '../engine/rivalryEngine';
 import { shouldAllowWrapupDismiss } from '../engine/seasonWrapupLifecycle';
 import { resolveSeasonGateRevenueK } from '../engine/facilityHelpers';
 import { buildSeasonCausalInsights } from '../engine/seasonInsightsEngine';
+import { computeSeasonPerformanceStats } from '../engine/seasonPerformanceStats';
+import { TacticalPerformanceCard } from './TacticalPerformanceCard';
 import { safeVibrate } from '../utils/haptics';
 
 interface SeasonFinishModalProps {
@@ -1299,9 +1301,9 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                       </div>
                     </div>
                     <div className="mt-4 pt-3 border-t border-[#E6E3DC] text-xs flex items-center justify-between text-[#6B7280]">
-                      <span>Target: Top {state.boardTargetFinish || 15}</span>
-                      <span className={`font-semibold tabular-nums ${seasonData.pos <= (state.boardTargetFinish || 15) ? 'text-emerald-700' : 'text-rose-700'}`}>
-                        {seasonData.pos <= (state.boardTargetFinish || 15) ? 'Target Met ✓' : 'Target Missed ✗'}
+                      <span>Target: Top {seasonData.targetPos ?? state.boardTargetFinish ?? 15}</span>
+                      <span className={`font-semibold tabular-nums ${seasonData.pos <= (seasonData.targetPos ?? state.boardTargetFinish ?? 15) ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        {seasonData.pos <= (seasonData.targetPos ?? state.boardTargetFinish ?? 15) ? 'Target Met ✓' : 'Target Missed ✗'}
                       </span>
                     </div>
                   </div>
@@ -1345,6 +1347,69 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                   </div>
                 </div>
 
+                {/* Season Wrap-Up Core Tactical & Match Averages */}
+                {(() => {
+                  const userTableRow = tableData.find((r) => r.isUser);
+                  const exactW = userTableRow?.w ?? seasonData.wins ?? 0;
+                  const exactD = userTableRow?.d ?? seasonData.draws ?? 0;
+                  const exactL = userTableRow?.l ?? seasonData.losses ?? 0;
+                  const exactPts = userTableRow?.pts ?? seasonData.pts ?? 0;
+                  const exactGf = userTableRow?.gf ?? seasonData.gf ?? 0;
+                  const exactGa = userTableRow?.ga ?? seasonData.ga ?? 0;
+                  const exactPos = userTableRow?.pos ?? seasonData.pos;
+                  const totalPlayed = Math.max(1, exactW + exactD + exactL);
+                  const pendingMatchesYear = state.pendingSeasonState?.year === seasonData.year;
+                  const seasonOutcomes = pendingMatchesYear
+                    ? state.pendingSeasonState?.matchdaySchedule || state.pendingSeasonState?.schedule || []
+                    : [];
+                  const totalTeamsCount = Math.max(2, tableData.length || 18);
+                  const wrapupTactic =
+                    (seasonData as any).tactic ||
+                    (pendingMatchesYear ? state.pendingSeasonState?._meta?.tacticAtCalculation : undefined) ||
+                    state.tactic;
+                  const wrapupPerf = computeSeasonPerformanceStats({
+                    year: seasonData.year,
+                    tactic: wrapupTactic,
+                    tacticalTempo:
+                      (seasonData as any).tacticalTempo ||
+                      (pendingMatchesYear ? state.pendingSeasonState?._meta?.tempoAtCalculation : undefined) ||
+                      state.tacticalTempo,
+                    tacticalPressing:
+                      (seasonData as any).tacticalPressing ||
+                      (pendingMatchesYear ? state.pendingSeasonState?._meta?.pressingAtCalculation : undefined) ||
+                      state.tacticalPressing,
+                    squadProfileBonus: state.squadProfileBonus,
+                    played: totalPlayed,
+                    wins: exactW,
+                    draws: exactD,
+                    losses: exactL,
+                    pts: exactPts,
+                    gf: exactGf,
+                    ga: exactGa,
+                    pos: exactPos,
+                    totalTeams: totalTeamsCount,
+                    effectiveOvr:
+                      (seasonData as any).effectiveOvr ??
+                      (pendingMatchesYear ? state.pendingSeasonState?.effectiveOvr : seasonData.newBaseOvr ?? state.club.baseOvr),
+                    leagueAvgOvr:
+                      (seasonData as any).leagueAvgOvr ??
+                      (pendingMatchesYear ? state.pendingSeasonState?.leagueAvgOvr : league.avgOvr),
+                    outcomes: seasonOutcomes,
+                    matchSummary: (seasonData as any).matchSummary || null,
+                    tableRows: tableData,
+                    phaseLabel: 'full',
+                  });
+
+                  return (
+                    <TacticalPerformanceCard
+                      stats={wrapupPerf}
+                      eyebrow="Season Wrap-Up · League Table Verified"
+                      heading="Season Performance Report"
+                      testId="season-wrapup-performance-card"
+                    />
+                  );
+                })()}
+
                 {/* Executive Debrief: What Moved the Needle */}
                 {(() => {
                   const prevHistoryEntry = (state.history || [])
@@ -1356,7 +1421,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                   const debriefItems = buildSeasonCausalInsights({
                     country,
                     pos: seasonData.pos,
-                    targetPos: state.boardTargetFinish || 15,
+                    targetPos: seasonData.targetPos ?? state.boardTargetFinish ?? 15,
                     isChampion: isChampRow,
                     isPromoted: isPromRow,
                     isRelegated: isRelRow,
@@ -1514,11 +1579,11 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                                 : 'Breaking: Head Coach Resigned'}
                             </span>
                             <span className="px-2 py-0.5 rounded-md bg-white border border-rose-200 text-[9px] text-rose-700">
-                              {seasonData.coachDepartureAlert.ovrBoost >= 0 ? `-${seasonData.coachDepartureAlert.ovrBoost}` : `+${Math.abs(seasonData.coachDepartureAlert.ovrBoost)}`} OVR Impact
+                              {seasonData.coachDepartureAlert.style}
                             </span>
                           </div>
                           <p className="text-xs text-[#4B5563] mt-0.5 leading-relaxed">
-                            <strong className="text-[#18191F]">{seasonData.coachDepartureAlert.coachName}</strong> ({seasonData.coachDepartureAlert.style}, {seasonData.coachDepartureAlert.ovrBoost >= 0 ? `+${seasonData.coachDepartureAlert.ovrBoost}` : seasonData.coachDepartureAlert.ovrBoost} OVR) departed at the end of the campaign due to {seasonData.coachDepartureAlert.reason}. Appoint a replacement in the Staff Market before next season!
+                            <strong className="text-[#18191F]">{seasonData.coachDepartureAlert.coachName}</strong> ({seasonData.coachDepartureAlert.style}) departed at the end of the campaign due to {seasonData.coachDepartureAlert.reason}. Appoint a replacement in the Staff Market before next season!
                           </p>
                         </div>
                       </div>
@@ -2604,9 +2669,9 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                           </div>
                         </div>
                         <div className="p-3 rounded-xl bg-[#FAF9F6] border border-[#E6E3DC]">
-                          <div className="text-[9px] uppercase font-semibold text-[#6B7280]">Tactical Boost</div>
-                          <div className={`text-base font-bold tabular-nums mt-0.5 ${coach.ovrBoost >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                            {coach.ovrBoost >= 0 ? `+${coach.ovrBoost}` : coach.ovrBoost} OVR
+                          <div className="text-[9px] uppercase font-semibold text-[#6B7280]">Career Record</div>
+                          <div className="text-base font-bold tabular-nums mt-0.5 text-[#18191F]">
+                            {coach.winRate !== undefined ? `${coach.winRate}% Win` : coach.style}
                           </div>
                         </div>
                       </div>
@@ -2666,7 +2731,7 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                         <h3 className="text-base sm:text-lg font-bold text-[#18191F]">
                           {seasonData.coachDepartureAlert.coachName}{' '}
                           <span className="text-xs font-semibold text-rose-700">
-                            ({seasonData.coachDepartureAlert.ovrBoost >= 0 ? `+${seasonData.coachDepartureAlert.ovrBoost}` : seasonData.coachDepartureAlert.ovrBoost} OVR · {seasonData.coachDepartureAlert.style})
+                            ({seasonData.coachDepartureAlert.style})
                           </span>
                         </h3>
                       </div>

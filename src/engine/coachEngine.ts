@@ -1,5 +1,5 @@
 import { Coach, CoachArchetype, CoachHiddenAttributes } from '../types';
-import { COUNTRIES, getCountryMult, getLeagueScaledVal } from '../data/gameConstants';
+import { COUNTRIES, getCountryMult, getLeagueScaledVal, isReserveClub } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
@@ -8,9 +8,9 @@ const MOD_TEAM_NAME_BY_ID = new Map<number, string>(
   TEAMS.map((team) => [team.id, team.name])
 );
 
-const isReserveClubEntry = (club: { isReserve?: boolean; name: string }): boolean => {
+const isReserveClubEntry = (club: { isReserve?: boolean; name: string; country?: string }): boolean => {
   if (club.isReserve) return true;
-  return /\s+(II|III|B|2|U23|U21|U19)$/i.test(club.name.trim());
+  return isReserveClub(club.name);
 };
 
 export interface CoachLastClubMatch {
@@ -36,8 +36,8 @@ export interface CoachMarketOptions {
 }
 
 const ELITE_COACH_NAMES: Record<string, string[]> = {
-  GER: ['Jurgen Flopp', 'Julian Bagelsmann', 'Hansi Klick', 'Ralf Rangnix', 'Thomas Tucholsky', 'Marco Dose', 'Christian Streichholz', 'Felix MachtDas', 'Sebastian Hoeneß'],
-  ENG: ['Pep Guardiröla', 'Mikel Arteter', 'Eddie Who', 'Sean Dyche', 'Sam Allardicimo', 'Steven Gerrard', 'Frank Lampart', 'Gareth Southgate'],
+  GER: ['Martin Weber', 'Thomas Richter', 'Stefan Hoffmann', 'Markus Keller', 'Daniel Bauer', 'Christian Schulz', 'Tobias Kramer', 'Sebastian Hartmann', 'Oliver Bergmann'],
+  ENG: ['Graham Fletcher', 'David Mitchell', 'Callum Brooks', 'Owen Carter', 'Mark Bennett', 'Paul Foster', 'Simon Reid', 'Gareth Hughes'],
   ESP: ['Diego Simeone', 'Carlo Ancelotti', 'Xavi Hernandez', 'Unai Emery', 'Luis Enrique', 'Rafa Benítez', 'Ernesto Valverde', 'Marcelino'],
   ITA: ['Massimiliano Allegri', 'Antonio Conte', 'Simone Inzaghi', 'Maurizio Sarri', 'José Mourinho', 'Claudio Ranieri', 'Gian Piero Gasperini', 'Stefano Pioli'],
   FRA: ['Didier Deschamps', 'Zinedine Zidane', 'Laurent Blanc', 'Christophe Galtier', 'Thierry Henry', 'Patrick Vieira'],
@@ -122,35 +122,35 @@ const GENERIC_LAST: Record<string, string[]> = {
   USA: ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Garcia', 'Miller', 'Davis', 'Rodriguez', 'Martinez', 'Hernandez', 'Lopez', 'Gonzalez', 'Wilson', 'Anderson', 'Thomas', 'Taylor', 'Moore', 'Jackson', 'Martin'],
   TUR: ['Yılmaz', 'Kaya', 'Demir', 'Çelik', 'Şahin', 'Yıldız', 'Yıldırım', 'Öztürk', 'Aydın', 'Özdemir', 'Arslan', 'Doğan', 'Kılıç', 'Aslan', 'Çetin', 'Kara', 'Koç', 'Kurt', 'Özkan', 'Şimşek'],
   ECU: ['Aguinaga', 'Méndez', 'Célico', 'Vizuete', 'Vélez', 'Castillo', 'Ayoví', 'Tenorio', 'Noboa', 'Saritama', 'Hurtado', 'Guerrón', 'Valencia', 'Caicedo', 'Estupiñán', 'Preciado', 'Hincapié', 'Mina', 'Reasco', 'Espinoza', 'Cumbicus', 'Bustos', 'Duró', 'Farías', 'León', 'Campana', 'Plata', 'Gruezo', 'Arboleda', 'Domínguez', 'Ibarra', 'Chalá', 'Paredes', 'Quiñónez', 'Montaño'],
-  ARG: ['Gallardo', 'Simeone', 'Pochettino', 'Scaloni', 'Crespo', 'Bielsa', 'Sampaoli', 'Demichelis', 'Beccacece', 'Heinze', 'Coudet', 'Martino', 'Schelotto', 'Milito', 'Russo', 'Gareca', 'Basile', 'Pizzi', 'Zubeldía', 'Domínguez', 'Costas', 'Insua', 'Almirón'],
-  BRA: ['Júnior', 'Gaúcho', 'Diniz', 'Menezes', 'Ferreira', 'Braga', 'Ceni', 'Vojvoda', 'Ramalho', 'Nunes', 'Hellmann', 'Machado', 'Silva', 'Santos', 'Oliveira', 'Souza', 'Rodrigues', 'Soares', 'Alves', 'Pereira', 'Barbosa', 'Carvalho'],
-  COL: ['Lorenzo', 'Gómez', 'Rueda', 'Osorio', 'Gamero', 'Álvarez', 'Suárez', 'García', 'Rivera', 'Bodhert', 'Cabrera', 'Umaña', 'González', 'Restrepo', 'Arias', 'Corredor', 'Herrera', 'Bolillo', 'Flabio', 'Pérez', 'Cárdenas', 'Amaranto'],
-  URU: ['Pezzolano', 'Alonso', 'Broli', 'Fossati', 'Almada', 'Gutiérrez', 'Larriera', 'Coito', 'Carrasco', 'Aguirre', 'Lasarte', 'Méndez', 'Olivera'],
-  MEX: ['Herrera', 'Aguirre', 'Ambriz', 'Vucetich', 'Sánchez', 'Lozano', 'Vázquez', 'Ferretti', 'Galindo', 'Carrillo', 'de la Torre', 'Arias', 'Meza', 'Lapuente', 'Tuca', 'Guzmán', 'Romano', 'Tena', 'Flores', 'Hernández'],
-  POR: ['Mourinho', 'Jesus', 'Amorim', 'Conceição', 'Santos', 'Silva', 'Jardim', 'Fonseca', 'Carvalhal', 'Espírito Santo', 'Pereira', 'Martins', 'Ferreira', 'Lage', 'Castro', 'Peseiro', 'Bento', 'Coelho', 'Inácio', 'Machado'],
-  POL: ['Nawałka', 'Michniewicz', 'Probierz', 'Skorża', 'Urban', 'Papszun', 'Fornalik', 'Magiera', 'Siemieniec', 'Stokowiec', 'Lewandowski', 'Kaczmarek', 'Zieliński', 'Brosz', 'Vuković', 'Brzęczek', 'Kowalczyk', 'Szulczek', 'Dudek', 'Myśliwiec'],
-  AUT: ['Hasenhüttl', 'Glasner', 'Stöger', 'Hütter', 'Trauner', 'Kühbauer', 'Schopp', 'Herzog', 'Baumgartner', 'Ilzer', 'Feldhofer', 'Schmid', 'Ibertsberger', 'Pacult', 'Polster', 'Schöttel', 'Lindenberger', 'Struber', 'Weber', 'Jaissle'],
-  SUI: ['Yakin', 'Favre', 'Gross', 'Koller', 'Fischer', 'Petković', 'Tami', 'Sforza', 'Weiler', 'Geiger', 'Rahmen', 'Contini', 'Celestini', 'Saibene', 'Schällibaum', 'Castella', 'Wicky', 'Bernegger', 'Lustrinelli', 'Forte'],
-  SCO: ['McInnes', 'Moyes', 'Clarke', 'Rodgers', 'Levein', 'McLeish', 'Strachan', 'Lennon', 'Mackay', 'Lambert', 'Davidson', 'Neilson', 'Wright', 'Coyle', 'Goodwin', 'Ross', 'Montgomery', 'Smith', 'McLean', 'Naismith'],
-  WAL: ['Coleman', 'Hughes', 'Bellamy', 'Page', 'Morison', 'Giggs', 'Jones', 'Roberts', 'Robinson', 'Pulis', 'Cooper', 'Edwards', 'Flynn', 'Bowen', 'Hartson', 'Speed', 'Gould', 'Rush', 'Saunders', 'Williams'],
-  JPN: ['Moriyasu', 'Okada', 'Nishino', 'Oniki', 'Oiwa', 'Iwamasa', 'Hasegawa', 'Yomoda', 'Katanosaka', 'Moriyama', 'Ishii', 'Jofuku', 'Teguramori', 'Miyazawa', 'Miura', 'Matsuhashi', 'Kuroda', 'Soma', 'Nagai', 'Ogawa'],
-  AUS: ['Postecoglou', 'Arnold', 'Popovic', 'Muscat', 'Aloisi', 'Merrick', 'Stajcic', 'Papas', 'Rudan', 'Miller', 'Vidmar', 'Milicic', 'Corica', 'Farina', 'Kosmina', 'Talay', 'Montgomery', 'Zadkovich', 'Veart', 'Cklamovski'],
-  CAN: ['Herdman', 'Biello', 'Dos Santos', 'Wheeldon', 'Smyrniotis', 'deVos', 'Stalteri', 'Nash', 'Dasovic', 'Hart', 'Miller', 'Robinson', 'Yallop', 'Mitchell', 'Wilson', 'Gagan', 'Furlani', 'D\'Agostino', 'Paonessa', 'Vargas'],
-  DEN: ['Hjulmand', 'Frank', 'Svensson', 'Laudrup', 'Tomasson', 'Thorup', 'Frederiksen', 'Wieghorst', 'Riddersholm', 'Povlsen', 'Nielsen', 'Kristiansen', 'Rasmussen', 'Møller', 'Hansen', 'Neestrup', 'Pedersen', 'Andersen', 'Christensen', 'Larsen'],
-  NOR: ['Solbakken', 'Knutsen', 'Solskjær', 'Deila', 'Moe', 'Horneland', 'Bakke', 'Høgmo', 'Ingebrigtsen', 'Berg', 'Fagermo', 'Rekdal', 'Hareide', 'Johansen', 'Larsen', 'Hansen', 'Moen', 'Bohinen', 'Helstrup', 'Rösler'],
-  SWE: ['Rydström', 'Andersson', 'Larsson', 'Mellberg', 'Norling', 'Bergstrand', 'Stahre', 'Alm', 'Nilsson', 'Mild', 'Lennartsson', 'Pehrsson', 'Thelin', 'Hamrén', 'Gustafsson', 'Backe', 'Axén', 'Järdler', 'Hellberg', 'Brännström'],
-  IDN: ['Sjafri', 'Sakti', 'Husaini', 'Darmawan', 'Nurdjaman', 'Santoso', 'Putro', 'Maizar', 'Nurdiantoro', 'Pamungkas', 'Setiawan', 'Dollo', 'Hartadi', 'Tumena', 'Tjong', 'Pahabol', 'Tuhuteru', 'Salampessy', 'Pattinama', 'Wanggai'],
-  IND: ['Jamil', 'Miranda', 'Pereira', 'Sen', 'Rahim Nabi', 'Bhattacharya', 'Ghosh', 'Colaco', 'Reddy', 'Gawli', 'Medeira', 'Fernandes', 'Singhto', 'Kashyap', 'Chhetri', 'Bhutia', 'Dias', 'Lawrence', 'Pradhan', 'D\'Souza'],
-  SVK: ['Novák', 'Horváth', 'Kováč', 'Varga', 'Tóth', 'Nagy', 'Baláž', 'Molnár', 'Szabó', 'Lukáč', 'Kozák', 'Weiss', 'Hamšík', 'Škriniar', 'Dubravka'],
-  PER: ['Quispe', 'Flores', 'Rodríguez', 'Sánchez', 'García', 'Rojas', 'Díaz', 'Torres', 'López', 'Gonzales', 'Paredes', 'Farfán', 'Guerrero', 'Cueva', 'Gallese'],
+  ARG: ['Fernández', 'González', 'Rodríguez', 'López', 'Martínez', 'Pérez', 'Gómez', 'Díaz', 'Sánchez', 'Romero', 'Álvarez', 'Torres', 'Ruiz', 'Ramírez', 'Flores', 'Acosta', 'Medina', 'Herrera', 'Castro', 'Suárez', 'Molina', 'Vega', 'Navarro'],
+  BRA: ['Silva', 'Santos', 'Oliveira', 'Souza', 'Rodrigues', 'Ferreira', 'Alves', 'Pereira', 'Lima', 'Gomes', 'Costa', 'Ribeiro', 'Martins', 'Carvalho', 'Almeida', 'Lopes', 'Soares', 'Fernandes', 'Vieira', 'Barbosa', 'Rocha', 'Dias'],
+  COL: ['Rodríguez', 'Gómez', 'González', 'Martínez', 'García', 'López', 'Hernández', 'Sánchez', 'Ramírez', 'Pérez', 'Díaz', 'Moreno', 'Muñoz', 'Rojas', 'Ortiz', 'Vargas', 'Gutiérrez', 'Jiménez', 'Castro', 'Ruiz', 'Álvarez', 'Romero'],
+  URU: ['Rodríguez', 'González', 'Fernández', 'Martínez', 'García', 'López', 'Pérez', 'Silva', 'Acosta', 'Olivera', 'Pereira', 'Núñez', 'Méndez'],
+  MEX: ['Hernández', 'García', 'Martínez', 'López', 'González', 'Pérez', 'Rodríguez', 'Sánchez', 'Ramírez', 'Cruz', 'Flores', 'Gómez', 'Morales', 'Vázquez', 'Reyes', 'Jiménez', 'Torres', 'Díaz', 'Gutiérrez', 'Ruiz'],
+  POR: ['Silva', 'Santos', 'Ferreira', 'Pereira', 'Oliveira', 'Costa', 'Rodrigues', 'Martins', 'Sousa', 'Fernandes', 'Gonçalves', 'Gomes', 'Lopes', 'Marques', 'Alves', 'Almeida', 'Ribeiro', 'Pinto', 'Carvalho', 'Teixeira'],
+  POL: ['Nowak', 'Kowalski', 'Wiśniewski', 'Wójcik', 'Kowalczyk', 'Kamiński', 'Zieliński', 'Szymański', 'Woźniak', 'Dąbrowski', 'Kozłowski', 'Jankowski', 'Mazur', 'Wojciechowski', 'Kwiatkowski', 'Krawczyk', 'Kaczmarek', 'Piotrowski', 'Grabowski', 'Zając'],
+  AUT: ['Gruber', 'Huber', 'Bauer', 'Wagner', 'Müller', 'Pichler', 'Steiner', 'Moser', 'Mayer', 'Hofer', 'Leitner', 'Berger', 'Fuchs', 'Eder', 'Fischer', 'Schmid', 'Winkler', 'Weber', 'Schwarz', 'Maier'],
+  SUI: ['Müller', 'Meier', 'Schmid', 'Keller', 'Weber', 'Huber', 'Schneider', 'Meyer', 'Steiner', 'Fischer', 'Gerber', 'Brunner', 'Baumann', 'Frei', 'Zimmermann', 'Moser', 'Widmer', 'Wyss', 'Graf', 'Roth'],
+  SCO: ['Smith', 'Brown', 'Wilson', 'Robertson', 'Thomson', 'Campbell', 'Stewart', 'Anderson', 'Scott', 'Murray', 'MacDonald', 'Reid', 'Taylor', 'Clark', 'Ross', 'Young', 'Mitchell', 'Watson', 'Paterson', 'Morrison'],
+  WAL: ['Jones', 'Williams', 'Davies', 'Evans', 'Thomas', 'Roberts', 'Lewis', 'Hughes', 'Morgan', 'Griffiths', 'Edwards', 'Smith', 'James', 'Owen', 'Price', 'Phillips', 'Jenkins', 'Harris', 'Lloyd', 'Pritchard'],
+  JPN: ['Sato', 'Suzuki', 'Takahashi', 'Tanaka', 'Watanabe', 'Ito', 'Yamamoto', 'Nakamura', 'Kobayashi', 'Kato', 'Yoshida', 'Yamada', 'Sasaki', 'Yamaguchi', 'Matsumoto', 'Inoue', 'Kimura', 'Hayashi', 'Shimizu', 'Yamazaki'],
+  AUS: ['Smith', 'Jones', 'Williams', 'Brown', 'Wilson', 'Taylor', 'Johnson', 'White', 'Martin', 'Anderson', 'Thompson', 'Nguyen', 'Thomas', 'Walker', 'Harris', 'Lee', 'Ryan', 'Robinson', 'Kelly', 'King'],
+  CAN: ['Smith', 'Brown', 'Tremblay', 'Martin', 'Roy', 'Wilson', 'MacDonald', 'Gagnon', 'Johnson', 'Taylor', 'Campbell', 'Anderson', 'Leblanc', 'Lee', 'Jones', 'White', 'Miller', 'Williams', 'Cote', 'Bouchard'],
+  DEN: ['Jensen', 'Nielsen', 'Hansen', 'Pedersen', 'Andersen', 'Christensen', 'Larsen', 'Sørensen', 'Rasmussen', 'Jørgensen', 'Petersen', 'Madsen', 'Kristensen', 'Olsen', 'Thomsen', 'Christiansen', 'Poulsen', 'Johansen', 'Møller', 'Mortensen'],
+  NOR: ['Hansen', 'Johansen', 'Olsen', 'Larsen', 'Andersen', 'Pedersen', 'Nilsen', 'Kristiansen', 'Jensen', 'Karlsen', 'Johnsen', 'Pettersen', 'Eriksen', 'Berg', 'Haugen', 'Hagen', 'Johannessen', 'Andreassen', 'Jacobsen', 'Dahl'],
+  SWE: ['Andersson', 'Johansson', 'Karlsson', 'Nilsson', 'Eriksson', 'Larsson', 'Olsson', 'Persson', 'Svensson', 'Gustafsson', 'Pettersson', 'Jonsson', 'Jansson', 'Hansson', 'Bengtsson', 'Jönsson', 'Lindberg', 'Jakobsson', 'Magnusson', 'Olofsson'],
+  IDN: ['Santoso', 'Wijaya', 'Setiawan', 'Hidayat', 'Pratama', 'Saputra', 'Nugroho', 'Kurniawan', 'Wibowo', 'Susanto', 'Putra', 'Kusuma', 'Permana', 'Gunawan', 'Halim', 'Hartono', 'Suryadi', 'Handoko', 'Raharjo', 'Wahyudi'],
+  IND: ['Sharma', 'Verma', 'Patel', 'Singh', 'Kumar', 'Das', 'Nair', 'Rao', 'Mehta', 'Desai', 'Iyer', 'Menon', 'Kapoor', 'Joshi', 'Kulkarni', 'Reddy', 'Banerjee', 'Chatterjee', 'Bose', 'Gupta'],
+  SVK: ['Novák', 'Horváth', 'Kováč', 'Varga', 'Tóth', 'Nagy', 'Baláž', 'Molnár', 'Szabó', 'Lukáč', 'Polák', 'Kučera', 'Veselý', 'Dvořák', 'Kráľ'],
+  PER: ['Quispe', 'Flores', 'Rodríguez', 'Sánchez', 'García', 'Rojas', 'Díaz', 'Torres', 'López', 'Gonzales', 'Paredes', 'Vargas', 'Castillo', 'Mendoza', 'Salazar'],
   KOR: ['Kim', 'Lee', 'Park', 'Choi', 'Jung', 'Kang', 'Cho', 'Yoon', 'Jang', 'Lim', 'Han', 'Shin', 'Seo', 'Kwon', 'Hwang'],
-  BOL: ['Soria', 'Baldivieso', 'Villegas', 'Sánchez', 'Chávez', 'Vaca', 'Rojas', 'Justiniano', 'Saucedo', 'Bejarano', 'Flores', 'Arce', 'Gutiérrez', 'Quinteros'],
-  PAR: ['Arce', 'Garnero', 'Almeida', 'Cardozo', 'Gamarra', 'Ayala', 'Benítez', 'Cáceres', 'Romero', 'Gómez', 'Valdez', 'Almirón', 'Ortiz', 'Sanabria'],
-  CHI: ['Pellegrini', 'Borghi', 'Salas', 'Sierra', 'Vidal', 'Bravo', 'Medel', 'Sánchez', 'Aránguiz', 'Vargas', 'Díaz', 'Valdivia', 'Fuentes', 'Reyes'],
-  CRO: ['Dalić', 'Kovač', 'Tudor', 'Bilić', 'Bjelica', 'Modrić', 'Rakitić', 'Perišić', 'Brozović', 'Kramarić', 'Vida', 'Lovren', 'Jurić', 'Leko'],
-  GRE: ['Papadopoulos', 'Nikolaidis', 'Karagounis', 'Zagorakis', 'Charisteas', 'Donis', 'Dellas', 'Anastasiou', 'Samaras', 'Mitroglou', 'Torosidis', 'Fortounis', 'Georgiou', 'Vasilakis'],
-  NED: ['Koeman', 'ten Hag', 'Slot', 'van Gaal', 'de Boer', 'van Nistelrooy', 'van Bronckhorst', 'Cocu', 'Bosz', 'Jansen', 'van Bommel', 'Hiddink', 'Advocaat', 'Cruijff'],
-  BEL: ['Kompany', 'Clement', 'Vanhaezebrouck', 'Wilmots', 'Preud\'homme', 'Mazzù', 'Vrancken', 'Geraerts', 'Hoefkens', 'Deila', 'Dury', 'Verheyen', 'Peeters', 'Janssens']
+  BOL: ['Mamani', 'Quispe', 'Choque', 'Flores', 'Vargas', 'Rojas', 'Sánchez', 'Chávez', 'Gutiérrez', 'Mendoza', 'Torres', 'Castro', 'Morales', 'Salazar'],
+  PAR: ['González', 'Benítez', 'Martínez', 'López', 'Giménez', 'Vera', 'Duarte', 'Ramírez', 'Villalba', 'Fernández', 'Gómez', 'Acosta', 'Ortiz', 'Cáceres'],
+  CHI: ['González', 'Muñoz', 'Rojas', 'Díaz', 'Pérez', 'Soto', 'Contreras', 'Silva', 'Martínez', 'Sepúlveda', 'Morales', 'Rodríguez', 'López', 'Fuentes'],
+  CRO: ['Horvat', 'Kovačević', 'Babić', 'Marić', 'Jurić', 'Novak', 'Kovačić', 'Knežević', 'Vuković', 'Marković', 'Petrović', 'Matijević', 'Šarić', 'Radić'],
+  GRE: ['Papadopoulos', 'Vlahos', 'Angelopoulos', 'Nikolaidis', 'Georgiou', 'Petridis', 'Konstantinidis', 'Alexiou', 'Karalis', 'Mavridis', 'Christodoulou', 'Dimitriou', 'Vasilakis', 'Pappas'],
+  NED: ['de Jong', 'Jansen', 'de Vries', 'van den Berg', 'van Dijk', 'Bakker', 'Janssen', 'Visser', 'Smit', 'Meijer', 'de Boer', 'Mulder', 'de Groot', 'Bos'],
+  BEL: ['Peeters', 'Janssens', 'Maes', 'Jacobs', 'Mertens', 'Willems', 'Claes', 'Goossens', 'Wouters', 'De Smet', 'Vermeulen', 'Pauwels', 'Dubois', 'Hermans']
 };
 
 export const REGIONAL_COACH_POOLS: Record<string, string[]> = {
@@ -875,6 +875,7 @@ export const generateCoachMarket = (
   const allCountries = Object.keys(ELITE_COACH_NAMES);
   const regionalPool = (country && REGIONAL_COACH_POOLS[country]) || ['ESP', 'ENG', 'GER', 'FRA', 'BRA', 'ARG'];
   const usedNames = new Set<string>();
+  const usedLastNames = new Set<string>();
   const usedLastClubs = new Set<string>();
   
   for (let i = 0; i < numCoaches; i++) {
@@ -936,7 +937,9 @@ export const generateCoachMarket = (
     // Restrict world-class foreign elite manager names to major-stature Tier 1/elite Tier 2 clubs
     // (or clubs whose director built 82+ global rep), while still allowing authentic domestic legends in Tier 1.
     const countryMult = getCountryMult(country);
+    const useRealModNames = options?.isModActive !== undefined ? Boolean(options.isModActive) : isRealModActiveFlag();
     const isEliteEligibleForNat = (nat: string): boolean => {
+      if (!useRealModNames) return false;
       if (coachArchetype === 'low_tier_veteran') return false;
       const isDomestic = Boolean(country && nat === country);
       const allowForeignElite = (effectiveRep >= 74 && countryMult >= 0.25) || effectiveRep >= 82;
@@ -949,14 +952,22 @@ export const generateCoachMarket = (
       return false;
     };
 
+    const extractLastName = (fullName: string) => {
+      const parts = String(fullName || '').trim().split(/\s+/);
+      return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : parts[0].toLowerCase();
+    };
     let randomName = generateName(randomNat, isEliteEligibleForNat(randomNat));
     let attempts = 0;
-    while (usedNames.has(randomName) && attempts < 10) {
+    while (
+      (usedNames.has(randomName) || (attempts < 14 && usedLastNames.has(extractLastName(randomName)))) &&
+      attempts < 20
+    ) {
       randomNat = regionalPool[Math.floor(Math.random() * regionalPool.length)];
       randomName = generateName(randomNat, isEliteEligibleForNat(randomNat));
       attempts++;
     }
     usedNames.add(randomName);
+    usedLastNames.add(extractLastName(randomName));
 
     // Realistic contract durations based on European professional football standards:
     // Elite / Prestige / Top-Tier: 3-4 years (stability and long-term project)
@@ -971,8 +982,31 @@ export const generateCoachMarket = (
       contractLength = Math.random() < 0.45 ? 3 : 2;
     }
 
+    // Generate win rate & trophy pedigree before finalizing traits/wages so badges & salaries match caliber
+    const baseWinRate = 35;
+    const addedWinRate = (coachQuality / 100) * 35; // up to +35%
+    const winRate = Math.floor(baseWinRate + addedWinRate + (Math.random() * 10 - 5)); // 30% to 80% range
+
+    let trophyPedigree = 0;
+    if (coachArchetype === 'award_winner') {
+      trophyPedigree =
+        winRate >= 52 || (tier <= 2 && coachQuality >= 72)
+          ? Math.floor(Math.random() * 8) + 4
+          : Math.floor(Math.random() * 3); // 0–2 modest pedigree when win rate/caliber is low
+    } else if (tier <= 2) {
+      trophyPedigree = Math.floor(Math.random() * 8);
+    } else if (tier <= 4) {
+      trophyPedigree = Math.floor(Math.random() * 3);
+    } else {
+      trophyPedigree = 0;
+    }
+
     // Align signature strength with archetype (with a 20% chance for specialized flavour traits like Cup Specialist, Chaos Magnet, Limited Tenure, etc.)
-    let randomStrength = COACH_STRENGTHS[Math.floor(Math.random() * COACH_STRENGTHS.length)];
+    const isHighCaliberCoach = winRate >= 55 || trophyPedigree >= 3;
+    const eligibleSpecialTraits = isHighCaliberCoach
+      ? COACH_STRENGTHS.filter((s) => s !== 'Relegation Specialist' && s !== 'Low-Tier Veteran')
+      : COACH_STRENGTHS.filter((s) => s !== 'Award-Winning Pedigree' && s !== 'Continental Legend');
+    let randomStrength = eligibleSpecialTraits[Math.floor(Math.random() * eligibleSpecialTraits.length)];
     const keepSpecialTrait = Math.random() < 0.20;
     if (!keepSpecialTrait) {
       if (coachArchetype === 'chessboard_maestro') {
@@ -980,9 +1014,18 @@ export const generateCoachMarket = (
       } else if (coachArchetype === 'psychological_mastermind') {
         randomStrength = 'Psychological Mastermind';
       } else if (coachArchetype === 'award_winner') {
-        randomStrength = Math.random() < 0.7 ? 'Award-Winning Pedigree' : 'Continental Legend';
+        randomStrength =
+          isHighCaliberCoach
+            ? Math.random() < 0.7
+              ? 'Award-Winning Pedigree'
+              : 'Continental Legend'
+            : Math.random() < 0.5
+            ? 'Fortress Builder'
+            : 'Master Negotiator';
       } else if (coachArchetype === 'low_tier_veteran') {
-        randomStrength = Math.random() < 0.7 ? 'Low-Tier Veteran' : 'Relegation Specialist';
+        randomStrength = isHighCaliberCoach
+          ? 'Fortress Builder'
+          : (Math.random() < 0.7 ? 'Low-Tier Veteran' : 'Relegation Specialist');
       } else if (coachArchetype === 'youth_visionary') {
         randomStrength = Math.random() < 0.5 ? 'Youth Whisperer' : 'Youth Focus';
       } else if (coachArchetype === 'iron_disciplinarian') {
@@ -1006,16 +1049,19 @@ export const generateCoachMarket = (
     // Cost scaling (lower divisions and small-market Tier 1 nations run tighter staff wage ratios)
     const lowerTierCostDampener = tier >= 5 ? 0.35 : tier === 4 ? 0.50 : (tier === 1 && countryMult <= 0.08 ? 0.72 : 1.0);
     let baseCost = getLeagueScaledVal(tier, Math.round(6500 * lowerTierCostDampener), country);
-    baseCost = baseCost * (0.8 + Math.random() * 0.4);
+    // Align baseline wage tightly with coach caliber (win rate + trophies) before random jitter
+    const winRateFactor = Math.max(0.55, Math.min(1.45, 0.55 + ((winRate - 30) / 50) * 0.85));
+    const trophyFactor = 1 + Math.min(0.28, trophyPedigree * 0.035);
+    baseCost = baseCost * winRateFactor * trophyFactor * (0.92 + Math.random() * 0.16);
 
     // Deceiving coaches demand wages matching their "perceived" quality before flipping to negative
     const perceivedBoost = Math.max(1, Math.abs(ovrBoost));
-    if (perceivedBoost > 1) baseCost *= (1 + (perceivedBoost - 1) * 0.6);
-    else if (ovrBoost === 0) baseCost *= 0.5;
-    else if (ovrBoost < 0 && !isDeceiving) baseCost *= 0.3; // Very cheap if openly bad
+    if (perceivedBoost > 1) baseCost *= (1 + (perceivedBoost - 1) * 0.35);
+    else if (ovrBoost === 0) baseCost *= 0.6;
+    else if (ovrBoost < 0 && !isDeceiving) baseCost *= 0.45; // Very cheap if openly bad
 
     if (randomStrength === 'Limited Tenure') {
-      baseCost *= tier <= 2 ? 1.8 : 1.5;
+      baseCost *= tier <= 2 ? 1.55 : 1.35;
     }
 
     // Required Reputation based on perceived boost before deceiving flip
@@ -1026,10 +1072,10 @@ export const generateCoachMarket = (
 
     // Specific Archetype modifiers
     if (coachArchetype === 'low_tier_veteran' || randomStrength === 'Low-Tier Veteran') {
-      baseCost = Math.max(2, Math.round(baseCost * 0.55)); // Affordable for grassroots clubs
+      baseCost = Math.max(2, Math.round(baseCost * 0.65)); // Affordable for grassroots clubs
       repReq = Math.min(repReq, 15); // Accessible to lower league clubs
     } else if (coachArchetype === 'award_winner') {
-      baseCost = Math.round(baseCost * 1.35); // Commands champion wages
+      baseCost = Math.round(baseCost * 1.25); // Commands champion wages
       repReq = Math.max(repReq, 45); // Demands minimum club prestige
     } else if (coachArchetype === 'chessboard_maestro') {
       repReq = Math.max(repReq, 30);
@@ -1048,12 +1094,7 @@ export const generateCoachMarket = (
     const tierCeiling = Math.max(4, Math.round(divBudgetBaseline * maxSalaryShare));
     baseCost = Math.min(baseCost, tierCeiling);
     baseCost = Math.max(2, Math.round(baseCost));
-    
-    // Generate a realistic win rate based on coach quality
-    const baseWinRate = 35;
-    const addedWinRate = (coachQuality / 100) * 35; // up to +35%
-    const winRate = Math.floor(baseWinRate + addedWinRate + (Math.random() * 10 - 5)); // 30% to 80% range
-    
+
     if (isMidSeason && isDeceiving) {
       if (ovrBoost > 0) ovrBoost = -Math.abs(ovrBoost); // flip to negative!
       else if (ovrBoost === 0) ovrBoost = -1;
@@ -1063,14 +1104,6 @@ export const generateCoachMarket = (
     const archConfig = COACH_ARCHETYPE_CONFIG[coachArchetype];
     const hiddenAttributes = generateCoachHiddenAttributes(coachArchetype, coachQuality, tier);
     const preferredFormation = archConfig.defaultFormations[Math.floor(Math.random() * archConfig.defaultFormations.length)];
-    let trophyPedigree = 0;
-    if (tier <= 2 || coachArchetype === 'award_winner') {
-      trophyPedigree = Math.floor(Math.random() * 8) + (coachArchetype === 'award_winner' ? 4 : 0);
-    } else if (tier <= 4) {
-      trophyPedigree = Math.floor(Math.random() * 3);
-    } else {
-      trophyPedigree = 0;
-    }
     const bio = generateDynamicBio(tier, coachArchetype, randomStrength, randomWeakness, trophyPedigree, false);
     const lastClubMatch = pickCoachLastClub({
       tier,
@@ -1119,7 +1152,21 @@ export const generateCoachMarket = (
   const reserveBoost = Math.min(tier > 4 ? 2 : tier > 2 ? 3 : 4, Math.floor(Math.random() * 6) - 2);
   const reserveQuality = Math.random() * 100;
   const reserveNat = (country && Math.random() < 0.85) ? country : regionalPool[Math.floor(Math.random() * regionalPool.length)];
-  const reserveName = generateName(reserveNat, false);
+  const getLastNameKey = (fullName: string) => {
+    const parts = String(fullName || '').trim().split(/\s+/);
+    return parts.length > 1 ? parts[parts.length - 1].toLowerCase() : parts[0].toLowerCase();
+  };
+  let reserveName = generateName(reserveNat, false);
+  let reserveAttempts = 0;
+  while (
+    (usedNames.has(reserveName) || (reserveAttempts < 14 && usedLastNames.has(getLastNameKey(reserveName)))) &&
+    reserveAttempts < 20
+  ) {
+    reserveName = generateName(reserveNat, false);
+    reserveAttempts++;
+  }
+  usedNames.add(reserveName);
+  usedLastNames.add(getLastNameKey(reserveName));
   
   const reserveContract = Math.random() < 0.25 ? 2 : 1;
   const staffFallbackCountryMult = getCountryMult(country);
@@ -1132,7 +1179,7 @@ export const generateCoachMarket = (
         id: 'coach_reserve_' + Date.now(),
         name: reserveName,
         ovrBoost: reserveBoost,
-        cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(2500 * staffFallbackDampener), country))), // Extremely cheap wage
+        cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(1600 * staffFallbackDampener), country))), // Budget youth-promotion option
         repReq: 0,
         style: STYLES[Math.floor(Math.random() * STYLES.length)],
         country,
@@ -1172,16 +1219,20 @@ export const generateCoachMarket = (
     });
     let fallbackName = generateName(country || 'ENG', false);
     let fallbackAttempts = 0;
-    while (usedNames.has(fallbackName) && fallbackAttempts < 8) {
+    while (
+      (usedNames.has(fallbackName) || (fallbackAttempts < 14 && usedLastNames.has(getLastNameKey(fallbackName)))) &&
+      fallbackAttempts < 20
+    ) {
       fallbackName = generateName(country || 'ENG', false);
       fallbackAttempts++;
     }
     usedNames.add(fallbackName);
+    usedLastNames.add(getLastNameKey(fallbackName));
     market.push({
         id: 'coach_fallback',
         name: fallbackName,
         ovrBoost: 0,
-        cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(3500 * staffFallbackDampener), country))),
+        cost: Math.max(1, Math.floor(getLeagueScaledVal(tier, Math.round(1900 * staffFallbackDampener), country))),
         repReq: 0,
         style: 'Defensive',
         country,

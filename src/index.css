@@ -372,6 +372,18 @@ body {
   -webkit-tap-highlight-color: transparent;
   overscroll-behavior-y: none;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  transition: padding-bottom 180ms ease-out;
+}
+
+/* Reserve bottom clearance while the first-visit consent banner is visible */
+html[data-consent-banner="open"] body {
+  padding-bottom: 132px;
+}
+
+@media (min-width: 640px) {
+  html[data-consent-banner="open"] body {
+    padding-bottom: 76px;
+  }
 }
 
 .font-mono {

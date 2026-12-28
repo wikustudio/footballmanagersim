@@ -204,7 +204,7 @@ export const EUROPA_LEAGUE_STADIUMS: { name: string; capacity: number; tenantKey
 ];
 
 export const CONFERENCE_LEAGUE_STADIUMS: { name: string; capacity: number; tenantKeywords?: string[] }[] = [
-  { name: 'Stamford Bridge, London', capacity: 40341, tenantKeywords: ['chelsea', 'west london'] },
+  { name: 'Stamford Bridge, London', capacity: 40341, tenantKeywords: ['chelsea', 'west london blue'] },
   { name: 'OPAP Arena, Athens', capacity: 32500, tenantKeywords: ['aek', 'athens'] },
   { name: 'Fortuna Arena, Prague', capacity: 19370, tenantKeywords: ['slavia', 'prague'] },
   { name: 'Wrocław Stadium, Wrocław', capacity: 45105, tenantKeywords: ['wrocław', 'slask'] },
@@ -316,7 +316,8 @@ export const DOMESTIC_CUP_FINAL_STADIUMS: Record<string, { name: string; capacit
 export const pickNeutralStadium = (
   pool: { name: string; capacity: number; tenantKeywords?: string[] }[],
   opponentName?: string,
-  userClubName?: string
+  userClubName?: string,
+  overrideModActive?: boolean
 ): { name: string; capacity: number } => {
   const oppLower = (opponentName || '').toLowerCase();
   const userLower = (userClubName || '').toLowerCase();
@@ -326,6 +327,17 @@ export const pickNeutralStadium = (
   });
   const candidates = neutrals.length > 0 ? neutrals : pool;
   const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  const modActive =
+    overrideModActive !== undefined
+      ? overrideModActive
+      : typeof window === 'undefined'
+        ? true
+        : window.localStorage?.getItem('fms_real_mod_active') === 'true';
+  if (!modActive) {
+    const parts = picked.name.split(',');
+    const city = parts.length > 1 ? parts[parts.length - 1].trim().split('/')[0].trim() : '';
+    return { name: city ? `${city} National Arena` : 'Continental Final Arena', capacity: picked.capacity };
+  }
   return { name: picked.name, capacity: picked.capacity };
 };
 
@@ -391,9 +403,12 @@ export const getStadiumInfo = (
     return pickNeutralStadium(GLOBAL_CLUB_CUP_STADIUMS, opponentName, userClubName);
   }
 
-  // Check known authentic stadiums
-  const famous = FAMOUS_STADIUMS[opponentName] || Object.entries(FAMOUS_STADIUMS).find(([k]) => k.toLowerCase() === opponentName.toLowerCase())?.[1];
-  if (famous) return famous;
+  // Check known authentic stadiums (only when Real-Name Mod is ON to avoid trademark leaks in Standard mode)
+  const modActive = typeof window !== 'undefined' && window.localStorage?.getItem('fms_real_mod_active') === 'true';
+  if (modActive) {
+    const famous = FAMOUS_STADIUMS[opponentName] || Object.entries(FAMOUS_STADIUMS).find(([k]) => k.toLowerCase() === opponentName.toLowerCase())?.[1];
+    if (famous) return famous;
+  }
 
   const match = dbSource.find(c => c.name === opponentName || c.name.toLowerCase() === opponentName.toLowerCase()) || CLUBS.find(c => c.name === opponentName);
   if (match) {
@@ -1174,14 +1189,14 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
         finalScoreMe = Math.max(finalScoreOpp + 1, Math.random() > 0.78 ? 2 : 1);
         desc = finalScoreMe > 1 ? 'Late set-piece chaos secures the glory!' : '92nd minute towering header from a corner kick!';
       } else {
-        const lossLine = generateRealisticMatchScoreline('loss', diff);
+        const lossLine = generateRealisticMatchScoreline('loss', diff, Math.random, gameState.tactic);
         finalScoreMe = lossLine.me;
         finalScoreOpp = lossLine.opp;
         desc = 'Set-pieces neutralized. Left exposed on the counter.';
       }
     } else if (roll < tieOdds.win90Prob) {
       isWin = true;
-      const line = generateRealisticMatchScoreline('win', diff);
+      const line = generateRealisticMatchScoreline('win', diff, Math.random, gameState.tactic);
       finalScoreMe = line.me;
       finalScoreOpp = line.opp;
       if (line.category === 'gritty') {
@@ -1197,7 +1212,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
       }
     } else if (roll >= tieOdds.win90Prob + tieOdds.penDrawProb) {
       isWin = false;
-      const line = generateRealisticMatchScoreline('loss', diff);
+      const line = generateRealisticMatchScoreline('loss', diff, Math.random, gameState.tactic);
       finalScoreMe = line.me;
       finalScoreOpp = line.opp;
       if (line.category === 'gritty') {
@@ -1214,7 +1229,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
     } else {
       // Draw after 120 minutes -> Penalty Shootout!
       isWin = Math.random() < tieOdds.penWinProb;
-      const drawLine = generateRealisticMatchScoreline('draw', diff);
+      const drawLine = generateRealisticMatchScoreline('draw', diff, Math.random, gameState.tactic);
       finalScoreMe = drawLine.me;
       finalScoreOpp = drawLine.opp;
       hasPenalties = true;
@@ -1466,6 +1481,33 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               ]);
               setLiveScore({ me: currentMe, opp: currentOpp });
               safeVibrate(20);
+            } else {
+              const scoreMargin = Math.abs(currentMe - currentOpp);
+              const shAmbient: Array<{ min: number; text: string }> = [
+                { min: 53, text: `High tempo after the restart — ${club.name} pressing aggressively down the flank.` },
+                { min: 64, text: `Dangerous corner whipped in; ${opponent.name} clears at the near post.` },
+                {
+                  min: 76,
+                  text:
+                    scoreMargin <= 1
+                      ? `Fingertip save from close range keeps the Final locked in a tense battle!`
+                      : `Sharp close-range stop prevents the scoreline from stretching even further!`,
+                },
+                {
+                  min: 85,
+                  text:
+                    scoreMargin <= 1
+                      ? `Roaring crowd lifts both sides as late tension rises inside the box.`
+                      : `Final minutes tick away with supporters echoing chants around the ground.`,
+                },
+                { min: 98, text: `Fresh legs push forward in Extra Time with heavy fatigue showing.` },
+                { min: 112, text: `Heroic last-ditch block inside the penalty area saves the tie!` },
+              ];
+              const hit = shAmbient.find((a) => a.min > prevMin && a.min <= currentMin);
+              if (hit) {
+                setRecentEvent(`${hit.min}' - ${hit.text}`);
+                setLiveEvents((prev) => [...prev, { minute: hit.min, text: hit.text }]);
+              }
             }
 
             if (hasPenHt && !etTriggered && prevMin < 90 && currentMin >= 90) {
@@ -1558,6 +1600,17 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
           ]);
           setLiveScore({ me: currentMe, opp: currentOpp });
           safeVibrate(20);
+        } else {
+          const fhAmbient: Array<{ min: number; text: string }> = [
+            { min: 11, text: `Bright opening spell as ${club.name} probes for space between the lines.` },
+            { min: 23, text: `Crisp strike from the edge of the box forced wide for a corner.` },
+            { min: 35, text: `Midfield battle intensifies — fierce challenge wins the crowd's roar.` },
+          ];
+          const hit = fhAmbient.find((a) => a.min > prevMin && a.min <= currentMin);
+          if (hit) {
+            setRecentEvent(`${hit.min}' - ${hit.text}`);
+            setLiveEvents((prev) => [...prev, { minute: hit.min, text: hit.text }]);
+          }
         }
 
         if (currentMin >= 45) {
@@ -1655,6 +1708,35 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
           ]);
           setLiveScore({ me: currentMe, opp: currentOpp });
           safeVibrate(20);
+        } else {
+          const totalGoals = currentMe + currentOpp;
+          const tieAmbient: Array<{ min: number; text: string }> = [
+            { min: 12, text: `Measured opening exchange as ${club.name} looks to dictate tempo.` },
+            { min: 25, text: `Low driven effort deflected wide — threatening corner swung into the box.` },
+            {
+              min: 38,
+              text:
+                totalGoals === 0
+                  ? `Smart fingertip stop denies an opener just before the break.`
+                  : `Smart fingertip stop denies another goal just before the break.`,
+            },
+            { min: 54, text: `Tactical duel tightens in midfield with both sides snapping into tackles.` },
+            {
+              min: 68,
+              text:
+                totalGoals === 0
+                  ? `Cutback flashes right across the six-yard box — inches from the opener!`
+                  : `Cutback flashes right across the six-yard box — inches from finding the net!`,
+            },
+            { min: 82, text: `End-to-end cup drama! Goalkeeper claims bravely through a crowded area.` },
+            { min: 99, text: `Fatigue creeps into Extra Time as space opens down the touchlines.` },
+            { min: 112, text: `Goal-line scramble cleared at the last second — crowd on its feet!` },
+          ];
+          const hit = tieAmbient.find((a) => a.min > prevMin && a.min <= currentMin);
+          if (hit) {
+            setRecentEvent(`${hit.min}' - ${hit.text}`);
+            setLiveEvents((prev) => [...prev, { minute: hit.min, text: hit.text }]);
+          }
         }
 
         if (hasPenalties && !etTriggered && prevMin < 90 && currentMin >= 90) {
@@ -1828,7 +1910,9 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                 <div className="min-w-0">
                   <div className="flex items-center justify-center sm:justify-start gap-2 mb-1 flex-wrap text-[11px] font-semibold tracking-wide">
                     <span style={{ color: liveBrand.accentLightHex }} className="font-bold">
-                      {liveBrand.tagline}
+                      {liveBrand.tagline.toLowerCase().trim() === (displayNameEn || '').toLowerCase().trim()
+                        ? 'Knockout Cup'
+                        : liveBrand.tagline}
                     </span>
                     <span className="text-white/30" aria-hidden="true">·</span>
                     <span className="text-white/90">
@@ -1901,7 +1985,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2.5 sm:gap-4 relative z-10">
                 {/* User Team */}
                 <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                  <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
                     <ClubLogo
                       name={club.name}
                       id={club.id}
@@ -1938,7 +2022,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
 
                 {/* Opponent Team */}
                 <div className="flex flex-col items-center text-center min-w-0">
-                  <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
+                  <div className="w-11 h-11 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] p-1.5 sm:p-2 shadow-xs flex items-center justify-center mb-2">
                     <ClubLogo
                       name={opponent.name}
                       id={opponent.id}
@@ -2447,7 +2531,19 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
                   </span>
                   <span className="inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap">
                     <i className="fa-solid fa-users text-[10px] text-[#9A9890] shrink-0" aria-hidden="true" />
-                    <span>{(stadium?.capacity ?? 15000).toLocaleString()} fans</span>
+                    <span>{(() => {
+                      const cap = Math.max(100, stadium?.capacity ?? 15000);
+                      const isClosedDoors =
+                        round !== 'final' &&
+                        Boolean(
+                          gameState.activeRareStadiumEvent?.type === 'stadium_ban' ||
+                            gameState.activeRareStadiumEvent?.emptyAllStands
+                        );
+                      if (isClosedDoors) return '0 fans (closed doors)';
+                      const isLowerCup = cupRun.id === 'reg' || cupRun.id === 'lower';
+                      const fillRate = round === 'final' ? 0.995 : opponent.isDerby ? (isLowerCup ? 0.85 : 0.99) : isLowerCup ? 0.72 : 0.94;
+                      return `${Math.min(cap, Math.round(cap * fillRate)).toLocaleString()} fans`;
+                    })()}</span>
                   </span>
                 </div>
               </div>
@@ -2531,7 +2627,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               onClick={handleNext}
               className={`px-10 py-3.5 rounded-xl font-bold text-sm tracking-wide transition-all cursor-pointer shadow-sm active:scale-[0.98] ${theme.primaryBtnClass}`}
             >
-              Complete Season
+              {cupRun.endRound === 'quarter' ? 'Continue to Winter Break' : 'Complete Season'}
             </button>
           </div>
         )}
@@ -2570,7 +2666,7 @@ export const CupRunModal: React.FC<CupRunModalProps> = ({ cupRun, gameState, isD
               onClick={handleNext}
               className="w-full sm:w-auto sm:min-w-[220px] bg-[#18191F] hover:bg-[#2A2C35] text-white px-8 py-3 rounded-xl font-bold text-xs tracking-wide transition cursor-pointer shadow-sm active:scale-[0.98]"
             >
-              Complete Season
+              {cupRun.endRound === 'quarter' ? 'Continue to Winter Break' : 'Complete Season'}
             </button>
           </div>
         )}

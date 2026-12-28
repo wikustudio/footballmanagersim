@@ -11,7 +11,14 @@ export const generateBoardVision = (
   const currencyUnit = getCountryCurrency(clubCountry).trim();
   const maxCountryTier = getMaxTier(clubCountry);
   const canBeRelegated = (club.tier || 1) < maxCountryTier;
-  const isSuperClub = club.tier === 1 && (club.baseOvr >= 84 || club.name.includes('Bayern') || club.name.includes('Madrid') || club.name.includes('Manchester City') || club.name.includes('Paris') || club.name.includes('Liverpool') || club.name.includes('Barcelona') || club.name.includes('Arsenal') || club.name.includes('Inter') || club.name.includes('Juventus'));
+  const lowerClubName = (club.name || '').toLowerCase();
+  const isNamedSuperClub =
+    (clubCountry === 'GER' && /\bbayern\b/.test(lowerClubName)) ||
+    (clubCountry === 'ESP' && (/\breal madrid\b|\bmadrid royal\b|\bfc barcelona\b/.test(lowerClubName) || lowerClubName === 'barcelona')) ||
+    (clubCountry === 'ENG' && /\bmanchester city\b|\bliverpool\b|\barsenal\b/.test(lowerClubName)) ||
+    (clubCountry === 'FRA' && /\bparis\b/.test(lowerClubName)) ||
+    (clubCountry === 'ITA' && (/\bjuventus\b|\binternazionale\b|\binter milan\b|\bfc inter\b|\blombardia blue-black\b/.test(lowerClubName) || lowerClubName === 'inter'));
+  const isSuperClub = club.tier === 1 && (club.baseOvr >= 84 || isNamedSuperClub);
   const isLowerTier = club.tier >= 2;
   const isMidTier1 = club.tier === 1 && club.baseOvr >= 75 && !isSuperClub;
   const effectiveBudgetK = club.currentBudget != null
@@ -571,8 +578,13 @@ export const generateBoardVision = (
         ? 'Clear out deadwood and stabilize in the mid-table while hoarding capital. We do not expect trophies, just sustainable financial growth and zero relegation anxiety.'
         : 'Clear out deadwood and stabilize in the mid-table while hoarding capital. We do not expect trophies, just sustainable financial growth and steady league competitiveness.';
 
-      const targetCashK = getLeagueScaledVal(club.tier || 1, 50000, club.country || 'GER');
+      const baseTargetCashK = getLeagueScaledVal(club.tier || 1, 50000, club.country || 'GER');
       const currentCashK = Math.max(0, effectiveBudgetK);
+      const minGrowthBufferK = Math.max(500, Math.round(baseTargetCashK * 0.35));
+      const targetCashK = Math.max(
+        baseTargetCashK,
+        Math.round((currentCashK + minGrowthBufferK) / 100) * 100
+      );
 
       objectives = [
         {
@@ -733,7 +745,7 @@ export const updateBoardVisionSeasonEnd = (
         break;
 
       case 'continental_final':
-        if (params.madeCupFinal || params.trophiesWon?.cl || params.trophiesWon?.el || params.trophiesWon?.ecl || params.trophiesWon?.cwc || params.trophiesWon?.dfb || params.trophiesWon?.efl || params.trophiesWon?.reg) {
+        if (params.madeCupFinal || params.trophiesWon?.cl || params.trophiesWon?.el || params.trophiesWon?.ecl || params.trophiesWon?.cwc || params.trophiesWon?.dfb || params.trophiesWon?.efl) {
           obj.currentValue = Math.min(obj.targetValue, obj.currentValue + 1);
         }
         break;

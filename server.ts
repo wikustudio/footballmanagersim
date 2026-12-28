@@ -14,6 +14,7 @@ import Stripe from 'stripe';
 import { createClient } from '@supabase/supabase-js';
 import { validateSponsorContent, sanitizeExternalHttpUrl } from './src/utils/sponsorModeration.ts';
 import { encodeSafeLogoForMetadata, isSafeHttpLogoUrl, resolveLogoUrl } from './src/utils/sponsorPresets.ts';
+import { sanitizeLeaderboardManagerName } from './src/utils/leaderboardCalibration.ts';
 
 const ALLOWED_PAID_PACKAGES = new Set(['30_days', '90_days', '1_year', '1_day', '1_week', '1_month']);
 const STRICT_EMAIL_RE = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
@@ -739,7 +740,7 @@ async function startServer() {
 
       const safeScore = Math.max(0, Math.min(2000000, Math.round(numScore)));
       const safeTrophies = Math.max(0, Math.min(210, Math.round(numTrophies)));
-      const safeManager = stripHeaderBreaks(managerName, 50);
+      const safeManager = sanitizeLeaderboardManagerName(stripHeaderBreaks(managerName, 50));
       const safeClub = stripHeaderBreaks(clubName, 50);
       const safeDate = new Date().toISOString();
       const rawTierNum = Number(start_tier);

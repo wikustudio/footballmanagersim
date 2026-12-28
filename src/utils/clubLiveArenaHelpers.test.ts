@@ -11,6 +11,7 @@ import {
 } from '../engine/clubLiveArenaHelpers';
 import { resolveWorldCupVenueHardware } from '../engine/worldCupStadiums';
 import { Club, GameState } from '../types';
+import { safeStorageRemove, safeStorageSet } from './safeStoragePolyfill';
 
 const makeClub = (overrides: Partial<Club> = {}): Club =>
   ({
@@ -438,25 +439,30 @@ describe('clubLiveArenaHelpers', () => {
       vipHospitality: false,
     } as unknown as GameState;
 
-    const homeCupDefault = resolveClubMatchVenueConfig({
-      club: dortmund,
-      gameState: uncustomizedGs,
-      opponentName: 'Bavaria München',
-      isHomeMatch: true,
-      isFinal: false,
-      competitionId: 'dfb',
-    });
+    safeStorageSet('local', 'fms_real_mod_active', 'true');
+    try {
+      const homeCupDefault = resolveClubMatchVenueConfig({
+        club: dortmund,
+        gameState: uncustomizedGs,
+        opponentName: 'Bavaria München',
+        isHomeMatch: true,
+        isFinal: false,
+        competitionId: 'dfb',
+      });
 
-    expect(homeCupDefault.useClubIdentity).toBe(true);
-    expect(homeCupDefault.name).toBe('Westfalenstadion');
-    expect(homeCupDefault.capacity).toBe(81365);
-    expect(homeCupDefault.explicitStadiumStyle).toBeUndefined();
-    expect(homeCupDefault.roofType).toBe('auto');
-    expect(homeCupDefault.floodlightType).toBe('auto');
-    expect(homeCupDefault.scoreboardType).toBe('auto');
-    expect(homeCupDefault.pitchDesignId).toBe('emerald_stripe');
-    expect(homeCupDefault.ultrasStandingSection).toBeUndefined();
-    expect(homeCupDefault.vipHospitalityActive).toBe(false);
+      expect(homeCupDefault.useClubIdentity).toBe(true);
+      expect(homeCupDefault.name).toBe('Westfalenstadion');
+      expect(homeCupDefault.capacity).toBe(81365);
+      expect(homeCupDefault.explicitStadiumStyle).toBeUndefined();
+      expect(homeCupDefault.roofType).toBe('auto');
+      expect(homeCupDefault.floodlightType).toBe('auto');
+      expect(homeCupDefault.scoreboardType).toBe('auto');
+      expect(homeCupDefault.pitchDesignId).toBe('emerald_stripe');
+      expect(homeCupDefault.ultrasStandingSection).toBeUndefined();
+      expect(homeCupDefault.vipHospitalityActive).toBe(false);
+    } finally {
+      safeStorageRemove('local', 'fms_real_mod_active');
+    }
 
     const customizedGs = makeGameState({
       stadiumBlueprintId: 'eu_victorian_brick_box',
@@ -522,23 +528,28 @@ describe('clubLiveArenaHelpers', () => {
       stadium: 62271,
       color: '#004D9D',
     };
-    const awayLeg = resolveClubMatchVenueConfig({
-      club: userClub,
-      gameState: makeGameState(),
-      opponentName: 'FC Schalke 04',
-      hostClub: hostOpponent,
-      isHomeMatch: false,
-      isFinal: false,
-      isDecisionDay: true,
-      competitionId: 'promotion_playoff',
-    });
+    safeStorageSet('local', 'fms_real_mod_active', 'true');
+    try {
+      const awayLeg = resolveClubMatchVenueConfig({
+        club: userClub,
+        gameState: makeGameState(),
+        opponentName: 'FC Schalke 04',
+        hostClub: hostOpponent,
+        isHomeMatch: false,
+        isFinal: false,
+        isDecisionDay: true,
+        competitionId: 'promotion_playoff',
+      });
 
-    expect(awayLeg.useClubIdentity).toBe(false);
-    expect(awayLeg.name).toBe('Veltins-Arena');
-    expect(awayLeg.capacity).toBe(62271);
-    expect(awayLeg.roofType).toBe('auto');
-    expect(awayLeg.floodlightType).toBe('auto');
-    expect(awayLeg.scoreboardType).toBe('auto');
+      expect(awayLeg.useClubIdentity).toBe(false);
+      expect(awayLeg.name).toBe('Veltins-Arena');
+      expect(awayLeg.capacity).toBe(62271);
+      expect(awayLeg.roofType).toBe('auto');
+      expect(awayLeg.floodlightType).toBe('auto');
+      expect(awayLeg.scoreboardType).toBe('auto');
+    } finally {
+      safeStorageRemove('local', 'fms_real_mod_active');
+    }
 
     const ddSrc = fs.readFileSync(path.resolve('src/components/DecisionDayModal.tsx'), 'utf8');
     expect(ddSrc).toContain('name: getEffectiveStadiumName(oppClub, null)');

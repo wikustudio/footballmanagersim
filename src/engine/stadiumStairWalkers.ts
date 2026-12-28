@@ -368,7 +368,9 @@ export function buildStadiumStairAisles(
       const cf = c / Math.max(1, colsSideline - 1);
       const x = -halfSpan + cf * halfSpan * 2;
       const isAwaySector =
-        awaySectionFootprint.enabled && x >= awaySectionFootprint.dividerX + 0.12;
+        awaySectionFootprint.enabled &&
+        awaySectionFootprint.stand === 'north' &&
+        x >= awaySectionFootprint.dividerX + 0.12;
       const overlapsTunnel = Math.abs(x) < PLAYER_TUNNEL_CLEARANCE.halfWidthX + 0.35;
       aisles.push({
         id: `north_${c}`,
@@ -484,6 +486,14 @@ export function buildStadiumStairAisles(
       if (!isEndStandAisle(c, colsEnd)) continue;
       const cf = c / Math.max(1, colsEnd - 1);
       const z = -halfSpan + cf * halfSpan * 2;
+      const isAwaySector =
+        awaySectionFootprint.enabled &&
+        awaySectionFootprint.stand === 'east_end' &&
+        z <= awaySectionFootprint.dividerZ - 0.12;
+      const rfMin =
+        isAwaySector && awaySectionFootprint.minRowFrac > 0.05
+          ? Math.min(0.88, awaySectionFootprint.minRowFrac)
+          : 0.05;
       aisles.push({
         id: `east_end_${c}`,
         section: 'east_end',
@@ -492,10 +502,10 @@ export function buildStadiumStairAisles(
         anchorZ: z,
         theta: 0,
         maxH: dims.awayHeight,
-        rfMin: 0.05,
+        rfMin,
         rfMax: 0.95,
-        isAwaySector: false,
-        priorityWeight: 1.0,
+        isAwaySector,
+        priorityWeight: isAwaySector ? 0.95 : 1.0,
       });
     }
   }

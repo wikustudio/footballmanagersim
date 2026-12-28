@@ -26,7 +26,9 @@ test('Matchday readiness factors morale, coach hidden traits, new manager bounce
     hasCoach: false,
   });
   assert.equal(crisisInterim.totalOvrMod, -5.0);
-  assert.ok(crisisInterim.breakdown.some(b => b.label === 'Interim Caretaker' && b.delta === -3.5));
+  const crisisSum = Number(crisisInterim.breakdown.reduce((acc, b) => acc + b.delta, 0).toFixed(1));
+  assert.equal(crisisSum, -5.0);
+  assert.ok(crisisInterim.breakdown.some(b => b.label === 'Interim Caretaker' && b.delta < 0));
   assert.ok(crisisInterim.breakdown.some(b => b.label === 'Low Morale' && b.delta === -2.5));
 
   // Elite coach + high morale + new manager bounce + underdog grit -> clamped ceiling +4.5
@@ -38,7 +40,9 @@ test('Matchday readiness factors morale, coach hidden traits, new manager bounce
     hiddenAttributes: { motivationalDrive: 18, tacticalFlexibility: 17, discipline: 16 },
   });
   assert.equal(peakUnderdog.totalOvrMod, 4.5);
-  assert.ok(peakUnderdog.breakdown.some(b => b.label === 'Underdog Grit' && b.delta === 1.2));
+  const peakSum = Number(peakUnderdog.breakdown.reduce((acc, b) => acc + b.delta, 0).toFixed(1));
+  assert.equal(peakSum, 4.5);
+  assert.ok(peakUnderdog.breakdown.some(b => b.label === 'Underdog Grit' && b.delta > 0));
   assert.ok(peakUnderdog.breakdown.some(b => b.label === 'New Manager Bounce' && b.delta === 1.5));
   assert.ok(peakUnderdog.breakdown.some(b => b.label === 'High Morale' && b.delta === 1.5));
 

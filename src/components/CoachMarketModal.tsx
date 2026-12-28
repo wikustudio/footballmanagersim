@@ -7,6 +7,11 @@ import { generateCoachMarket, pickCoachLastClub, getCoachTraitInfo, getCoachWeak
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { evaluateCoachHireGuard, evaluateCoachScoutGuard } from '../engine/actionGuards';
 import { CoachDossierModal } from './CoachDossierModal';
+import {
+  buildCoachScoutingProfile,
+  compareCoachesByOutcome,
+  CoachMarketSortKey,
+} from '../engine/coachScoutingEngine';
 
 interface CoachMarketModalProps {
   state: GameState;
@@ -21,7 +26,7 @@ interface CoachMarketModalProps {
   initialTab?: 'staff' | 'market' | 'philosophy';
 }
 
-type MarketSortOption = 'synergy' | 'ovr' | 'wage' | 'rep';
+type MarketSortOption = CoachMarketSortKey;
 type MarketFilterOption = 'all' | 'synergy' | 'youth' | 'reserve' | 'scouted';
 
 export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({ 
@@ -224,26 +229,12 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
     );
   };
 
-  const getOvrImpactInfo = (coach: Coach) => {
-    const isScouted = isCoachScouted(coach);
-    const boost = coach.ovrBoost ?? 0;
-    const currentBoost = state.currentCoach ? (state.currentCoach.ovrBoost ?? 0) : -4;
-    const netDelta = boost - currentBoost;
-    const currentClubOvr = state.club.baseOvr ?? 75;
-    const projectedClubOvr = state.currentCoach 
-      ? (currentClubOvr - currentBoost + boost)
-      : (currentClubOvr + boost);
-
-    return {
-      isScouted,
-      boost,
-      formattedBoost: `${boost >= 0 ? '+' : ''}${boost} OVR`,
-      netDelta,
-      formattedNetDelta: `${netDelta >= 0 ? '+' : ''}${netDelta}`,
-      currentClubOvr,
-      projectedClubOvr,
-    };
-  };
+  const getCoachOutcome = (coach: Coach) =>
+    buildCoachScoutingProfile(coach, {
+      clubTactic: state.tactic,
+      clubTier: state.club.tier,
+      clubOvr: state.club.baseOvr,
+    });
 
   const toggleExpand = (coachId: string) => {
     setExpandedCoachId((prev) => (prev === coachId ? null : coachId));
@@ -313,25 +304,13 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
       return true;
     });
 
-    return list.sort((a, b) => {
-      if (sortBy === 'synergy') {
-        const aSyn = isTacticalSynergy(a.style, state.tactic) ? 1 : 0;
-        const bSyn = isTacticalSynergy(b.style, state.tactic) ? 1 : 0;
-        if (aSyn !== bSyn) return bSyn - aSyn;
-        return (b.ovrBoost || 0) - (a.ovrBoost || 0);
-      }
-      if (sortBy === 'ovr') {
-        return (b.ovrBoost || 0) - (a.ovrBoost || 0);
-      }
-      if (sortBy === 'wage') {
-        return a.cost - b.cost;
-      }
-      if (sortBy === 'rep') {
-        return a.repReq - b.repReq;
-      }
-      return 0;
-    });
-  }, [market, selectedFilter, sortBy, state.tactic]);
+    const ctx = {
+      clubTactic: state.tactic,
+      clubTier: state.club.tier,
+      clubOvr: state.club.baseOvr,
+    };
+    return list.sort((a, b) => compareCoachesByOutcome(a, b, sortBy, ctx));
+  }, [market, selectedFilter, sortBy, state.tactic, state.club.tier, state.club.baseOvr]);
 
   return (
     <motion.div 
@@ -659,21 +638,22 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                         </div>
                       </div>
 
-                      {/* Right Pillar: Metric Strip */}
-                      <div className="grid grid-cols-2 sm:grid-cols-5 md:grid-cols-1 gap-2.5 shrink-0 md:w-48">
-                        <div className="p-3 rounded-2xl bg-white border border-[#E6E3DC] text-left md:text-right">
-                          <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">
-                            {t(lang, 'OVR Impact', 'Einfluss')}
-                          </div>
-                          <div className={`text-2xl font-black tabular-nums tracking-tight mt-0.5 ${
-                            (state.currentCoach.ovrBoost || 0) >= 0 ? 'text-emerald-700' : 'text-rose-700'
-                          }`}>
-                            {(state.currentCoach.ovrBoost || 0) >= 0 ? '+' : ''}{state.currentCoach.ovrBoost || 0} <span className="text-xs font-normal text-[#6B7280]">OVR</span>
-                          </div>
-                          <div className="text-[10px] text-[#6B7280] mt-0.5">
-                            {currentCoachHasSynergy ? t(lang, 'Synergy active', 'Synergie aktiv') : t(lang, 'Base squad impact', 'Basis-Einfluss')}
-                          </div>
-                        </div>
+                      {/* Right Pillar: Outcome Metric Strip (No raw +OVR) */}
+                      {(() => {
+                        const curOutcome = getCoachOutcome(state.currentCoach);
+                        return (
+                          <div className="grid grid-cols-2 sm:grid-cols-5 md:grid-cols-1 gap-2.5 shrink-0 md:w-48">
+                            <div className="p-3 rounded-2xl bg-white border border-[#E6E3DC] text-left md:text-right">
+                              <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">
+                                Points / Game
+                              </div>
+                              <div className="text-2xl font-black tabular-nums tracking-tight mt-0.5 text-[#18191F]">
+                                {curOutcome.pointsPerGame.toFixed(2)}
+                              </div>
+                              <div className="text-[10px] text-[#6B7280] mt-0.5 tabular-nums">
+                                {curOutcome.avgPossessionPct.toFixed(1)}% Poss · {curOutcome.goalsForPerGame.toFixed(2)} GF
+                              </div>
+                            </div>
 
                         <div className="p-3 rounded-2xl bg-white border border-[#E6E3DC] text-left md:text-right">
                           <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">
@@ -725,16 +705,18 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
 
                         <div className="p-3 rounded-2xl bg-white border border-[#E6E3DC] text-left md:text-right">
                           <div className="text-[10px] uppercase font-semibold text-[#6B7280] tracking-wider">
-                            {t(lang, 'Win Rate', 'Siegquote')}
+                            xGA / Clean Sheets
                           </div>
-                          <div className="text-lg font-bold text-emerald-700 tabular-nums mt-0.5">
-                            {state.currentCoach.winRate !== undefined ? `${state.currentCoach.winRate}%` : '—'}
+                          <div className="text-lg font-bold text-[#18191F] tabular-nums mt-0.5">
+                            {curOutcome.xgaPerGame.toFixed(2)} <span className="text-xs font-semibold text-emerald-700">({curOutcome.cleanSheetPct}%)</span>
                           </div>
-                          <div className="text-[10px] text-[#6B7280] mt-0.5">
-                            {t(lang, 'Career average', 'Karriereschnitt')}
+                          <div className="text-[10px] text-[#6B7280] mt-0.5 tabular-nums">
+                            Youth {curOutcome.youthGradRate}% · PPDA {curOutcome.ppda.toFixed(1)}
                           </div>
                         </div>
                       </div>
+                        );
+                      })()}
                     </div>
 
                     {/* Staff Actions & Contract Renewal / Sacking Row */}
@@ -1024,10 +1006,14 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                       onChange={(e) => setSortBy(e.target.value as MarketSortOption)}
                       className="bg-white border border-[#E6E3DC] text-[#18191F] text-xs font-medium rounded-xl px-2.5 py-1.5 outline-none cursor-pointer hover:border-[#C7C4BC]"
                     >
-                      <option value="synergy" className="bg-white text-[#18191F]">{t(lang, 'Synergy Match First', 'Zuerst Synergie-Treffer')}</option>
-                      <option value="ovr" className="bg-white text-[#18191F]">{t(lang, 'Highest OVR Boost', 'Höchster GES-Bonus')}</option>
-                      <option value="wage" className="bg-white text-[#18191F]">{t(lang, 'Lowest Annual Wage', 'Niedrigstes Gehalt')}</option>
-                      <option value="rep" className="bg-white text-[#18191F]">{t(lang, 'Reputation Requirement', 'Ansehen-Anforderung')}</option>
+                      <option value="synergy" className="bg-white text-[#18191F]">Best Fit (Synergy)</option>
+                      <option value="ppg" className="bg-white text-[#18191F]">Highest Points / Game</option>
+                      <option value="attack" className="bg-white text-[#18191F]">Strongest Attack (GF/G)</option>
+                      <option value="defense" className="bg-white text-[#18191F]">Tightest Defence (xGA/G)</option>
+                      <option value="possession" className="bg-white text-[#18191F]">Highest Possession %</option>
+                      <option value="youth" className="bg-white text-[#18191F]">Best Youth Pathway %</option>
+                      <option value="wage" className="bg-white text-[#18191F]">Lowest Annual Wage</option>
+                      <option value="rep" className="bg-white text-[#18191F]">Lowest Rep Requirement</option>
                     </select>
                   </div>
                 </div>
@@ -1087,7 +1073,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                     <div className="hidden md:grid md:grid-cols-[minmax(0,1.65fr)_minmax(0,0.95fr)_minmax(0,0.85fr)_minmax(0,0.75fr)_196px] gap-3 px-4 py-2.5 text-[11px] font-semibold text-[#6B7280] uppercase tracking-wider bg-[#FAF9F6] rounded-2xl border border-[#E6E3DC]">
                       <div>{t(lang, 'Coach / Profile', 'Trainer / Profil')}</div>
                       <div>{t(lang, 'Tactical Style', 'Taktikstil')}</div>
-                      <div className="text-center">{t(lang, 'OVR Impact', 'OVR-Einfluss')}</div>
+                      <div className="text-center">Career Avg Outcomes</div>
                       <div className="text-right">{t(lang, 'Contract & Wage', 'Vertrag & Gehalt')}</div>
                       <div className="text-right">{t(lang, 'Actions', 'Aktionen')}</div>
                     </div>
@@ -1103,7 +1089,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                       const hireGuard = evaluateCoachHireGuard(state, coach, creditLimit);
                       const canHire = hireGuard.allowed;
                       const archConfig = getCoachArchetypeConfig(coach.coachArchetype || coach.archetype);
-                      const ovrImpact = getOvrImpactInfo(coach);
+                      const outcome = getCoachOutcome(coach);
 
                       return (
                         <div
@@ -1209,47 +1195,40 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                               )}
                             </div>
 
-                            {/* Col 3: OVR Impact */}
-                            <div className="w-full flex items-center justify-between md:justify-center min-w-0">
-                              <span className="text-[11px] text-[#6B7280] md:hidden font-medium">{t(lang, 'OVR Impact:', 'OVR-Einfluss:')}</span>
+                            {/* Col 3: Career Outcome Stats (Raw +OVR Hidden) */}
+                            <div className="w-full flex flex-col items-stretch md:items-center justify-center min-w-0 gap-1">
+                              <div className="grid grid-cols-3 gap-1 text-center tabular-nums text-[10px] w-full max-w-[200px]">
+                                <div className="bg-white border border-[#E6E3DC] rounded-lg px-1.5 py-1">
+                                  <div className="text-[8.5px] text-[#6B7280] font-semibold uppercase">PPG</div>
+                                  <div className="font-black text-[#18191F]">{outcome.pointsPerGame.toFixed(2)}</div>
+                                </div>
+                                <div className="bg-white border border-[#E6E3DC] rounded-lg px-1.5 py-1">
+                                  <div className="text-[8.5px] text-[#6B7280] font-semibold uppercase">Poss</div>
+                                  <div className="font-black text-[#18191F]">{outcome.avgPossessionPct.toFixed(0)}%</div>
+                                </div>
+                                <div className="bg-white border border-[#E6E3DC] rounded-lg px-1.5 py-1">
+                                  <div className="text-[8.5px] text-[#6B7280] font-semibold uppercase">GF/G</div>
+                                  <div className="font-black text-emerald-700">{outcome.goalsForPerGame.toFixed(2)}</div>
+                                </div>
+                              </div>
                               {isScouted ? (
-                                <div className="flex flex-col items-center">
-                                  <div
-                                    className={`px-2.5 py-1 rounded-xl text-xs font-extrabold tabular-nums flex items-center gap-1 border ${
-                                      ovrImpact.boost >= 0
-                                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                        : 'bg-rose-50 text-rose-700 border-rose-200'
-                                    }`}
-                                  >
-                                    <i className={`fa-solid ${ovrImpact.boost >= 0 ? 'fa-arrow-trend-up text-emerald-700' : 'fa-arrow-trend-down text-rose-700'} text-[10px]`}></i>
-                                    <span>{ovrImpact.formattedBoost}</span>
-                                  </div>
-                                  <span
-                                    className="text-[10px] text-[#6B7280] mt-0.5 tabular-nums font-mono"
-                                    title={t(lang, 'Current Club OVR -> Projected Club OVR with this coach', 'Aktuelle Club-GES -> Voraussichtliche Club-GES')}
-                                  >
-                                    {ovrImpact.currentClubOvr} → <strong className="text-[#18191F] font-bold">{ovrImpact.projectedClubOvr}</strong>
-                                  </span>
+                                <div className="text-[9.5px] font-semibold text-[#4B5563] tabular-nums text-center">
+                                  xGA {outcome.xgaPerGame.toFixed(2)} · CS {outcome.cleanSheetPct}% · Yth {outcome.youthGradRate}%
                                 </div>
                               ) : (
-                                <div className="flex flex-col items-center gap-1">
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleScout(coach.id);
-                                    }}
-                                    disabled={(state.skillPoints || 0) < 1}
-                                    className="px-2.5 py-1 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed active:scale-95"
-                                    title={t(lang, 'Spend 1 DP to reveal tactical OVR impact and hidden traits', '1 DP ausgeben, um taktischen OVR-Einfluss und Eigenschaften aufzudecken')}
-                                  >
-                                    <i className="fa-solid fa-magnifying-glass text-[10px] text-amber-700"></i>
-                                    <span>? OVR · 1 DP</span>
-                                  </button>
-                                  <span className="text-[9px] text-[#6B7280] hidden sm:inline">
-                                    {t(lang, 'Click to reveal', 'Klicken zum Enthüllen')}
-                                  </span>
-                                </div>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleScout(coach.id);
+                                  }}
+                                  disabled={(state.skillPoints || 0) < 1}
+                                  className="px-2 py-0.5 rounded-lg bg-amber-50 hover:bg-amber-100 border border-amber-200 text-amber-800 text-[9.5px] font-bold transition inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                                  title="Spend 1 DP to reveal xGA, underdog record, downside trait, and honesty check"
+                                >
+                                  <i className="fa-solid fa-magnifying-glass text-[8.5px] text-amber-700"></i>
+                                  <span>Scout Details · 1 DP</span>
+                                </button>
                               )}
                             </div>
 
@@ -1335,55 +1314,65 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                           {/* INLINE EXPANDED DETAILS PANEL (Shown upon clicking Coach Name or Details) */}
                           {isExpanded && (
                             <div className="border-t border-[#E6E3DC] bg-white p-4 sm:p-5 space-y-4">
-                              {/* 1. Tactical OVR Impact & Squad Rating Preview Box */}
+                              {/* 1. Outcome-Based Scouting Profile (No raw +OVR) */}
                               <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4">
                                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-[#E6E3DC]">
                                   <div>
                                     <div className="text-[10px] uppercase font-bold text-sky-700 tracking-wider">
-                                      {t(lang, 'Tactical & Squad OVR Impact', 'Taktischer & Kader-OVR Einfluss')}
+                                      Career Performance Profile & Squad Fit
                                     </div>
                                     <div className="text-xs text-[#4B5563] mt-0.5">
-                                      {isScouted ? (
-                                        <span>
-                                          {t(lang, 'Hiring this coach will adjust the first-team tactical baseline by ', 'Die Verpflichtung dieses Trainers verändert das Taktik-Rating um ')}
-                                          <strong className={ovrImpact.boost >= 0 ? 'text-emerald-700 font-bold' : 'text-rose-700 font-bold'}>
-                                            {ovrImpact.formattedBoost}
-                                          </strong>.
-                                        </span>
-                                      ) : (
-                                        <span>
-                                          {t(lang, 'Exact tactical OVR modifier is hidden. Spend 1 DP to scout profile.', 'Der exakte OVR-Einfluss ist verborgen. Scoute mit 1 DP für Details.')}
-                                        </span>
-                                      )}
+                                      {outcome.scoutingSummary}
                                     </div>
+                                    {outcome.squadFitWarning && (
+                                      <div className={`text-[11px] font-semibold mt-1 flex items-center gap-1.5 ${
+                                        outcome.squadFitTone === 'rose' ? 'text-rose-700' : 'text-amber-800'
+                                      }`}>
+                                        <i className="fa-solid fa-triangle-exclamation text-[10px]"></i>
+                                        <span>{outcome.squadFitWarning}</span>
+                                      </div>
+                                    )}
                                   </div>
 
-                                  <div className="flex items-center gap-3 shrink-0">
-                                    <div className="bg-white border border-[#E6E3DC] rounded-xl px-3 py-1.5 text-center">
-                                      <div className="text-[9px] uppercase font-semibold text-[#6B7280]">
-                                        {t(lang, 'Current Squad', 'Aktueller Kader')}
-                                      </div>
-                                      <div className="text-sm font-extrabold text-[#18191F] tabular-nums">
-                                        {ovrImpact.currentClubOvr} OVR
-                                      </div>
-                                    </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    <span className={`px-3 py-1.5 rounded-xl text-xs font-bold border ${
+                                      outcome.squadFitTone === 'emerald'
+                                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                        : outcome.squadFitTone === 'rose'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                        : outcome.squadFitTone === 'amber'
+                                        ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                        : 'bg-sky-50 text-sky-800 border-sky-200'
+                                    }`}>
+                                      {outcome.squadFitLabel}
+                                    </span>
+                                  </div>
+                                </div>
 
-                                    <i className="fa-solid fa-arrow-right text-[#6B7280] text-xs"></i>
-
-                                    <div className="bg-white border border-[#E6E3DC] rounded-xl px-3 py-1.5 text-center">
-                                      <div className="text-[9px] uppercase font-semibold text-[#6B7280]">
-                                        {t(lang, 'Projected Squad', 'Mit diesem Trainer')}
-                                      </div>
-                                      <div className={`text-sm font-extrabold tabular-nums ${
-                                        !isScouted
-                                          ? 'text-amber-700'
-                                          : ovrImpact.netDelta >= 0
-                                          ? 'text-emerald-700'
-                                          : 'text-rose-700'
-                                      }`}>
-                                        {isScouted ? `${ovrImpact.projectedClubOvr} OVR` : '? OVR'}
-                                      </div>
-                                    </div>
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-3 tabular-nums text-center">
+                                  <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                                    <div className="text-[9px] font-semibold uppercase text-[#6B7280]">PPG</div>
+                                    <div className="text-xs font-black text-[#18191F] mt-0.5">{outcome.pointsPerGame.toFixed(2)}</div>
+                                  </div>
+                                  <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                                    <div className="text-[9px] font-semibold uppercase text-[#6B7280]">Poss %</div>
+                                    <div className="text-xs font-black text-[#18191F] mt-0.5">{outcome.avgPossessionPct.toFixed(1)}%</div>
+                                  </div>
+                                  <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                                    <div className="text-[9px] font-semibold uppercase text-[#6B7280]">GF / G</div>
+                                    <div className="text-xs font-black text-emerald-700 mt-0.5">{outcome.goalsForPerGame.toFixed(2)}</div>
+                                  </div>
+                                  <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                                    <div className="text-[9px] font-semibold uppercase text-[#6B7280]">xGA / G</div>
+                                    <div className="text-xs font-black text-[#18191F] mt-0.5">{isScouted ? outcome.xgaPerGame.toFixed(2) : 'Scout'}</div>
+                                  </div>
+                                  <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                                    <div className="text-[9px] font-semibold uppercase text-[#6B7280]">Underdog W</div>
+                                    <div className="text-xs font-black text-[#18191F] mt-0.5">{isScouted ? `${outcome.underdogWinPct}%` : 'Scout'}</div>
+                                  </div>
+                                  <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                                    <div className="text-[9px] font-semibold uppercase text-[#6B7280]">Youth Grad</div>
+                                    <div className="text-xs font-black text-sky-700 mt-0.5">{outcome.youthGradRate}%</div>
                                   </div>
                                 </div>
 
@@ -1597,7 +1586,7 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                       const hasSynergy = isTacticalSynergy(coach.style, state.tactic);
                       const archConfig = getCoachArchetypeConfig(coach.coachArchetype || coach.archetype);
                       const isScouted = isCoachScouted(coach);
-                      const ovrImpact = getOvrImpactInfo(coach);
+                      const outcome = getCoachOutcome(coach);
 
                       return (
                         <div
@@ -1740,54 +1729,47 @@ export const CoachMarketModal: React.FC<CoachMarketModalProps> = ({
                               </div>
                             )}
 
-                            {/* Bento Stat Strip */}
-                            <div className="grid grid-cols-3 gap-2 pt-1">
+                            {/* Bento Outcome Stat Strip */}
+                            <div className="grid grid-cols-3 gap-2 pt-1 tabular-nums">
                               <div className="p-2 rounded-xl bg-white border border-[#E6E3DC]">
                                 <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider">
-                                  {t(lang, 'Annual Wage', 'Jahresgehalt')}
+                                  PPG / Poss
                                 </div>
-                                <div className={`text-xs font-bold tabular-nums mt-0.5 ${canAfford ? 'text-[#18191F]' : 'text-rose-700'}`}>
-                                  {formatMoney(coach.cost)}
+                                <div className="text-xs font-bold text-[#18191F] mt-0.5">
+                                  {outcome.pointsPerGame.toFixed(2)} · {outcome.avgPossessionPct.toFixed(0)}%
                                 </div>
                               </div>
 
                               <div className="p-2 rounded-xl bg-white border border-[#E6E3DC]">
                                 <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider">
-                                  {t(lang, 'Contract', 'Vertrag')}
+                                  GF / xGA
                                 </div>
-                                <div className="text-xs font-bold text-[#18191F] tabular-nums mt-0.5">
-                                  {coach.contractLength || 2} {t(lang, (coach.contractLength === 1 ? 'Yr Deal' : 'Yrs Deal'), (coach.contractLength === 1 ? 'Jahr Vertrag' : 'Jahre Vertrag'))}
+                                <div className="text-xs font-bold text-[#18191F] mt-0.5">
+                                  {outcome.goalsForPerGame.toFixed(2)} / {isScouted ? outcome.xgaPerGame.toFixed(2) : '?'}
                                 </div>
                               </div>
 
                               <div className="p-2 rounded-xl bg-white border border-[#E6E3DC]">
                                 <div className="text-[9px] uppercase font-semibold text-[#6B7280] tracking-wider">
-                                  {t(lang, 'OVR Impact', 'Einfluss')}
+                                  Squad Fit
                                 </div>
-                                <div className="mt-0.5">
-                                  {isScouted ? (
-                                    <div className="flex items-center gap-1 flex-wrap">
-                                      <span className={`text-xs font-bold tabular-nums ${ovrImpact.boost >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                                        {ovrImpact.formattedBoost}
-                                      </span>
-                                      <span className="text-[9px] text-[#6B7280] font-mono tabular-nums">
-                                        ({ovrImpact.currentClubOvr}→{ovrImpact.projectedClubOvr})
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      onClick={() => handleScout(coach.id)}
-                                      disabled={(state.skillPoints || 0) < 1}
-                                      className="text-xs font-bold text-amber-800 hover:text-amber-900 transition flex items-center gap-1 cursor-pointer disabled:opacity-40"
-                                      title={t(lang, 'Spend 1 DP to reveal tactical OVR impact and hidden traits', '1 DP ausgeben um OVR-Einfluss aufzudecken')}
-                                    >
-                                      <i className="fa-solid fa-magnifying-glass text-[9px]"></i>
-                                      <span>? OVR · 1 DP</span>
-                                    </button>
-                                  )}
+                                <div className={`text-xs font-bold mt-0.5 truncate ${
+                                  outcome.squadFitTone === 'emerald'
+                                    ? 'text-emerald-700'
+                                    : outcome.squadFitTone === 'rose'
+                                    ? 'text-rose-700'
+                                    : outcome.squadFitTone === 'amber'
+                                    ? 'text-amber-700'
+                                    : 'text-sky-700'
+                                }`}>
+                                  {outcome.squadFitLabel}
                                 </div>
                               </div>
+                            </div>
+
+                            <div className="grid grid-cols-2 gap-2 text-[10px] text-[#6B7280] tabular-nums px-0.5">
+                              <span>Wage: <strong className={canAfford ? 'text-[#18191F]' : 'text-rose-700'}>{formatMoney(coach.cost)}/yr</strong> ({coach.contractLength || 2}y)</span>
+                              <span className="text-right">Youth <strong className="text-[#18191F]">{outcome.youthGradRate}%</strong> · {outcome.reputationTierLabel}</span>
                             </div>
 
                             {/* Reputation Lock Notice */}

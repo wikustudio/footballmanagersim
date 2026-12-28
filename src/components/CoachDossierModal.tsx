@@ -8,6 +8,7 @@ import {
   ensureCoachHiddenAttributes, 
   getCoachArchetypeConfig 
 } from '../engine/coachEngine';
+import { buildCoachScoutingProfile } from '../engine/coachScoutingEngine';
 
 interface CoachDossierModalProps {
   coach: Coach;
@@ -46,6 +47,7 @@ export const CoachDossierModal: React.FC<CoachDossierModalProps> = ({
   const traitInfo = getCoachTraitInfo(coach.strength);
   const weakInfo = getCoachWeaknessInfo(coach.weakness);
   const hasSynergy = clubTactic ? isTacticalSynergy(coach.style, clubTactic) : false;
+  const scouting = buildCoachScoutingProfile(coach, { clubTactic });
 
   const getAttrTier = (val: number) => {
     if (val >= 18) return { label: isDe ? 'Weltklasse' : 'World Class', color: 'text-amber-700' };
@@ -264,13 +266,21 @@ export const CoachDossierModal: React.FC<CoachDossierModalProps> = ({
 
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3">
               <div className="text-[10px] font-medium text-[#6B7280] uppercase tracking-wider mb-1">
-                {isDe ? 'Taktik-Einfluss' : 'Tactical Impact'}
+                {isDe ? 'Kader-Passung' : 'Squad Fit'}
               </div>
-              <div className={`text-sm sm:text-base font-bold tabular-nums ${coach.ovrBoost >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                {coach.ovrBoost >= 0 ? `+${coach.ovrBoost}` : coach.ovrBoost} OVR
+              <div className={`text-sm sm:text-base font-bold ${
+                scouting.squadFitTone === 'emerald'
+                  ? 'text-emerald-700'
+                  : scouting.squadFitTone === 'rose'
+                  ? 'text-rose-700'
+                  : scouting.squadFitTone === 'amber'
+                  ? 'text-amber-700'
+                  : 'text-sky-700'
+              }`}>
+                {scouting.squadFitLabel}
               </div>
-              <div className="text-[9px] text-[#6B7280]">
-                {isDe ? 'Direkter Team-Boost' : 'Squad rating modifier'}
+              <div className="text-[9px] text-[#6B7280] truncate">
+                {scouting.reputationTierLabel}
               </div>
             </div>
 
@@ -315,6 +325,52 @@ export const CoachDossierModal: React.FC<CoachDossierModalProps> = ({
                 <span className="text-[#18191F] font-semibold bg-white px-2.5 py-0.5 rounded-full border border-[#E6E3DC] tabular-nums">
                   {coach.preferredFormation}
                 </span>
+              </div>
+            )}
+          </div>
+
+          {/* Career Outcome Averages (Replaces Raw +OVR) */}
+          <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-semibold text-[#18191F] uppercase tracking-wider flex items-center gap-2">
+                <i className="fa-solid fa-chart-line text-sky-600 text-xs"></i>
+                <span>Career Avg Outcomes</span>
+              </div>
+              <span className="text-[10px] font-semibold text-[#6B7280]">{scouting.reputationTierLabel}</span>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 tabular-nums text-center">
+              <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                <div className="text-[9px] font-semibold uppercase text-[#6B7280]">PPG</div>
+                <div className="text-sm font-black text-[#18191F]">{scouting.pointsPerGame.toFixed(2)}</div>
+              </div>
+              <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                <div className="text-[9px] font-semibold uppercase text-[#6B7280]">Poss</div>
+                <div className="text-sm font-black text-[#18191F]">{scouting.avgPossessionPct.toFixed(1)}%</div>
+              </div>
+              <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                <div className="text-[9px] font-semibold uppercase text-[#6B7280]">GF / G</div>
+                <div className="text-sm font-black text-emerald-700">{scouting.goalsForPerGame.toFixed(2)}</div>
+              </div>
+              <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                <div className="text-[9px] font-semibold uppercase text-[#6B7280]">xGA / G</div>
+                <div className="text-sm font-black text-[#18191F]">{scouting.xgaPerGame.toFixed(2)}</div>
+              </div>
+              <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                <div className="text-[9px] font-semibold uppercase text-[#6B7280]">CS %</div>
+                <div className="text-sm font-black text-[#18191F]">{scouting.cleanSheetPct}%</div>
+              </div>
+              <div className="bg-white border border-[#E6E3DC] rounded-xl p-2">
+                <div className="text-[9px] font-semibold uppercase text-[#6B7280]">Youth</div>
+                <div className="text-sm font-black text-sky-700">{scouting.youthGradRate}%</div>
+              </div>
+            </div>
+            <p className="text-[11px] text-[#4B5563] leading-snug">{scouting.scoutingSummary}</p>
+            {scouting.squadFitWarning && (
+              <div className={`text-[11px] font-semibold flex items-center gap-1.5 ${
+                scouting.squadFitTone === 'rose' ? 'text-rose-700' : 'text-amber-800'
+              }`}>
+                <i className="fa-solid fa-triangle-exclamation text-[10px]"></i>
+                <span>{scouting.squadFitWarning}</span>
               </div>
             )}
           </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { motion } from 'motion/react';
 import { Club, GameState, Language } from '../types';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
-import { calculateClubReputation, COUNTRIES, getLeagueInfo, getMaxTier, isCanadianMLSClub } from '../data/gameConstants';
+import { calculateClubReputation, COUNTRIES, getLeagueInfo, getMaxTier, isCanadianMLSClub, localizeLeagueNameForMod } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { ClubLogo } from './ClubLogo';
 import { calculateClubLeagueHistory, isTopOvrClub } from '../engine/clubProgressionEngine';
@@ -441,7 +441,7 @@ export const ClubProfileModal: React.FC<ClubProfileModalProps> = ({ state, lang,
                 const rawLeagueName = activeRecord?.leagueName || '';
                 const safeLeagueName = (isJapan && (activeRecord?.tier > 2 || rawLeagueName.includes('Division 3')))
                   ? 'J2 League'
-                  : (rawLeagueName || `Tier ${safeTier}`);
+                  : (localizeLeagueNameForMod(rawLeagueName, isModActive) || `Tier ${safeTier}`);
 
                 const nextTierInHistory = activeIdx < leagueHistory.length - 1
                   ? Math.min(maxAllowedTier, Math.max(1, leagueHistory[activeIdx + 1]?.tier || 1))
@@ -908,7 +908,7 @@ export const ClubProfileModal: React.FC<ClubProfileModalProps> = ({ state, lang,
                             <div className="text-[11px] font-semibold text-[#18191F] truncate flex items-center gap-1.5">
                               <span>Tier {r.tier}</span>
                               <span className="text-[#C7C4BC]">·</span>
-                              <span className="text-[#4B5563] truncate">{r.leagueName}</span>
+                              <span className="text-[#4B5563] truncate">{localizeLeagueNameForMod(r.leagueName, isModActive)}</span>
                             </div>
                             <div className="text-[9px] text-[#6B7280] font-mono tabular-nums">
                               {r.points} pts · {r.wins || 0}W-{r.draws || 0}D-{r.losses || 0}L

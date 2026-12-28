@@ -186,6 +186,9 @@ export function computeMatchdayOvrBreakdown(
     | 'pressureChoiceThisSeason'
   > & {
     leagueMetaTactic?: string;
+    tacticalTempo?: GameState['tacticalTempo'];
+    tacticalPressing?: GameState['tacticalPressing'];
+    medicalInvestment?: GameState['medicalInvestment'];
     stadiumPolicy?: GameState['stadiumPolicy'];
     activeRareStadiumEvent?: GameState['activeRareStadiumEvent'];
     squadAvgAge?: number;
@@ -325,8 +328,11 @@ export function computeMatchdayOvrBreakdown(
       ? evaluateFixtureCongestion({
           activeFronts,
           tactic: currentTactic,
+          tacticalTempo: state.tacticalTempo,
+          tacticalPressing: state.tacticalPressing,
           squadSize: state.club?.squadSize ?? 24,
           medicalLevel: state.club?.medicalLevel ?? 1,
+          medicalInvestment: state.medicalInvestment,
           squadAvgAge: state.squadAvgAge,
           cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
         }).ovrPenalty

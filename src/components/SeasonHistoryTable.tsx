@@ -9,6 +9,7 @@ import {
   formatNum,
   getClubFlag,
   getClubHistoricContext,
+  localizeLeagueNameForMod,
 } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
 import { getEffectiveStadiumName } from '../engine/liveSimVisualEngine';
@@ -433,6 +434,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
                   isModActive && region === 'UEFA'
                     ? 'Champ. Lg'
                     : (clName.replace(/\s+Cup$/i, '') || 'Champions')
+                        .replace(/^Euro Champions$/i, 'Euro Champs')
                         .replace(/^North American\s+/i, 'N.A. ')
                         .replace(/^South American\s+/i, 'S.A. '),
                 count: trophyCounts.cl,
@@ -444,7 +446,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
               {
                 label:
                   isModActive && region === 'UEFA'
-                    ? 'Euro Cup'
+                    ? 'Europa Lg'
                     : (elName || 'Euro Cup')
                         .replace(/^North American\s+/i, 'N.A. ')
                         .replace(/^South American\s+/i, 'S.A. '),
@@ -459,6 +461,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
                   isModActive && region === 'UEFA'
                     ? 'Conf. Lg'
                     : (eclName.replace(/\s+Cup$/i, '') || 'Challenge')
+                        .replace(/^Euro Challenge$/i, 'Challenge')
                         .replace(/^North American\s+/i, 'N.A. ')
                         .replace(/^South American\s+/i, 'S.A. '),
                 count: trophyCounts.ecl,
@@ -593,7 +596,7 @@ export const SeasonHistoryTable: React.FC<SeasonHistoryTableProps> = React.memo(
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold text-[#18191F] truncate">
-                      {trItem.name}
+                      {localizeLeagueNameForMod(trItem.name, isModActive)}
                     </div>
                     <div className="text-[10px] text-[#6B7280] truncate">{trItem.clubName}</div>
                   </div>

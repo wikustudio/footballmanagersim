@@ -42,6 +42,7 @@ import {
 } from './matchOddsEngine';
 import { getAwayCityTurnoutScale } from './catchmentEngine';
 import { getNonMatchdayArenaEvents } from './macroRealismEngine';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 
 export type { LiveStandingsRow };
 
@@ -340,7 +341,8 @@ const matchesKnownClubStadiumRule = (
 
 export const getEffectiveStadiumName = (
   club?: Partial<Club> | null,
-  namingRights?: StadiumNamingRightsDeal | null
+  namingRights?: StadiumNamingRightsDeal | null,
+  overrideModActive?: boolean
 ): string => {
   if (!club) return 'Municipal Stadium';
   const name = (club.name || 'Club').trim();
@@ -370,15 +372,18 @@ export const getEffectiveStadiumName = (
     return club.stadiumName.trim();
   }
 
-  const lowerName = name.toLowerCase();
-  const known = KNOWN_CLUB_STADIUMS.find((entry) => matchesKnownClubStadiumRule(lowerName, club, entry));
-  if (known) {
-    return known.stadium;
-  }
+  const modActive = overrideModActive !== undefined ? overrideModActive : isRealModActiveFlag();
+  if (modActive) {
+    const lowerName = name.toLowerCase();
+    const known = KNOWN_CLUB_STADIUMS.find((entry) => matchesKnownClubStadiumRule(lowerName, club, entry));
+    if (known) {
+      return known.stadium;
+    }
 
-  const iconic = resolveIconicClubStadium(club);
-  if (iconic?.displayLandmarkName) {
-    return iconic.displayLandmarkName;
+    const iconic = resolveIconicClubStadium(club);
+    if (iconic?.displayLandmarkName) {
+      return iconic.displayLandmarkName;
+    }
   }
 
   const cityWord = name
@@ -4167,6 +4172,7 @@ export const buildActiveNotifications = (
       country: state.club?.country || 'GER',
       tier: state.club?.tier || 1,
       isReserve,
+      clubName: state.club?.name,
     }).filter((e) => e.unlocked);
     if (unlockedArenaEvents.length > 0) {
       list.push({

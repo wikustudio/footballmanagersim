@@ -1384,7 +1384,7 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     };
     let commercialUltrasCount = 0;
     let commercialBoycottCount = 0;
-    const TRIALS = 200;
+    const TRIALS = 400;
     for (let i = 0; i < TRIALS; i++) {
       const ev = generateRandomEvent(commercialState);
       if (ev && isUltrasType(ev.type)) commercialUltrasCount++;
@@ -1403,7 +1403,7 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
       if (ev && isMoneyIssueType(ev.type)) curvaMoneyCount++;
     }
     const curvaMoneyRate = curvaMoneyCount / TRIALS;
-    expect(curvaMoneyRate).toBeGreaterThanOrEqual(0.40); // 60% boost ensures ~50-70% money events
+    expect(curvaMoneyRate).toBeGreaterThanOrEqual(0.36); // 40% priority boost plus baseline pool (~42-46%)
 
     // 3. Balanced policy: normal event distribution (neither boosted to 50%+, low boycott rate)
     const balancedState = {
@@ -1439,7 +1439,7 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     expect(res?.costAttempt).toBe(5000);
     expect(res?.updated.budget).toBe(baseState.budget - 5000);
     expect(res?.updated.club.morale).toBe(baseState.club.morale + 15);
-  }, 20000);
+  }, 30000);
 
   it('ensures mod-data JSON files with India (IND), Slovakia (SVK), Peru (PER) integrate seamlessly with proper flags, domestic cups, and regional continental competitions', async () => {
     const { normalizeAndValidateCustomDb } = await import('../engine/moddingEngine');

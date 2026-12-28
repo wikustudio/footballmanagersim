@@ -254,7 +254,7 @@ export const ModModal: React.FC<ModModalProps> = ({
                   {isModActive
                     ? isCustomJson
                       ? (isDe ? 'Eigener benutzerdefinierter JSON-Patch geladen.' : 'Custom user-imported JSON patch is currently loaded.')
-                      : (isDe ? '1.202 Vereine mit authentischen Namen, echten Wappen, echten Stadien und Historie geladen.' : '1,202 clubs worldwide with verified crest artwork, real-world team names, and historical lore.')
+                      : (isDe ? `${clubsDb.length.toLocaleString()} Vereine mit authentischen Namen, echten Wappen, echten Stadien und Historie geladen.` : `${clubsDb.length.toLocaleString()} clubs worldwide with verified crest artwork, real-world team names, and historical lore.`)
                     : (isDe ? 'Aktiviert den beliebten Community-Patch von CR27_Footy mit realen Vereinsidentitäten, Wappen und Stadien.' : 'Enable the popular community data pack by CR27_Footy with authentic team identities, crests, and lore.')}
                 </p>
               </div>
@@ -387,7 +387,7 @@ export const ModModal: React.FC<ModModalProps> = ({
                 <div className="flex items-start gap-2 text-[#18191F]">
                   <i className="fa-solid fa-check text-emerald-700 text-[11px] mt-0.5 shrink-0"></i>
                   <span className="leading-snug font-medium">
-                    {isDe ? '1.202 Vereine weltweit integriert' : '1,202 verified clubs worldwide'}
+                    {isDe ? `${clubsDb.length.toLocaleString()} Vereine weltweit integriert` : `${clubsDb.length.toLocaleString()} verified clubs worldwide`}
                   </span>
                 </div>
                 <div className="flex items-start gap-2 text-[#18191F]">

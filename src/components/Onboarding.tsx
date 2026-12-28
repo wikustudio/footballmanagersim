@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from 'motion/react';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Club, GameMode, Language, Coach } from '../types';
-import { COUNTRIES, LEAGUES, COUNTRY_LEAGUES, getLeagueInfo, PHILOSOPHIES, TACTICS, getMonogramHex, getInitials, isReserveClub, getMaxTier, getClubHistoricContext, formatMoney, getStartingBudget, MOD_ONLY_COUNTRIES, BASE_GAME_COUNTRIES, isCanadianMLSClub, isTacticalSynergy } from '../data/gameConstants';
+import { COUNTRIES, LEAGUES, getLeagueInfo, PHILOSOPHIES, TACTICS, getMonogramHex, getInitials, isReserveClub, getMaxTier, getClubHistoricContext, formatMoney, getStartingBudget, MOD_ONLY_COUNTRIES, BASE_GAME_COUNTRIES, isCanadianMLSClub, isTacticalSynergy } from '../data/gameConstants';
 import { UEFA_COUNTRIES, CONMEBOL_COUNTRIES, CONCACAF_COUNTRIES, AFC_COUNTRIES } from '../utils/regionHelpers';
 import { ClubLogo } from './ClubLogo';
 import { prewarmClubsLogos } from '../utils/logoCache';
@@ -50,34 +50,60 @@ const getStyleColor = (style: string) => {
   return 'text-[#6B6A64]'; // Default / Survival
 };
 
-const getCoachQuote = (ovrBoost: number, isDe: boolean, coachId: string) => {
+const getCoachQuote = (ovrBoost: number, isDe: boolean, coachId: string, winRate?: number, weakness?: string) => {
   const hash = coachId.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  
-  const quotes3 = isDe 
+  const wr = typeof winRate === 'number' && Number.isFinite(winRate) ? winRate : null;
+
+  const quotes3 = isDe
     ? ["Ein visionärer Trainer, der den Verein transformieren wird.", "Ein taktisches Genie. Der Vorstand liebt diese Wahl.", "Weltklasse-Format. Erwarte sofortige Ergebnisse."]
     : ["An absolute visionary. Will transform the club.", "A tactical genius. The board loves this appointment.", "World-class pedigree. Expect immediate results."];
-    
+
   const quotes2 = isDe
     ? ["Sehr gefragt. Ein massiver Coup für uns.", "Ein aufsteigender Stern in der Trainerwelt.", "Spannende Philosophie. Die Fans werden begeistert sein.", "Garant für Erfolge über den Erwartungen."]
     : ["Highly sought after. A massive coup for us.", "A rising star in the coaching world.", "Exciting philosophy. The fans will be thrilled.", "Proven track record of overachieving."];
-    
+
   const quotes1 = isDe
     ? ["Solide Grundlagen. Eine sichere Wahl.", "Kennt die Liga gut. Eine pragmatische Entscheidung.", "Eine ruhige Präsenz, um die Kabine zu stabilisieren.", "Respektabler Taktiker. Wird seinen Job machen.", "Guter Menschenfänger mit ordentlichem Lebenslauf."]
     : ["Solid fundamentals. A safe pair of hands.", "Knows the league well. A pragmatic choice.", "A steady presence to stabilize the dressing room.", "Respectable tactician. Will get the job done.", "Good man-manager with a decent resume."];
-    
+
   const quotes0 = isDe
     ? ["Sofort verfügbar und günstig im Unterhalt.", "Braucht eine Chance, sich auf diesem Niveau zu beweisen.", "Eine risikoarme Wahl für unser aktuelles Budget.", "Hatte zuletzt Probleme, ist aber heiß auf einen Neustart."]
     : ["Affordable and available immediately.", "Needs a chance to prove himself at this level.", "A low-risk appointment for our current budget.", "Struggled previously, but eager for a fresh start."];
-    
-  const quotesMinus = isDe
-    ? ["Eine riskante Wahl, aber er passt ins Budget.", "Verzweifelte Zeiten erfordern verzweifelte Maßnahmen.", "Berüchtigt für Kabinen-Probleme. Vorsicht geboten."]
-    : ["A controversial choice, but fits the budget.", "Desperate times call for desperate measures.", "Known for losing the dressing room. Proceed with caution."];
 
-  if (ovrBoost >= 3) return quotes3[hash % quotes3.length];
-  if (ovrBoost === 2) return quotes2[hash % quotes2.length];
-  if (ovrBoost === 1) return quotes1[hash % quotes1.length];
+  const quotesMinus = isDe
+    ? ["Eine riskante Wahl, aber er passt ins Budget.", "Verzweifelte Zeiten erfordern verzweifelte Maßnahmen.", "Braucht dringend Resultate, um die Zweifler zu überzeugen."]
+    : ["A controversial choice, but fits the budget.", "Desperate times call for desperate measures.", "Needs fast results to win over the skeptics."];
+
+  const traitQuoteMap: Record<string, string> = isDe
+    ? {
+        'tactical rigidity': "Stur an seinem System festhaltend — passt sich kaum an den Gegner an.",
+        'fan alienation': "Reibt sich oft an den Fans — ein kühler Neustart nötig.",
+        'financial hazard': "Teure Transferwünsche — der Finanzchef sollte wachsam bleiben.",
+        'boardroom warfare': "Bekannt für offene Konflikte mit der Vereinsführung.",
+        'morale drain': "Berüchtigt für harte Kabinen-Reibereien. Vorsicht geboten.",
+      }
+    : {
+        'tactical rigidity': "Refuses to tweak his system, even when outmatched tactically.",
+        'fan alienation': "Struggles to connect with supporters — a hard sell on the terraces.",
+        'financial hazard': "Leaves inflated wage bills behind. Keep the finance director close.",
+        'boardroom warfare': "Clashes frequently with directors and ownership behind closed doors.",
+        'morale drain': "Known for losing the dressing room. Proceed with caution.",
+      };
+  const traitKey = (weakness || '').trim().toLowerCase();
+  const matchedTraitQuote = traitQuoteMap[traitKey];
+
+  // Gate elite praise against actual career win rate so low-win coaches never look absurdly hyped,
+  // and high win-rate coaches (58%+) never receive lukewarm quotes.
+  if (wr !== null && wr < 34) {
+    if (matchedTraitQuote && hash % 2 === 0) return matchedTraitQuote;
+    return quotesMinus[hash % quotesMinus.length];
+  }
+  if (wr !== null && wr < 44) return quotes0[hash % quotes0.length];
+  if ((ovrBoost >= 3 && (wr === null || wr >= 54)) || (wr !== null && wr >= 68)) return quotes3[hash % quotes3.length];
+  if ((ovrBoost >= 2 && (wr === null || wr >= 48)) || (wr !== null && wr >= 58)) return quotes2[hash % quotes2.length];
+  if (ovrBoost >= 1) return quotes1[hash % quotes1.length];
   if (ovrBoost === 0) return quotes0[hash % quotes0.length];
-  return quotesMinus[hash % quotesMinus.length];
+  return matchedTraitQuote || quotesMinus[hash % quotesMinus.length];
 };
 
 const getQuickChips = (country: string, modActive: boolean): string[] => {
@@ -124,6 +150,15 @@ const RANDOM_NAMES = [
   'Hansi Flick', 'Unai Emery', 'Antonio Conte', 'Ralf Rangnick',
   'Louis van Gaal', 'Luciano Spalletti', 'Gian Piero Gasperini', 'Rúben Amorim',
   'Thomas Tuchel', 'Erik ten Hag'
+];
+
+const FICTIONAL_RANDOM_NAMES = [
+  'Arthur Whitaker', 'Henrik Lindholm', 'Marco Bellini', 'Diogo Tavares',
+  'Stefan Berger', 'Olivier Marchand', 'Callum Reid', 'Nikola Kovačić',
+  'Mateo Valdivia', 'Lukas Brenner', 'Tomasz Kowalski', 'Sander Vermeer',
+  'Rafael Mendes', 'Daniel Hargreaves', 'Fabio Santoro', 'Benoît Delacroix',
+  'Jonas Bergmann', 'Álvaro Salgado', 'Mikkel Dalgaard', 'Patrick O’Connor',
+  'Kieran Halstead', 'Martin Schröder'
 ];
 
 interface TacticVisualInfo {
@@ -399,19 +434,18 @@ export const Onboarding: React.FC<OnboardingProps> = ({
     }
 
     const sortedTiers = Array.from(combinedTiers).sort((a, b) => a - b);
-    const countryLeagues = COUNTRY_LEAGUES[nationality] || {};
     
     return sortedTiers.map((t) => {
       const sampleClub = clubsInCountry.find(c => c.tier === t);
       const customLeagueName = (sampleClub as any)?.leagueName || (sampleClub as any)?.league;
-      const info = countryLeagues[t] || getLeagueInfo(t, nationality, customLeagueName);
+      const info = getLeagueInfo(t, nationality, customLeagueName, isModActive);
       return {
         tier: t,
-        name: customLeagueName || info?.name || `Tier ${t}`,
+        name: info?.name || customLeagueName || `Tier ${t}`,
         tag: info?.tag || `T${t}`
       };
     });
-  }, [nationality, clubsDb]);
+  }, [nationality, clubsDb, isModActive]);
 
   const [sortBy, setSortBy] = useState<'tier' | 'ovr' | 'budget' | 'name'>('tier');
 
@@ -462,7 +496,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
     const isMatch = (c: Club) => {
       const countryKey = c.country || 'GER';
       const countryObj = COUNTRIES[countryKey];
-      const leagueInfo = getLeagueInfo(c.tier, countryKey);
+      const leagueInfo = getLeagueInfo(c.tier, countryKey, undefined, isModActive);
 
       const nameNorm = normalize(c.name);
       const countryNorm = normalize(countryKey);
@@ -671,9 +705,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             />
           </div>
 
-          <h1 className="text-[30px] sm:text-[40px] font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.08] mb-8 sm:mb-9 text-balance">
+          <h1 className="text-[30px] sm:text-[40px] font-extrabold text-[#18191F] tracking-[-0.03em] leading-[1.08] mb-3 sm:mb-3.5 text-balance">
             {t('Football Manager Sim', 'Fussball Manager Sim')}
           </h1>
+
+          <p className="text-[11.5px] sm:text-[13px] font-medium text-[#6B6A64] tracking-tight mb-6 sm:mb-8 max-w-[460px] mx-auto">
+            {t(
+              '21 Countries · 1954–2026 Eras · 3D Stadiums · World Cup',
+              '21 Länder · Ären 1954–2026 · 3D-Stadien · WM'
+            )}
+          </p>
 
           <div className="grid grid-cols-2 gap-3 sm:gap-5 w-full max-w-[500px] mx-auto fade-in-delay-1">
             <button
@@ -784,23 +825,23 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 className="fade-in"
               >
                 {/* Header Title with Editorial Kicker */}
-                <div className="text-center mb-4 sm:mb-5">
-                  <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-[#52525B] text-[11px] font-semibold tracking-wide mb-2 shadow-sm">
+                <div className="text-center mb-2.5 sm:mb-3">
+                  <div className="inline-flex items-center gap-2 px-3 py-0.5 rounded-full bg-white border border-[#E6E3DC] text-[#52525B] text-[10.5px] font-semibold tracking-wide mb-1.5 shadow-sm">
                     <span>{t('Identity & Country', 'Identität & Land')}</span>
                   </div>
-                  <h1 className="text-2xl md:text-4xl font-bold text-[#18191F] tracking-tight">
+                  <h1 className="text-2xl md:text-3xl font-bold text-[#18191F] tracking-tight">
                     {t('Director Identity', 'Sportdirektor-Identität')}
                   </h1>
-                  <p className="text-xs sm:text-sm text-[#6B6A64] mt-1 max-w-lg mx-auto font-normal leading-snug">
+                  <p className="text-xs sm:text-sm text-[#6B6A64] mt-0.5 max-w-lg mx-auto font-normal leading-snug">
                     {t('Establish your managerial persona, inaugural era, and starting federation roots.', 'Definiere deinen Namen, deine Start-Ära und dein Heimatland.')}
                   </p>
                 </div>
 
                 {/* Mobile-First Bento Dual-Card Layout */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mb-5 items-stretch">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 mb-3.5 items-stretch">
                   {/* Card 1: Director Credentials (Left 6 Cols) */}
-                  <div className="lg:col-span-6 bg-white rounded-[24px] p-4 sm:p-5 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
-                    <div className="flex flex-col justify-between h-full space-y-4">
+                  <div className="lg:col-span-6 bg-white rounded-[24px] p-3.5 sm:p-4 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
+                    <div className="flex flex-col justify-between h-full space-y-3">
                       {/* Section Header */}
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2.5">
@@ -830,7 +871,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              const name = RANDOM_NAMES[Math.floor(Math.random() * RANDOM_NAMES.length)];
+                              const pool = isModActive ? RANDOM_NAMES : FICTIONAL_RANDOM_NAMES;
+                              const name = pool[Math.floor(Math.random() * pool.length)];
                               setManagerName(name);
                               setNameError(false);
                             }}
@@ -854,7 +896,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                               setManagerName(e.target.value);
                               setNameError(false);
                             }}
-                            placeholder={t('E.G. ALEX FERGUSON', 'Z.B. JÜRGEN KLOPP')}
+                            placeholder={
+                              isModActive
+                                ? t('E.G. ALEX FERGUSON', 'Z.B. JÜRGEN KLOPP')
+                                : t('E.G. ARTHUR WHITAKER', 'Z.B. LUKAS BRENNER')
+                            }
                             className="bg-transparent w-full text-[#18191F] font-semibold text-base sm:text-lg outline-none uppercase placeholder-[#9A9890] pr-7 tracking-wide font-sans"
                           />
                           {managerName && (
@@ -934,8 +980,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   </div>
 
                   {/* Card 2: Federation Roots & Starting Country (Right 6 Cols) */}
-                  <div className="lg:col-span-6 bg-white rounded-[24px] p-4 sm:p-5 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
-                    <div className="flex flex-col justify-between h-full space-y-3">
+                  <div className="lg:col-span-6 bg-white rounded-[24px] p-3.5 sm:p-4 border border-[#E6E3DC] shadow-[0_6px_24px_rgba(24,25,31,0.06)] relative overflow-hidden flex flex-col justify-between text-left h-full">
+                    <div className="flex flex-col justify-between h-full space-y-2.5">
                       {/* Section Header */}
                       <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2.5">
@@ -1030,7 +1076,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                       </div>
 
                       {/* Country Chips (Horizontally scrolling on mobile, 3-col grid on sm+) */}
-                      <div className="flex sm:grid sm:grid-cols-3 overflow-x-auto hide-scrollbar sm:overflow-y-auto sm:max-h-32 gap-1.5 pb-1 sm:pr-1">
+                      <div className="flex sm:grid sm:grid-cols-3 overflow-x-auto hide-scrollbar sm:overflow-y-auto sm:max-h-28 gap-1.5 pb-1 sm:pr-1">
                         {Object.keys(COUNTRIES)
                           .filter((k) => {
                             if (!isModActive && MOD_ONLY_COUNTRIES.includes(k)) return false;
@@ -1088,7 +1134,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                   <button
                     type="button"
                     onClick={() => setStep(1)}
-                    className="bg-white hover:bg-[#FAF9F6] text-[#18191F] text-xs sm:text-sm font-semibold py-3.5 px-6 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center gap-2"
+                    className="bg-white hover:bg-[#FAF9F6] text-[#18191F] text-xs sm:text-sm font-semibold py-2.5 sm:py-3 px-6 rounded-2xl border border-[#E6E3DC] transition active:scale-95 cursor-pointer shadow-sm flex items-center gap-2"
                   >
                     <i className="fa-solid fa-arrow-left text-xs"></i>
                     <span>{t('Back', 'Zurück')}</span>
@@ -1105,7 +1151,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                       setSubStep2('2B');
                       window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-xs sm:text-sm font-semibold tracking-wide py-3.5 px-8 sm:px-10 rounded-2xl transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer flex-1 sm:flex-none sm:min-w-[240px] flex items-center justify-center gap-2.5"
+                    className="bg-[#18191F] hover:bg-[#2A2B33] text-white text-xs sm:text-sm font-semibold tracking-wide py-2.5 sm:py-3 px-8 sm:px-10 rounded-2xl transition-all duration-200 active:scale-95 shadow-[0_8px_24px_rgba(24,25,31,0.18)] cursor-pointer flex-1 sm:flex-none sm:min-w-[240px] flex items-center justify-center gap-2.5"
                   >
                     <span>{t('Continue to Managerial DNA', 'Weiter zur Manager-DNA')}</span>
                     <i className="fa-solid fa-arrow-right text-xs"></i>
@@ -1418,12 +1464,12 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 <span className="text-[#52525B] font-medium truncate">
                   <span className="sm:hidden">
                     {isModActive
-                      ? (isDe ? '1.202 reale Vereine' : '1,202 real clubs')
+                      ? (isDe ? `${clubsDb.length.toLocaleString()} reale Vereine` : `${clubsDb.length.toLocaleString()} real clubs`)
                       : (isDe ? 'Standard-Namen' : 'Standard names')}
                   </span>
                   <span className="hidden sm:inline">
                     {isModActive
-                      ? (isDe ? '1.202 reale Vereine & Wappen aktiv' : '1,202 verified clubs & crests active')
+                      ? (isDe ? `${clubsDb.length.toLocaleString()} reale Vereine & Wappen aktiv` : `${clubsDb.length.toLocaleString()} verified clubs & crests active`)
                       : (isDe ? 'Lizenzfreie Standard-Namen' : 'Standard copyright-safe names')}
                   </span>
                 </span>
@@ -1650,6 +1696,33 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                         <span>{s.label}</span>
                       </button>
                     ))}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const rtgPool = clubsDb.filter(
+                          (c) =>
+                            !c.isReserve &&
+                            !isReserveClub(c.name) &&
+                            (c.tier || 1) >= 2 &&
+                            (nationality === 'ALL' || (c.country || 'GER') === nationality)
+                        );
+                        const fallbackPool = clubsDb.filter(
+                          (c) => !c.isReserve && !isReserveClub(c.name) && (c.tier || 1) >= 2
+                        );
+                        const pool = rtgPool.length > 0 ? rtgPool : fallbackPool;
+                        if (pool.length === 0) return;
+                        const picked = pool[Math.floor(Math.random() * pool.length)];
+                        if (!picked) return;
+                        setSelectedClubForArchetype(picked);
+                        setNationality(picked.country || 'GER');
+                        setStep(4);
+                      }}
+                      title={t('Pick a random lower-tier Road-to-Glory club', 'Zufälligen Unterliga-Verein wählen')}
+                      className="px-2.5 py-1 rounded-lg text-[11px] font-semibold transition cursor-pointer flex items-center gap-1 active:scale-95 bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100 whitespace-nowrap"
+                    >
+                      <i className="fa-solid fa-dice text-[10px]"></i>
+                      <span>{t('Surprise RTG', 'Zufalls-RTG')}</span>
+                    </button>
                   </div>
                 </div>
 
@@ -1727,7 +1800,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
 
                 {/* Compact Division / Tier Strip */}
                 {nationality !== 'ALL' && availableLeaguesForCountry.length > 0 && (
-                  <div className="flex items-center gap-1 pt-1.5 border-t border-[#EAE7E0] overflow-x-auto hide-scrollbar pb-0.5">
+                  <div className="flex items-center gap-1 pt-1.5 border-t border-[#EAE7E0] overflow-x-auto sm:overflow-visible sm:flex-wrap hide-scrollbar pb-0.5">
                     <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64] shrink-0 mr-0.5 hidden sm:inline">
                       {isDe ? 'Liga:' : 'Tier:'}
                     </span>
@@ -1742,7 +1815,11 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                             setTierFilter(isSelected ? 'all' : tier);
                             setShowAllClubs(false);
                           }}
-                          title={`${name} (${tierClubsCount})`}
+                          title={
+                            nationality === 'ENG' && tier === 3
+                              ? `${name} (${tierClubsCount}) — condensed 18-club pyramid includes lower Championship & top League One clubs`
+                              : `${name} (${tierClubsCount})`
+                          }
                           className={`flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold shrink-0 transition-all cursor-pointer ${
                             isSelected
                               ? 'bg-[#18191F] text-white shadow-sm'
@@ -2091,15 +2168,9 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                                  <span>Synergy</span>
                                </span>
                             )}
-                            {coach.ovrBoost !== 0 && (
-                              <span
-                                className={`text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums border ${
-                                  coach.ovrBoost > 0
-                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                    : 'bg-rose-50 text-rose-700 border-rose-200'
-                                }`}
-                              >
-                                {coach.ovrBoost > 0 ? `+${coach.ovrBoost}` : coach.ovrBoost} OVR
+                            {typeof coach.winRate === 'number' && (
+                              <span className="text-[10px] px-2 py-0.5 rounded-full font-bold tabular-nums border bg-[#F6F5F1] text-[#18191F] border-[#E6E3DC]">
+                                {coach.winRate}% {isDe ? 'Siegquote' : 'Win Rate'}
                               </span>
                             )}
                             {coach.trophyPedigree ? (
@@ -2108,10 +2179,19 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                                 <span>{coach.trophyPedigree} {isDe ? 'Titel' : (coach.trophyPedigree === 1 ? 'Trophy' : 'Trophies')}</span>
                               </span>
                             ) : null}
+                            {coach.weakness && (
+                              <span
+                                className="text-[10px] px-2 py-0.5 rounded-full font-semibold border bg-rose-50 text-rose-700 border-rose-200 flex items-center gap-1"
+                                title={isDe ? `Schwäche: ${coach.weakness}` : `Risk Trait: ${coach.weakness}`}
+                              >
+                                <i className="fa-solid fa-triangle-exclamation text-[9px] text-rose-600"></i>
+                                <span>{coach.weakness}</span>
+                              </span>
+                            )}
                           </div>
 
                           <div className="text-xs text-[#6B6A64] mt-2 font-normal italic line-clamp-1">
-                            "{getCoachQuote(coach.ovrBoost, isDe, coach.id)}"
+                            "{getCoachQuote(coach.ovrBoost, isDe, coach.id, coach.winRate, coach.weakness)}"
                           </div>
                         </div>
 
@@ -2147,8 +2227,8 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             );
           })()}
 
-          {/* Sticky Mobile Action Bar */}
-          <div className="sticky bottom-0 z-40 bg-[#F5F3EE] border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 sm:static sm:bg-transparent sm:border-0 sm:p-0 mt-6 sm:mt-8 flex gap-2.5 sm:gap-3">
+          {/* Sticky Action Bar */}
+          <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-sm border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 mt-6 flex gap-2.5 sm:gap-3">
             <button 
               type="button" 
               onClick={() => setStep(3)} 

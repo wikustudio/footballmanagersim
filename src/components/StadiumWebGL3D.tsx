@@ -2046,8 +2046,15 @@ export const StadiumWebGL3D = React.memo(
       container.setAttribute('data-home-terrace-full-height', homeFp.isFullHeight ? 'true' : 'false');
       container.setAttribute(
         'data-away-footprint-span',
-        (awayFp.isOval ? Math.max(0, awayFp.awayArcEnd - awayFp.awayArcStart) : awayFp.awaySpanX).toFixed(2)
+        (awayFp.isOval
+          ? Math.max(0, awayFp.awayArcEnd - awayFp.awayArcStart)
+          : awayFp.stand === 'east_end'
+          ? awayFp.awaySpanZ
+          : awayFp.awaySpanX
+        ).toFixed(2)
       );
+      container.setAttribute('data-away-footprint-stand', awayFp.stand);
+      container.setAttribute('data-away-footprint-upper', awayFp.minRowFrac > 0.05 ? 'true' : 'false');
       container.setAttribute('data-away-footprint-full-height', awayFp.isFullHeight ? 'true' : 'false');
       container.setAttribute(
         'data-curva-category',

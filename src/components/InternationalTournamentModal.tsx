@@ -474,7 +474,7 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
   // Select Federation
   const handleSelectTeam = (team: NationalTeam) => {
     setSelectedTeam(team);
-    const coaches = getNationalCoachCandidates(team);
+    const coaches = getNationalCoachCandidates(team, { isModActive });
     setAvailableCoaches(coaches);
     const defaultCoach = coaches[0];
     setAppointedCoach(defaultCoach);

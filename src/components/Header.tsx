@@ -159,7 +159,7 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 onResetGame();
               }
             }}
-            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition text-left flex-1 lg:flex-none min-w-0 min-h-[40px]"
+            className="flex items-center gap-2 sm:gap-2.5 cursor-pointer hover:opacity-85 transition text-left flex-1 lg:flex-none min-w-0 min-h-[44px]"
           >
             {hasActiveGame && gameState?.club ? (
               <ClubLogo
@@ -173,12 +173,12 @@ export const Header: React.FC<HeaderProps> = React.memo(({
                 <img src="/assets/a_footballsim_logo.jpg" alt="Football Manager Sim" className="w-full h-full object-cover" />
               </div>
             )}
-            <div className="min-w-0 leading-tight">
+            <div className="min-w-0 leading-snug py-0.5">
               <span className="block text-[13px] sm:text-[15px] font-extrabold tracking-tight text-[#18191F] truncate max-w-full lg:max-w-[135px] xl:max-w-[200px]">
                 {hasActiveGame && gameState?.club ? gameState.club.name : 'Football Manager Sim'}
               </span>
               {hasActiveGame && gameState && (
-                <span className="lg:hidden block text-[10px] font-mono font-bold text-[#5E5D57] tabular-nums truncate">
+                <span className="lg:hidden block text-[10px] leading-snug font-mono font-bold text-[#5E5D57] tabular-nums truncate">
                   {mobileBudgetStr} · {gameState.year}
                 </span>
               )}

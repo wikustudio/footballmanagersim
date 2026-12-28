@@ -13,6 +13,7 @@ import {
   InternationalFirstHalfState,
   WorldCupShootoutKick
 } from '../types';
+import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 
 export const NATIONAL_TEAMS: NationalTeam[] = [
   // Pot 1 & Superpowers (12)
@@ -210,9 +211,38 @@ export const selectWorldCupKnockoutOpponent = (
   return tierPool[0];
 };
 
+const FICTIONAL_COACH_FIRST_NAMES = [
+  'Lucas', 'Marco', 'Daniel', 'Stefan', 'Martin', 'Andre', 'Tomas', 'Rafael',
+  'Victor', 'Henrik', 'David', 'Mateo', 'Julian', 'Carlos', 'Adrian', 'Gabriel',
+];
+const FICTIONAL_COACH_LAST_NAMES = [
+  'Vance', 'Stone', 'Silva', 'Brenner', 'Navarro', 'Keller', 'Moretti', 'Lindholm',
+  'Mercer', 'Costa', 'Berger', 'Almeida', 'Novak', 'Ferreira', 'Richter', 'Duarte',
+];
+
+const getFictionalNationalCoachPool = (code: string): string[] => {
+  let hash = 0;
+  for (let i = 0; i < code.length; i++) {
+    hash = (hash * 31 + code.charCodeAt(i)) >>> 0;
+  }
+  const picked: string[] = [];
+  for (let i = 0; i < 3; i++) {
+    const fIdx = (hash + i * 5) % FICTIONAL_COACH_FIRST_NAMES.length;
+    const lIdx = (hash + i * 7 + 3) % FICTIONAL_COACH_LAST_NAMES.length;
+    picked.push(`${FICTIONAL_COACH_FIRST_NAMES[fIdx]} ${FICTIONAL_COACH_LAST_NAMES[lIdx]}`);
+  }
+  return picked;
+};
+
 // Generates 3 distinct coaching candidates for the Director of Football to appoint
-export const getNationalCoachCandidates = (team: NationalTeam): NationalCoachProfile[] => {
+export const getNationalCoachCandidates = (
+  team: NationalTeam,
+  options?: { isModActive?: boolean }
+): NationalCoachProfile[] => {
   const code = team.code;
+  const useRealNames = options?.isModActive !== undefined
+    ? Boolean(options.isModActive)
+    : isRealModActiveFlag();
 
   const namesByCode: Record<string, string[]> = {
     BRA: ['Carlos Silveira', 'Marcio Santos', 'Dorival Juninho'],
@@ -269,7 +299,9 @@ export const getNationalCoachCandidates = (team: NationalTeam): NationalCoachPro
     IRN: ['Amir Ghalenoei', 'Carlos Queiroz', 'Dragan Skočić']
   };
 
-  const pool = namesByCode[code] || ['Alex Vance', 'Marcus Stone', 'Mateo Silva'];
+  const pool = useRealNames
+    ? (namesByCode[code] || getFictionalNationalCoachPool(code))
+    : getFictionalNationalCoachPool(code);
 
   return [
     {

@@ -12,6 +12,8 @@ import {
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
+  TacticalPressing,
+  TacticalTempo,
   WorkspaceTab,
 } from '../types';
 import {
@@ -31,6 +33,7 @@ import {
   getLeagueInfo,
   getLeagueScaledVal,
   getMaxTier,
+  MANAGER_SKILLS,
   isReserveClub,
   isTacticalSynergy,
 } from '../data/gameConstants';
@@ -110,6 +113,9 @@ import {
   getNonMatchdayArenaEvents,
 } from '../engine/macroRealismEngine';
 import { buildDynastyPulseSummary, computeStadiumAgingStep } from '../engine/lateEraEventsEngine';
+import { buildCoachScoutingProfile } from '../engine/coachScoutingEngine';
+import { projectTacticalDialPreview } from '../engine/seasonPerformanceStats';
+import { resolveAcademyOperations, resolveMedicalOperations } from '../engine/facilitiesOperationsEngine';
 import { ExecutiveRoleId } from '../types';
 import {
   MOBILE_SUBTABS_BY_WORKSPACE,
@@ -201,6 +207,7 @@ interface WorkspaceTabsProps {
   onOpenTable: (initialSeason?: 'current' | number) => void;
   onOpenTransfers: () => void;
   onOpenPhilosophy: () => void;
+  onUpdateTacticalDials?: (tempo: TacticalTempo, pressing: TacticalPressing) => void;
   onOpenCoachMarket: () => void;
   onOpenCoachStaff?: () => void;
   onOpenCoachDossier: (coach: any) => void;
@@ -284,6 +291,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onOpenTable,
   onOpenTransfers,
   onOpenPhilosophy,
+  onUpdateTacticalDials,
   onOpenCoachMarket,
   onOpenCoachStaff,
   onOpenCoachDossier,
@@ -796,7 +804,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         {!compact && (
           <div className="editorial-well p-2.5 mt-3 space-y-1.5 text-[11px]">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[#6B7280]">Credit limit</span>
+              <span className="text-[#6B7280]" title="Operating overdraft insolvency ceiling">Overdraft limit</span>
               <span className="font-extrabold text-[#18191F] tabular-nums">
                 {formatMoney(clubCreditLimit)}
               </span>
@@ -840,7 +848,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   // 1. OVERVIEW TAB (3-Column Dashboard + Inline Live Simulation — Flush Aligned)
   // =========================================================================
   if (activeTab === 'overview') {
-    const leagueName = getLeagueInfo(state.club.tier || 1, state.club.country || 'GER').name;
+    const leagueName = getLeagueInfo(state.club.tier || 1, state.club.country || 'GER', undefined, isModActive).name;
     const seasonYearSpan = `${state.year}–${String((state.year + 1) % 100).padStart(2, '0')}`;
     const coachInitials = state.currentCoach?.name
       ? state.currentCoach.name
@@ -2231,7 +2239,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 <span className="text-[10px] font-semibold text-[#6B7280]">{clubFinancialHealth.rating} · {clubFinancialHealth.loanSpreadLabel}</span>
               </div>
               <div className="text-[11px] text-[#6B7280] mt-2">
-                {state.bankLoan ? 'Remaining Principal' : 'Available credit line'}
+                {state.bankLoan ? 'Remaining Principal' : 'Max bank loan'}
               </div>
               <div className="text-2xl font-black text-[#18191F] tabular-nums mt-0.5">
                 {state.bankLoan
@@ -2804,8 +2812,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   const cong = evaluateFixtureCongestion({
                     activeFronts,
                     tactic: state.tactic || 'Total Football',
+                    tacticalTempo: state.tacticalTempo,
+                    tacticalPressing: state.tacticalPressing,
                     squadSize: state.club.squadSize ?? 24,
                     medicalLevel: state.club.medicalLevel ?? 1,
+                    medicalInvestment: state.medicalInvestment,
                     squadAvgAge: state.squadAvgAge ?? 25.8,
                     cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
                   });
@@ -2823,8 +2834,17 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                           {ageProf.avgAge.toFixed(1)}y · {ageProf.label.split(' ')[0]}
                         </div>
                       </div>
-                      <div className="editorial-well p-2.5" data-testid="squad-congestion-stat">
-                        <div className="text-[10px] text-[#6B7280]">Fixture Load</div>
+                      <div
+                        className="editorial-well p-2.5 cursor-help"
+                        data-testid="squad-congestion-stat"
+                        title={cong.summary}
+                      >
+                        <div className="text-[10px] text-[#6B7280] flex items-center justify-between gap-1">
+                          <span>Fixture Load</span>
+                          {cong.matchdayOvrPenalty < 0 && (
+                            <span className="font-mono font-bold text-rose-700 tabular-nums">{cong.matchdayOvrPenalty}</span>
+                          )}
+                        </div>
                         <div className={`text-xs font-extrabold tabular-nums mt-0.5 truncate ${
                           cong.level === 'critical'
                             ? 'text-rose-700'
@@ -2945,9 +2965,25 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       Sign starters, marquee key players & negotiate sales.
                     </p>
                   </div>
-                  <span className="text-[10px] font-bold text-[#6B7280] tabular-nums shrink-0">
-                    {(state.regTransfersThisSeason || 0) + (state.keyTransfersThisSeason || 0) + (state.winterTransfers || 0) + (state.winterKeyTransfers || 0)} moves
-                  </span>
+                  {(() => {
+                    const signedCount =
+                      (state.regTransfersThisSeason || 0) +
+                      (state.keyTransfersThisSeason || 0) +
+                      (state.winterTransfers || 0) +
+                      (state.winterKeyTransfers || 0) +
+                      (state.galacticosThisSeason || 0);
+                    const loanCount = state.loansThisSeason || 0;
+                    const soldCount = state.squadSalesThisSeason || 0;
+                    const label =
+                      loanCount > 0 || soldCount > 0
+                        ? `${signedCount} signed · ${loanCount} ${loanCount === 1 ? 'loan' : 'loans'} · ${soldCount} sold`
+                        : `${signedCount} ${signedCount === 1 ? 'signed' : 'moves'}`;
+                    return (
+                      <span className="text-[10px] font-bold text-[#6B7280] tabular-nums shrink-0 text-right">
+                        {label}
+                      </span>
+                    );
+                  })()}
                 </div>
 
                 <div className="grid grid-cols-3 gap-1.5 mb-3">
@@ -2991,12 +3027,20 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
             </div>
 
-            {/* Coaching Staff & Market Card */}
+            {/* Coaching Staff, Tactical Dials & Market Card */}
             {(() => {
               const coach = state.currentCoach;
-              const synergyActive = Boolean(
-                coach && isTacticalSynergy(coach.style, state.tactic || 'Total Football')
-              );
+              const activeTactic = state.tactic || 'Total Football';
+              const activeTempo: TacticalTempo = state.tacticalTempo || 'balanced';
+              const activePressing: TacticalPressing = state.tacticalPressing || 'mid';
+              const coachOutcome = coach
+                ? buildCoachScoutingProfile(coach, {
+                    clubTactic: activeTactic,
+                    clubTier: state.club.tier,
+                    clubOvr: state.club.baseOvr,
+                  })
+                : null;
+              const dialPreview = projectTacticalDialPreview(activeTactic, activeTempo, activePressing);
               const coachInitials = coach?.name
                 ? coach.name
                     .split(/\s+/)
@@ -3006,13 +3050,31 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     .join('')
                     .toUpperCase()
                 : 'HC';
+              const fitToneClass = coachOutcome
+                ? coachOutcome.squadFitTone === 'emerald'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : coachOutcome.squadFitTone === 'rose'
+                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                  : coachOutcome.squadFitTone === 'amber'
+                  ? 'bg-amber-50 text-amber-800 border border-amber-200'
+                  : 'bg-sky-50 text-sky-700 border border-sky-200'
+                : 'bg-amber-50 text-amber-700 border border-amber-200';
+              const fatigueToneClass =
+                dialPreview.fatigueTone === 'rose'
+                  ? 'text-rose-700'
+                  : dialPreview.fatigueTone === 'amber'
+                  ? 'text-amber-800'
+                  : dialPreview.fatigueTone === 'sky'
+                  ? 'text-sky-700'
+                  : 'text-emerald-700';
+
               return (
                 <div
                   className="editorial-card p-4 sm:p-5 flex flex-col justify-between h-full"
                   data-testid="squad-coach-card"
                 >
                   <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
                       <div className="flex items-center gap-2 min-w-0">
                         <div
                           className={`w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-black text-white shrink-0 ${
@@ -3030,54 +3092,109 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                               coach ? 'text-[#6B7280]' : 'text-amber-700 font-semibold'
                             }`}
                           >
-                            {coach ? `${coach.style} · ${coach.contractYearsLeft ?? 2}y left` : 'Interim caretaker (-4 OVR)'}
+                            {coach
+                              ? `${coach.style} · ${coach.contractYearsLeft ?? 2}y left`
+                              : 'Caretaker in charge'}
                           </p>
                         </div>
                       </div>
                       <span
-                        className={`px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 ${
-                          coach
-                            ? coach.ovrBoost < 0
-                              ? 'bg-rose-50 text-rose-700 border border-rose-200'
-                              : synergyActive
-                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                              : 'bg-[#F6F5F1] text-[#18191F] border border-[#E6E3DC]'
-                            : 'bg-amber-50 text-amber-700 border border-amber-200'
-                        }`}
+                        data-testid="squad-coach-fit-badge"
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 ${fitToneClass}`}
                       >
-                        {coach ? `${coach.ovrBoost >= 0 ? '+' : ''}${coach.ovrBoost} OVR` : 'Vacant (-4)'}
+                        {coachOutcome ? coachOutcome.squadFitLabel : 'Vacant'}
                       </span>
                     </div>
 
-                    <div className="space-y-1.5 mb-3">
-                      <div className="grid grid-cols-2 gap-1.5">
-                        <div className="editorial-well p-2 min-w-0">
-                          <div className="text-[10px] text-[#6B7280] truncate">Synergy</div>
-                          <div
-                            className={`text-xs font-extrabold mt-0.5 truncate ${
-                              coach && synergyActive ? 'text-emerald-700' : 'text-[#18191F]'
-                            }`}
-                          >
-                            {coach ? (synergyActive ? 'Aligned' : 'Standard') : 'None'}
+                    <div className="space-y-1.5 mb-2.5">
+                      <div className="grid grid-cols-3 gap-1.5">
+                        <div className="editorial-well p-1.5 min-w-0 text-center">
+                          <div className="text-[9px] text-[#6B7280] uppercase font-semibold tracking-wide truncate">PPG</div>
+                          <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                            {coachOutcome ? coachOutcome.pointsPerGame.toFixed(2) : '—'}
                           </div>
                         </div>
-                        <div className="editorial-well p-2 min-w-0">
-                          <div className="text-[10px] text-[#6B7280] truncate">Salary</div>
-                          <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
+                        <div className="editorial-well p-1.5 min-w-0 text-center">
+                          <div className="text-[9px] text-[#6B7280] uppercase font-semibold tracking-wide truncate">Poss</div>
+                          <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                            {coachOutcome ? `${coachOutcome.avgPossessionPct.toFixed(0)}%` : '—'}
+                          </div>
+                        </div>
+                        <div className="editorial-well p-1.5 min-w-0 text-center">
+                          <div className="text-[9px] text-[#6B7280] uppercase font-semibold tracking-wide truncate">Salary</div>
+                          <div className="text-[11px] font-extrabold text-[#18191F] tabular-nums mt-0.5 truncate">
                             {coach ? `${formatMoney(coach.cost)}/y` : '—'}
                           </div>
                         </div>
                       </div>
-                      <div className="editorial-well px-2.5 py-2 flex items-center justify-between gap-2 min-w-0">
-                        <span className="text-[10px] text-[#6B7280] shrink-0">Specialty</span>
-                        <span className="text-[11px] font-extrabold text-[#18191F] truncate" title={coach?.strength || 'General'}>
-                          {coach?.strength || 'General'}
-                        </span>
+
+                      {/* Tactical Tempo & Pressing Dials */}
+                      <div className="editorial-well p-2 space-y-1.5" data-testid="tactical-dials-panel">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-[#6B7280]">
+                            Tempo
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(['cautious', 'balanced', 'aggressive'] as TacticalTempo[]).map((opt) => {
+                              const active = activeTempo === opt;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  data-testid={`tempo-dial-${opt}`}
+                                  onClick={() => onUpdateTacticalDials?.(opt, activePressing)}
+                                  className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold capitalize transition cursor-pointer ${
+                                    active
+                                      ? 'bg-[#18191F] text-white'
+                                      : 'bg-white text-[#4B5563] border border-[#E6E3DC] hover:bg-[#EAE7E0]'
+                                  }`}
+                                >
+                                  {opt === 'aggressive' ? 'Fast' : opt === 'cautious' ? 'Slow' : 'Bal'}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-[9px] font-bold uppercase tracking-wider text-[#6B7280]">
+                            Pressing
+                          </span>
+                          <div className="grid grid-cols-3 gap-1">
+                            {(['low', 'mid', 'high'] as TacticalPressing[]).map((opt) => {
+                              const active = activePressing === opt;
+                              return (
+                                <button
+                                  key={opt}
+                                  type="button"
+                                  data-testid={`pressing-dial-${opt}`}
+                                  onClick={() => onUpdateTacticalDials?.(activeTempo, opt)}
+                                  className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold capitalize transition cursor-pointer ${
+                                    active
+                                      ? 'bg-[#18191F] text-white'
+                                      : 'bg-white text-[#4B5563] border border-[#E6E3DC] hover:bg-[#EAE7E0]'
+                                  }`}
+                                >
+                                  {opt.charAt(0).toUpperCase() + opt.slice(1)}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between gap-1 pt-1 border-t border-[#E6E3DC] text-[9px] font-semibold tabular-nums">
+                          <span className="text-[#4B5563]">
+                            {dialPreview.possDelta === 0 && dialPreview.ppdaDelta === 0
+                              ? 'Balanced · Neutral tempo & press'
+                              : `Poss ${dialPreview.possDelta >= 0 ? '+' : ''}${dialPreview.possDelta}% · PPDA ${dialPreview.ppdaDelta > 0 ? '+' : ''}${dialPreview.ppdaDelta}`}
+                          </span>
+                          <span className={fatigueToneClass}>
+                            {dialPreview.fatigueRisk} Strain
+                          </span>
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2 mt-2">
+                  <div className="grid grid-cols-2 gap-2 mt-1.5">
                     <button
                       type="button"
                       data-testid="squad-coach-overview-btn"
@@ -3102,58 +3219,109 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
 
         {/* ROW 1 · RIGHT (Youth Academy — aligns flush with Training Pitch & Squad Overview) */}
         <div className={`${showMobileGroup('squad_youth') ? 'flex' : 'hidden'} order-1 lg:order-none lg:col-start-10 lg:col-span-3 lg:row-start-1 lg:flex flex-col h-full`}>
-          <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
-            <div>
-              <div className="flex items-center justify-between">
-                <h3 className="text-xs font-extrabold text-[#18191F]">Youth Academy</h3>
-                <span className="text-[11px] font-bold text-[#6B7280] tabular-nums">
-                  Lvl {state.club.academyLevel || 1}/5
-                </span>
-              </div>
-              <div className="text-[11px] text-[#6B7280] mt-2">Enrolled U19 prospects</div>
-              <div className="text-2xl font-black text-[#18191F] tabular-nums mt-0.5">
-                {(state.youthPipeline || []).length} / {youthCap}
-              </div>
-              <div className="grid grid-cols-2 gap-2 mt-3">
-                <div className="editorial-well p-2.5">
-                  <div className="text-[10px] text-[#6B7280]">Ready call-ups</div>
-                  <div className="text-xs font-extrabold text-emerald-700 tabular-nums mt-0.5">
-                    {readyCount} ready
+          {(() => {
+            const acadOps = resolveAcademyOperations({
+              academyLevel: state.club.academyLevel || 1,
+              investment: state.academyInvestment,
+              scoutingDialPct: state.academyScoutingDial,
+              year: state.year,
+              clubId: state.club.id ?? state.club.name,
+              existingIntakeYear: state.academyIntakeYear,
+              existingIntakeCycle: state.academyIntakeCycle,
+              coach: state.currentCoach,
+              clubIdentity: state.clubIdentity,
+              hasTalentscoutSkill: (state.managerSkills || []).includes('talentscout'),
+            });
+            const medOps = resolveMedicalOperations({
+              medicalLevel: state.club.medicalLevel || 1,
+              investment: state.medicalInvestment,
+              tactic: state.tactic || 'Total Football',
+              tacticalTempo: state.tacticalTempo,
+              tacticalPressing: state.tacticalPressing,
+              activeFronts: 2 + (state.euroStatus ? 1 : 0),
+              squadSize: state.club.squadSize ?? 24,
+              squadAvgAge: state.squadAvgAge ?? 25.8,
+              cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+            });
+            const intakeToneClass =
+              acadOps.intakeTone === 'amber'
+                ? 'text-amber-700'
+                : acadOps.intakeTone === 'emerald'
+                ? 'text-emerald-700'
+                : acadOps.intakeTone === 'rose'
+                ? 'text-rose-700'
+                : 'text-sky-700';
+            const loadToneClass =
+              medOps.loadTone === 'rose'
+                ? 'text-rose-700'
+                : medOps.loadTone === 'amber'
+                ? 'text-amber-800'
+                : medOps.loadTone === 'sky'
+                ? 'text-sky-700'
+                : 'text-emerald-700';
+            return (
+              <div className="editorial-card p-4 xl:p-5 flex-1 flex flex-col justify-between h-full">
+                <div>
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-xs font-extrabold text-[#18191F]">Youth Academy</h3>
+                    <span className="text-[10px] font-bold text-[#6B7280] truncate">
+                      {acadOps.tierLabel}
+                    </span>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2 mt-2">
+                    <div>
+                      <div className="text-[11px] text-[#6B7280]">Enrolled U19 prospects</div>
+                      <div className="text-2xl font-black text-[#18191F] tabular-nums mt-0.5">
+                        {(state.youthPipeline || []).length} / {youthCap}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[9px] font-semibold uppercase tracking-wide text-[#6B7280]">
+                        {state.year} Intake
+                      </div>
+                      <div className={`text-[11px] font-extrabold ${intakeToneClass}`}>
+                        {acadOps.intakeLabel}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-3">
+                    <div className="editorial-well p-2.5">
+                      <div className="text-[10px] text-[#6B7280]">Pathway Score</div>
+                      <div className="text-xs font-extrabold text-emerald-700 tabular-nums mt-0.5">
+                        {acadOps.pathwayScore} / 100
+                      </div>
+                    </div>
+                    <div className="editorial-well p-2.5">
+                      <div className="text-[10px] text-[#6B7280]">Breakthrough</div>
+                      <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                        {acadOps.starChancePct}% odds
+                      </div>
+                    </div>
+                  </div>
+                  <div className="editorial-well p-2.5 mt-2 space-y-1 text-[11px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[#6B7280] truncate">{medOps.tierLabel}</span>
+                      <span className={`font-extrabold tabular-nums shrink-0 ${loadToneClass}`}>
+                        {medOps.loadStatus}
+                      </span>
+                    </div>
+                    <p className="text-[10px] text-[#6B7280] leading-snug pt-1 border-t border-[#E6E3DC]">
+                      {readyCount > 0
+                        ? `${readyCount} prospect${readyCount > 1 ? 's' : ''} ready · ${acadOps.investmentLabel} spend`
+                        : `${acadOps.investmentLabel} spend · -${medOps.injuryRiskReductionPct}% injury risk`}
+                    </p>
                   </div>
                 </div>
-                <div className="editorial-well p-2.5">
-                  <div className="text-[10px] text-[#6B7280]">Academy cost</div>
-                  <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
-                    {formatMoney(actionCosts.youth)}
-                  </div>
-                </div>
+                <button
+                  type="button"
+                  onClick={onOpenYouthModal}
+                  className="w-full mt-3.5 py-2.5 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-xs font-bold transition cursor-pointer"
+                >
+                  Open Youth Academy
+                </button>
               </div>
-              <div className="editorial-well p-2.5 mt-2 space-y-1 text-[11px]">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[#6B7280]">Medical Center</span>
-                  <span className="font-extrabold text-[#18191F] tabular-nums">
-                    Lvl {state.club.medicalLevel || 1}/5
-                  </span>
-                </div>
-                <p className="text-[10px] text-[#6B7280] leading-snug pt-1 border-t border-[#E6E3DC]">
-                  {(state.club.academyLevel || 1) >= 5
-                    ? 'Elite pipeline: 25% sell-on dividend & top Golden Boy rolls.'
-                    : (state.club.academyLevel || 1) >= 4
-                    ? 'Golden Boy wonderkid rolls unlocked at Lvl 4.'
-                    : (state.club.academyLevel || 1) >= 3
-                    ? '+1 OVR graduation boost unlocked at Lvl 3.'
-                    : 'Upgrade to Lvl 3 for +1 OVR graduation boosts.'}
-                </p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenYouthModal}
-              className="w-full mt-3.5 py-2.5 rounded-2xl bg-[#18191F] hover:bg-[#2A2C35] text-white text-xs font-bold transition cursor-pointer"
-            >
-              Open Youth Academy
-            </button>
-          </div>
+            );
+          })()}
         </div>
 
         {/* ROW 2 · RIGHT (Team Retreat — aligns top & bottom flush with Row 2) */}
@@ -3854,47 +4022,74 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-2.5 items-stretch">
-              <button
-                type="button"
-                onClick={onOpenAcademyModal}
-                className="editorial-well p-2.5 text-left hover:border-[#18191F] transition cursor-pointer flex flex-col justify-between gap-2 h-full"
-              >
-                <ClubCampus3D
-                  scene="facility_academy"
-                  club={state.club}
-                  academyLevel={state.club.academyLevel || 1}
-                />
-                <div>
-                  <div className="text-xs font-extrabold text-[#18191F]">
-                    Youth Academy (Lvl {state.club.academyLevel || 1}/5)
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
-                    {(state.club.academyLevel || 1) >= 5 ? 'Max Level' : `Inspect / Upgrade`}
-                  </div>
-                </div>
-              </button>
+            {(() => {
+              const acadOps = resolveAcademyOperations({
+                academyLevel: state.club.academyLevel || 1,
+                investment: state.academyInvestment,
+                scoutingDialPct: state.academyScoutingDial,
+                year: state.year,
+                clubId: state.club.id ?? state.club.name,
+                existingIntakeYear: state.academyIntakeYear,
+                existingIntakeCycle: state.academyIntakeCycle,
+                coach: state.currentCoach,
+                clubIdentity: state.clubIdentity,
+                hasTalentscoutSkill: (state.managerSkills || []).includes('talentscout'),
+              });
+              const medOps = resolveMedicalOperations({
+                medicalLevel: state.club.medicalLevel || 1,
+                investment: state.medicalInvestment,
+                tactic: state.tactic || 'Total Football',
+                tacticalTempo: state.tacticalTempo,
+                tacticalPressing: state.tacticalPressing,
+                activeFronts: 2 + (state.euroStatus ? 1 : 0),
+                squadSize: state.club.squadSize ?? 24,
+                squadAvgAge: state.squadAvgAge ?? 25.8,
+                cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+              });
+              return (
+                <div className="grid grid-cols-2 gap-2.5 items-stretch">
+                  <button
+                    type="button"
+                    onClick={onOpenAcademyModal}
+                    className="editorial-well p-2.5 text-left hover:border-[#18191F] transition cursor-pointer flex flex-col justify-between gap-2 h-full"
+                  >
+                    <ClubCampus3D
+                      scene="facility_academy"
+                      club={state.club}
+                      academyLevel={state.club.academyLevel || 1}
+                    />
+                    <div>
+                      <div className="text-xs font-extrabold text-[#18191F] truncate">
+                        {acadOps.tierLabel}
+                      </div>
+                      <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums truncate">
+                        {acadOps.intakeLabel} · {acadOps.starChancePct}% odds
+                      </div>
+                    </div>
+                  </button>
 
-              <button
-                type="button"
-                onClick={onOpenMedicalModal}
-                className="editorial-well p-2.5 text-left hover:border-[#18191F] transition cursor-pointer flex flex-col justify-between gap-2 h-full"
-              >
-                <ClubCampus3D
-                  scene="facility_medical"
-                  club={state.club}
-                  medicalLevel={state.club.medicalLevel || 1}
-                />
-                <div>
-                  <div className="text-xs font-extrabold text-[#18191F]">
-                    Medical Center (Lvl {state.club.medicalLevel || 1}/5)
-                  </div>
-                  <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
-                    {(state.club.medicalLevel || 1) >= 5 ? 'Max Level' : `Inspect / Upgrade`}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenMedicalModal}
+                    className="editorial-well p-2.5 text-left hover:border-[#18191F] transition cursor-pointer flex flex-col justify-between gap-2 h-full"
+                  >
+                    <ClubCampus3D
+                      scene="facility_medical"
+                      club={state.club}
+                      medicalLevel={state.club.medicalLevel || 1}
+                    />
+                    <div>
+                      <div className="text-xs font-extrabold text-[#18191F] truncate">
+                        {medOps.tierLabel}
+                      </div>
+                      <div className="text-[10px] font-semibold text-[#6B7280] tabular-nums truncate">
+                        {medOps.loadStatus} · -{medOps.injuryRiskReductionPct}% risk
+                      </div>
+                    </div>
+                  </button>
                 </div>
-              </button>
-            </div>
+              );
+            })()}
           </div>
         </div>
 
@@ -4136,6 +4331,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             country: state.club.country || 'GER',
             tier: state.club.tier || 1,
             isReserve: isRes,
+            clubName: state.club.name,
           });
           return (
             <div className={`${showMobileGroup('infra_expand') ? 'block' : 'hidden'} lg:block order-5 lg:order-none lg:col-span-12 editorial-card p-4 sm:p-5`} data-testid="infra-arena-events-section">
@@ -4270,8 +4466,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
               <div className="editorial-well p-2.5">
                 <div className="text-[10px] text-[#6B7280]">Mode / Profile</div>
-                <div className="text-xs font-extrabold text-[#18191F] capitalize mt-1">
-                  {state.mode || 'Standard'}
+                <div className="text-xs font-extrabold text-[#18191F] mt-1">
+                  {state.mode
+                    ? state.mode.charAt(0).toUpperCase() + state.mode.slice(1)
+                    : 'Standard'}
                 </div>
               </div>
             </div>
@@ -4466,7 +4664,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
             <p className="text-[11px] text-[#6B7280] mt-1">Unlocked executive perks</p>
             <div className="text-2xl font-black text-[#18191F] tabular-nums mt-2">
-              {(state.managerSkills || []).length} / 8
+              {(state.managerSkills || []).length} / {Object.keys(MANAGER_SKILLS).length}
             </div>
             <div className="grid grid-cols-2 gap-2 mt-3">
               <div className="editorial-well p-2.5">

@@ -99,3 +99,60 @@ test('Venue Fan Strategy card avoids stretched vertical policy boxes and hosts i
   assert.ok(builderSrc.includes('awaySectionAlwaysStanding'));
   assert.ok(builderSrc.includes('awayAlwaysStanding: awaySectionAlwaysStanding'));
 });
+
+test('multi-tier mega arenas and 3-tier Munich-scale stadiums place away section strictly in the upper tier', async () => {
+  const { computeAwaySectionGeometryScale } = await import('./clubCurvaScale');
+  const { computeAwaySectionFootprint, computeStadiumDimensions3D } = await import(
+    './stadiumWebGLCrowd'
+  );
+  const { computeStadiumArchitecture } = await import('./liveSimVisualEngine');
+
+  const munichArch = computeStadiumArchitecture(75000, 'continental_bowl', { filledCorners: true });
+  const munichDims = {
+    ...computeStadiumDimensions3D(munichArch, false),
+    hasAwayEndStand: true,
+    hasUpperRing: true,
+    hasThirdTier: true,
+    isMegaArena: true,
+  };
+  const maxAwayGeom = computeAwaySectionGeometryScale(15);
+  const munichFp = computeAwaySectionFootprint(munichDims, maxAwayGeom);
+  assert.equal(munichFp.enabled, true);
+  assert.equal(munichFp.stand, 'east_end');
+  assert.equal(munichFp.isFullHeight, false);
+  assert.equal(munichFp.minRowFrac, 0.75);
+  assert.equal(munichFp.maxRowFrac, 1.0);
+
+  const twoTierMegaDims = {
+    ...munichDims,
+    hasThirdTier: false,
+  };
+  const twoTierFp = computeAwaySectionFootprint(twoTierMegaDims, maxAwayGeom);
+  assert.equal(twoTierFp.stand, 'east_end');
+  assert.equal(twoTierFp.isFullHeight, false);
+  assert.equal(twoTierFp.minRowFrac, 0.5);
+
+  // Confirm away pyro emitters & stair walkers stay locked to the east_end upper-tier away section
+  const builderSrc = fs.readFileSync('src/engine/stadiumWebGLBuilder.ts', 'utf-8');
+  const walkerSrc = fs.readFileSync('src/engine/stadiumStairWalkers.ts', 'utf-8');
+  assert.ok(
+    builderSrc.includes("if (awayFp.enabled && awayFp.stand === 'east_end' && dims.hasAwayEndStand"),
+    'Away pyro emitters must move to east_end when away section sits on east_end'
+  );
+  assert.ok(
+    walkerSrc.includes('awaySectionFootprint.minRowFrac'),
+    'Away stair walkers must stay bounded inside upper-tier minRowFrac'
+  );
+});
+
+test('MANAGER_SKILLS copy stays synced with uncapped transfers and WorkspaceTabs count is dynamic', async () => {
+  const { MANAGER_SKILLS } = await import('../data/gameConstants');
+  const tabsSrc = fs.readFileSync('src/components/WorkspaceTabs.tsx', 'utf-8');
+  assert.equal(Object.keys(MANAGER_SKILLS).length, 9);
+  assert.ok(!MANAGER_SKILLS.star_magnet.descEn.includes('2 to 3'));
+  assert.ok(!MANAGER_SKILLS.star_magnet.effectEn.includes('2 to 3'));
+  assert.ok(MANAGER_SKILLS.star_magnet.effectEn.includes('10%'));
+  assert.ok(!MANAGER_SKILLS.untouchable.descDe.startsWith('Board expectations'));
+  assert.ok(tabsSrc.includes('Object.keys(MANAGER_SKILLS).length'));
+});
+

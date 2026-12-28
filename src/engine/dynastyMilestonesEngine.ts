@@ -55,7 +55,7 @@ export const evaluateTrophyHunterMilestones = (state: GameState): TrophyHunterSu
     historyTrophySum + Math.max(0, supercupHistoryWins - historyAlreadyCountedSupercups)
   );
 
-  const worldCupWins = state.worldCupTrophies || state.internationalTrophies || 0;
+  const worldCupWins = state.worldCupTrophies || 0;
 
   let trebleCount = 0;
   let invincibleCount = 0;

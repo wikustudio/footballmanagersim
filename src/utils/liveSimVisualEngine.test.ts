@@ -25,6 +25,7 @@ import {
   TACTICAL_SYSTEMS,
 } from '../engine/liveSimVisualEngine';
 import { Club, GameState } from '../types';
+import { safeStorageRemove, safeStorageSet } from './safeStoragePolyfill';
 
 const mockClub: Club = {
   id: 101,
@@ -115,9 +116,14 @@ describe('liveSimVisualEngine', () => {
       yearsLeft: 4,
       signedYear: 2026,
     };
-    expect(getEffectiveStadiumName(reserveClub, naming)).toBe('Grünwalder Stadion');
-    expect(getEffectiveStadiumName(mockClub, naming)).toBe('Apex Arena');
-    expect(getEffectiveStadiumName(mockClub, null)).toBe('Avnet Arena (MDCC-Arena)');
+    safeStorageSet('local', 'fms_real_mod_active', 'true');
+    try {
+      expect(getEffectiveStadiumName(reserveClub, naming)).toBe('Grünwalder Stadion');
+      expect(getEffectiveStadiumName(mockClub, naming)).toBe('Apex Arena');
+      expect(getEffectiveStadiumName(mockClub, null)).toBe('Avnet Arena (MDCC-Arena)');
+    } finally {
+      safeStorageRemove('local', 'fms_real_mod_active');
+    }
     expect(
       getEffectiveStadiumName(
         {

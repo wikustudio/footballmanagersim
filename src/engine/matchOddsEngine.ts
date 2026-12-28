@@ -105,8 +105,31 @@ export const computeMatchdayReadinessModifier = (
     }
   }
 
-  const clamped = Number(Math.max(-5.0, Math.min(4.5, total)).toFixed(1));
-  return { totalOvrMod: clamped, breakdown };
+  const roundedBreakdown = breakdown.map((item) => ({
+    label: item.label,
+    delta: Number(item.delta.toFixed(1)),
+  }));
+  const roundedSum = Number(roundedBreakdown.reduce((acc, item) => acc + item.delta, 0).toFixed(1));
+  const clamped = Number(Math.max(-5.0, Math.min(4.5, roundedSum)).toFixed(1));
+  if (clamped !== roundedSum && roundedBreakdown.length > 0) {
+    let diff = Number((clamped - roundedSum).toFixed(1));
+    for (let i = roundedBreakdown.length - 1; i >= 0 && Math.abs(diff) > 0.001; i--) {
+      const item = roundedBreakdown[i];
+      if ((diff < 0 && item.delta > 0) || (diff > 0 && item.delta < 0)) {
+        const nextDelta = Number((item.delta + diff).toFixed(1));
+        if ((diff < 0 && nextDelta >= 0) || (diff > 0 && nextDelta <= 0)) {
+          item.delta = nextDelta;
+          diff = 0;
+        } else {
+          diff = Number((diff + item.delta).toFixed(1));
+          item.delta = 0;
+        }
+      }
+    }
+    const finalBreakdown = roundedBreakdown.filter((item) => Math.abs(item.delta) >= 0.05);
+    return { totalOvrMod: clamped, breakdown: finalBreakdown };
+  }
+  return { totalOvrMod: clamped, breakdown: roundedBreakdown };
 };
 
 /**
@@ -316,12 +339,39 @@ export const computeCupQfQualificationProb = (
 export const generateRealisticMatchScoreline = (
   outcome: MatchOutcome,
   ovrDiff: number,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  tactic?: string
 ): { me: number; opp: number; category: 'gritty' | 'balanced' | 'high_scoring' | 'thriller' | 'blowout' | 'draw' } => {
   const r = rng();
   const pick = <T,>(arr: T[]): T => arr[Math.min(arr.length - 1, Math.floor(rng() * arr.length))];
+  const norm = tactic ? normalizeTacticKey(tactic) : '';
+  const isLowBlock = norm === 'Park the Bus' || norm === 'Direct Counter';
+  const isTikiTaka = norm === 'Tiki-Taka';
+  const isHighVariance = norm === 'Gegenpressing' || norm === 'Total Football';
 
   if (outcome === 'draw') {
+    if (isLowBlock) {
+      // Low-block & direct counter draws skew heavily cagey: 0-0 (40%), 1-1 (45%), 2-2 (13%), 3-3 (2%)
+      if (r < 0.40) return { me: 0, opp: 0, category: 'draw' };
+      if (r < 0.85) return { me: 1, opp: 1, category: 'draw' };
+      if (r < 0.98) return { me: 2, opp: 2, category: 'draw' };
+      return { me: 3, opp: 3, category: 'draw' };
+    }
+    if (isTikiTaka) {
+      // Controlled possession draws: 0-0 (30%), 1-1 (52%), 2-2 (15%), 3-3 (3%)
+      if (r < 0.30) return { me: 0, opp: 0, category: 'draw' };
+      if (r < 0.82) return { me: 1, opp: 1, category: 'draw' };
+      if (r < 0.97) return { me: 2, opp: 2, category: 'draw' };
+      return { me: 3, opp: 3, category: 'draw' };
+    }
+    if (isHighVariance) {
+      // End-to-end draws: 0-0 (12%), 1-1 (34%), 2-2 (34%), 3-3 (16%), 4-4 (4%)
+      if (r < 0.12) return { me: 0, opp: 0, category: 'draw' };
+      if (r < 0.46) return { me: 1, opp: 1, category: 'draw' };
+      if (r < 0.80) return { me: 2, opp: 2, category: 'draw' };
+      if (r < 0.96) return { me: 3, opp: 3, category: 'draw' };
+      return { me: 4, opp: 4, category: 'draw' };
+    }
     // Realistic football draw distribution: 1-1 (42%), 0-0 (25%), 2-2 (24%), 3-3 (8%), 4-4 (1%)
     if (r < 0.25) return { me: 0, opp: 0, category: 'draw' };
     if (r < 0.67) return { me: 1, opp: 1, category: 'draw' };
@@ -335,33 +385,69 @@ export const generateRealisticMatchScoreline = (
   const isDominant = winnerAdvantage >= 12;
   const isClearFavorite = winnerAdvantage >= 6;
 
-  // Thresholds shift smoothly with strength gap:
-  // Tight game:    34% gritty, 44% balanced, 15% high-scoring, 4.5% thriller, 2.5% blowout
-  // Clear fav:     26% gritty, 44% balanced, 18% high-scoring, 5% thriller,   7% blowout
-  // Dominant gap:  16% gritty, 38% balanced, 22% high-scoring, 6% thriller,  18% blowout
-  const grittyCut = isDominant ? 0.16 : isClearFavorite ? 0.26 : 0.34;
-  const balancedCut = grittyCut + (isDominant ? 0.38 : 0.44);
-  const highScoringCut = balancedCut + (isDominant ? 0.22 : isClearFavorite ? 0.18 : 0.15);
-  const thrillerCut = highScoringCut + (isDominant ? 0.06 : 0.05);
+  // Thresholds shift smoothly with strength gap AND tactical identity
+  let grittyCut = isDominant ? 0.16 : isClearFavorite ? 0.26 : 0.34;
+  let balancedSpan = isDominant ? 0.38 : 0.44;
+  let highScoringSpan = isDominant ? 0.22 : isClearFavorite ? 0.18 : 0.15;
+  let thrillerSpan = isDominant ? 0.06 : 0.05;
+
+  if (isLowBlock) {
+    grittyCut = Math.min(0.62, grittyCut + 0.20);
+    balancedSpan = Math.max(0.28, balancedSpan - 0.08);
+    highScoringSpan = Math.max(0.06, highScoringSpan - 0.08);
+    thrillerSpan = Math.max(0.015, thrillerSpan - 0.03);
+  } else if (isTikiTaka) {
+    grittyCut = Math.min(0.50, grittyCut + 0.12);
+    balancedSpan = Math.min(0.48, balancedSpan + 0.02);
+    highScoringSpan = Math.max(0.08, highScoringSpan - 0.07);
+    thrillerSpan = Math.max(0.02, thrillerSpan - 0.03);
+  } else if (isHighVariance) {
+    grittyCut = Math.max(0.08, grittyCut - 0.12);
+    balancedSpan = Math.max(0.28, balancedSpan - 0.06);
+    highScoringSpan += 0.08;
+    thrillerSpan += 0.05;
+  }
+
+  const balancedCut = grittyCut + balancedSpan;
+  const highScoringCut = balancedCut + highScoringSpan;
+  const thrillerCut = highScoringCut + thrillerSpan;
 
   let winGoals: number;
   let loseGoals: number;
   let category: 'gritty' | 'balanced' | 'high_scoring' | 'thriller' | 'blowout';
 
   if (r < grittyCut) {
-    [winGoals, loseGoals] = pick([[1, 0], [1, 0], [1, 0], [2, 0], [2, 0]]);
+    const grittyPool = isTikiTaka
+      ? [[2, 0], [2, 0], [3, 0], [1, 0], [2, 0]]
+      : isLowBlock
+      ? [[1, 0], [1, 0], [1, 0], [1, 0], [2, 0]]
+      : [[1, 0], [1, 0], [1, 0], [2, 0], [2, 0]];
+    [winGoals, loseGoals] = pick(grittyPool);
     category = 'gritty';
   } else if (r < balancedCut) {
-    [winGoals, loseGoals] = pick([[2, 1], [2, 1], [2, 1], [2, 0], [3, 1], [3, 0]]);
+    const balancedPool = isTikiTaka
+      ? [[2, 0], [2, 0], [3, 0], [3, 0], [2, 1], [3, 1]]
+      : isLowBlock
+      ? [[1, 0], [2, 0], [2, 1], [2, 1], [2, 0]]
+      : [[2, 1], [2, 1], [2, 1], [2, 0], [3, 1], [3, 0]];
+    [winGoals, loseGoals] = pick(balancedPool);
     category = 'balanced';
   } else if (r < highScoringCut) {
-    [winGoals, loseGoals] = pick([[3, 2], [3, 2], [3, 1], [4, 2], [4, 1]]);
+    const hsPool = isTikiTaka
+      ? [[3, 0], [3, 0], [4, 0], [3, 1], [4, 1]]
+      : [[3, 2], [3, 2], [3, 1], [4, 2], [4, 1]];
+    [winGoals, loseGoals] = pick(hsPool);
     category = 'high_scoring';
   } else if (r < thrillerCut) {
-    [winGoals, loseGoals] = pick([[4, 3], [4, 3], [5, 2], [5, 3], [5, 4]]);
+    const thrillerPool = isTikiTaka
+      ? [[4, 1], [4, 2], [3, 2], [4, 0]]
+      : [[4, 3], [4, 3], [5, 2], [5, 3], [5, 4]];
+    [winGoals, loseGoals] = pick(thrillerPool);
     category = 'thriller';
   } else {
-    const blowoutPool = isDominant
+    const blowoutPool = isTikiTaka
+      ? [[3, 0], [4, 0], [4, 0], [5, 0], [4, 1]]
+      : isDominant
       ? [[4, 0], [4, 0], [4, 1], [5, 0], [5, 1], [6, 0], [6, 1], [6, 2], [7, 1]]
       : [[4, 0], [4, 0], [4, 1], [5, 0], [5, 1]];
     [winGoals, loseGoals] = pick(blowoutPool);

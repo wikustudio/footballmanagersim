@@ -212,10 +212,15 @@ export const classifyTrophyHistoryName = (
     norm.includes('premier div') ||
     norm.includes('premier league') ||
     norm.includes('1. bundesliga') ||
+    (norm.includes('bundesliga') && !norm.includes('2. bundesliga')) ||
     norm.includes('la liga') ||
+    (norm.includes('laliga') && !norm.includes('hypermotion')) ||
     norm.includes('serie a') ||
     norm.includes('ligue 1') ||
     norm.includes('primeira liga') ||
+    (norm.includes('liga portugal') && !norm.includes('liga portugal 2')) ||
+    norm.includes('liga profesional') ||
+    norm.includes('a-league') ||
     norm.includes('major league soccer') ||
     norm.includes('scottish premiership') ||
     norm.includes('ekstraklasa') ||

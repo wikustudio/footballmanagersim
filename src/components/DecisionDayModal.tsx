@@ -623,7 +623,7 @@ const DecisionDayModal: React.FC<DecisionDayModalProps> = ({
     }
 
     const isWin = outcome === 'win';
-    const scoreline = generateRealisticMatchScoreline(outcome, ovrDelta);
+    const scoreline = generateRealisticMatchScoreline(outcome, ovrDelta, Math.random, gameState.tactic);
     const finalScoreMe = scoreline.me;
     const finalScoreOpp = scoreline.opp;
 

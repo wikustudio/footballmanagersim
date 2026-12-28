@@ -1,10 +1,18 @@
 import React, { useEffect } from 'react';
 import { motion } from 'motion/react';
-import { GameState, Language } from '../types';
+import { FacilityInvestmentLevel, GameState, Language } from '../types';
 import { t as tr } from '../data/translations';
-import { formatMoney, getAcademyCallUpCap, getAcademyScoutCap, getAcademySolidarityDividendK } from '../data/gameConstants';
+import { formatMoney, getAcademyCallUpCap, getAcademyScoutCap } from '../data/gameConstants';
 import { YOUTH_ACADEMY_MILESTONES, MEDICAL_CENTER_MILESTONES } from '../engine/seasonSimEngine';
 import { computeFacilityUpkeepPreview, getTotalSeasonFacilityProjects } from '../engine/facilityHelpers';
+import {
+  FACILITY_INVESTMENT_ORDER,
+  FACILITY_INVESTMENT_PROFILES,
+  getAcademyTierMeta,
+  getMedicalTierMeta,
+  resolveAcademyOperations,
+  resolveMedicalOperations,
+} from '../engine/facilitiesOperationsEngine';
 
 export interface FacilityModalProps {
   type: 'academy' | 'medical';
@@ -14,6 +22,7 @@ export interface FacilityModalProps {
   onClose: () => void;
   onConfirm: () => void;
   onDowngrade?: () => void;
+  onUpdateInvestment?: (level: FacilityInvestmentLevel) => void;
   canAfford: boolean;
 }
 
@@ -25,6 +34,7 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
   onClose,
   onConfirm,
   onDowngrade,
+  onUpdateInvestment,
   canAfford,
 }) => {
   const isDe = lang === 'de';
@@ -46,6 +56,55 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
   const callUpCap = getAcademyCallUpCap(currentLevel);
   const scoutCap = getAcademyScoutCap(currentLevel);
   const milestones = isAcademy ? YOUTH_ACADEMY_MILESTONES : MEDICAL_CENTER_MILESTONES;
+
+  const acadOps = resolveAcademyOperations({
+    academyLevel: state.club.academyLevel || 1,
+    investment: state.academyInvestment,
+    scoutingDialPct: state.academyScoutingDial,
+    year: state.year,
+    clubId: state.club.id ?? state.club.name,
+    existingIntakeYear: state.academyIntakeYear,
+    existingIntakeCycle: state.academyIntakeCycle,
+    coach: state.currentCoach,
+    clubIdentity: state.clubIdentity,
+    hasTalentscoutSkill: (state.managerSkills || []).includes('talentscout'),
+  });
+  const medOps = resolveMedicalOperations({
+    medicalLevel: state.club.medicalLevel || 1,
+    investment: state.medicalInvestment,
+    tactic: state.tactic || 'Total Football',
+    tacticalTempo: state.tacticalTempo,
+    tacticalPressing: state.tacticalPressing,
+    activeFronts: 2 + (state.euroStatus ? 1 : 0),
+    squadSize: state.club.squadSize ?? 24,
+    squadAvgAge: state.squadAvgAge ?? 25.8,
+    cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+  });
+
+  const activeTierLabel = isAcademy ? acadOps.tierLabel : medOps.tierLabel;
+  const nextTierLabel = isAcademy ? acadOps.nextTierLabel : medOps.nextTierLabel;
+  const activeInvestment = isAcademy ? acadOps.investment : medOps.investment;
+  const baseUnscaledUpkeep = Math.max(
+    1,
+    Math.round(currentUpkeep / (FACILITY_INVESTMENT_PROFILES[activeInvestment].upkeepMultiplier || 1))
+  );
+
+  const cycleBadgeTone =
+    acadOps.intakeTone === 'amber'
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : acadOps.intakeTone === 'emerald'
+      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+      : acadOps.intakeTone === 'rose'
+      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      : 'bg-sky-50 text-sky-700 border-sky-200';
+  const loadBadgeTone =
+    medOps.loadTone === 'rose'
+      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      : medOps.loadTone === 'amber'
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : medOps.loadTone === 'sky'
+      ? 'bg-sky-50 text-sky-700 border-sky-200'
+      : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
   return (
     <motion.div
@@ -86,8 +145,8 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
               </div>
               <h2 className="text-lg sm:text-xl font-black text-[#18191F] tracking-tight leading-tight">
                 {isAcademy
-                  ? t('Youth Academy Milestones', 'Jugendakademie-Stufenplan')
-                  : t('Medical Center Milestones', 'Medizinzentrum-Stufenplan')}
+                  ? t(`Youth Academy · ${activeTierLabel}`, `Jugendakademie · ${activeTierLabel}`)
+                  : t(`Medical Dept. · ${activeTierLabel}`, `Medizinzentrum · ${activeTierLabel}`)}
               </h2>
             </div>
           </div>
@@ -102,72 +161,125 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
 
         {/* Body */}
         <div className="p-4 sm:p-6 space-y-4 relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain custom-scrollbar">
-          {/* Active Telemetry Summary Grid */}
-          <div className="grid grid-cols-3 gap-2.5">
-            <div className="bg-[#F5F4F0] border border-[#E6E3DC] rounded-2xl p-3 text-center">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
-                {t('Current Tier', 'Aktuelle Stufe')}
+          {/* Active Operational Telemetry */}
+          <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
+                  {isAcademy ? t(`${state.year} Intake Cycle`, `${state.year} Jahrgang`) : t('Department Load', 'Abteilungs-Auslastung')}
+                </div>
+                <div className="text-sm font-black text-[#18191F] truncate">
+                  {activeTierLabel}
+                </div>
               </div>
-              <div
-                className={`text-base sm:text-lg font-extrabold tracking-tight tabular-nums leading-none ${
-                  isAcademy ? 'text-emerald-700' : 'text-rose-700'
+              <span
+                className={`px-2.5 py-1 rounded-full text-[10px] font-bold border shrink-0 ${
+                  isAcademy ? cycleBadgeTone : loadBadgeTone
                 }`}
               >
-                Level {currentLevel}/5
-              </div>
+                {isAcademy ? acadOps.intakeLabel : `${medOps.loadStatus} · ${medOps.loadScore}/100`}
+              </span>
             </div>
 
-            <div className="bg-[#F5F4F0] border border-[#E6E3DC] rounded-2xl p-3 text-center">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
-                {isAcademy
-                  ? t('Scouts & Call-Ups', 'Scouts & Berufung')
-                  : t('Injury Rehab', 'Notfall-Reha')}
+            {isAcademy ? (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-white border border-[#E6E3DC] rounded-xl p-2.5 text-center">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-[#6B7280]">Pathway</div>
+                  <div className="text-sm font-extrabold text-emerald-700 tabular-nums mt-0.5">
+                    {acadOps.pathwayScore}/100
+                  </div>
+                </div>
+                <div className="bg-white border border-[#E6E3DC] rounded-xl p-2.5 text-center">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-[#6B7280]">Breakthrough</div>
+                  <div className="text-sm font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                    {acadOps.starChancePct}%
+                  </div>
+                </div>
+                <div className="bg-white border border-[#E6E3DC] rounded-xl p-2.5 text-center">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-[#6B7280]">Scouts / yr</div>
+                  <div className="text-sm font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                    {scoutCap} / {callUpCap}
+                  </div>
+                </div>
               </div>
-              <div className="text-base sm:text-lg font-extrabold tracking-tight text-[#18191F] tabular-nums leading-none">
-                {isAcademy
-                  ? `${scoutCap} / ${callUpCap} yr`
-                  : currentLevel >= 5
-                  ? formatMoney(0, state.club.country)
-                  : currentLevel >= 2
-                  ? '-50%'
-                  : '100%'}
+            ) : (
+              <div className="grid grid-cols-3 gap-2">
+                <div className="bg-white border border-[#E6E3DC] rounded-xl p-2.5 text-center">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-[#6B7280]">Recovery</div>
+                  <div className="text-sm font-extrabold text-emerald-700 tabular-nums mt-0.5">
+                    +{medOps.recoverySpeedPct}%
+                  </div>
+                </div>
+                <div className="bg-white border border-[#E6E3DC] rounded-xl p-2.5 text-center">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-[#6B7280]">Injury Cut</div>
+                  <div className="text-sm font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                    -{medOps.injuryRiskReductionPct}%
+                  </div>
+                </div>
+                <div className="bg-white border border-[#E6E3DC] rounded-xl p-2.5 text-center">
+                  <div className="text-[9px] font-semibold uppercase tracking-wider text-[#6B7280]">Re-injury</div>
+                  <div className="text-sm font-extrabold text-[#18191F] tabular-nums mt-0.5">
+                    {medOps.reinjuryPreventionPct}%
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="bg-[#F5F4F0] border border-[#E6E3DC] rounded-2xl p-3 text-center">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] mb-1">
-                {isAcademy ? t('Milestone Perk', 'Aktiver Bonus') : t('Wear Protection', 'Verschleiß-Schutz')}
-              </div>
-              <div className="text-xs font-bold tracking-tight text-[#18191F] tabular-nums leading-tight truncate">
-                {isAcademy
-                  ? currentLevel >= 5
-                    ? `${formatMoney(getAcademySolidarityDividendK(state.club.country || 'GER', state.club.tier || 1), state.club.country)}/${t('yr Dividend', 'J Dividende')}`
-                    : currentLevel >= 4
-                    ? t('15% Wonderkid', '15% Wunderkind')
-                    : currentLevel >= 3
-                    ? t('+1 OVR Call-Up', '+1 GES Berufung')
-                    : currentLevel >= 2
-                    ? t('Poach Shield', 'Abwerbe-Schutz')
-                    : t('Base Pipeline', 'Basis-Scouting')
-                  : currentLevel >= 5
-                  ? t('100% Immune', '100% Immun')
-                  : currentLevel >= 4
-                  ? t('80% Decay Shield', '80% Schutz')
-                  : currentLevel >= 3
-                  ? t('Wear Shield', 'Verschleiß-Schutz')
-                  : t('Standard Care', 'Basis-Pflege')}
-              </div>
-            </div>
+            <p className="text-[11px] text-[#4B5563] leading-snug">
+              {isAcademy ? `${acadOps.intakeDesc} ${acadOps.coachSynergyNote}` : medOps.intensityNote}
+            </p>
           </div>
 
-          {/* 5-Level Milestone Roadmap */}
+          {/* Operating Investment Dial */}
+          {onUpdateInvestment && (
+            <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5 space-y-2" data-testid={`facility-investment-${type}`}>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  {t('Operating Investment', 'Betriebsbudget')}
+                </span>
+                <span className="text-[11px] font-semibold text-[#18191F] tabular-nums">
+                  {formatMoney(currentUpkeep, state.club.country)}/yr
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {FACILITY_INVESTMENT_ORDER.map((key) => {
+                  const prof = FACILITY_INVESTMENT_PROFILES[key];
+                  const isActive = activeInvestment === key;
+                  const estCost = Math.max(1, Math.round(baseUnscaledUpkeep * prof.upkeepMultiplier));
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-testid={`facility-investment-btn-${key}`}
+                      onClick={() => onUpdateInvestment(key)}
+                      className={`py-2 px-2 rounded-xl border text-center transition cursor-pointer ${
+                        isActive
+                          ? 'bg-[#18191F] border-[#18191F] text-white shadow-sm'
+                          : 'bg-white border-[#E6E3DC] text-[#18191F] hover:bg-[#EFECE4]'
+                      }`}
+                    >
+                      <div className="text-[11px] font-bold">{prof.label}</div>
+                      <div className={`text-[9px] tabular-nums mt-0.5 ${isActive ? 'text-zinc-300' : 'text-[#6B7280]'}`}>
+                        {formatMoney(estCost, state.club.country)}/yr
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-[#6B7280] leading-snug">
+                {FACILITY_INVESTMENT_PROFILES[activeInvestment].summary}
+              </p>
+            </div>
+          )}
+
+          {/* Infrastructure Progression Roadmap */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280]">
-                {t('Facility Progression (Levels 1–5)', 'Infrastruktur-Meilensteine (Stufe 1–5)')}
+                {t('Infrastructure Pathway', 'Infrastruktur-Ausbau')}
               </span>
               <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
-                {currentLevel} / 5 {t('Unlocked', 'Freigeschaltet')}
+                {activeTierLabel}
               </span>
             </div>
 
@@ -210,7 +322,9 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
                           {m.level}
                         </span>
                         <span className="text-xs sm:text-sm font-bold text-[#18191F] tracking-tight truncate">
-                          {isDe ? m.titleDe : m.titleEn}
+                          {isAcademy
+                            ? getAcademyTierMeta(m.level).label
+                            : getMedicalTierMeta(m.level).label}
                         </span>
                       </div>
 
@@ -260,20 +374,20 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
           <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4 space-y-2.5">
             <div className="flex justify-between items-center text-xs">
               <span className="text-[10px] font-semibold text-[#6B7280] uppercase tracking-wider">
-                {t('Facility Tier Progression', 'Ausbaustufe')}
+                {t('Facility Upgrade', 'Ausbau')}
               </span>
               <div className="flex items-center gap-1.5 tracking-tight tabular-nums">
-                <span className="font-bold text-[#4B5563]">Level {currentLevel}</span>
+                <span className="font-bold text-[#4B5563]">{activeTierLabel}</span>
                 {isMax ? (
                   <>
                     <span className="text-[#C7C4BC]" aria-hidden="true">·</span>
-                    <span className="text-amber-700 font-bold">{t('Max Tier', 'Maximum')}</span>
+                    <span className="text-amber-700 font-bold">{t('Benchmark', 'Spitzenklasse')}</span>
                   </>
                 ) : (
                   <>
                     <span className="text-[#9A9890]">→</span>
                     <span className={`font-bold ${isAcademy ? 'text-emerald-700' : 'text-rose-700'}`}>
-                      Level {nextLevel}
+                      {nextTierLabel}
                     </span>
                   </>
                 )}
@@ -333,14 +447,14 @@ export const FacilityModal: React.FC<FacilityModalProps> = ({
               }`}
             >
               {isMax
-                ? t('Maximum Level Reached (Lvl 5)', 'Maximalstufe erreicht (Stufe 5)')
+                ? t('Peak Infrastructure Built', 'Spitzen-Infrastruktur erreicht')
                 : thisFacilityUpgraded
                 ? t('Already Upgraded This Season (1/1)', 'Diese Saison bereits ausgebaut (1/1)')
                 : totalProjects >= 2
                 ? t(`Construction Limit Reached (${totalProjects}/2)`, `Baugrenze erreicht (${totalProjects}/2)`)
                 : !canAfford
                 ? t('Insufficient Funds', 'Nicht genügend Budget')
-                : t(`Authorize Level ${nextLevel} Upgrade (${formatMoney(cost, state.club.country)})`, `Stufe ${nextLevel} Ausbau (${formatMoney(cost, state.club.country)})`)}
+                : t(`Build ${nextTierLabel} (${formatMoney(cost, state.club.country)})`, `${nextTierLabel} bauen (${formatMoney(cost, state.club.country)})`)}
             </button>
 
             <button

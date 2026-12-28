@@ -406,12 +406,14 @@ test('getEffectiveStadiumName has zero rival, cross-country, or lower-tier subst
     return mod ? { ...base, name: mod.name } : base;
   };
 
-  // Arch-rival & real-life ground accuracy
-  assert.equal(getEffectiveStadiumName(byId(714)), 'Goodison Park'); // Liverpool Blue (Everton)
-  assert.equal(getEffectiveStadiumName(withMod(714)), 'Goodison Park'); // Everton FC
-  assert.equal(getEffectiveStadiumName(byId(703)), 'Anfield'); // Liverpool Red
-  assert.equal(getEffectiveStadiumName(byId(507)), 'Benito Villamarín'); // Sevilla Verde (Real Betis)
-  assert.equal(getEffectiveStadiumName(byId(508)), 'Ramón Sánchez-Pizjuán'); // Sevilla Rojo
+  // Arch-rival & real-life ground accuracy (with Real-Name Mod active)
+  assert.equal(getEffectiveStadiumName(byId(714), null, true), 'Goodison Park'); // Liverpool Blue (Everton)
+  assert.equal(getEffectiveStadiumName(withMod(714), null, true), 'Goodison Park'); // Everton FC
+  assert.equal(getEffectiveStadiumName(byId(703), null, true), 'Anfield'); // Liverpool Red
+  assert.equal(getEffectiveStadiumName(byId(507), null, true), 'Benito Villamarín'); // Sevilla Verde (Real Betis)
+  assert.equal(getEffectiveStadiumName(byId(508), null, true), 'Ramón Sánchez-Pizjuán'); // Sevilla Rojo
+  // Mod-OFF genericizes landmark names cleanly
+  assert.equal(getEffectiveStadiumName(byId(714), null, false), 'Liverpool Blue Arena');
 
   // Cross-country & substring collision immunity
   assert.notEqual(getEffectiveStadiumName(byId(1036)), 'Stadio Diego Armando Maradona'); // Indianapolis Blue
@@ -431,13 +433,13 @@ test('getEffectiveStadiumName has zero rival, cross-country, or lower-tier subst
   assert.notEqual(getEffectiveStadiumName(withMod(278)), 'Estádio da Luz'); // C.D. Arronches e Benfica (Tier 6)
   assert.notEqual(getEffectiveStadiumName(withMod(279)), 'Estádio da Luz'); // Sport Abrantes e Benfica (Tier 6)
 
-  // Genuine clubs still keep their real-life stadiums
-  assert.equal(getEffectiveStadiumName(withMod(1201)), 'Celtic Park');
-  assert.equal(getEffectiveStadiumName(withMod(1202)), 'Ibrox Stadium');
-  assert.equal(getEffectiveStadiumName(byId(183)), 'Stadion am Quenz');
-  assert.equal(getEffectiveStadiumName(withMod(183)), 'Stadion am Quenz');
-  assert.equal(getEffectiveStadiumName(withMod(236)), 'Estádio do Restelo');
-  assert.equal(getEffectiveStadiumName(withMod(857)), 'Estadio Gonzalo Pozo Ripalda');
+  // Genuine clubs still keep their real-life stadiums when Real-Name Mod is active
+  assert.equal(getEffectiveStadiumName(withMod(1201), null, true), 'Celtic Park');
+  assert.equal(getEffectiveStadiumName(withMod(1202), null, true), 'Ibrox Stadium');
+  assert.equal(getEffectiveStadiumName(byId(183), null, true), 'Stadion am Quenz');
+  assert.equal(getEffectiveStadiumName(withMod(183), null, true), 'Stadion am Quenz');
+  assert.equal(getEffectiveStadiumName(withMod(236), null, true), 'Estádio do Restelo');
+  assert.equal(getEffectiveStadiumName(withMod(857), null, true), 'Estadio Gonzalo Pozo Ripalda');
 });
 
 test('Iconic derbies and club contexts never misassign arch-rival identities (e.g. Liverpool Blue, Sevilla Verde)', async () => {

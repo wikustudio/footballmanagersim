@@ -4,6 +4,14 @@ import { formatNum } from '../data/gameConstants';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { LeaderboardEntry } from '../lib/supabaseClient';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
+import {
+  formatStartTierBadge,
+  getStartingTierMultiplier,
+  LEADERBOARD_SCORING_VERSION,
+  LEGACY_SCORING_VERSION,
+  resolveLeaderboardScoringVersion,
+  sanitizeLeaderboardManagerName,
+} from '../utils/leaderboardCalibration';
 
 export type { LeaderboardEntry };
 
@@ -18,6 +26,7 @@ interface GlobalLeaderboardProps {
 }
 
 type TabType = 'top_managers' | 'all_runs' | 'my_career';
+type EraFilter = 'all' | 'calibrated' | 'legacy';
 
 export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
   highscores,
@@ -32,6 +41,7 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
     ? isModActiveProp
     : isRealModActiveFlag();
   const [activeTab, setActiveTab] = useState<TabType>('top_managers');
+  const [eraFilter, setEraFilter] = useState<EraFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [expandedId, setExpandedId] = useState<string | number | null>(null);
 
@@ -58,22 +68,34 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
   const normalizedHighscores = useMemo(() => {
     return (highscores || []).map((entry) => ({
       ...entry,
+      startTier: entry.startTier ?? (entry as any).start_tier,
+      currentTier: entry.currentTier ?? (entry as any).current_tier,
+      managerName: sanitizeLeaderboardManagerName(entry.managerName || 'Manager'),
       clubName: resolveHistoryClubDisplay(
         { name: entry.clubName || 'Club' },
         effectiveModActive,
         clubsDb
       ).name,
+      scoringVersion: resolveLeaderboardScoringVersion(entry),
     }));
   }, [highscores, effectiveModActive, clubsDb]);
 
-  // Filtered and sorted list based on active tab and search query
+  // Filtered and sorted list based on active tab, era filter, and search query
   const displayedList = useMemo(() => {
+    const eraFiltered = normalizedHighscores.filter((entry) => {
+      if (eraFilter === 'all') return true;
+      const version = resolveLeaderboardScoringVersion(entry);
+      return eraFilter === 'calibrated'
+        ? version === LEADERBOARD_SCORING_VERSION
+        : version === LEGACY_SCORING_VERSION;
+    });
+
     let list: LeaderboardEntry[] = [];
 
     if (activeTab === 'top_managers') {
       // Deduplicate by manager to display each manager's all-time personal best career
       const bestByManager = new Map<string, LeaderboardEntry>();
-      for (const entry of normalizedHighscores) {
+      for (const entry of eraFiltered) {
         const key = (entry.managerName || '').toLowerCase().trim();
         if (!key) continue;
         const existing = bestByManager.get(key);
@@ -84,9 +106,9 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
       list = Array.from(bestByManager.values());
     } else if (activeTab === 'all_runs') {
       // All recorded career runs worldwide
-      list = [...normalizedHighscores];
+      list = [...eraFiltered];
     } else if (activeTab === 'my_career') {
-      list = normalizedHighscores.filter(
+      list = eraFiltered.filter(
         (e) => (e.managerName || '').toLowerCase().trim() === currentManagerName.toLowerCase().trim()
       );
     }
@@ -97,13 +119,13 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
         (e) =>
           (e.managerName || '').toLowerCase().includes(q) ||
           (e.clubName || '').toLowerCase().includes(q) ||
-          (e.startTier && `tier ${e.startTier}`.includes(q))
+          (e.startTier && (`tier ${e.startTier}`.includes(q) || `t${e.startTier}`.includes(q)))
       );
     }
 
     // Sort descending by score and deliver top 50
     return list.sort((a, b) => (b.score || 0) - (a.score || 0)).slice(0, 50);
-  }, [activeTab, normalizedHighscores, currentManagerName, searchQuery]);
+  }, [activeTab, eraFilter, normalizedHighscores, currentManagerName, searchQuery]);
 
   // Projected rank for active career among the Top 50
   const projectedRank = useMemo(() => {
@@ -194,6 +216,42 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
             </button>
           )}
         </div>
+      </div>
+
+      {/* Scoring Era Filter Bar */}
+      <div className="px-5 sm:px-7 py-2.5 bg-[#FAF9F6]/70 border-b border-[#E6E3DC] flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="flex items-center gap-1 p-0.5 bg-[#EFECE4] border border-[#E6E3DC] rounded-xl" role="tablist" aria-label="Leaderboard scoring era">
+          <button
+            type="button"
+            onClick={() => setEraFilter('all')}
+            className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+              eraFilter === 'all' ? 'bg-white text-[#18191F] shadow-xs' : 'text-[#6B7280] hover:text-[#18191F]'
+            }`}
+          >
+            All
+          </button>
+          <button
+            type="button"
+            onClick={() => setEraFilter('calibrated')}
+            className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+              eraFilter === 'calibrated' ? 'bg-emerald-600 text-white shadow-xs' : 'text-[#6B7280] hover:text-[#18191F]'
+            }`}
+          >
+            Calibrated
+          </button>
+          <button
+            type="button"
+            onClick={() => setEraFilter('legacy')}
+            className={`px-2.5 py-1 rounded-lg font-bold transition cursor-pointer ${
+              eraFilter === 'legacy' ? 'bg-amber-600 text-white shadow-xs' : 'text-[#6B7280] hover:text-[#18191F]'
+            }`}
+          >
+            Legacy
+          </button>
+        </div>
+        <span className="text-[#6B7280] text-[11px]">
+          Calibrated runs reward Road-to-Glory climbs (T1 1.00× up to T11 2.85×).
+        </span>
       </div>
 
       {/* Active Manager Benchmark Ribbon */}
@@ -320,11 +378,23 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
 
                       {/* Club */}
                       <td className="py-3 px-4 hidden sm:table-cell text-[#4B5563] font-medium">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span className="truncate">{entry.clubName}</span>
                           {entry.startTier && (
-                            <span className="text-[10px] font-mono text-[#6B7280] bg-[#FAF9F6] px-1.5 py-0.5 rounded border border-[#E6E3DC] tabular-nums">
-                              Tier {entry.startTier}
+                            <span
+                              className="text-[10px] font-mono text-[#18191F] bg-[#FAF9F6] px-1.5 py-0.5 rounded border border-[#E6E3DC] tabular-nums"
+                              title={`Road-to-Glory multiplier: ${getStartingTierMultiplier(entry.startTier).toFixed(2)}×`}
+                            >
+                              {formatStartTierBadge(entry.startTier, entry.currentTier)} · {getStartingTierMultiplier(entry.startTier).toFixed(2)}×
+                            </span>
+                          )}
+                          {entry.scoringVersion === LEGACY_SCORING_VERSION ? (
+                            <span className="text-[9px] font-bold uppercase tracking-wide text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200">
+                              Legacy
+                            </span>
+                          ) : (
+                            <span className="text-[9px] font-bold uppercase tracking-wide text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                              v2
                             </span>
                           )}
                         </div>
@@ -357,9 +427,13 @@ export const GlobalLeaderboard: React.FC<GlobalLeaderboardProps> = ({
                               </span>
                               {entry.startTier && (
                                 <span>
-                                  <strong className="text-[#18191F]">Starting Tier:</strong> Tier {entry.startTier}
+                                  <strong className="text-[#18191F]">Starting Tier:</strong> {formatStartTierBadge(entry.startTier, entry.currentTier)} ({getStartingTierMultiplier(entry.startTier).toFixed(2)}×)
                                 </span>
                               )}
+                              <span>
+                                <strong className="text-[#18191F]">Scoring:</strong>{' '}
+                                {entry.scoringVersion === LEGACY_SCORING_VERSION ? 'Legacy v1' : 'Calibrated v2'}
+                              </span>
                               <span>
                                 <strong className="text-[#18191F]">Silverware:</strong> {entry.trophies} Titles
                               </span>

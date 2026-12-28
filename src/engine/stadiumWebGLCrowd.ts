@@ -202,22 +202,34 @@ export interface HomeStandingTerraceFootprint {
 }
 
 export interface AwaySectionFootprint {
-  /** Whether the venue has a buildable North stand hosting the Away Section */
+  /** Whether the venue has a buildable stand hosting the Away Section */
   enabled: boolean;
+  /** Which stand hosts the Away Section ('east_end' behind opposing goal on multi-stand bowls, 'north' only on tiny 1-stand grounds, 'oval' on track bowls) */
+  stand: 'north' | 'east_end' | 'oval';
   /** True for elliptical/oval track bowls, false for rectangular/continental stands */
   isOval: boolean;
-  /** True when the Away Section spans full stand height; false when compact lower-tier only (5%-7% on multi-tier bowls) */
+  /** True when the Away Section spans full stand height; false when confined to lower or upper tier on multi-tier bowls */
   isFullHeight: boolean;
-  /** Maximum rowFrac (0..1) covered by the Away Section (1.0 full height, 0.475 lower-tier only) */
+  /** Minimum rowFrac (0..1) covered by the Away Section (0.50 when tucked in the upper tier behind the opposing goal, 0.0 otherwise) */
+  minRowFrac: number;
+  /** Maximum rowFrac (0..1) covered by the Away Section (1.0 full height / upper tier, 0.475 lower-tier only) */
   maxRowFrac: number;
-  /** Rectangular stands: cf threshold matching AwayEnd seats */
+  /** Rectangular North-fallback stands: cf threshold matching AwayEnd seats */
   sidelineStartCf: number;
-  /** Rectangular stands: exact X coordinate of segregation divider snapped cleanly between seat columns */
+  /** Rectangular North-fallback stands: exact X coordinate of segregation divider snapped cleanly between seat columns */
   dividerX: number;
-  /** Rectangular stands: total width of Away Section deck (`halfSpan - dividerX`) */
+  /** Rectangular North-fallback stands: total width of Away Section deck (`halfSpan - dividerX`) */
   awaySpanX: number;
-  /** Rectangular stands: center X of Away Section deck */
+  /** Rectangular North-fallback stands: center X of Away Section deck */
   awayCenterX: number;
+  /** Rectangular East Goal Stand: cf upper bound (`cf <= endEndCf` in North-East corner behind opposing goal) */
+  endEndCf: number;
+  /** Rectangular East Goal Stand: exact Z coordinate of segregation divider snapped cleanly between seat columns */
+  dividerZ: number;
+  /** Rectangular East Goal Stand: total Z width of Away Section deck */
+  awaySpanZ: number;
+  /** Rectangular East Goal Stand: center Z of Away Section deck */
+  awayCenterZ: number;
   /** Oval bowls: lower cosine boundary of Away sector */
   ovalAwayCosMin: number;
   /** Oval bowls: upper cosine boundary of Away sector (strictly shared with seat builder) */
@@ -267,6 +279,8 @@ export interface StadiumSeatLayoutBuffers {
   standingExtra: StadiumStandingExtraBuffers;
   /** Extra shoulder-to-shoulder standing supporters active in AwayEnd when visiting club/country brings an organized Away Curva */
   awayStandingExtra: StadiumAwayStandingExtraBuffers;
+  /** Club pyramid tier used to build this layout (1 = top flight, 3+ = lower-league center-line seating distribution) */
+  clubTier?: number;
 }
 
 /**
@@ -322,16 +336,23 @@ export function computeAwaySectionFootprint(
   dims: StadiumDimensions3D,
   awayGeom: AwaySectionGeometryScale
 ): AwaySectionFootprint {
-  if (!dims.hasTopStand) {
+  const canHost = dims.isOvalTrackBowl ? dims.hasTopStand : dims.hasAwayEndStand || dims.hasTopStand;
+  if (!canHost) {
     return {
       enabled: false,
+      stand: 'north',
       isOval: dims.isOvalTrackBowl,
       isFullHeight: false,
+      minRowFrac: 0,
       maxRowFrac: 0,
       sidelineStartCf: awayGeom.sidelineStartCf,
       dividerX: 0,
       awaySpanX: 0,
       awayCenterX: 0,
+      endEndCf: 0,
+      dividerZ: 0,
+      awaySpanZ: 0,
+      awayCenterZ: 0,
       ovalAwayCosMin: 0,
       ovalAwayCosMax: 0,
       ovalSinLimit: awayGeom.ovalSinLimit,
@@ -340,9 +361,6 @@ export function computeAwaySectionFootprint(
       awayArcEnd: 0,
     };
   }
-
-  const isFullHeight = !dims.hasUpperRing || !awayGeom.isLowerTierOnly;
-  const maxRowFrac = isFullHeight ? 1.0 : 0.475;
 
   const ovalAwayCosMin = Math.max(0.20, 0.57 - awayGeom.ovalHalfCos);
   const ovalAwayCosMax = Math.min(0.90, 0.57 + awayGeom.ovalHalfCos);
@@ -354,15 +372,23 @@ export function computeAwaySectionFootprint(
   const awayArcEnd = Math.min(awayArcEndByCos, awayArcEndBySin) - 0.012;
 
   if (dims.isOvalTrackBowl) {
+    const isFullHeight = !dims.hasUpperRing || !awayGeom.isLowerTierOnly;
+    const maxRowFrac = isFullHeight ? 1.0 : 0.475;
     return {
       enabled: true,
+      stand: 'oval',
       isOval: true,
       isFullHeight,
+      minRowFrac: 0,
       maxRowFrac,
       sidelineStartCf: awayGeom.sidelineStartCf,
       dividerX: 0,
       awaySpanX: 0,
       awayCenterX: 0,
+      endEndCf: 0,
+      dividerZ: 0,
+      awaySpanZ: 0,
+      awayCenterZ: 0,
       ovalAwayCosMin,
       ovalAwayCosMax,
       ovalSinLimit: awayGeom.ovalSinLimit,
@@ -372,6 +398,68 @@ export function computeAwaySectionFootprint(
     };
   }
 
+  // Primary authentic placement: corner section behind the opposing East Goal Stand (+X, z < 0).
+  // On large multi-tier stadiums (e.g. Munich / Allianz Arena, mega arenas, 3-tier bowls),
+  // away fans sit EXCLUSIVELY in the upper tier (zero away fans in lower bowl).
+  if (dims.hasAwayEndStand) {
+    const isUpperTierOnly =
+      dims.hasUpperRing && (dims.isMegaArena || dims.hasThirdTier || awayGeom.norm <= 0.72);
+    const minRowFrac = isUpperTierOnly ? (dims.hasThirdTier ? 0.75 : 0.50) : 0.0;
+    const maxRowFrac = 1.0;
+    const isFullHeight = !isUpperTierOnly;
+    // Map allocation smoothly to a crisp corner block behind the opposing goal (24%..56% of stand width)
+    const endEndCf = Number(Math.max(0.22, Math.min(0.56, 0.24 + awayGeom.norm * 0.28)).toFixed(4));
+    const halfSpanZ = dims.straightHalfZ - 0.4;
+    const colsEnd = computeHomeEndCols(dims);
+    let lastAwayZ = -halfSpanZ;
+    let firstHomeZ = halfSpanZ;
+    let foundHome = false;
+    for (let c = 0; c < colsEnd; c++) {
+      if (isEndStandAisle(c, colsEnd)) continue;
+      const cf = c / Math.max(1, colsEnd - 1);
+      const z = -halfSpanZ + cf * halfSpanZ * 2;
+      if (cf <= endEndCf) {
+        lastAwayZ = z;
+      } else if (!foundHome) {
+        firstHomeZ = z;
+        foundHome = true;
+      }
+    }
+    const rawDividerZ = -halfSpanZ + endEndCf * halfSpanZ * 2;
+    const dividerZ = foundHome
+      ? Math.min(firstHomeZ - 0.22, (lastAwayZ + firstHomeZ) * 0.5)
+      : rawDividerZ;
+    const leftEdgeZ = -(halfSpanZ + 0.22);
+    const awaySpanZ = Math.max(0, dividerZ - 0.06 - leftEdgeZ);
+    const awayCenterZ = leftEdgeZ + awaySpanZ * 0.5;
+
+    return {
+      enabled: true,
+      stand: 'east_end',
+      isOval: false,
+      isFullHeight,
+      minRowFrac,
+      maxRowFrac,
+      sidelineStartCf: awayGeom.sidelineStartCf,
+      dividerX: 0,
+      awaySpanX: 0,
+      awayCenterX: 0,
+      endEndCf,
+      dividerZ,
+      awaySpanZ,
+      awayCenterZ,
+      ovalAwayCosMin,
+      ovalAwayCosMax,
+      ovalSinLimit: awayGeom.ovalSinLimit,
+      dividerTheta,
+      awayArcStart,
+      awayArcEnd,
+    };
+  }
+
+  // Fallback for tiny 1-stand amateur grounds without an East Goal Stand
+  const isFullHeight = !dims.hasUpperRing || !awayGeom.isLowerTierOnly;
+  const maxRowFrac = isFullHeight ? 1.0 : 0.475;
   const halfSpan = dims.isAmateurGround ? dims.pitchHalfX * 0.72 : dims.straightHalfX - 0.4;
   const colsSideline = computeSidelineCols(dims);
   let lastHomeX = -halfSpan;
@@ -400,13 +488,19 @@ export function computeAwaySectionFootprint(
 
   return {
     enabled: true,
+    stand: 'north',
     isOval: false,
     isFullHeight,
+    minRowFrac: 0,
     maxRowFrac,
     sidelineStartCf: awayGeom.sidelineStartCf,
     dividerX,
     awaySpanX,
     awayCenterX,
+    endEndCf: 0,
+    dividerZ: 0,
+    awaySpanZ: 0,
+    awayCenterZ: 0,
     ovalAwayCosMin,
     ovalAwayCosMax,
     ovalSinLimit: awayGeom.ovalSinLimit,
@@ -799,8 +893,11 @@ export function buildStadiumSeatLayout(
   clubContext?: ClubCurvaScaleContext | null,
   awaySectionAllocationPct?: number
 ): StadiumSeatLayoutBuffers {
+  const effectiveClubTier = clubTier === undefined ? 1 : clubTier;
+  const isLowerLeagueCrowd =
+    !worldCupActive && (effectiveClubTier >= 3 || dims.isAmateurGround || dims.isSemiProGround);
   const ultrasTierProfile = computeUltrasSectionTierScale(
-    clubTier === undefined ? 1 : clubTier,
+    effectiveClubTier,
     worldCupActive,
     stadiumPolicy,
     clubContext
@@ -880,19 +977,35 @@ export function buildStadiumSeatLayout(
     let naturalOrder: number;
     if (section === CrowdSection.HomeCurva) {
       // Home Curva stays passionate and cohesive in the core, while compact curves feather
-      // gently near their outer skirt (curvaRadialNorm > 0.72) instead of ending in a cliff-edge
+      // gently near their outer skirt (curvaRadialNorm > 0.72) instead of ending in a cliff-edge.
+      // In lower leagues, pack the compact hardcore pocket tightly behind the goal.
       const skirtPenalty =
         typeof curvaRadialNorm === 'number'
           ? Math.max(0, curvaRadialNorm - 0.68) * 0.48
           : 0;
-      const baseCurva =
-        rowFrac * 0.26 + edgeDistFrac * 0.1 + skirtPenalty + r1 * 0.46 + pocketWave * 0.14;
-      const isUpperUltra = rScatter < 0.18 && skirtPenalty < 0.08;
-      naturalOrder = isUpperUltra ? baseCurva * 0.45 + r1 * 0.18 : baseCurva;
+      const baseCurva = isLowerLeagueCrowd
+        ? rowFrac * 0.20 + edgeDistFrac * 0.14 + skirtPenalty + r1 * 0.36 + pocketWave * 0.10
+        : rowFrac * 0.26 + edgeDistFrac * 0.1 + skirtPenalty + r1 * 0.46 + pocketWave * 0.14;
+      const isUpperUltra = rScatter < (isLowerLeagueCrowd ? 0.24 : 0.18) && skirtPenalty < 0.08;
+      naturalOrder = isUpperUltra ? baseCurva * 0.42 + r1 * 0.16 : baseCurva;
     } else if (section === CrowdSection.AwayEnd) {
-      // Away supporters stay grouped cohesively in the Away End
-      const baseAway = rowFrac * 0.34 + edgeDistFrac * 0.12 + r1 * 0.42 + pocketWave * 0.12;
+      // Away supporters stay grouped cohesively in the Away End (normalize rowFrac inside upper-tier-only allocations)
+      const minRf = awaySectionFootprint.minRowFrac || 0;
+      const spanRf = Math.max(0.05, (awaySectionFootprint.maxRowFrac || 1) - minRf);
+      const localAwayRf = Math.max(0, Math.min(1, (rowFrac - minRf) / spanRf));
+      const baseAway = localAwayRf * 0.34 + edgeDistFrac * 0.12 + r1 * 0.42 + pocketWave * 0.12;
       naturalOrder = rScatter < 0.16 ? baseAway * 0.5 + r1 * 0.16 : baseAway;
+    } else if (
+      isLowerLeagueCrowd &&
+      (section === CrowdSection.NorthMain || section === CrowdSection.SouthMain)
+    ) {
+      // Lower-league authentic seating: supporters pack tightly around the halfway / center line
+      // and spread smoothly outward toward the wings as attendance climbs.
+      const centerBias = Math.pow(Math.min(1, Math.max(0, edgeDistFrac)), 1.08);
+      const baseLowerSide =
+        rowFrac * 0.26 + centerBias * 0.54 + r1 * 0.20 + pocketWave * 0.08 - haloBoost;
+      const isMidRegular = rScatter < 0.08 && edgeDistFrac < 0.62;
+      naturalOrder = isMidRegular ? baseLowerSide * 0.55 + r1 * 0.12 : baseLowerSide;
     } else {
       // Organic arena-style dispersion (lower prime rows dense with subtle gaps -> mid/upper rows
       // smoothly thinning into scattered pockets, pairs, and lone upper-tier fans against dark seats).
@@ -1195,15 +1308,28 @@ export function buildStadiumSeatLayout(
           scarfProb = 0.28;
         }
         const isWing =
-          (Math.abs(cosT) > 0.35 && Math.abs(cosT) <= 0.62 && sec !== CrowdSection.AwayEnd) ||
+          (isLowerLeagueCrowd
+            ? Math.abs(cosT) > 0.34 &&
+              sec !== CrowdSection.AwayEnd &&
+              sec !== CrowdSection.HomeCurva
+            : Math.abs(cosT) > 0.35 &&
+              Math.abs(cosT) <= 0.62 &&
+              sec !== CrowdSection.AwayEnd) ||
           (cosT < -0.62 && sec === CrowdSection.CornerHome);
+        const ovalEdgeDist =
+          sec === CrowdSection.AwayEnd
+            ? awayLocalLat * 0.85
+            : isLowerLeagueCrowd &&
+              (sec === CrowdSection.NorthMain || sec === CrowdSection.SouthMain)
+            ? Math.min(1, Math.abs(cosT) / 0.88)
+            : Math.abs(cosT) * 0.28;
         pushSeat(
           cx,
           y,
           cz,
           rotY,
           rf,
-          sec === CrowdSection.AwayEnd ? awayLocalLat * 0.85 : Math.abs(cosT) * 0.28,
+          ovalEdgeDist,
           sec,
           isWing,
           scarfProb,
@@ -1426,12 +1552,17 @@ export function buildStadiumSeatLayout(
         }
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = sidelineBlockIndex(c, colsSideline);
-        // Far-right sideline block hosts the dedicated Away Supporters Curva / Sector (scaled 5%-15%)
+        // Keep North Main Stand 100% home fans when the stadium has an East Goal Stand;
+        // only fall back to far-right North sideline block on tiny 1-stand amateur grounds.
+        const useNorthAwayFallback = awaySectionFootprint.enabled && awaySectionFootprint.stand === 'north';
         const awayStartCf = awayGeom.sidelineStartCf;
         const awayHalfCf = Math.max(0.05, (1.0 - awayStartCf) * 0.5);
         const awayCenterCf = awayStartCf + awayHalfCf;
         const isAwaySidelineBlock =
-          cf > awayStartCf && rf <= awaySectionFootprint.maxRowFrac + 1e-4;
+          useNorthAwayFallback &&
+          cf > awayStartCf &&
+          rf >= awaySectionFootprint.minRowFrac - 1e-4 &&
+          rf <= awaySectionFootprint.maxRowFrac + 1e-4;
         const awayLocalLat = isAwaySidelineBlock
           ? Math.min(1, Math.abs(cf - awayCenterCf) / awayHalfCf)
           : 0;
@@ -1454,37 +1585,38 @@ export function buildStadiumSeatLayout(
         );
       }
 
-      // Dense shoulder-to-shoulder Away Curva standing supporters inside far-right North sideline block
-      // (Pre-allocated once; dynamically filtered per visiting club, country culture, tier & derby!)
-      const awayMinX = Math.min(halfSpan * 0.94, awaySectionFootprint.dividerX + 0.24);
-      const awayMaxX = halfSpan * 0.985;
-      const awayMidX = (awayMinX + awayMaxX) * 0.5;
-      const awayHalfW = Math.max(0.5, (awayMaxX - awayMinX) * 0.5);
-      const awayPitchX = dims.isAmateurGround ? 0.36 : 0.30;
-      const awaySteps = Math.max(3, Math.floor((awayMaxX - awayMinX) / awayPitchX));
-      if (rf <= awaySectionFootprint.maxRowFrac + 1e-4 && awayMaxX > awayMinX + 0.2) {
-        for (let s = 0; s <= awaySteps; s++) {
-          const sf = s / Math.max(1, awaySteps);
-          const ax = awayMinX + sf * (awayMaxX - awayMinX);
-          const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
-          const jX = (hashDeterministic(r * 71.3 + s * 19.1) - 0.5) * 0.045;
-          const jZ = (hashDeterministic(r * 41.9 + s * 29.3) - 0.5) * 0.05;
-          pushAwayStandingExtra(ax + jX, y, z + jZ, 0, rf, localLat, 0.54, 4, false);
-        }
-      }
-      if (r < rowsSideline - 1 && awayMaxX > awayMinX + 0.2) {
-        const rfMid = (r + 0.5) / Math.max(1, rowsSideline - 1);
-        if (rfMid <= awaySectionFootprint.maxRowFrac + 1e-4) {
-          const yMid = tierOffsetY(rfMid, dims.standHeight);
-          const zMid = -(dims.standInnerZ + tierOffsetDepth(rfMid));
-          const stagger = awayPitchX * 0.48;
-          for (let s = 0; s < awaySteps; s++) {
-            const ax = awayMinX + stagger + s * awayPitchX;
-            if (ax > awayMaxX) break;
+      if (awaySectionFootprint.enabled && awaySectionFootprint.stand === 'north') {
+        // Dense shoulder-to-shoulder Away Curva standing supporters inside far-right North sideline block (fallback grounds only)
+        const awayMinX = Math.min(halfSpan * 0.94, awaySectionFootprint.dividerX + 0.24);
+        const awayMaxX = halfSpan * 0.985;
+        const awayMidX = (awayMinX + awayMaxX) * 0.5;
+        const awayHalfW = Math.max(0.5, (awayMaxX - awayMinX) * 0.5);
+        const awayPitchX = dims.isAmateurGround ? 0.36 : 0.30;
+        const awaySteps = Math.max(3, Math.floor((awayMaxX - awayMinX) / awayPitchX));
+        if (rf <= awaySectionFootprint.maxRowFrac + 1e-4 && awayMaxX > awayMinX + 0.2) {
+          for (let s = 0; s <= awaySteps; s++) {
+            const sf = s / Math.max(1, awaySteps);
+            const ax = awayMinX + sf * (awayMaxX - awayMinX);
             const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
-            const jX = (hashDeterministic(r * 97.1 + s * 23.7) - 0.5) * 0.045;
-            const jZ = (hashDeterministic(r * 53.3 + s * 37.9) - 0.5) * 0.045;
-            pushAwayStandingExtra(ax + jX, yMid, zMid + jZ, 0, rfMid, localLat, 0.52, 4, true);
+            const jX = (hashDeterministic(r * 71.3 + s * 19.1) - 0.5) * 0.045;
+            const jZ = (hashDeterministic(r * 41.9 + s * 29.3) - 0.5) * 0.05;
+            pushAwayStandingExtra(ax + jX, y, z + jZ, 0, rf, localLat, 0.54, 4, false);
+          }
+        }
+        if (r < rowsSideline - 1 && awayMaxX > awayMinX + 0.2) {
+          const rfMid = (r + 0.5) / Math.max(1, rowsSideline - 1);
+          if (rfMid <= awaySectionFootprint.maxRowFrac + 1e-4) {
+            const yMid = tierOffsetY(rfMid, dims.standHeight);
+            const zMid = -(dims.standInnerZ + tierOffsetDepth(rfMid));
+            const stagger = awayPitchX * 0.48;
+            for (let s = 0; s < awaySteps; s++) {
+              const ax = awayMinX + stagger + s * awayPitchX;
+              if (ax > awayMaxX) break;
+              const localLat = Math.min(1, Math.abs(ax - awayMidX) / awayHalfW);
+              const jX = (hashDeterministic(r * 97.1 + s * 23.7) - 0.5) * 0.045;
+              const jZ = (hashDeterministic(r * 53.3 + s * 37.9) - 0.5) * 0.045;
+              pushAwayStandingExtra(ax + jX, yMid, zMid + jZ, 0, rfMid, localLat, 0.52, 4, true);
+            }
           }
         }
       }
@@ -1748,10 +1880,22 @@ export function buildStadiumSeatLayout(
     }
   }
 
-  // 4. EAST GOAL STAND (+X, facing -X -> rotY = -Math.PI / 2) — Home supporters behind the East goal
+  // 4. EAST GOAL STAND (+X, facing -X -> rotY = -Math.PI / 2) — Hosts the Away corner pocket
+  // (upper tier on multi-tier bowls when allocation <= 12%, corner block behind goal on single-tier grounds)
   if (dims.hasAwayEndStand) {
     const halfSpan = dims.straightHalfZ - 0.4;
     const eastEndSeatScaleX = computeSeatWidthScale((halfSpan * 2) / Math.max(1, colsEnd - 1));
+    const useEastAway = awaySectionFootprint.enabled && awaySectionFootprint.stand === 'east_end';
+    const awayEndCf = awaySectionFootprint.endEndCf;
+    const awayHalfCf = Math.max(0.05, awayEndCf * 0.5);
+    const awayCenterCf = awayHalfCf;
+    const awayMinZ = -halfSpan * 0.985;
+    const awayMaxZ = Math.max(awayMinZ + 0.4, awaySectionFootprint.dividerZ - 0.24);
+    const awayMidZ = (awayMinZ + awayMaxZ) * 0.5;
+    const awayHalfW = Math.max(0.5, (awayMaxZ - awayMinZ) * 0.5);
+    const awayPitchZ = dims.isAmateurGround ? 0.36 : 0.30;
+    const awaySteps = Math.max(3, Math.floor((awayMaxZ - awayMinZ) / awayPitchZ));
+
     for (let r = 0; r < rowsEnd; r++) {
       const rf = r / Math.max(1, rowsEnd - 1);
       const y = tierOffsetY(rf, dims.awayHeight);
@@ -1762,23 +1906,60 @@ export function buildStadiumSeatLayout(
         const z = -halfSpan + cf * halfSpan * 2;
         const edgeDist = Math.abs(cf - 0.5) * 2;
         const blk = endBlockIndex(c, colsEnd);
+        const isAwayBlock =
+          useEastAway &&
+          cf <= awayEndCf &&
+          rf >= awaySectionFootprint.minRowFrac - 1e-4 &&
+          rf <= awaySectionFootprint.maxRowFrac + 1e-4;
+        const awayLocalLat = isAwayBlock
+          ? Math.min(1, Math.abs(cf - awayCenterCf) / awayHalfCf)
+          : 0;
         pushSeat(
           x,
           y,
           z,
           -Math.PI / 2,
           rf,
-          edgeDist * 0.8,
-          CrowdSection.CornerAway,
-          true,
-          0.30,
+          isAwayBlock ? awayLocalLat * 0.85 : edgeDist * 0.8,
+          isAwayBlock ? CrowdSection.AwayEnd : CrowdSection.CornerAway,
+          !isAwayBlock,
+          isAwayBlock ? 0.54 : 0.30,
           blk,
           undefined,
           0,
-          0,
+          awayLocalLat,
           false,
           eastEndSeatScaleX
         );
+      }
+
+      if (useEastAway && awayMaxZ > awayMinZ + 0.2) {
+        if (rf >= awaySectionFootprint.minRowFrac - 1e-4 && rf <= awaySectionFootprint.maxRowFrac + 1e-4) {
+          for (let s = 0; s <= awaySteps; s++) {
+            const sf = s / Math.max(1, awaySteps);
+            const az = awayMinZ + sf * (awayMaxZ - awayMinZ);
+            const localLat = Math.min(1, Math.abs(az - awayMidZ) / awayHalfW);
+            const jZ = (hashDeterministic(r * 71.3 + s * 19.1) - 0.5) * 0.045;
+            const jX = (hashDeterministic(r * 41.9 + s * 29.3) - 0.5) * 0.05;
+            pushAwayStandingExtra(x + jX, y, az + jZ, -Math.PI / 2, rf, localLat, 0.54, 0, false);
+          }
+        }
+        if (r < rowsEnd - 1) {
+          const rfMid = (r + 0.5) / Math.max(1, rowsEnd - 1);
+          if (rfMid >= awaySectionFootprint.minRowFrac - 1e-4 && rfMid <= awaySectionFootprint.maxRowFrac + 1e-4) {
+            const yMid = tierOffsetY(rfMid, dims.awayHeight);
+            const xMid = dims.standInnerX + tierOffsetDepth(rfMid);
+            const stagger = awayPitchZ * 0.48;
+            for (let s = 0; s < awaySteps; s++) {
+              const az = awayMinZ + stagger + s * awayPitchZ;
+              if (az > awayMaxZ) break;
+              const localLat = Math.min(1, Math.abs(az - awayMidZ) / awayHalfW);
+              const jZ = (hashDeterministic(r * 97.1 + s * 23.7) - 0.5) * 0.045;
+              const jX = (hashDeterministic(r * 53.3 + s * 37.9) - 0.5) * 0.045;
+              pushAwayStandingExtra(xMid + jX, yMid, az + jZ, -Math.PI / 2, rfMid, localLat, 0.52, 0, true);
+            }
+          }
+        }
       }
     }
   }
@@ -2033,6 +2214,7 @@ export function buildStadiumSeatLayout(
       scarfSeatIndex: Int32Array.from(awScarfList),
       seatToScarf: awSeatToScarf,
     },
+    clubTier: effectiveClubTier,
   };
 }
 
@@ -2251,32 +2433,46 @@ export function isSeatOccupied(
   // while Home Curva (Fan Section) stays cohesive and Away End fluctuates realistically per match!
   const policySideBoost =
     stadiumPolicy === 'family' ? 0.08 : stadiumPolicy === 'commercial' ? 0.06 : 0;
-  const northMidFill = Math.min(1, Math.max(seatProfile.oppositeMidfieldFill, totalRatio * 0.84) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
-  const southMidFill = Math.min(1, Math.max(seatProfile.mainMidfieldFill, totalRatio * 0.86) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
-  const northWingFill = Math.min(
-    1,
-    Math.max(seatProfile.oppositeWingFill, totalRatio * 0.70 + 0.07) + policySideBoost
-  );
-  const southWingFill = Math.min(
-    1,
-    Math.max(seatProfile.mainWingFill, totalRatio * 0.72 + 0.07) + policySideBoost
-  );
-  const cornerSpreadFill = Math.min(
-    1,
-    Math.max(seatProfile.cornerFill, totalRatio * 0.56 + 0.05) + (stadiumPolicy === 'family' ? 0.05 : 0)
-  );
+  const isLowerLeague = !isWorldCup && !isNeutralFinal && (layout.clubTier ?? 1) >= 3;
+  const northMidFill = isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.oppositeMidfieldFill, totalRatio * 1.12 + 0.14) + (stadiumPolicy === 'commercial' ? 0.06 : 0))
+    : Math.min(1, Math.max(seatProfile.oppositeMidfieldFill, totalRatio * 0.84) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
+  const southMidFill = isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.mainMidfieldFill, totalRatio * 1.14 + 0.16) + (stadiumPolicy === 'commercial' ? 0.06 : 0))
+    : Math.min(1, Math.max(seatProfile.mainMidfieldFill, totalRatio * 0.86) + (stadiumPolicy === 'commercial' ? 0.07 : 0));
+  const northWingFill = isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.oppositeWingFill * 0.60, totalRatio * 0.44) + policySideBoost * 0.5)
+    : Math.min(
+        1,
+        Math.max(seatProfile.oppositeWingFill, totalRatio * 0.70 + 0.07) + policySideBoost
+      );
+  const southWingFill = isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.mainWingFill * 0.62, totalRatio * 0.46) + policySideBoost * 0.5)
+    : Math.min(
+        1,
+        Math.max(seatProfile.mainWingFill, totalRatio * 0.72 + 0.07) + policySideBoost
+      );
+  const cornerSpreadFill = isLowerLeague
+    ? Math.min(1, Math.max(seatProfile.cornerFill * 0.55, totalRatio * 0.36) + (stadiumPolicy === 'family' ? 0.04 : 0))
+    : Math.min(
+        1,
+        Math.max(seatProfile.cornerFill, totalRatio * 0.56 + 0.05) + (stadiumPolicy === 'family' ? 0.05 : 0)
+      );
 
   let sectionFill = southMidFill;
   let awayEnvelopePenalty = 0;
   if (sec === CrowdSection.HomeCurva) {
+    const baseHomeCurva = isLowerLeague
+      ? Math.min(1, Math.max(seatProfile.homeEndFill, totalRatio * 0.98 + 0.24))
+      : seatProfile.homeEndFill;
     sectionFill =
       isNeutralFinal
         ? Math.max(0.95, seatProfile.homeEndFill)
         : stadiumPolicy === 'ultras'
-        ? Math.min(1, seatProfile.homeEndFill * 1.14 + 0.06)
+        ? Math.min(1, baseHomeCurva * 1.14 + 0.06)
         : stadiumPolicy === 'commercial'
-        ? Math.max(0.22, seatProfile.homeEndFill * 0.76)
-        : seatProfile.homeEndFill;
+        ? Math.max(0.22, baseHomeCurva * 0.76)
+        : baseHomeCurva;
   } else if (sec === CrowdSection.AwayEnd) {
     // Honor dynamic per-matchday away turnout + country/tier/club away-curva footprint!
     // Neutral Finals & World Cup matches always grant an equal 50/50 sellout allocation.
@@ -3803,7 +3999,8 @@ export function computeUltraSecuritySlots(
   ultrasTierProfile: UltrasSectionTierProfile,
   homeCount: number,
   awayCount: number,
-  worldCupActive?: boolean
+  worldCupActive?: boolean,
+  awaySectionFootprint?: AwaySectionFootprint
 ): { homeSlots: UltraSecuritySlot[]; awaySlots: UltraSecuritySlot[] } {
   const homeSlots: UltraSecuritySlot[] = [];
   const awaySlots: UltraSecuritySlot[] = [];
@@ -3947,8 +4144,29 @@ export function computeUltraSecuritySlots(
           skinIndex: (i * 2 + 3) % 6,
         });
       }
+    } else if (dims.hasAwayEndStand) {
+      // Standard club match: Away Sector sits in the North-East corner behind the opposing East Goal Stand (+X)
+      const apronX = dims.standInnerX - 0.54;
+      const halfZ = Math.max(2.4, dims.straightHalfZ - 0.9);
+      const minZ = -halfZ;
+      const maxZ =
+        awaySectionFootprint && awaySectionFootprint.enabled && awaySectionFootprint.stand === 'east_end'
+          ? Math.max(minZ + 0.6, Math.min(-0.4, awaySectionFootprint.dividerZ - 0.16))
+          : Math.min(-0.4, -halfZ + halfZ * 2 * 0.44);
+      for (let i = 0; i < safeAway; i++) {
+        const f = safeAway === 1 ? 0.5 : i / (safeAway - 1);
+        const z = minZ + f * (maxZ - minZ);
+        awaySlots.push({
+          section: 'away',
+          x: apronX,
+          z,
+          rotY: Math.PI / 2, // Facing +X toward East Goal Stand Away corner
+          phase: i * 1.31 + 2.1,
+          skinIndex: (i * 2 + 3) % 6,
+        });
+      }
     } else if (dims.hasTopStand) {
-      // Standard club match: Away Sector sits on far-right North Main Stand (-Z)
+      // Fallback tiny 1-stand amateur ground: far-right North sideline (-Z)
       const northHalfSpan = dims.isAmateurGround
         ? dims.pitchHalfX * 0.72
         : dims.straightHalfX - 0.4;
@@ -3959,7 +4177,6 @@ export function computeUltraSecuritySlots(
       for (let i = 0; i < safeAway; i++) {
         const f = safeAway === 1 ? 0.5 : i / (safeAway - 1);
         let x = minX + f * (maxX - minX);
-        // Gently nudge away from North-East broadcast camera operator at x ≈ 10.6
         if (Math.abs(x - 10.6) < 0.48) {
           x += x < 10.6 ? -0.45 : 0.45;
           x = Math.max(minX, Math.min(maxX, x));
@@ -3968,7 +4185,7 @@ export function computeUltraSecuritySlots(
           section: 'away',
           x,
           z: apronZ,
-          rotY: Math.PI, // Facing -Z directly toward Away Ultras
+          rotY: Math.PI,
           phase: i * 1.31 + 2.1,
           skinIndex: (i * 2 + 3) % 6,
         });

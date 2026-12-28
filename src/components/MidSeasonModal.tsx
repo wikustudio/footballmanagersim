@@ -14,6 +14,8 @@ import {
   formatBoardObjectiveProgress,
   getBoardObjectiveProgressPct,
 } from '../engine/boardVisionEngine';
+import { computeSeasonPerformanceStats } from '../engine/seasonPerformanceStats';
+import { TacticalPerformanceCard } from './TacticalPerformanceCard';
 
 interface MidSeasonModalProps {
   state: GameState;
@@ -50,19 +52,69 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
     onOpenCoachMarket(event);
   };
 
-  const liveMidUserRow = useMemo(() => {
-    if (!clubsDb || clubsDb.length === 0) return undefined;
+  const midSeasonData = useMemo(() => {
     const totalMds = state.pendingSeasonState?.totalMatchdays || 34;
     const halfwayMd = state.pendingSeasonState?.dilemmaMatchday || Math.floor(totalMds / 2);
     const schedule = state.pendingSeasonState?.matchdaySchedule || state.pendingSeasonState?.schedule || [];
     const halfwayOutcome = schedule[Math.max(0, halfwayMd - 1)];
-    const table = buildLiveStandingsSnapshot(state, clubsDb, halfwayMd, halfwayOutcome);
-    return table.find((r) => r.isUser);
+    const table =
+      clubsDb && clubsDb.length > 0
+        ? buildLiveStandingsSnapshot(state, clubsDb, halfwayMd, halfwayOutcome)
+        : [];
+    const userRow = table.find((r) => r.isUser);
+    const meta = state.pendingSeasonState?._meta;
+    const firstHalfSlice =
+      meta?.firstHalfOutcomes && meta.firstHalfOutcomes.length > 0
+        ? meta.firstHalfOutcomes
+        : schedule.slice(0, halfwayMd);
+
+    const w = userRow?.w ?? meta?.firstHalfWins ?? Math.round((state.midSeasonPts ?? 24) / 3.8);
+    const d = userRow?.d ?? meta?.firstHalfDraws ?? Math.max(0, Math.round(((state.midSeasonPts ?? 24) - w * 3)));
+    const l = userRow?.l ?? meta?.firstHalfLosses ?? Math.max(0, halfwayMd - w - d);
+    const played = Math.max(1, (w + d + l) || halfwayMd);
+    const pts = userRow?.pts ?? meta?.firstHalfPts ?? state.midSeasonPts ?? (w * 3 + d);
+    const gf =
+      userRow?.gf ??
+      meta?.firstHalfGf ??
+      (firstHalfSlice.length > 0
+        ? firstHalfSlice.reduce((sum, m) => sum + (m.userGoals || 0), 0)
+        : Math.max(6, Math.round(played * 1.25)));
+    const ga =
+      userRow?.ga ??
+      meta?.firstHalfGa ??
+      (firstHalfSlice.length > 0
+        ? firstHalfSlice.reduce((sum, m) => sum + (m.oppGoals || 0), 0)
+        : Math.max(6, Math.round(played * 1.25)));
+    const pos = userRow?.pos ?? meta?.midPos;
+
+    const perfStats = computeSeasonPerformanceStats({
+      year: state.year || 2026,
+      tactic: meta?.tacticAtCalculation || state.tactic,
+      tacticalTempo: meta?.tempoAtCalculation || state.tacticalTempo,
+      tacticalPressing: meta?.pressingAtCalculation || state.tacticalPressing,
+      squadProfileBonus: state.squadProfileBonus,
+      played,
+      wins: w,
+      draws: d,
+      losses: l,
+      pts,
+      gf,
+      ga,
+      pos,
+      totalTeams: table.length > 0 ? table.length : 18,
+      effectiveOvr: state.pendingSeasonState?.effectiveOvr ?? meta?.ovrAtCalculation,
+      leagueAvgOvr: state.pendingSeasonState?.leagueAvgOvr ?? meta?.leagueAvgOvr,
+      outcomes: firstHalfSlice,
+      tableRows: table,
+      phaseLabel: 'mid',
+    });
+
+    return { userRow, perfStats, midPos: pos, midPts: pts };
   }, [state, clubsDb]);
-  
+
   const expectedRank = state.boardTargetFinish || (state.club.tier === 1 ? 8 : 12);
-  const midPos: number | undefined = liveMidUserRow?.pos ?? (state.pendingSeasonState as any)?._meta?.midPos;
-  const midPts = liveMidUserRow?.pts ?? state.midSeasonPts ?? 24;
+  const midPos: number | undefined = midSeasonData.midPos;
+  const midPts = midSeasonData.midPts;
 
   const leagueInfo = getLeagueInfo(state.club.tier, state.club.country || 'GER');
   
@@ -197,7 +249,10 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
     compList.push({
       id: 'reg',
       name: regCupName,
-      category: t(lang, 'Regional Cup', 'Verbandspokal'),
+      category:
+        regCupName.toLowerCase().trim() === 'regional cup'
+          ? t(lang, 'State / Regional Knockouts', 'Landespokal')
+          : t(lang, 'Regional Cup', 'Verbandspokal'),
       icon: 'fa-shield-halved',
       status: cupInfo.status,
       isActive: cupInfo.isActive,
@@ -333,6 +388,15 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
               </div>
             </div>
           </div>
+
+          {/* Core Mid-Season Tactical & Match Averages */}
+          <TacticalPerformanceCard
+            stats={midSeasonData.perfStats}
+            eyebrow={t(lang, 'Mid-Season Averages', 'Hinrunden-Schnitt')}
+            heading={t(lang, 'Core Performance vs Tactics', 'Kernwerte & Spielsystem')}
+            compact={true}
+            testId="midseason-performance-card"
+          />
 
           {/* Active Competitions */}
           <div className="bg-[#F6F5F1] p-3.5 sm:p-4 rounded-2xl border border-[#E6E3DC]">
@@ -498,7 +562,11 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
                       <div className="flex items-center justify-between gap-2 text-[11px]">
                         <span className="font-medium text-[#18191F] truncate">{obj.desc}</span>
                         <span className={`font-semibold tabular-nums shrink-0 ${done ? 'text-emerald-700' : 'text-sky-700'}`}>
-                          {done ? 'Done ✓' : formatBoardObjectiveProgress(obj, country)}
+                          {done
+                            ? 'Done ✓'
+                            : obj.type === 'maintain_ovr' || (obj.unit || '').toLowerCase() === 'ovr'
+                            ? `${formatBoardObjectiveProgress(obj, country)} base`
+                            : formatBoardObjectiveProgress(obj, country)}
                         </span>
                       </div>
                       <div className="w-full h-1 rounded-full bg-[#EAE7E0] overflow-hidden">

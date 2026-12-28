@@ -53,23 +53,25 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
     return generateBoardVision(club, 2026);
   }, [boardVisionProp, club]);
 
+  const expectsTitle = targetPos === 1 || boardVision.type === 'superclub_dominance';
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-5 bg-[#18191F]/45 backdrop-blur-sm text-left overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm text-left overflow-y-auto overscroll-contain"
     >
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.98, opacity: 0 }}
         transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-2xl bg-white rounded-[28px] sm:rounded-[32px] border border-[#E6E3DC] shadow-[0_24px_64px_rgba(24,25,31,0.18)] flex flex-col overflow-hidden max-h-[92vh] sm:max-h-[88vh] min-h-0 my-auto shrink-0 relative text-[#18191F]"
+        className="w-full max-w-2xl bg-white rounded-[24px] sm:rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_64px_rgba(24,25,31,0.18)] flex flex-col overflow-hidden max-h-[92vh] sm:max-h-[90vh] min-h-0 my-auto shrink-0 relative text-[#18191F]"
       >
         {/* Header Banner */}
-        <div className="p-4 sm:p-6 border-b border-[#E6E3DC] bg-[#FAF9F6] flex items-center gap-3.5 sm:gap-4 shrink-0 relative z-10">
+        <div className="p-3.5 sm:px-5 sm:py-3.5 border-b border-[#E6E3DC] bg-[#FAF9F6] flex items-center gap-3 sm:gap-3.5 shrink-0 relative z-10">
           <div className="w-13 h-13 sm:w-16 sm:h-16 rounded-2xl bg-white border border-[#E6E3DC] flex items-center justify-center shrink-0 shadow-xs p-2">
             <ClubLogo
               name={club.name}
@@ -103,64 +105,67 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
         </div>
 
         {/* Scrollable Content */}
-        <div className="p-4 sm:p-6 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-4 custom-scrollbar relative z-10 bg-white">
+        <div className="p-3.5 sm:p-4 flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-2.5 sm:space-y-3 custom-scrollbar relative z-10 bg-white">
           
           {/* Welcome to the Boardroom · Chairman Directive */}
-          <div className="bg-sky-50 border border-sky-200 rounded-2xl p-4 sm:p-5 relative overflow-hidden">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="w-7 h-7 rounded-lg bg-white border border-sky-200 flex items-center justify-center text-sky-700 text-xs shrink-0">
+          <div className="bg-sky-50 border border-sky-200 rounded-2xl p-3 sm:p-3.5 relative overflow-hidden">
+            <div className="flex items-center gap-2 mb-1.5">
+              <div className="w-6 h-6 rounded-lg bg-white border border-sky-200 flex items-center justify-center text-sky-700 text-[11px] shrink-0">
                 <i className="fa-solid fa-user-tie"></i>
               </div>
               <span className="text-[11px] font-bold uppercase tracking-wider text-sky-800">
                 {t('Welcome to the Boardroom · Club Chairman', 'Willkommen im Vorstandszimmer · Vereinspräsident')}
               </span>
             </div>
-            <p className="text-sm sm:text-base font-medium text-[#18191F] leading-relaxed">
+            <p className="text-sm font-medium text-[#18191F] leading-snug">
               "{budget > 0
                 ? t(
-                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect ${targetPos === 1 ? 'a title finish' : `a Top ${targetPos} finish`}, and we've given you ${formatMoney(budget, country)}. Do not fail us.`,
-                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten ${targetPos === 1 ? 'die Meisterschaft' : `eine Platzierung unter den Top ${targetPos}`}, und wir haben dir ein Budget von ${formatMoney(budget, country)} bereitgestellt. Enttäusche uns nicht.`
+                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect ${expectsTitle ? 'a league title challenge' : `a Top ${targetPos} finish`}, and we've given you ${formatMoney(budget, country)}. Do not fail us.`,
+                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten ${expectsTitle ? 'einen Meisterschaftskampf' : `eine Platzierung unter den Top ${targetPos}`}, und wir haben dir ein Budget von ${formatMoney(budget, country)} bereitgestellt. Enttäusche uns nicht.`
                   )
-                : `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect ${targetPos === 1 ? 'a title finish' : `a Top ${targetPos} finish`} on a strict zero-transfer-budget model. Do not fail us.`}"
+                : t(
+                    `Welcome to the club. Here is your ${boardVision.durationYears || 3}-year mandate. We expect ${expectsTitle ? 'a league title challenge' : `a Top ${targetPos} finish`} on a strict zero-transfer-budget model. Do not fail us.`,
+                    `Willkommen im Verein. Hier ist dein ${boardVision.durationYears || 3}-Jahres-Mandat. Wir erwarten ${expectsTitle ? 'einen Meisterschaftskampf' : `eine Platzierung unter den Top ${targetPos}`} mit striktem Null-Budget-Modell. Enttäusche uns nicht.`
+                  )}"
             </p>
           </div>
 
           {/* Club Background & Lore */}
           {narrative && (
-            <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4">
-              <div className="text-[10px] uppercase font-semibold tracking-wider text-sky-700 mb-1.5 flex items-center gap-1.5">
+            <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3">
+              <div className="text-[10px] uppercase font-semibold tracking-wider text-sky-700 mb-1 flex items-center gap-1.5">
                 <i className="fa-solid fa-bookmark text-[10px]"></i>
                 <span>{t('Club Background & Context', 'Vereinshintergrund & Historie')}</span>
               </div>
-              <p className="text-xs sm:text-sm text-[#4B5563] leading-relaxed font-normal italic">
+              <p className="text-xs text-[#4B5563] leading-relaxed font-normal italic">
                 "{narrative}"
               </p>
             </div>
           )}
 
           {/* BOARD STRATEGIC ROADMAP CARD */}
-          <div className="bg-[#FAF9F6] border border-amber-200 rounded-2xl p-4 sm:p-5 relative overflow-hidden">
-            <div className="flex items-center justify-between gap-2 mb-3 relative z-10 flex-wrap">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-xs">
+          <div className="bg-[#FAF9F6] border border-amber-200 rounded-2xl p-3 sm:p-3.5 relative overflow-hidden">
+            <div className="flex items-center justify-between gap-2 mb-2 relative z-10 flex-wrap">
+              <div className="flex items-center gap-2">
+                <div className="w-7 h-7 rounded-xl bg-amber-50 text-amber-700 border border-amber-200 flex items-center justify-center text-xs">
                   <i className="fa-solid fa-compass"></i>
                 </div>
                 <div>
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-amber-800">
                     {t('Board Strategic Roadmap', 'Strategische Vorstandsvision')}
                   </div>
-                  <h3 className="text-base font-bold text-[#18191F] tracking-tight">
+                  <h3 className="text-sm sm:text-base font-bold text-[#18191F] tracking-tight leading-tight">
                     {boardVision.title}
                   </h3>
                 </div>
               </div>
-              <span className="text-[10px] font-semibold uppercase px-2.5 py-1 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 tabular-nums shrink-0">
+              <span className="text-[10px] font-semibold uppercase px-2.5 py-0.5 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 tabular-nums shrink-0">
                 {boardVision.durationYears || 3} {t('Yr Vision', 'Jahre Vision')}
               </span>
             </div>
 
             {/* Strategic Milestones List */}
-            <div className="space-y-2 mb-3 relative z-10">
+            <div className="space-y-1.5 mb-2 relative z-10">
               <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B7280] flex items-center gap-1.5">
                 <i className="fa-solid fa-list-check text-amber-700 text-xs"></i>
                 <span>{t('Required Milestones', 'Erforderliche Meilensteine')}</span>
@@ -169,7 +174,7 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                 {boardVision.objectives.map((obj) => (
                   <div
                     key={obj.id}
-                    className="p-3 rounded-xl bg-white border border-[#E6E3DC] flex items-start sm:items-center justify-between gap-3"
+                    className="px-3 py-2 rounded-xl bg-white border border-[#E6E3DC] flex items-start sm:items-center justify-between gap-3"
                   >
                     <div className="flex items-start gap-2.5 min-w-0 flex-1">
                       <span className="w-1.5 h-1.5 rounded-full bg-amber-600 shrink-0 mt-1.5"></span>
@@ -204,13 +209,13 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
             </div>
           </div>
 
-          {/* Incumbent Head Coach */}
+          {/* Appointed Head Coach */}
           {coach && (
-            <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-4">
-              <div className="text-[10px] uppercase font-semibold tracking-wider text-[#6B7280] mb-2.5 flex items-center justify-between">
+            <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3">
+              <div className="text-[10px] uppercase font-semibold tracking-wider text-[#6B7280] mb-1.5 flex items-center justify-between">
                 <span className="flex items-center gap-1.5">
                   <i className="fa-solid fa-clipboard-user text-sky-700"></i>
-                  <span>{t('Incumbent Head Coach', 'Aktueller Cheftrainer')}</span>
+                  <span>{t('Appointed Head Coach', 'Verpflichteter Cheftrainer')}</span>
                 </span>
                 <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
                   {coach.contractYearsLeft} {t('Yr Contract', 'J. Vertrag')}
@@ -237,10 +242,10 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className={`text-lg font-mono font-bold tabular-nums ${coach.ovrBoost >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
-                    {coach.ovrBoost >= 0 ? `+${coach.ovrBoost}` : coach.ovrBoost}
+                  <div className="text-lg font-mono font-bold tabular-nums text-[#18191F]">
+                    {coach.winRate !== undefined ? `${coach.winRate}%` : '—'}
                   </div>
-                  <div className="text-[10px] uppercase font-semibold text-[#6B7280]">OVR Boost</div>
+                  <div className="text-[10px] uppercase font-semibold text-[#6B7280]">Win Rate</div>
                 </div>
               </div>
             </div>
@@ -262,6 +267,11 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
               </div>
               <div className="text-xs sm:text-sm font-mono font-bold text-[#18191F] tabular-nums">
                 {club.baseOvr}
+                {coach && typeof coach.ovrBoost === 'number' && coach.ovrBoost !== 0 && (
+                  <span className={`ml-1 text-[10px] font-semibold ${coach.ovrBoost > 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                    ({coach.ovrBoost > 0 ? `+${coach.ovrBoost}` : coach.ovrBoost})
+                  </span>
+                )}
               </div>
             </div>
             <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-xl p-3 text-center">
@@ -277,7 +287,7 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
                 {t('Season Target', 'Saisonziel')}
               </div>
               <div className="text-xs sm:text-sm font-bold text-sky-700 truncate tabular-nums">
-                Top {targetPos} · <span className="text-emerald-700 font-semibold">{t('1 Yr Immunity', '1 J. Schutz')}</span>
+                {expectsTitle ? t('Title', 'Meister') : `Top ${targetPos}`} · <span className="text-emerald-700 font-semibold">{t('1 Yr Immunity', '1 J. Schutz')}</span>
               </div>
             </div>
           </div>
@@ -294,10 +304,10 @@ export const ClubIntroModal: React.FC<ClubIntroModalProps> = ({
         </div>
 
         {/* Action Footer */}
-        <div className="p-4 sm:p-5 border-t border-[#E6E3DC] bg-[#FAF9F6] shrink-0 relative z-10">
+        <div className="p-3 sm:px-5 sm:py-3.5 border-t border-[#E6E3DC] bg-[#FAF9F6] shrink-0 relative z-10">
           <button
             onClick={onConfirm}
-            className="w-full py-3.5 sm:py-4 px-6 rounded-2xl font-bold text-sm text-white bg-[#18191F] hover:bg-[#2A2C35] active:scale-[0.99] transition-all shadow-sm cursor-pointer flex items-center justify-between"
+            className="w-full py-3 sm:py-3.5 px-5 rounded-2xl font-bold text-sm text-white bg-[#18191F] hover:bg-[#2A2C35] active:scale-[0.99] transition-all shadow-sm cursor-pointer flex items-center justify-between"
           >
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center text-white text-xs">

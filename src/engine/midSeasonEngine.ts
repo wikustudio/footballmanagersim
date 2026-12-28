@@ -2,6 +2,9 @@ import { GameState, GameEvent } from '../types';
 import { getLeagueScaledVal, getLeagueScaledFans, getLeagueInfo, getDomesticCupInfo, formatMoney } from '../data/gameConstants';
 import { getContinentalCupNames } from '../utils/regionHelpers';
 import { getMidSeasonCalendarLabels } from './macroRealismEngine';
+import { pickDynamicMidSeasonEvent } from './dynamicPressEvents';
+
+let lastDynamicMidSeasonEventType: string | undefined;
 
 export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
   const tier = state.club.tier;
@@ -81,6 +84,15 @@ export const generateMidSeasonEvent = (state: GameState): GameEvent | null => {
     }
   }
 
+
+  // Offer rich, context-aware dynamic mid-season events (~80% of non-crisis breaks)
+  if (Math.random() < 0.80) {
+    const dynamicEvent = pickDynamicMidSeasonEvent(state, Math.random(), lastDynamicMidSeasonEventType);
+    if (dynamicEvent) {
+      lastDynamicMidSeasonEventType = dynamicEvent.type;
+      return dynamicEvent;
+    }
+  }
 
   const r = Math.random();
   if (r < 0.25) {

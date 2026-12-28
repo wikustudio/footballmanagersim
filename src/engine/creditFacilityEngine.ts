@@ -75,11 +75,11 @@ export function getLoanProgress(loan?: BankLoan): LoanProgress | null {
  * Generates structured loan products (Syndicated Bank Facility vs. Infrastructure Bond)
  */
 export function getStructuredLoanQuotes(maxLoanAmount: number): LoanQuote[] {
-  // 1. Syndicated Bank Facility (15 years, 4.5% interest)
+  // 1. Syndicated Bank Facility (15 years, 4.5% nominal; 42.5% total commercial interest factor matching getLoanOptions)
   const bankYears = 15;
   const bankRate = 4.5;
-  const bankTotalInterest = maxLoanAmount * (bankRate / 100) * (bankYears * 0.55);
-  const bankAnnual = Math.round((maxLoanAmount + bankTotalInterest) / bankYears);
+  const bankTotalInterest = maxLoanAmount * 0.425;
+  const bankAnnual = Math.max(1, Math.round((maxLoanAmount + bankTotalInterest) / bankYears));
 
   // 2. Municipal / Infrastructure Bond (25 years, 2.8% fixed interest)
   const bondYears = 25;

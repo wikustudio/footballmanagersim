@@ -98,7 +98,25 @@ export const handler = async (event: any) => {
 
     const safeScore = Math.max(0, Math.min(2000000, Math.round(numScore)));
     const safeTrophies = Math.max(0, Math.min(210, Math.round(numTrophies)));
-    const safeManager = String(managerName).replace(/[\r\n]+/g, ' ').trim().slice(0, 50);
+    const rawSafeManager = String(managerName).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 50);
+    const profanityPatterns = [
+      /\bm+o+t+h+e+r+\s*f+u+c+k+(?:e+r+s?|i+n+g?|e+d+|s+)?\b/gi,
+      /\bf+\s*[u*@v]+\s*c+\s*k+(?:e+r+s?|i+n+g?|e+d+|s+|y+)?\b/gi,
+      /\bc+\s*[u*@v]+\s*n+\s*t+(?:s+|y+|z+)?\b/gi,
+      /\bn+\s*[i1!|]+\s*g+\s*g+\s*(?:e+r+s?|a+s?|a+z?|y+)?\b/gi,
+      /\bn+\s*[a@4]+\s*g+\s*g+\s*e+\s*r+s?\b/gi,
+      /\bf+\s*[a@4]+\s*g+\s*g+\s*[o0]+\s*t+s?\b/gi,
+      /\bs+\s*h+\s*[i1!|]+\s*t+(?:t+y+|e+r+s?|s+|h+e+a+d+|b+a+g+)?\b/gi,
+      /\bb+\s*[i1!|]+\s*t+\s*c+\s*h+(?:e+s+|y+|i+n+g+)?\b/gi,
+      /\ba+\s*s+\s*s+\s*h+\s*[o0]+\s*l+\s*e+s?\b/gi,
+      /\bn+\s*[a@4]+\s*z+\s*[i1!|]+s?\b/gi,
+      /\bh+\s*[i1!|]+\s*t+\s*l+\s*e+\s*r+\b/gi,
+    ];
+    let filteredManager = rawSafeManager;
+    for (const rx of profanityPatterns) {
+      filteredManager = filteredManager.replace(rx, (m) => '*'.repeat(Math.max(3, Math.min(m.replace(/\s+/g, '').length, 6))));
+    }
+    const safeManager = filteredManager.replace(/[^a-zA-Z0-9]/g, '') ? filteredManager : 'Manager';
     const safeClub = String(clubName).replace(/[\r\n]+/g, ' ').trim().slice(0, 50);
     const safeDate = new Date().toISOString();
     const rawTierNum = Number(start_tier);

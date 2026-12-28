@@ -298,9 +298,12 @@ export const PressureMomentModal: React.FC<PressureMomentModalProps> = ({
 
           {/* Media Clippings Feed */}
           <div className="bg-[#FAF9F6] border border-[#E6E3DC] rounded-2xl p-3.5 space-y-2">
-            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64] flex items-center gap-1.5">
-              <i className="fas fa-newspaper text-sky-700"></i>
-              <span>Press Box &amp; Fan Wire</span>
+            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#6B6A64] flex items-center justify-between gap-2">
+              <span className="flex items-center gap-1.5">
+                <i className="fas fa-newspaper text-sky-700"></i>
+                <span>Press Box &amp; Fan Wire</span>
+              </span>
+              <span className="text-[#9A9890] font-semibold truncate">{state.tactic}</span>
             </div>
             <div className="space-y-2">
               {assessment.mediaOutlets.map((clip, idx) => (

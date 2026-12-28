@@ -13,6 +13,7 @@ import {
 } from '../types';
 import { getLeagueInfo, getLeagueScaledFans, getLeagueScaledVal, getMaxTier } from '../data/gameConstants';
 import { resolveHistoryClubDisplay } from '../utils/modSafeguards';
+import { buildDynamicPressClippings } from './dynamicPressEvents';
 
 const safeAdjustOvr = (current: number | undefined, change: number, min = 10, max = 100): number => {
   const base = Number.isFinite(Number(current)) ? Number(current) : 60;
@@ -415,6 +416,22 @@ export function evaluatePerformancePressure(
         tone: 'critical',
       },
     ];
+  }
+
+  const dynamicClippings = buildDynamicPressClippings({
+    clubName,
+    coachName,
+    managerName,
+    leagueName,
+    actualRank,
+    expectedRank,
+    ptsGap: ptsGapFromTarget,
+    scenario,
+    pressureScore,
+    state,
+  });
+  if (dynamicClippings.length >= 2) {
+    mediaOutlets = dynamicClippings;
   }
 
   return {

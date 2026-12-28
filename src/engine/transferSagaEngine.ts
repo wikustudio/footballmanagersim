@@ -1,4 +1,4 @@
-import { Club, TransferSaga, TransferSagaOption } from '../types';
+import { Club, CorePlayer, TransferSaga, TransferSagaOption } from '../types';
 import { getLeagueScaledVal } from '../data/gameConstants';
 
 const FIRST_NAMES = ['Mateo', 'Lucas', 'Julian', 'Marco', 'Stefan', 'Victor', 'Leo', 'Gabriel', 'Alexander', 'Kylian', 'Enzo', 'Florian'];
@@ -7,154 +7,193 @@ const POSITIONS: ('GK' | 'DEF' | 'MID' | 'FWD')[] = ['FWD', 'MID', 'DEF', 'GK'];
 
 export const generateTransferSaga = (
   club: Club,
-  rivalName?: string
+  rivalName?: string,
+  corePlayers?: CorePlayer[]
 ): TransferSaga => {
-  const fName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
-  const lName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
-  const playerName = `${fName} ${lName}`;
-  const pos = POSITIONS[Math.floor(Math.random() * POSITIONS.length)];
-  const playerOvr = Math.min(96, club.baseOvr + Math.floor(Math.random() * 5) + 2);
-
   const types: TransferSaga['type'][] = ['release_clause', 'rival_bidding_war', 'star_ultimatum'];
   const sagaType = types[Math.floor(Math.random() * types.length)];
-
   const rival = rivalName || 'Arch-Rivals';
 
+  const eligibleCore = Array.isArray(corePlayers) && corePlayers.length > 0 ? corePlayers : [];
+  const chosenCore =
+    eligibleCore.length > 0 && sagaType !== 'rival_bidding_war'
+      ? eligibleCore[Math.floor(Math.random() * eligibleCore.length)]
+      : null;
+
+  const fName = FIRST_NAMES[Math.floor(Math.random() * FIRST_NAMES.length)];
+  const lName = LAST_NAMES[Math.floor(Math.random() * LAST_NAMES.length)];
+  const playerName = chosenCore ? chosenCore.name : `${fName} ${lName}`;
+  const pos: TransferSaga['playerPos'] = chosenCore
+    ? chosenCore.pos
+    : POSITIONS[Math.floor(Math.random() * POSITIONS.length)];
+  const playerOvr = chosenCore
+    ? chosenCore.ovr
+    : Math.min(96, club.baseOvr + Math.floor(Math.random() * 5) + 2);
+  const isCoreIcon = Boolean(chosenCore);
+  const playerAge = chosenCore?.age;
+
   if (sagaType === 'release_clause') {
-    const windfallK = getLeagueScaledVal(club.tier, 38000, club.country || 'GER');
-    const retainCostK = Math.round(windfallK * 0.35);
+    const baseWindfall = getLeagueScaledVal(club.tier, 36000, club.country || 'GER');
+    // Slight market variance so outcomes aren't memorized EV spreadsheets
+    const varianceMult = 0.85 + Math.random() * 0.35;
+    const windfallK = Math.round(baseWindfall * varianceMult);
+    const retainCostK = Math.round(windfallK * (0.38 + Math.random() * 0.14));
+    const hardballHoldPct = chosenCore ? Math.max(0.42, Math.min(0.78, chosenCore.loyalty / 115)) : 0.55;
 
     const options: TransferSagaOption[] = [
       {
-        title: 'Accept the Release Clause Windfall',
-        desc: `Cash in on the release fee. Massive budget boost, but squad loses ${pos} talisman (-2 OVR).`,
+        title: 'Cash In on Clause',
+        desc: `Take the fee and replace ${playerName} with a hungry successor (-2 OVR).`,
         icon: 'fa-money-bill-wave',
         budgetChange: windfallK,
         ovrChange: -2,
-        moraleChange: -5,
-        reputationChange: 0
+        moraleChange: isCoreIcon ? -9 : -5,
+        reputationChange: -2,
+        riskTag: 'Core Exit',
+        replacesCoreName: isCoreIcon ? playerName : undefined,
       },
       {
-        title: 'Offer Lucrative Loyalty Extension',
-        desc: `Counter with a bumper new contract and signing bonus to convince ${playerName} to stay.`,
+        title: 'Offer Loyalty Renewal',
+        desc: `Heavy wage-package counter to lock ${playerName} in for the long haul.`,
         icon: 'fa-signature',
         budgetChange: -retainCostK,
         ovrChange: 0,
-        moraleChange: 15,
-        reputationChange: 10
+        moraleChange: isCoreIcon ? 14 : 10,
+        reputationChange: 8,
+        riskTag: 'Cash Bite',
       },
       {
-        title: 'Play Hardball & Stall in the Media',
-        desc: 'Take a stand against foreign raids. Player stays for another season, but locker room tension simmers.',
+        title: 'Call Their Bluff',
+        desc: `Refuse talks publicly. ${Math.round(hardballHoldPct * 100)}% chance ${playerName} stays; otherwise dressing-room fallout.`,
         icon: 'fa-shield-halved',
         budgetChange: 0,
         ovrChange: 0,
-        moraleChange: -15,
-        reputationChange: 5
-      }
+        moraleChange: -14,
+        reputationChange: 4,
+        successRate: Number(hardballHoldPct.toFixed(2)),
+        riskTag: 'Volatile',
+      },
     ];
 
     return {
       id: `saga_${Date.now()}`,
-      title: '🚨 Continental Release Clause Triggered',
+      title: isCoreIcon ? `Club Icon Clause Triggered` : 'Release Clause Triggered',
       type: 'release_clause',
       playerName,
       playerPos: pos,
       playerOvr,
+      playerAge,
+      isCoreIcon,
       suitorClub: 'Continental Powerhouse',
-      narrative: `A continental powerhouse has submitted a formal notice to trigger the release clause for your star ${pos}, ${playerName} (${playerOvr} OVR). The board is leaving the final decision in your hands.`,
-      options
+      narrative: isCoreIcon
+        ? `A foreign giant has activated the release clause for your ${pos} cornerstone ${playerName} (${playerAge}y, ${playerOvr} OVR). The dressing room is watching your move.`
+        : `A continental powerhouse submitted formal notice to trigger ${playerName}'s (${playerOvr} OVR) release clause.`,
+      options,
     };
   } else if (sagaType === 'rival_bidding_war') {
-    const feeK = getLeagueScaledVal(club.tier, 22000, club.country || 'GER');
+    const feeK = Math.round(getLeagueScaledVal(club.tier, 24000, club.country || 'GER') * (0.9 + Math.random() * 0.3));
+    const hijackChance = 0.78;
+    const projectChance = 0.52 + Math.random() * 0.14;
 
     const options: TransferSagaOption[] = [
       {
-        title: `Smash Club Record to Hijack Wonderkid`,
-        desc: `Pay the premium fee to bring ${playerName} to your club (+3 OVR, fans ecstatic, rival humiliated).`,
+        title: `Hijack With Record Bid`,
+        desc: `Outmuscle ${rival} with top money (+3 OVR). High odds, steep fee.`,
         icon: 'fa-bolt',
         budgetChange: -feeK,
         ovrChange: 3,
-        moraleChange: 20,
-        reputationChange: 15
+        moraleChange: 16,
+        reputationChange: 12,
+        successRate: hijackChance,
+        riskTag: 'Premium Fee',
       },
       {
-        title: `Drive Up Price & Walk Away`,
-        desc: `Engage in a bidding war to force ${rival} into an unsustainable financial package, then pull out.`,
+        title: `Bait ${rival} & Walk`,
+        desc: `Inflate the price to strain ${rival}'s finances, then pull out cleanly.`,
         icon: 'fa-chess-knight',
         budgetChange: 0,
         ovrChange: 0,
-        moraleChange: 10,
-        reputationChange: 5
+        moraleChange: 6,
+        reputationChange: 4,
+        riskTag: 'Safe Play',
       },
       {
-        title: `Pitch Sporting Project & Modest Fee`,
-        desc: `Offer guaranteed first-team minutes and a reasonable offer. (60% chance wonderkid chooses your philosophy).`,
+        title: `Sell the Sporting Project`,
+        desc: `Promise a starting spine role at half fee (+2 OVR if won).`,
         icon: 'fa-handshake',
-        budgetChange: -Math.round(feeK * 0.5),
+        budgetChange: -Math.round(feeK * 0.52),
         ovrChange: 2,
         moraleChange: 10,
-        reputationChange: 10,
-        successRate: 0.60
-      }
+        reputationChange: 8,
+        successRate: Number(projectChance.toFixed(2)),
+        riskTag: '50/50 Gamble',
+      },
     ];
 
     return {
       id: `saga_${Date.now()}`,
-      title: `⚔️ Wonderkid Derby Bidding War vs ${rival}`,
+      title: `Derby Bidding War vs ${rival}`,
       type: 'rival_bidding_war',
       playerName,
       playerPos: pos,
       playerOvr,
       suitorClub: rival,
-      narrative: `The hottest young ${pos} prospect in the country, ${playerName} (${playerOvr} OVR), is on the market. Your bitter rival ${rival} is aggressively making bids to secure his signature.`,
-      options
+      narrative: `Rising ${pos} talent ${playerName} (${playerOvr} OVR) is between you and ${rival}. Both boards are weighing how far to push the fee.`,
+      options,
     };
   } else {
-    // Star Contract Holdout
-    const raiseCostK = getLeagueScaledVal(club.tier, 9000, club.country || 'GER');
-    const saleIncomeK = getLeagueScaledVal(club.tier, 24000, club.country || 'GER');
+    const raiseCostK = Math.round(getLeagueScaledVal(club.tier, 11000, club.country || 'GER') * (0.9 + Math.random() * 0.35));
+    const saleIncomeK = Math.round(getLeagueScaledVal(club.tier, 23000, club.country || 'GER') * (0.85 + Math.random() * 0.3));
 
     const options: TransferSagaOption[] = [
       {
-        title: 'Grant Contract Demands',
-        desc: `Authorize a wage increase to restore squad harmony and keep your key leader focused.`,
-        icon: 'fa-check-circle',
+        title: 'Meet Wage Demands',
+        desc: `Pay ${playerName}'s camp immediately to restore calm before fixtures tighten.`,
+        icon: 'fa-money-check-dollar',
         budgetChange: -raiseCostK,
-        ovrChange: 1,
+        ovrChange: 0,
         moraleChange: 10,
-        reputationChange: 0
+        reputationChange: -2,
+        riskTag: 'Wage Creep',
       },
       {
-        title: 'Sell Immediately to the Highest Bidder',
-        desc: `Refuse to be held hostage. Cash in immediately and use the funds for infrastructure.`,
-        icon: 'fa-arrow-right-from-bracket',
+        title: 'Offload & Reset Spine',
+        desc: `Move ${playerName} on, bank the fee, and promote a younger core replacement.`,
+        icon: 'fa-right-from-bracket',
         budgetChange: saleIncomeK,
-        ovrChange: -1,
-        moraleChange: -10,
-        reputationChange: -5
+        ovrChange: -2,
+        moraleChange: -6,
+        reputationChange: 6,
+        riskTag: 'Core Exit',
+        replacesCoreName: isCoreIcon ? playerName : undefined,
       },
       {
-        title: 'Enforce Strict Discipline & Reserve Ban',
-        desc: `Send a clear message to agents that player power will not dictate terms at this club.`,
+        title: 'Freeze Out in Reserves',
+        desc: `Set a hard precedent. ${isCoreIcon ? 'Deep locker-room rift likely.' : 'Morale dips sharply.'}`,
         icon: 'fa-gavel',
         budgetChange: 0,
         ovrChange: -1,
-        moraleChange: -5,
-        reputationChange: 15
-      }
+        moraleChange: isCoreIcon ? -18 : -12,
+        reputationChange: 10,
+        successRate: 0.65,
+        riskTag: 'Mutiny Risk',
+      },
     ];
 
     return {
       id: `saga_${Date.now()}`,
-      title: '⚠️ Contract Holdout & Agent Pressure',
+      title: isCoreIcon ? `Core Star Ultimatum` : `Star Contract Holdout`,
       type: 'star_ultimatum',
       playerName,
       playerPos: pos,
       playerOvr,
-      suitorClub: 'Foreign Suitors',
-      narrative: `Your vice-captain ${playerName} (${playerOvr} OVR) and his high-profile agent have stalled contract negotiations, demanding an immediate wage hike or a transfer away before opening day.`,
-      options
+      playerAge,
+      isCoreIcon,
+      suitorClub: `${rival} / Agent Camp`,
+      narrative: isCoreIcon
+        ? `${playerName} (${playerAge}y, ${playerOvr} OVR) skipped recovery demanding top-earner status. ${rival} is circling quietly.`
+        : `Your star ${pos} ${playerName} is threatening to run down their deal unless wages rise.`,
+      options,
     };
   }
 };

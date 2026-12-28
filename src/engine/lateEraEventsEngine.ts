@@ -4,6 +4,7 @@ import {
   getCountryMult,
   getStadiumConditionAttendanceMultiplier,
   getStadiumConditionUpkeepMultiplier,
+  isReserveClub,
   normalizeCountryCode,
 } from '../data/gameConstants';
 
@@ -13,13 +14,18 @@ export {
   getStadiumConditionUpkeepMultiplier,
 };
 
+import { getCoreCliffRisk } from './squadCoreEngine';
+
 export type LateEraEventType =
   | 'rival_surge_response'
   | 'ownership_takeover_bid'
   | 'stadium_refurbishment'
   | 'naming_rights_renewal'
   | 'golden_era_transition'
-  | 'hegemony_fatigue';
+  | 'hegemony_fatigue'
+  | 'aging_core_cliff'
+  | 'dressing_room_mutiny'
+  | 'broadcast_market_correction';
 
 export interface LateEraEventChoice {
   id: string;
@@ -82,6 +88,7 @@ export interface LateEraChoiceOutcome {
     yearsLeft: number;
   } | null;
   rivalSurgeAdjust?: 'countered' | 'cleared' | null;
+  refreshCoreSlot?: boolean;
   choiceLabel: string;
   summaryText: string;
 }
@@ -161,11 +168,16 @@ export function computeDynastyStreak(
   let europeanDrought = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const h = history[i] as any;
+    if (clubName && h.clubName && h.clubName !== clubName) break;
+    const t = h.trophiesThisYear || {};
     const euro =
       h.euroTrophy ||
       h.wonCL ||
+      (t.cl || 0) > 0 ||
+      (t.el || 0) > 0 ||
+      (t.ecl || 0) > 0 ||
       (Array.isArray(h.trophies) &&
-        h.trophies.some((t: string) => /champions|europa|conference|libertadores|sudamericana/i.test(t)));
+        h.trophies.some((tr: string) => /champions|europa|conference|libertadores|sudamericana/i.test(tr)));
     if (euro) break;
     europeanDrought++;
   }
@@ -188,7 +200,7 @@ export function computeStadiumRefurbCostK(params: {
   condition?: number;
 }): number {
   const { stadium, tier, country, condition = 75 } = params;
-  const cMult = Math.max(0.12, Math.min(1.4, getCountryMult(country || 'GER')));
+  const cMult = Math.max(0.015, Math.min(1.4, getCountryMult(country || 'GER')));
   const wearDeficit = Math.max(15, 100 - clamp(condition, 10, 100));
   const tierFactor = tier === 1 ? 1.0 : tier === 2 ? 0.58 : tier === 3 ? 0.34 : 0.20;
   const perSeatWearCost = 0.005 * wearDeficit; // e.g. 32 pts wear on 75k Tier 1 GER = ~€12M; 4k Tier 1 WAL = ~€80K
@@ -386,7 +398,7 @@ export function evaluateLateEraEvent(params: {
 
   const country = normalizeCountryCode(state.club.country || 'GER');
   const tier = state.club.tier || 1;
-  const cMult = Math.max(0.15, Math.min(1.4, getCountryMult(country)));
+  const cMult = Math.max(0.015, Math.min(1.4, getCountryMult(country)));
   const refurbCostK = computeStadiumRefurbCostK({
     stadium: state.club.stadium || 25000,
     tier,
@@ -396,7 +408,7 @@ export function evaluateLateEraEvent(params: {
 
   // Priority 1: Fresh Rival Surge demands a strategic response
   if (triggeredNewSurge && rivalSurge) {
-    const counterCostK = Math.round(Math.max(4000, 18000 * cMult) / 100) * 100;
+    const counterCostK = Math.max(150, Math.round((18000 * cMult) / 50) * 50);
     return {
       id: `late_rival_${year}_${rivalSurge.clubId}`,
       type: 'rival_surge_response',
@@ -428,6 +440,51 @@ export function evaluateLateEraEvent(params: {
           effectTag: 'Free · +4% Fans · +10 Pressure',
           description: 'Frame it as tradition vs. outside money to energize home crowds at higher scrutiny.',
           tone: 'amber',
+        },
+      ],
+    };
+  }
+
+  // Priority 1B: Unforced Aging Core Cliff (2+ Core Trio players 31+ or long peak tenure)
+  const coreRisk = getCoreCliffRisk(state.clubCore);
+  if (
+    tier === 1 &&
+    (coreRisk.isAtCliff || (stadiumCondition > 72 && yearsAtClub >= 8 && (state.club.baseOvr || 70) >= 88 && roll01 < 0.36)) &&
+    roll01 < 0.65
+  ) {
+    const bridgeCostK = Math.max(300, Math.round((42000 * cMult) / 50) * 50);
+    const namesText = coreRisk.agingNames.length > 0
+      ? coreRisk.agingNames.join(' & ')
+      : 'your veteran core';
+    return {
+      id: `late_cliff_${year}`,
+      type: 'aging_core_cliff',
+      year,
+      title: 'Aging Core Cliff',
+      badge: 'Dynasty Disruptor',
+      summary: `Physical data flags sharp decline in ${namesText}. Without intervention, your dynasty spine risks losing pace across a brutal fixture list.`,
+      choices: [
+        {
+          id: 'bridge_rebuild',
+          label: 'Fund Bridge Rebuild',
+          effectTag: `-${Math.round(bridgeCostK / 1000)}M · -1 OVR · Core Reset`,
+          description: 'Absorb a heavy transfer bill to swap out aging leadership with prime legs cleanly.',
+          costK: bridgeCostK,
+          tone: 'emerald',
+        },
+        {
+          id: 'youth_reset',
+          label: 'Forced Youth Reset',
+          effectTag: '+Cash Buffer · -2 OVR · Fresh Core',
+          description: 'Cut veteran wages immediately and promote youth into the starting spine.',
+          tone: 'sky',
+        },
+        {
+          id: 'last_dance',
+          label: 'Squeeze One Last Dance',
+          effectTag: 'Free · -10 Morale · +14 Pressure',
+          description: 'Hold the veterans together one more year and risk a steep drop-off later.',
+          tone: 'rose',
         },
       ],
     };
@@ -476,7 +533,7 @@ export function evaluateLateEraEvent(params: {
   const pool: ActiveLateEraEvent[] = [];
 
   if (tier === 1 && state.ownership !== 'billionaire' && (dynastyStreak >= 1 || (state.club.baseOvr || 70) >= 84)) {
-    const cashInjectionK = Math.round(Math.max(12000, 55000 * cMult) / 100) * 100;
+    const cashInjectionK = Math.max(400, Math.round((55000 * cMult) / 50) * 50);
     pool.push({
       id: `late_takeover_${year}`,
       type: 'ownership_takeover_bid',
@@ -504,7 +561,7 @@ export function evaluateLateEraEvent(params: {
   }
 
   if (tier === 1 && yearsAtClub >= 4) {
-    const annualK = Math.round(Math.max(2500, 14000 * cMult * (state.club.stadium >= 50000 ? 1.35 : 1.0)) / 100) * 100;
+    const annualK = Math.max(100, Math.round((14000 * cMult * (state.club.stadium >= 50000 ? 1.35 : 1.0)) / 50) * 50);
     const partner = CORPORATE_NAMING_PARTNERS[Math.abs(year + (state.club.id || 0)) % CORPORATE_NAMING_PARTNERS.length];
     pool.push({
       id: `late_naming_${year}`,
@@ -534,7 +591,7 @@ export function evaluateLateEraEvent(params: {
   }
 
   if (seasonsAtPeakOvr >= 4 || (yearsAtClub >= 6 && (state.club.baseOvr || 70) >= 85)) {
-    const veteranCostK = Math.round(Math.max(6000, 24000 * cMult) / 100) * 100;
+    const veteranCostK = Math.max(200, Math.round((24000 * cMult) / 50) * 50);
     pool.push({
       id: `late_golden_${year}`,
       type: 'golden_era_transition',
@@ -596,6 +653,74 @@ export function evaluateLateEraEvent(params: {
     });
   }
 
+  // Unforced Disruptor: Player-Power Mutiny in entrenched superclubs
+  if (tier === 1 && (dynastyStreak >= 3 || (seasonsAtPeakOvr >= 5 && (state.club.baseOvr || 70) >= 88))) {
+    const loyaltyPoolK = Math.max(250, Math.round((36000 * cMult) / 50) * 50);
+    pool.push({
+      id: `late_mutiny_${year}`,
+      type: 'dressing_room_mutiny',
+      year,
+      title: 'Dressing-Room Power Struggle',
+      badge: 'Player Power',
+      summary: `Senior egos inside ${state.club.name} are pushing back against rotation and pressing demands. Ignoring it risks poisoning a championship dressing room.`,
+      choices: [
+        {
+          id: 'pay_loyalty_pool',
+          label: 'Approve Bonus Pool',
+          effectTag: `-${Math.round(loyaltyPoolK / 1000)}M · +10 Morale`,
+          description: 'Restore peace with heavy appearance and trophy bonuses that bite reserves.',
+          costK: loyaltyPoolK,
+          tone: 'amber',
+        },
+        {
+          id: 'purge_egos',
+          label: 'Back Coach & Purge Stars',
+          effectTag: '-2 OVR · +10 Trust · Core Reset',
+          description: 'Move out disruptive veterans immediately — short-term hit, healthier culture.',
+          tone: 'rose',
+        },
+        {
+          id: 'ride_it_out',
+          label: 'Hold Firm & Ignore Noise',
+          effectTag: 'Free · -16 Morale · +18 Pressure',
+          description: 'Refuse concessions and challenge the squad to respond on the pitch.',
+          tone: 'slate',
+        },
+      ],
+    });
+  }
+
+  // Unforced Disruptor: Broadcast / Regulatory Market Correction (Season 9+)
+  if (tier === 1 && seasonCount >= 9 && (state.club.baseOvr || 70) >= 85) {
+    const shockK = Math.max(350, Math.round((48000 * cMult) / 50) * 50);
+    const saleReliefK = Math.max(250, Math.round((28000 * cMult) / 50) * 50);
+    pool.push({
+      id: `late_market_shock_${year}`,
+      type: 'broadcast_market_correction',
+      year,
+      title: 'Broadcast Rights Correction',
+      badge: 'Financial Shock',
+      summary: `League TV renegotiations came in well below forecast. Every Tier 1 giant must absorb tighter margins or sell to stay compliant.`,
+      choices: [
+        {
+          id: 'absorb_hit',
+          label: 'Absorb From Reserves',
+          effectTag: `-${Math.round(shockK / 1000)}M · Keep Squad`,
+          description: 'Shield the squad intact by draining club war chests immediately.',
+          costK: shockK,
+          tone: 'amber',
+        },
+        {
+          id: 'sell_to_comply',
+          label: 'Sell Star to Rebalance',
+          effectTag: `+${Math.round(saleReliefK / 1000)}M · -2 OVR · +8 Trust`,
+          description: 'Cash in on a top asset to emerge lean and compliant for the next cycle.',
+          tone: 'sky',
+        },
+      ],
+    });
+  }
+
   if (pool.length === 0) return null;
   // Probability gate so non-urgent events stay rare and special (~45% chance when eligible)
   if (roll01 >= 0.48) return null;
@@ -613,7 +738,7 @@ export function applyLateEraChoice(
   choiceId: string
 ): LateEraChoiceOutcome {
   const country = normalizeCountryCode(state.club.country || 'GER');
-  const cMult = Math.max(0.15, Math.min(1.4, getCountryMult(country)));
+  const cMult = Math.max(0.015, Math.min(1.4, getCountryMult(country)));
   const choice = event.choices.find((c) => c.id === choiceId) || event.choices[0];
 
   const base: LateEraChoiceOutcome = {
@@ -660,7 +785,7 @@ export function applyLateEraChoice(
 
     case 'ownership_takeover_bid':
       if (choice.id === 'accept_bid') {
-        const cashK = Math.round(Math.max(12000, 55000 * cMult) / 100) * 100;
+        const cashK = Math.max(400, Math.round((55000 * cMult) / 50) * 50);
         return {
           ...base,
           budgetDeltaK: cashK,
@@ -739,7 +864,7 @@ export function applyLateEraChoice(
 
     case 'golden_era_transition':
       if (choice.id === 'retool_youth') {
-        const refundK = Math.round(Math.max(4000, 16000 * cMult) / 100) * 100;
+        const refundK = Math.max(150, Math.round((16000 * cMult) / 50) * 50);
         return {
           ...base,
           budgetDeltaK: refundK,
@@ -782,6 +907,83 @@ export function applyLateEraChoice(
         reputationDelta: 3,
         summaryText: 'Continental mandate issued: higher scrutiny, sharper edge (+1 OVR focus).',
       };
+
+    case 'aging_core_cliff':
+      if (choice.id === 'bridge_rebuild') {
+        return {
+          ...base,
+          budgetDeltaK: -(choice.costK || Math.round(42000 * cMult)),
+          ovrDelta: -1,
+          moraleDelta: 4,
+          boardTrustDelta: 6,
+          refreshCoreSlot: true,
+          summaryText: 'Bridge rebuild funded: aging core slot refreshed with minimal drop-off (-1 OVR).',
+        };
+      }
+      if (choice.id === 'youth_reset') {
+        const cashFreedK = Math.max(180, Math.round((18000 * cMult) / 50) * 50);
+        return {
+          ...base,
+          budgetDeltaK: cashFreedK,
+          ovrDelta: -2,
+          pressureDelta: -10,
+          boardTrustDelta: 8,
+          refreshCoreSlot: true,
+          summaryText: `Forced youth reset completed (+${Math.round(cashFreedK / 1000)}M saved, -2 OVR) to reboot the next era.`,
+        };
+      }
+      return {
+        ...base,
+        moraleDelta: -10,
+        pressureDelta: 14,
+        summaryText: 'Veterans kept for one last dance — rising fatigue and board scrutiny ahead.',
+      };
+
+    case 'dressing_room_mutiny':
+      if (choice.id === 'pay_loyalty_pool') {
+        return {
+          ...base,
+          budgetDeltaK: -(choice.costK || Math.round(36000 * cMult)),
+          moraleDelta: 10,
+          pressureDelta: -4,
+          summaryText: 'Heavy dressing-room bonus pool approved. Peace restored at steep cost.',
+        };
+      }
+      if (choice.id === 'purge_egos') {
+        return {
+          ...base,
+          ovrDelta: -2,
+          moraleDelta: 6,
+          boardTrustDelta: 10,
+          reputationDelta: 4,
+          refreshCoreSlot: true,
+          summaryText: 'Disruptive veteran purged (-2 OVR). Culture stabilized and youth promoted into core.',
+        };
+      }
+      return {
+        ...base,
+        moraleDelta: -16,
+        pressureDelta: 18,
+        summaryText: 'Board refused player demands — sharp morale drop and intense media backlash.',
+      };
+
+    case 'broadcast_market_correction':
+      if (choice.id === 'absorb_hit') {
+        return {
+          ...base,
+          budgetDeltaK: -(choice.costK || Math.round(48000 * cMult)),
+          moraleDelta: 3,
+          summaryText: 'Club reserves absorbed the broadcast correction; squad kept intact.',
+        };
+      }
+      return {
+        ...base,
+        budgetDeltaK: Math.max(250, Math.round((28000 * cMult) / 50) * 50),
+        ovrDelta: -2,
+        boardTrustDelta: 8,
+        refreshCoreSlot: true,
+        summaryText: 'Major asset sold to comply with tighter broadcast revenues (-2 OVR, +cash buffer).',
+      };
   }
 }
 
@@ -813,7 +1015,7 @@ export function buildDynastyPulseSummary(params: {
     tier,
     consecutiveTitles: state.consecutiveTitles || 0,
     squadOvr: state.club.baseOvr || 70,
-    isReserve: Boolean(state.club.isReserve),
+    isReserve: Boolean(state.club.isReserve) || isReserveClub(state.club.name),
   });
 
   const activeSurge =

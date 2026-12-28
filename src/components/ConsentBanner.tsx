@@ -45,6 +45,20 @@ export const ConsentBanner: React.FC = () => {
     };
   }, []);
 
+  const isBannerVisible = !hasDecision && !isModalOpen;
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    if (isBannerVisible) {
+      document.documentElement.dataset.consentBanner = 'open';
+    } else {
+      delete document.documentElement.dataset.consentBanner;
+    }
+    return () => {
+      delete document.documentElement.dataset.consentBanner;
+    };
+  }, [isBannerVisible]);
+
   const handleAcceptAll = () => {
     acceptAllConsent();
     setHasDecision(true);

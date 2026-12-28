@@ -95,9 +95,9 @@ export function buildSeasonCausalInsights(input: SeasonCausalInput): CausalInsig
   // 1. Squad OVR movement
   const ovrDrivers: string[] = [];
   if (typeof input.coachBoost === 'number' && input.coachBoost > 0 && input.coachName) {
-    ovrDrivers.push(`${input.coachName}'s +${input.coachBoost} tactical lift`);
+    ovrDrivers.push(`${input.coachName}'s tactical leadership`);
   } else if (typeof input.coachBoost === 'number' && input.coachBoost < 0 && input.coachName) {
-    ovrDrivers.push(`${input.coachName}'s system friction (${input.coachBoost})`);
+    ovrDrivers.push(`${input.coachName}'s tactical friction`);
   }
   if (input.graduatedYouthsCount > 0) {
     ovrDrivers.push(

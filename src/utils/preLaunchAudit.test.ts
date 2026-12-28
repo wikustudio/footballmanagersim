@@ -267,14 +267,14 @@ describe('7-Point Pre-Launch Verification Suite', () => {
       skillPoints: 5,
       club: {
         id: 1,
-        name: '1. FC Kaiserslautern',
-        country: 'GER',
+        name: 'Derby County',
+        country: 'ENG',
         tier: 2,
-        baseOvr: 73,
+        baseOvr: 70,
         currentBudget: -3500,
         morale: 75,
         fanBase: 42000,
-        stadium: 49000
+        stadium: 33597
       },
       history: []
     };
