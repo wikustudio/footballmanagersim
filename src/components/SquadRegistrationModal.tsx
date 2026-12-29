@@ -50,16 +50,16 @@ export const SquadRegistrationModal: React.FC<SquadRegistrationModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.15 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto cursor-pointer"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto cursor-pointer"
       onClick={onClose}
-    >
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.96, opacity: 0, y: 12 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
         exit={{ scale: 0.96, opacity: 0, y: 12 }}
         transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl bg-white text-[#18191F] border border-[#E6E3DC] rounded-[28px] sm:rounded-[32px] shadow-[0_24px_64px_rgba(24,25,31,0.18)] overflow-hidden my-auto cursor-default flex flex-col relative"
+        className="w-full max-w-2xl max-h-[90vh] bg-white text-[#18191F] border border-[#E6E3DC] rounded-[28px] sm:rounded-[32px] shadow-[0_24px_64px_rgba(24,25,31,0.18)] overflow-hidden my-auto cursor-default flex flex-col relative"
       >
         {/* Header */}
         <div className="px-5 sm:px-6 py-4 sm:py-5 border-b border-[#E6E3DC] bg-[#FAF9F6] flex items-center justify-between shrink-0 text-left">

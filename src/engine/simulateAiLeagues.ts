@@ -379,6 +379,29 @@ function* simulateAiLeaguesGen(
     return entry && entry.count >= 4 ? entry.sum / entry.count : fallback;
   };
 
+  // Precompute Tier 1 top-4 dominance profiles per country so runaway single-club monopolies
+  // experience slightly faster generational fatigue while the chasing pack invests to catch up.
+  const tier1TopClubsByCountry = new Map<string, { id: number; ovr: number }[]>();
+  for (const club of currentClubs) {
+    if (club.tier !== 1 || club.isReserve || isReserveTeamLocal(club.name)) continue;
+    const country = club.country || 'GER';
+    const arr = tier1TopClubsByCountry.get(country) || [];
+    arr.push({ id: club.id, ovr: club.baseOvr || 65 });
+    tier1TopClubsByCountry.set(country, arr);
+  }
+  const tier1DominanceByCountry = new Map<string, { leaderId: number; leaderOvr: number; leadGap: number; chaserIds: Set<number> }>();
+  for (const [country, arr] of tier1TopClubsByCountry.entries()) {
+    arr.sort((a, b) => b.ovr - a.ovr);
+    if (arr.length >= 2) {
+      tier1DominanceByCountry.set(country, {
+        leaderId: arr[0].id,
+        leaderOvr: arr[0].ovr,
+        leadGap: arr[0].ovr - arr[1].ovr,
+        chaserIds: new Set(arr.slice(1, 4).map((x) => x.id)),
+      });
+    }
+  }
+
   const updated = currentClubs.map((c) => {
     if (c.id === userClubId) return { ...c };
 
@@ -388,18 +411,26 @@ function* simulateAiLeaguesGen(
     const isGiant = !isReserve && (c.baseOvr >= 82 || isHistoricHeavyweight);
     const tierAvg = getCurrentTierAvg(c.country, c.tier, c.baseOvr || 65);
     const diffFromTierAvg = (c.baseOvr || 65) - tierAvg;
+    const t1Dom = c.tier === 1 && !isReserve ? tier1DominanceByCountry.get(c.country || 'GER') : undefined;
+    const isRunawayLeader = Boolean(t1Dom && t1Dom.leaderId === c.id && t1Dom.leadGap >= 6 && c.baseOvr >= 90);
+    const isParityChaser = Boolean(t1Dom && t1Dom.chaserIds.has(c.id) && t1Dom.leaderOvr - c.baseOvr >= 5 && c.baseOvr >= 78);
     let newOvr = c.baseOvr;
 
     if (isProtectedTier1Giant) {
       // Generational squad cycles for solvent Tier 1 historic heavyweights:
       // dynasties peak and cycle down from 92+, rebuild back up from <=82, and swing both ways in between.
       let ovrShift = rand(-1, 1);
-      if (c.baseOvr >= 92) {
+      if (isRunawayLeader) {
+        ovrShift = Math.random() < 0.72 ? rand(-2, 0) : rand(-1, 1);
+      } else if (c.baseOvr >= 92) {
         ovrShift = Math.random() < 0.58 ? rand(-2, 0) : rand(-1, 1);
       } else if (c.baseOvr <= 82) {
         ovrShift = Math.random() < 0.50 ? rand(0, 2) : rand(-1, 1);
       } else if (Math.random() < 0.24) {
         ovrShift = Math.random() < 0.5 ? -2 : 2;
+      }
+      if (isParityChaser && Math.random() < 0.26) {
+        ovrShift += 1;
       }
       const giantMaxAiOvr = getAiClubOvrCeiling(c.country, c.tier, { isProtectedGiant: true });
       newOvr = Math.max(78, Math.min(giantMaxAiOvr, c.baseOvr + ovrShift));
@@ -413,8 +444,12 @@ function* simulateAiLeaguesGen(
         ovrShift -= rand(1, 2); // Aging core / transition slump / financial pinch
       }
 
+      if (isParityChaser && Math.random() < 0.28) {
+        ovrShift += 1; // Ambition push by top-4 contenders chasing a runaway Tier 1 leader
+      }
+
       // Gentle elastic pull keeps long-career pyramids separated while allowing genuine multi-season outliers
-      if (diffFromTierAvg >= 5 && Math.random() < 0.35) {
+      if (diffFromTierAvg >= 5 && Math.random() < (isParityChaser ? 0.18 : 0.35)) {
         ovrShift -= 1;
       } else if (diffFromTierAvg <= -5 && Math.random() < 0.35) {
         ovrShift += 1;

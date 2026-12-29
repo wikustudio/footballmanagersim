@@ -51,7 +51,9 @@ export const YouthModal: React.FC<YouthModalProps> = ({
   const [protectConfirmId, setProtectConfirmId] = useState<string | null>(null);
   const [showTournamentSubModal, setShowTournamentSubModal] = useState(false);
   
-  const pipeline = state.youthPipeline || [];
+  const pipeline = Array.isArray(state.youthPipeline)
+    ? state.youthPipeline.filter((p): p is NonNullable<typeof p> => Boolean(p && typeof p === 'object'))
+    : [];
   const maxCapacity = getIncubatorCapacity(state.club.academyLevel || 1);
   const squadSize = state.club.squadSize || 24;
   const isSquadFull = squadSize >= 50;
@@ -110,8 +112,8 @@ export const YouthModal: React.FC<YouthModalProps> = ({
       exit={{ opacity: 0 }} 
       transition={{ duration: 0.1, ease: 'linear' }}
       onClick={onClose}
-      className="fixed inset-0 bg-[#18191F]/45 backdrop-blur-sm z-50 flex flex-col items-center justify-center p-2.5 sm:p-4 cursor-pointer overflow-y-auto overscroll-contain"
-    >
+      className="fixed inset-0 bg-[#18191F]/45 backdrop-blur-sm z-[60] flex flex-col items-center justify-center p-2.5 sm:p-4 cursor-pointer overflow-y-auto overscroll-contain"
+     role="dialog" aria-modal="true">
       <motion.div 
         initial={{ scale: 0.98, opacity: 0 }} 
         animate={{ scale: 1, opacity: 1 }} 

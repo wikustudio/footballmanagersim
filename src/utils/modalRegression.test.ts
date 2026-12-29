@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 // @vitest-environment jsdom
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { ALL_CLUBS } from '../data/clubsData';
@@ -517,7 +518,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
   describe('Transfer Market Key Player Continuity Safeguards', () => {
     it('verifies handleBidKey and handleGalacticoTransfer retain TransferModal open and set returnToTransferMarket flag', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       
       // Verify handleBidKey passes returnToTransferMarket and does NOT close TransferModal
       expect(appSrc).toContain("setPlayerRevealData({ ovr: ovrGain, cost: cost, isStar: true, cardType: 'star', returnToTransferMarket: true })");
@@ -578,7 +579,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
   describe('Decision Day Automatic Promotion & Table Resolution Safeguards', () => {
     it('verifies Decision Day match results parse score, userRank, and promote winner to upper tier', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const ddEngineSrc = fs.readFileSync('src/engine/decisionDayEngine.ts', 'utf-8');
 
       // Verify ddResult has userRank, finalPts, finalGd, score
@@ -600,7 +601,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
 
     it('verifies sanitizeGameState and active save state auto-heals SGV Freiberg 7-1 Decision Day victory', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // Auto-heal club tier
       expect(appSrc).toContain("cleanClub = { ...cleanClub, tier: 3 }");
@@ -656,7 +657,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
 
     it('verifies App.tsx defines leagueAvg with fallback and filters availableOffers in sackedJobOffer', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // getActionCosts defines leagueAvg with fallback
       expect(appSrc).toContain('const leagueAvg = getLeagueInfo(tier, country)?.avgOvr || 65;');
@@ -701,7 +702,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
     it('verifies sanitizeGameState and season completion advance 2010 season to 2011 and never return to start of 2010', async () => {
       const { sanitizeGameState } = await import('../App');
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const mainSrc = fs.readFileSync('src/main.tsx', 'utf-8');
 
       // Exact state from live bug report: Milton Keynes Dons after completing 2010 season (#2, 1 history entry, phase start)
@@ -780,7 +781,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       const consentSrc = fs.readFileSync('src/components/ConsentBanner.tsx', 'utf-8');
       const tourSrc = fs.readFileSync('src/components/GlobalTourModal.tsx', 'utf-8');
       const pressSrc = fs.readFileSync('src/components/CoachPressReleaseModal.tsx', 'utf-8');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // ConsentBanner bottom bar stays below z-50 modals
       expect(consentSrc).not.toContain('z-[9998]');
@@ -805,7 +806,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
     it('prevents transient stat/record reset and bounce-back at end of 1st-half and full-season simulation', async () => {
       const fs = await import('fs');
       const workspaceSrc = fs.readFileSync('src/components/WorkspaceTabs.tsx', 'utf-8');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const { calculateProbabilisticSeason } = await import('../engine/seasonSimEngine');
 
       // Verify WorkspaceTabs preserves completed inlineSim matchdays while pendingSeasonState is still active
@@ -1022,7 +1023,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
     it('maintains v3.0 workspace data parity (50-man squad cap, trophy/shield sync, PLC badge, and restored modal triggers)', async () => {
       const fs = await import('fs');
       const workspaceSrc = fs.readFileSync('src/components/WorkspaceTabs.tsx', 'utf-8');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // Prefer live inlineSim.schedule even when inlineSim.active becomes false after MD 34 Decision Day
       expect(workspaceSrc).toContain('inlineSim.schedule.length > 0\n      ? inlineSim.schedule\n      : pendingSchedule');
@@ -1052,7 +1053,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       const workspaceSrc = fs.readFileSync('src/components/WorkspaceTabs.tsx', 'utf-8');
       const historySrc = fs.readFileSync('src/components/SeasonHistoryTable.tsx', 'utf-8');
       const campusSrc = fs.readFileSync('src/components/ClubCampus3D.tsx', 'utf-8');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const { buildActiveNotifications } = await import('../engine/liveSimVisualEngine');
 
       // 1. Tactical Outcome pitch SVG uses exact 100/62 aspect ratio + clipPath + GPU radial-gradient heat blobs (no corner artifacts or CPU blur filter)
@@ -1103,7 +1104,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
   describe('Bankruptcy, Sacking, Promotion & Job-Offer Lifecycle Integrity', () => {
     it('prioritizes mandatory bankruptcyDecisionEvent ahead of narrative events, persists pendingForcedEvent, and suppresses insolvency when already sacked', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // 1. Dismissed manager must never carry old club's bankruptcy modal onto their next club
       expect(appSrc).toContain('bankruptcyDecisionEvent = null;\n      state.pendingForcedEvent = sackedJobOffer;');
@@ -1120,7 +1121,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
 
     it('deduplicates enqueueEvent by id, replaces insolvency queue atomically, and resets club-bound naming/stadium/ownership state on job switch', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // 1. Idempotent enqueueEvent prevents duplicate forced modals
       expect(appSrc).toContain('prev.some(e => Boolean(e.id && evt.id && e.id === evt.id)) ? prev : [...prev, evt]');
@@ -1136,7 +1137,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
 
     it('aligns financial-audit debt point deductions via unified evaluateSeasonDebtSanctions across App.tsx and standingsEngine.ts', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const standingsSrc = fs.readFileSync('src/engine/standingsEngine.ts', 'utf-8');
 
       expect(appSrc).not.toContain('Math.abs(state.budget) < 500000');
@@ -1150,7 +1151,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       const viteSrc = fs.readFileSync('vite.config.ts', 'utf-8');
       const serverSrc = fs.readFileSync('server.ts', 'utf-8');
       const mainSrc = fs.readFileSync('src/main.tsx', 'utf-8');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const pkgSrc = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
 
       expect(viteSrc).toContain('allowedHosts: true');
@@ -1163,7 +1164,7 @@ describe('Modal Regression & Interaction Integrity Suite', () => {
       expect(pkgSrc.scripts.build).toBe('vite build');
       expect(mainSrc.startsWith("import './utils/safeStoragePolyfill';")).toBe(true);
       expect(mainSrc).toContain("window.location.hostname.endsWith('.run.app')");
-      expect(appSrc).toContain("const SeasonFinishModal = lazyNamedWithRetry(() => import('./components/SeasonFinishModal'), 'SeasonFinishModal');");
+      expect(appSrc).toContain("import { SeasonFinishModal } from './components/SeasonFinishModal';");
       expect(appSrc).toContain("import { SeasonFinishErrorBoundary } from './components/SeasonFinishErrorBoundary';");
       expect(appSrc).toContain("import { MidSeasonDilemmaModal } from './components/MidSeasonDilemmaModal';");
       expect(appSrc).not.toContain('React.lazy(');

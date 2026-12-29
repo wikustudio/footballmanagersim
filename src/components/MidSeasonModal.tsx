@@ -309,8 +309,8 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`fixed inset-0 z-50 flex flex-col justify-center items-center p-2.5 sm:p-4 bg-[#18191F]/40 backdrop-blur-md overflow-y-auto overscroll-contain ${isClosing ? 'pointer-events-none' : ''}`}
-    >
+      className={`fixed inset-0 z-[60] flex flex-col justify-center items-center p-2.5 sm:p-4 bg-[#18191F]/40 backdrop-blur-md overflow-y-auto overscroll-contain ${isClosing ? 'pointer-events-none' : ''}`}
+     role="dialog" aria-modal="true">
       <motion.div 
         initial={{ scale: 0.96, y: 15 }} 
         animate={{ scale: 1, y: 0 }} 
@@ -337,7 +337,7 @@ export const MidSeasonModal: React.FC<MidSeasonModalProps> = ({
               onClick={handleCloseOnce} 
               className="w-8 h-8 rounded-full bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] flex items-center justify-center text-[#52525B] hover:text-[#18191F] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               title={t(lang, 'Close', 'Schließen')}
-            >
+            aria-label="Close modal">
               <i className="fas fa-times text-xs"></i>
             </button>
           </div>

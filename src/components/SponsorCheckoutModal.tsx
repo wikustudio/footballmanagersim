@@ -234,7 +234,7 @@ export const SponsorCheckoutModal: React.FC<SponsorCheckoutModalProps> = ({
       <div
         onClick={onClose}
         className="fixed inset-0 z-[70] bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain cursor-pointer"
-      >
+       role="dialog" aria-modal="true">
         <motion.div
           initial={{ opacity: 0, scale: 0.98 }}
           animate={{ opacity: 1, scale: 1 }}

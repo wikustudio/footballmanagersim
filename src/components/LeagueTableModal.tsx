@@ -128,7 +128,9 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
   const [cupRegionFilter, setCupRegionFilter] = useState<'ALL' | 'CONMEBOL' | 'CONCACAF' | 'AFC' | 'UEFA' | 'WORLD'>('ALL');
   const [universeSeasonFilter, setUniverseSeasonFilter] = useState<'latest' | 'all' | number>('latest');
 
-  const history = state.history || [];
+  const history = Array.isArray(state.history)
+    ? state.history.filter((h): h is NonNullable<typeof h> => Boolean(h && typeof h === 'object'))
+    : [];
 
   const safeInitialSeason: 'current' | number =
     typeof initialSelectedSeason === 'number' &&
@@ -918,8 +920,8 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 bg-[#18191F]/50 flex flex-col items-center justify-center p-1 sm:p-5 backdrop-blur-sm text-left cursor-pointer animate-in fade-in duration-100 overflow-hidden"
-    >
+      className="fixed inset-0 z-[60] bg-[#18191F]/50 flex flex-col items-center justify-center p-1 sm:p-5 backdrop-blur-sm text-left cursor-pointer animate-in fade-in duration-100 overflow-hidden"
+     role="dialog" aria-modal="true">
       <div 
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-5xl bg-white rounded-2xl sm:rounded-[32px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.16)] flex flex-col overflow-hidden h-[96dvh] sm:h-auto max-h-[96dvh] sm:max-h-[88vh] min-h-0 my-auto shrink-0 relative text-[#18191F] animate-in zoom-in-98 duration-100 ease-out cursor-default"

@@ -34,7 +34,7 @@ export const FanBondingModal: React.FC<FanBondingModalProps> = ({ state, lang, c
   };
 
   return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-50 flex flex-col justify-center items-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain">
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="fixed inset-0 z-[60] flex flex-col justify-center items-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-[#18191F]/45 backdrop-blur-sm" onClick={onClose}></div>
       <motion.div initial={{ scale: 0.95, y: 20 }} animate={{ scale: 1, y: 0 }} exit={{ scale: 0.95, y: 20 }} className="relative w-full max-w-[400px] max-h-[92vh] sm:max-h-[88vh] min-h-0 shrink-0 overflow-y-auto custom-scrollbar overscroll-contain my-auto bg-white text-[#18191F] rounded-[28px] sm:rounded-[32px] border border-[#E6E3DC] shadow-[0_24px_64px_rgba(24,25,31,0.18)] p-5 sm:p-6 text-left">
         <div className="text-center mb-6">

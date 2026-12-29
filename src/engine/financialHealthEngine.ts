@@ -204,7 +204,7 @@ export const calculateTreasuryYieldK = (
   if (!Number.isFinite(budget) || budget <= 0) return 0;
   const safeLimit = Math.max(100, Number.isFinite(creditLimit) ? creditLimit : 1000);
   const safeFfpCap = Number.isFinite(ffpThresholdK) && ffpThresholdK > 0 ? ffpThresholdK : FFP_LUXURY_TAX_THRESHOLD_K;
-  const tierYieldCap = Math.min(safeFfpCap, Math.max(100, Math.round(safeLimit * 0.12)));
+  const tierYieldCap = Math.min(safeFfpCap, Math.max(100, Math.round(safeLimit * 0.34)));
   const eligibleReserveK = Math.min(budget, tierYieldCap, safeFfpCap);
   return Math.floor(eligibleReserveK * 0.04);
 };
@@ -587,3 +587,231 @@ export const resolveCapitalVenture = (
     moraleDelta: succeeded ? 2 : -venture.moralePenaltyOnFail,
   };
 };
+
+// ---------------------------------------------------------------------------
+// Corporate Income Tax, After-Tax Dividends & Share Buyback / Take Private
+// ---------------------------------------------------------------------------
+
+export const INITIAL_IPO_SHARES = 10_000_000;
+
+const COUNTRY_CORPORATE_TAX_PCT: Record<string, number> = {
+  GER: 20,
+  ENG: 22,
+  ESP: 22,
+  FRA: 25,
+  ITA: 24,
+  NED: 20,
+  BEL: 20,
+  POR: 21,
+  USA: 21,
+  BRA: 22,
+  ARG: 22,
+  MEX: 22,
+  TUR: 20,
+  SCO: 21,
+  AUT: 20,
+  SUI: 18,
+  DEN: 20,
+  SWE: 20,
+  NOR: 20,
+  POL: 19,
+  JPN: 23,
+  KOR: 22,
+};
+
+/**
+ * Resolves effective annual Corporate Income Tax % applied strictly to POSITIVE pre-tax profit.
+ * Tier 5+ amateur/semi-pro clubs pay 0%; Tiers 3–4 pay a reduced 10% rate so Road-to-Glory
+ * clubs are never crushed while profitable Tier 1–2 clubs face authentic corporate taxation.
+ */
+export const getCorporateTaxRatePct = (country: string = 'GER', tier: number = 1): number => {
+  const safeTier = Number.isFinite(tier) ? Math.max(1, Math.round(tier)) : 1;
+  if (safeTier >= 5) return 0;
+  if (safeTier >= 3) return 10;
+  const code = String(country || 'GER').trim().toUpperCase().slice(0, 3);
+  return COUNTRY_CORPORATE_TAX_PCT[code] ?? 20;
+};
+
+/**
+ * Computes active public float fraction (1.0 at IPO launch with 10M shares, down to 0 as shares are bought back).
+ */
+export const getPublicFloatRatio = (sharesOutstanding?: number): number => {
+  if (typeof sharesOutstanding !== 'number' || !Number.isFinite(sharesOutstanding)) return 1;
+  return Math.max(0, Math.min(1, sharesOutstanding / INITIAL_IPO_SHARES));
+};
+
+/**
+ * Computes annual Public Shareholder Dividend paid out of AFTER-TAX profit and scaled by
+ * active public float ratio and stock performance (capped at 60% of after-tax profit).
+ */
+export const computeShareholderDividendK = (params: {
+  isPublic?: boolean;
+  afterTaxProfitK: number;
+  stockPrice?: number;
+  ipoPrice?: number;
+  sharesOutstanding?: number;
+}): number => {
+  if (!params.isPublic) return 0;
+  const profit = Math.max(0, Number.isFinite(params.afterTaxProfitK) ? params.afterTaxProfitK : 0);
+  if (profit <= 0) return 0;
+  const floatRatio = getPublicFloatRatio(params.sharesOutstanding);
+  if (floatRatio <= 0) return 0;
+  const stockPrice =
+    typeof params.stockPrice === 'number' && Number.isFinite(params.stockPrice) && params.stockPrice > 0
+      ? params.stockPrice
+      : 10;
+  const ipoPrice =
+    typeof params.ipoPrice === 'number' && Number.isFinite(params.ipoPrice) && params.ipoPrice > 0
+      ? params.ipoPrice
+      : stockPrice;
+  const baseDividend = Math.floor(profit * 0.15 * floatRatio);
+  const actualPayout = Math.floor(baseDividend * (stockPrice / ipoPrice));
+  return Math.min(Math.floor(profit * 0.60), actualPayout);
+};
+
+export type ShareBuybackMode = '10pct' | '25pct' | 'take_private';
+
+export interface ShareBuybackEvaluation {
+  mode: ShareBuybackMode;
+  allowed: boolean;
+  reason?: string;
+  sharesOutstandingBefore: number;
+  sharesToBuy: number;
+  sharesRemaining: number;
+  floatPctBefore: number;
+  floatPctAfter: number;
+  tenderPremiumPct: number;
+  effectivePricePerShare: number;
+  cashCostK: number;
+  priceLiftPct: number;
+  newStockPrice: number;
+  estimatedAnnualDividendSavedK: number;
+  goesPrivate: boolean;
+}
+
+/**
+ * Quotes an open-market share buyback (10% / 25% of initial 10M float) or full Take-Private buyout.
+ * Enforces corporate governance rule: share buybacks require real treasury cash (cannot borrow on overdraft).
+ */
+export const evaluateShareBuyback = (params: {
+  mode: ShareBuybackMode;
+  isPublic?: boolean;
+  budgetK: number;
+  stockPrice?: number;
+  ipoPrice?: number;
+  sharesOutstanding?: number;
+  currentAnnualDividendK?: number;
+}): ShareBuybackEvaluation => {
+  const sharesBefore =
+    typeof params.sharesOutstanding === 'number' && Number.isFinite(params.sharesOutstanding)
+      ? Math.max(0, Math.round(params.sharesOutstanding))
+      : INITIAL_IPO_SHARES;
+  const stockPrice =
+    typeof params.stockPrice === 'number' && Number.isFinite(params.stockPrice) && params.stockPrice > 0
+      ? params.stockPrice
+      : 10;
+  const currentDiv = Math.max(0, Math.round(params.currentAnnualDividendK || 0));
+
+  const tenderPremiumPct = params.mode === 'take_private' ? 20 : 10;
+  const effectivePricePerShare = Number((stockPrice * (1 + tenderPremiumPct / 100)).toFixed(2));
+
+  let sharesToBuy = 0;
+  if (params.mode === 'take_private') {
+    sharesToBuy = sharesBefore;
+  } else if (params.mode === '25pct') {
+    sharesToBuy = Math.min(sharesBefore, Math.round(INITIAL_IPO_SHARES * 0.25));
+  } else {
+    sharesToBuy = Math.min(sharesBefore, Math.round(INITIAL_IPO_SHARES * 0.10));
+  }
+
+  const sharesRemaining = Math.max(0, sharesBefore - sharesToBuy);
+  const goesPrivate = params.mode === 'take_private' || sharesRemaining === 0;
+  // Cost in thousands (K): shares * price / 1000
+  const cashCostK = Math.max(0, Math.round((sharesToBuy * effectivePricePerShare) / 1000));
+  const priceLiftPct = goesPrivate ? 0 : params.mode === '25pct' ? 9 : 4;
+  const newStockPrice = goesPrivate
+    ? stockPrice
+    : Number((stockPrice * (1 + priceLiftPct / 100)).toFixed(2));
+  const floatPctBefore = Math.round((sharesBefore / INITIAL_IPO_SHARES) * 100);
+  const floatPctAfter = Math.round((sharesRemaining / INITIAL_IPO_SHARES) * 100);
+  const retiredFractionOfRemaining = sharesBefore > 0 ? sharesToBuy / sharesBefore : 0;
+  const estimatedAnnualDividendSavedK = goesPrivate
+    ? currentDiv
+    : Math.round(currentDiv * retiredFractionOfRemaining);
+
+  if (!params.isPublic || sharesBefore <= 0) {
+    return {
+      mode: params.mode,
+      allowed: false,
+      reason: 'Club is currently private',
+      sharesOutstandingBefore: sharesBefore,
+      sharesToBuy: 0,
+      sharesRemaining: sharesBefore,
+      floatPctBefore,
+      floatPctAfter: floatPctBefore,
+      tenderPremiumPct,
+      effectivePricePerShare,
+      cashCostK: 0,
+      priceLiftPct: 0,
+      newStockPrice: stockPrice,
+      estimatedAnnualDividendSavedK: 0,
+      goesPrivate: false,
+    };
+  }
+  if (sharesToBuy <= 0) {
+    return {
+      mode: params.mode,
+      allowed: false,
+      reason: 'No public shares left to buy back',
+      sharesOutstandingBefore: sharesBefore,
+      sharesToBuy: 0,
+      sharesRemaining,
+      floatPctBefore,
+      floatPctAfter,
+      tenderPremiumPct,
+      effectivePricePerShare,
+      cashCostK: 0,
+      priceLiftPct: 0,
+      newStockPrice: stockPrice,
+      estimatedAnnualDividendSavedK: 0,
+      goesPrivate: false,
+    };
+  }
+  if (!Number.isFinite(params.budgetK) || params.budgetK < cashCostK) {
+    return {
+      mode: params.mode,
+      allowed: false,
+      reason: 'Insufficient cash reserves (buybacks cannot use overdraft debt)',
+      sharesOutstandingBefore: sharesBefore,
+      sharesToBuy,
+      sharesRemaining,
+      floatPctBefore,
+      floatPctAfter,
+      tenderPremiumPct,
+      effectivePricePerShare,
+      cashCostK,
+      priceLiftPct,
+      newStockPrice,
+      estimatedAnnualDividendSavedK,
+      goesPrivate,
+    };
+  }
+
+  return {
+    mode: params.mode,
+    allowed: true,
+    sharesOutstandingBefore: sharesBefore,
+    sharesToBuy,
+    sharesRemaining,
+    floatPctBefore,
+    floatPctAfter,
+    tenderPremiumPct,
+    effectivePricePerShare,
+    cashCostK,
+    priceLiftPct,
+    newStockPrice,
+    estimatedAnnualDividendSavedK,
+    goesPrivate,
+  };
+};
+

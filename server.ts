@@ -190,7 +190,7 @@ async function startServer() {
             method: 'GET',
             redirect: 'manual',
             headers: {
-              'User-Agent': 'FootballManagerSim/3.5 (card-export)',
+              'User-Agent': 'FootballManagerSim/3.7 (card-export)',
               Accept: 'image/png,image/webp,image/jpeg,image/svg+xml,image/*;q=0.8',
             },
             signal: controller.signal,
@@ -847,7 +847,7 @@ async function startServer() {
       const { type, subject, title, description, contactEmail, diagnostics, crashReport, crashLogs } = req.body || {};
       const reportTypeLabel = type === 'feature' ? 'Feature Request' : 'Bug / Crash Report';
       const safeTitle = stripHeaderBreaks(title || 'Untitled Report', 160) || 'Untitled Report';
-      const emailSubject = stripHeaderBreaks(subject || `[FMS v3.5 ${reportTypeLabel}] ${safeTitle}`, 200);
+      const emailSubject = stripHeaderBreaks(subject || `[FMS v3.7 ${reportTypeLabel}] ${safeTitle}`, 200);
       const safeDescription = String(description || '(No additional details provided)').slice(0, 4000);
       const safeDiagnostics = String(diagnostics || '(No diagnostics attached)').slice(0, 8000);
       const rawContact = stripHeaderBreaks(contactEmail || '', 120);
@@ -964,7 +964,7 @@ async function startServer() {
               'Accept': 'application/json',
               'Origin': originHeader,
               'Referer': refererHeader,
-              'User-Agent': 'Mozilla/5.0 (compatible; FootballManagerSim/3.5)'
+              'User-Agent': 'Mozilla/5.0 (compatible; FootballManagerSim/3.7)'
             },
             body: JSON.stringify(formSubmitPayload)
           });

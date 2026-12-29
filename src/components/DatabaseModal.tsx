@@ -178,7 +178,7 @@ export const DatabaseModal: React.FC<DatabaseModalProps> = ({
   const leagues = Array.from({ length: maxTier }, (_, i) => i + 1);
 
   return (
-    <div className="fixed inset-0 bg-[#18191F]/45 flex flex-col items-center justify-center p-2 sm:p-4 z-50 backdrop-blur-sm animate-in fade-in duration-100 overflow-y-auto overscroll-contain">
+    <div className="fixed inset-0 bg-[#18191F]/45 flex flex-col items-center justify-center p-2 sm:p-4 z-[60] backdrop-blur-sm animate-in fade-in duration-100 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true">
       <div className="bg-white w-full max-w-5xl rounded-[28px] sm:rounded-[32px] flex flex-col max-h-[92vh] sm:max-h-[88vh] min-h-0 my-auto shadow-[0_24px_64px_rgba(24,25,31,0.18)] border border-[#E6E3DC] overflow-hidden text-[#18191F] animate-in zoom-in-98 duration-100 ease-out shrink-0">
         
         {/* Header */}

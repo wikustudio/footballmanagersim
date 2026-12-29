@@ -65,7 +65,7 @@ export const StadiumNamingModal: React.FC<StadiumNamingModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[60] bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label="Stadium Naming Rights"
@@ -73,7 +73,7 @@ export const StadiumNamingModal: React.FC<StadiumNamingModalProps> = ({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl bg-white rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.18)] overflow-hidden flex flex-col max-h-[92dvh] my-auto shrink-0"
+        className="w-full max-w-2xl bg-white rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_60px_rgba(24,25,31,0.18)] overflow-hidden flex flex-col max-h-[90vh] my-auto shrink-0"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

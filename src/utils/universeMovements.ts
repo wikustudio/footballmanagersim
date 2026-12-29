@@ -816,8 +816,11 @@ export function getAllUniverseMovements(
   const userClubName = state.club?.name;
   
   // Set of all former clubs the manager previously managed in their career
+  const history = Array.isArray(state.history)
+    ? state.history.filter((h): h is NonNullable<typeof h> => Boolean(h && typeof h === 'object'))
+    : [];
   const formerClubNames = new Set<string>();
-  (state.history || []).forEach(h => {
+  history.forEach(h => {
     if (h.clubName && h.clubName !== userClubName) {
       formerClubNames.add(h.clubName);
     }
@@ -825,7 +828,6 @@ export function getAllUniverseMovements(
 
   // Synthesize movements from season history so every managed campaign is tracked in universe movements
   const synthesizedHistoryMovements: UniverseMovement[] = [];
-  const history = state.history || [];
   
   for (let i = 0; i < history.length; i++) {
     const hist = history[i];
@@ -1030,8 +1032,8 @@ export function getAllUniverseMovements(
   });
 
   // Determine career start year so historical careers (e.g., 1954, 1974, 1990) never leak 2024 baseline events
-  const earliestHistoryYear = (state.history || []).reduce(
-    (min, h) => (h.year ? Math.min(min, Number(h.year)) : min),
+  const earliestHistoryYear = history.reduce(
+    (min, h) => (h?.year ? Math.min(min, Number(h.year)) : min),
     Infinity
   );
   const inferredStartFromSeasonCount =
@@ -1099,7 +1101,7 @@ export function getAllUniverseMovements(
   const backfilledCupMovements: UniverseMovement[] = [];
 
   for (const yr of Array.from(yearsToFill).sort((a, b) => a - b)) {
-    const histInYr = (state.history || []).find(h => Number(h.year) === yr);
+    const histInYr = history.find(h => Number(h.year) === yr);
     const activeUserIdInYr = histInYr?.clubId ?? state.club?.id;
     const activeUserNameNormInYr = (histInYr?.clubName || state.club?.name || '').toLowerCase().trim();
     const activeUserCountryInYr = (histInYr?.country || state.club?.country || 'GER').toUpperCase();

@@ -194,6 +194,7 @@ export function computeMatchdayOvrBreakdown(
     squadAvgAge?: number;
     euroStatus?: GameState['euroStatus'];
     executiveStaff?: GameState['executiveStaff'];
+    campusUpgrades?: GameState['campusUpgrades'];
     trophyDrought?: number;
     regTransfersThisSeason?: number;
     keyTransfersThisSeason?: number;
@@ -335,6 +336,7 @@ export function computeMatchdayOvrBreakdown(
           medicalInvestment: state.medicalInvestment,
           squadAvgAge: state.squadAvgAge,
           cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+          trainingComplexLevel: state.campusUpgrades?.trainingComplex ?? 0,
         }).ovrPenalty
       : 0;
 

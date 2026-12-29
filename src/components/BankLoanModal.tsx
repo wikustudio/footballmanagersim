@@ -86,7 +86,7 @@ export const BankLoanModal: React.FC<BankLoanModalProps> = ({
       transition={{ duration: 0.1, ease: 'linear' }}
       onClick={onClose}
       className="fixed inset-0 bg-[#18191F]/45 flex items-center justify-center p-3 sm:p-4 z-[70] backdrop-blur-sm cursor-pointer"
-    >
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}

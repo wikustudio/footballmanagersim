@@ -23,7 +23,7 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
   
   if (!isTier1 || !hasWealth) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto overscroll-contain" onClick={onClose}>
+      <div className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto overscroll-contain" onClick={onClose} role="dialog" aria-modal="true">
         <div className="relative bg-white text-[#18191F] border border-[#E6E3DC] rounded-[24px] sm:rounded-[32px] p-6 sm:p-8 w-full max-w-sm text-center shadow-[0_24px_64px_rgba(24,25,31,0.18)] max-h-[92dvh] overflow-y-auto my-auto" onClick={e => e.stopPropagation()}>
           <button
             type="button"
@@ -55,7 +55,7 @@ export const PrestigeModal: React.FC<PrestigeModalProps> = ({ state, onClose, on
       initial={{ opacity: 0 }} 
       animate={{ opacity: 1 }} 
       exit={{ opacity: 0 }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto overscroll-contain"
       onClick={onClose}
     >
       <motion.div 

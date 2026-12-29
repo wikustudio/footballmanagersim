@@ -193,7 +193,7 @@ export const ManagerialWorldCupModal: React.FC<ManagerialWorldCupModalProps> = (
       transition={{ duration: 0.12, ease: 'linear' }}
       onClick={onClose}
       className="fixed inset-0 bg-[#18191F]/50 flex items-center justify-center p-3 sm:p-4 z-[70] backdrop-blur-sm cursor-pointer overflow-y-auto overscroll-contain"
-    >
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}

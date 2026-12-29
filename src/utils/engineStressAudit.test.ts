@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import { describe, it, expect } from 'vitest';
 import { getMaxTier, getLeagueInfo } from '../data/gameConstants';
 import { ALL_CLUBS } from '../data/clubsData';
@@ -93,7 +94,7 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
   describe('Unified 5-Pathway Sacking Mechanics & Shield Resets', () => {
     it('verifies all 5 dismissal pathways enforce forced exit offers, shield resets, and sever ties', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // Pathway 1: Bottom-tier drop zone sacking
       expect(appSrc).toMatch(/\/\/\s*Relegated from bottom tier -> sacked\s+isSackedRelegation\s*=\s*true;/);
@@ -181,7 +182,7 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
 
     it('verifies handleSimulateSeason blocks simulation when forced job offers or bankruptcy decisions are pending', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       expect(appSrc).toContain('if (activeSimState.pendingForcedEvent || (eventQueue || []).some(e => e.isForced))');
       expect(appSrc).toContain('You must resolve your mandatory contract vacancy before simulating!');
@@ -192,12 +193,10 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
   describe('Exit Vacancy Sourcing & Similar-OVR Matching', () => {
     it('verifies generateJobOffers prioritizes similar-OVR candidates during sackings', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       // Candidates are sorted by absolute OVR differential
-      expect(appSrc).toContain('const diffA = Math.abs(a.baseOvr - state.club.baseOvr);');
-      expect(appSrc).toContain('const diffB = Math.abs(b.baseOvr - state.club.baseOvr);');
-      expect(appSrc).toContain('return diffA - diffB;');
+      expect(appSrc).toContain('Math.abs(a.baseOvr - state.club.baseOvr) - Math.abs(b.baseOvr - state.club.baseOvr)');
 
       // Offers pick from the closest matching tier peers
       expect(appSrc).toContain('const poolSize = isBadSeason ? Math.min(3, unusedSame.length) : unusedSame.length;');
@@ -205,7 +204,7 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
 
     it('verifies Decision Day survival battle triggers for bottom-tier teams in drop danger', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
       const { evaluateDecisionDayTrigger } = await import('../engine/decisionDayEngine');
 
       expect(appSrc).toContain('evaluateDecisionDayTrigger(');
@@ -230,7 +229,7 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
 
     it('verifies dynamic universe storage key persists AI club movements across interrupted sessions', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
       expect(appSrc).toContain("const DYNAMIC_UNIVERSE_STORAGE_KEY = 'fms_dynamic_universe_clubs';");
       expect(appSrc).toContain('localStorage.getItem(DYNAMIC_UNIVERSE_STORAGE_KEY)');
@@ -240,9 +239,9 @@ describe('Comprehensive Game Logic Stress Audit & State Guardians', () => {
 
     it('verifies fallen giants offer restoration vacancies to successful lower-tier managers', async () => {
       const fs = await import('fs');
-      const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+      const appSrc = readAppWithHooksSource();
 
-      expect(appSrc).toContain('Fallen Giant Restoration Mandate');
+      expect(appSrc).toContain('Fallen Giant Recovery');
       expect(appSrc).toContain('c.isInsolventGiant && Math.abs(c.tier - curTier) <= 2');
     });
 

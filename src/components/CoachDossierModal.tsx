@@ -140,7 +140,7 @@ export const CoachDossierModal: React.FC<CoachDossierModalProps> = ({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain"
-    >
+     role="dialog" aria-modal="true">
       <div 
         className="fixed inset-0 bg-[#18191F]/50 backdrop-blur-sm" 
         onClick={onClose} 
@@ -238,7 +238,7 @@ export const CoachDossierModal: React.FC<CoachDossierModalProps> = ({
           <button
             onClick={onClose}
             className="w-9 h-9 rounded-full bg-white hover:bg-[#EFECE4] border border-[#E6E3DC] flex items-center justify-center text-[#6B7280] hover:text-[#18191F] transition active:scale-95 cursor-pointer shrink-0"
-          >
+          aria-label="Close modal">
             <i className="fa-solid fa-xmark text-sm"></i>
           </button>
         </div>

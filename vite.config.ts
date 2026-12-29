@@ -135,9 +135,34 @@ export default defineConfig({
           if (id.includes('/src/data/clubsData')) return 'clubs-data';
           if (
             id.includes('/src/engine/iconicClubStadiumsGlobal') ||
-            id.includes('/src/engine/regionalStadiums')
+            id.includes('/src/engine/iconicLowerTierStadiums') ||
+            id.includes('/src/engine/regionalStadiums') ||
+            id.includes('/src/engine/modTier2RealStadiums') ||
+            id.includes('/src/engine/modTier3RealStadiums') ||
+            id.includes('/src/engine/baseModeStadiumNames') ||
+            id.includes('/src/engine/iconicClubStadiums') ||
+            id.includes('/src/engine/clubStadiumDesigns') ||
+            id.includes('/src/engine/tier1StadiumDesigns')
           ) {
             return 'stadium-data';
+          }
+          if (id.includes('/src/data/randomEvents')) {
+            return 'events-data';
+          }
+          if (id.includes('/src/engine/rivalryEngine')) {
+            return 'rivalry-data';
+          }
+          if (id.includes('/src/engine/catchmentEngine')) {
+            return 'catchment-data';
+          }
+          if (id.includes('/src/engine/match3DSimEngine')) {
+            return 'match3d-engine';
+          }
+          if (id.includes('/src/engine/stadiumWebGLCrowd')) {
+            return 'crowd-engine';
+          }
+          if (id.includes('/src/engine/stadiumSurroundings3D')) {
+            return 'surroundings-3d';
           }
         },
       },

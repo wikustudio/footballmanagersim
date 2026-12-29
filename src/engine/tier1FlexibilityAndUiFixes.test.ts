@@ -107,6 +107,10 @@ test('UI & IPO hardening contracts are present in WorkspaceTabs, EventUI, IPOMod
   assert.ok(ipoSrc.includes('ipoReferencePrice > 0 ? currentPrice / ipoReferencePrice : 1'));
 
   const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
-  assert.ok(appSrc.includes("import { IPOModal } from './components/IPOModal';"));
+  assert.ok(
+    appSrc.includes("import { IPOModal } from './components/IPOModal';"),
+    'IPOModal must be statically imported for instant opens'
+  );
+  assert.ok(appSrc.includes('<ChunkErrorBoundary label="WorkspaceModals">'));
   assert.ok(!appSrc.includes("React.lazy(() => import('./components/IPOModal')"));
 });

@@ -50,7 +50,9 @@ describe('V1.2 Macro Club Identities Update Verification', () => {
     const heritageState = { ...baseState, clubIdentity: 'heritage' };
     const heritageFin = calculateClubFinancials(heritageState as any);
 
-    expect(Math.abs(heritageFin.wages - Math.round(balancedFin.wages * 0.8))).toBeLessThanOrEqual(2);
+    const balancedPreTaxOpEx = balancedFin.wages - balancedFin.corporateTax - balancedFin.shareholderDividend;
+    const heritagePreTaxOpEx = heritageFin.wages - heritageFin.corporateTax - heritageFin.shareholderDividend;
+    expect(Math.abs(heritagePreTaxOpEx - Math.round(balancedPreTaxOpEx * 0.8))).toBeLessThanOrEqual(2);
     expect(heritageFin.pureWages).toBe(Math.round(balancedFin.pureWages * 0.8));
   });
 

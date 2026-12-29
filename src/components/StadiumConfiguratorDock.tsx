@@ -71,6 +71,7 @@ interface StadiumConfiguratorDockProps {
   club: Club;
   budget: number;
   maxAtt: number;
+  isModActive?: boolean;
   stadiumStyle?: StadiumArchitectureStyle;
   stadiumBlueprintId?: string;
   unlockedStadiumStyles?: StadiumArchitectureStyle[];
@@ -117,6 +118,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   club,
   budget,
   maxAtt,
+  isModActive = false,
   stadiumStyle,
   stadiumBlueprintId,
   unlockedStadiumStyles = [],
@@ -433,7 +435,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                 </span>
               </span>
               <span className="text-[11px] font-semibold text-[#6B7280] leading-snug sm:truncate">
-                {iconicDefault
+                {isModActive && iconicDefault
                   ? `Pre-defined real-life venue (${iconicDefault.displayLandmarkName}) · Optional remodels`
                   : `Pre-defined ${regionMeta.shortName} club ground (${currentSizeMeta.rangeLabel}) · Optional remodels`}
               </span>
@@ -479,7 +481,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                 }`}
               >
                 <span className="truncate">
-                  {iconicDefault
+                  {isModActive && iconicDefault
                     ? iconicDefault.displayLandmarkName
                     : defaultRegionalBlueprint.shortName}
                 </span>

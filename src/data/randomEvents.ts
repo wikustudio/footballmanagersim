@@ -4053,12 +4053,12 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'SUPERSTAR ZAVA ARRIVAL', de: 'SUPERSTAR ZAVA ANKUNFT' },
         desc: {
           en: 'Eccentric world-class striker Zava arrives at Nelson Road demanding avocado toast and total artistic freedom!',
-          de: 'Der exzentrische Weltklasse-Stuermer Zava trifft ein und fordert Avocado-Toast & volle knstlerische Freiheit!',
+          de: 'Der exzentrische Weltklasse-Stürmer Zava trifft ein und fordert Avocado-Toast & volle künstlerische Freiheit!',
         },
         opt1: {
-          title: { en: 'Grant Zava Total Freedom', de: 'Zava Narrenfreiheit gewhren' },
+          title: { en: 'Grant Zava Total Freedom', de: 'Zava Narrenfreiheit gewähren' },
           goodPct: 100,
-          goodTxt: { en: `Spectacular Goals (+3 OVR, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Spektakulre Tore (+3 GES, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
+          goodTxt: { en: `Spectacular Goals (+3 OVR, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Spektakuläre Tore (+3 GES, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
           title: { en: 'Insist on Team Discipline', de: 'Auf Team-Taktik bestehen' },
@@ -4068,17 +4068,17 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       },
       {
         type: 'top_club_real_madrid_galactico',
-        title: { en: 'REAL MADRID: GALCTICO MANDATE', de: 'REAL MADRID: GALCTICO-MANDAT' },
+        title: { en: 'REAL MADRID: GALÁCTICO MANDATE', de: 'REAL MADRID: GALÁCTICO-MANDAT' },
         desc: {
-          en: 'President Florentino Perez demands signing a world-famous Galctico superstar to shine at Santiago Bernabu!',
-          de: 'Praesident Florentino Perez fordert die Verpflichtung eines weltberhmten Galctico-Superstars!',
+          en: 'President Florentino Pérez demands signing a world-famous Galáctico superstar to shine at Santiago Bernabéu!',
+          de: 'Präsident Florentino Pérez fordert die Verpflichtung eines weltberühmten Galáctico-Superstars!',
         },
         opt1: {
-          title: { en: 'Sign Galctico Superstar', de: 'Galctico verpflichten' },
+          title: { en: 'Sign Galáctico Superstar', de: 'Galáctico verpflichten' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
-          goodTxt: { en: `Galctico Magic (+3 OVR, +${getLeagueScaledFans(tier, 10000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Galctico-Magie (+3 GES, +${getLeagueScaledFans(tier, 10000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
+          goodTxt: { en: `Galáctico Magic (+3 OVR, +${getLeagueScaledFans(tier, 10000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Galáctico-Magie (+3 GES, +${getLeagueScaledFans(tier, 10000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
           title: { en: 'Focus on Collective System', de: 'Fokus auf Kollektiv' },
@@ -4088,16 +4088,16 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       },
       {
         type: 'top_club_real_madrid_remontada',
-        title: { en: 'REAL MADRID: BERNABU REMONTADA DNA', de: 'REAL MADRID: BERNABU REMONTADA DNA' },
+        title: { en: 'REAL MADRID: BERNABÉU REMONTADA DNA', de: 'REAL MADRID: BERNABÉU REMONTADA DNA' },
         desc: {
-          en: 'Before a crucial Elite Cup night, Madridismo unleashes 90 minutes of Bernabu comeback magic!',
-          de: 'Vor der Elite Cup Nacht beschwrt das Madridismo die Magie der Bernabu-Remontada!',
+          en: 'Before a crucial Elite Cup night, Madridismo unleashes 90 minutes of Bernabéu comeback magic!',
+          de: 'Vor der Elite Cup Nacht beschwört das Madridismo die Magie der Bernabéu-Remontada!',
         },
         opt1: {
-          title: { en: 'Unleash Bernabu Remontada Spirit', de: 'Bernabu-Remontada entfesseln' },
+          title: { en: 'Unleash Bernabéu Remontada Spirit', de: 'Bernabéu-Remontada entfesseln' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: `CL Comeback Aura (+2 OVR, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `CL-Remontada Aura (+2 GES, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
@@ -4111,13 +4111,13 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'FC BARCELONA: LA MASIA WONDERKID', de: 'FC BARCELONA: LA MASIA JUWEL' },
         desc: {
           en: 'A 16-year-old winger from La Masia with Cruyffian vision is ready to stun Camp Nou!',
-          de: 'Ein 16-jhriges Flgel-Juwel aus La Masia mit Cruyff-Geniestreich ist bereit frs Camp Nou!',
+          de: 'Ein 16-jähriges Flügel-Juwel aus La Masia mit Cruyff-Geniestreich ist bereit fürs Camp Nou!',
         },
         opt1: {
           title: { en: 'Promote Wonderkid to Starting XI', de: 'Juwel in Startelf berufen' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: `La Masia Magic (+2 OVR, +${getLeagueScaledFans(tier, 4000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `La Masia Magie (+2 GES, +${getLeagueScaledFans(tier, 4000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
@@ -4131,33 +4131,33 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'FC BARCELONA: ECONOMIC PALANCA LEVER', de: 'FC BARCELONA: FINANZIELLE PALANCA' },
         desc: {
           en: 'The board proposes pulling an economic lever (Palanca) selling 15% TV rights to instantly boost squad capital!',
-          de: 'Der Vorstand schlgt vor, eine finanzielle Palanca zu aktivieren und 15% der TV-Rechte zu verkaufen!',
+          de: 'Der Vorstand schlägt vor, eine finanzielle Palanca zu aktivieren und 15% der TV-Rechte zu verkaufen!',
         },
         opt1: {
           title: { en: 'Activate Financial Palanca', de: 'Palanca aktivieren' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
-          goodTxt: { en: `Liquidity Boost (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, Rep -2)`, de: `Liquiditts-Schub (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -2 Ansehen)` },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
+          goodTxt: { en: `Liquidity Boost (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, Rep -2)`, de: `Liquiditäts-Schub (+${formatMoney(getLeagueScaledVal(tier, 500, clubCountry))}, -2 Ansehen)` },
         },
         opt2: {
           title: { en: 'Enforce Salary Discipline', de: 'Gehaltsdisziplin wahren' },
           goodPct: 100,
-          goodTxt: { en: 'Reputation Restored (+2 Rep)', de: 'Ansehen gestrkt (+2 Ansehen)' },
+          goodTxt: { en: 'Reputation Restored (+2 Rep)', de: 'Ansehen gestärkt (+2 Ansehen)' },
         },
       },
       {
         type: 'top_club_bayern_mia_san_mia',
-        title: { en: 'BAYERN MNCHEN: MIA SAN MIA PRESSURE', de: 'BAYERN MNCHEN: MIA SAN MIA DRUCK' },
+        title: { en: 'BAYERN MÜNCHEN: MIA SAN MIA PRESSURE', de: 'BAYERN MÜNCHEN: MIA SAN MIA DRUCK' },
         desc: {
-          en: 'Following a draw, Uli Hoene and the advisory board demand a dominant response in FC Hollywood media!',
-          de: 'Nach einem Unentschieden fordert der Aufsichtsrat eine Ansage der Mia-San-Mia-Mentalitt!',
+          en: 'Following a draw, Uli Hoeneß and the advisory board demand a dominant response in FC Hollywood media!',
+          de: 'Nach einem Unentschieden fordert der Aufsichtsrat eine Ansage der Mia-San-Mia-Mentalität!',
         },
         opt1: {
           title: { en: 'Proclaim Mia San Mia Dominance', de: 'Mia San Mia Ansage machen' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: 'Dominance Restored (+2 OVR, +3 Rep)', de: 'Dominanz demonstriert (+2 GES, +3 Ansehen)' },
         },
         opt2: {
@@ -4168,7 +4168,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       },
       {
         type: 'top_club_bayern_oktoberfest',
-        title: { en: 'BAYERN MNCHEN: OKTOBERFEST VISIT', de: 'BAYERN MNCHEN: OKTOBERFEST-BESUCH' },
+        title: { en: 'BAYERN MÜNCHEN: OKTOBERFEST VISIT', de: 'BAYERN MÜNCHEN: OKTOBERFEST-BESUCH' },
         desc: {
           en: 'The entire squad visits Oktoberfest in traditional Lederhosen. Media cameras follow every table!',
           de: 'Die gesamte Mannschaft besucht das Oktoberfest in Lederhosen!',
@@ -4177,8 +4177,8 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
           title: { en: 'Embrace Oktoberfest Teambuilding', de: 'Oktoberfest als Teambuilding' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
-          goodTxt: { en: `Bavarian Unity (+1 OVR, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Team-Gefhl (+1 GES, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
+          goodTxt: { en: `Bavarian Unity (+1 OVR, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Team-Gefühl (+1 GES, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
           title: { en: 'Enforce Strict Alcohol Curfew', de: 'Alkoholverbot & Zapfenstreich' },
@@ -4191,19 +4191,19 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'MAN UNITED: ROY KEANE TV RANT', de: 'MAN UNITED: ROY KEANE TV-RANT' },
         desc: {
           en: "Former captain Roy Keane slams the squad on National TV: 'Doing their jobs? That is what they get paid for!'",
-          de: "Legende Roy Keane wtet im TV: 'Ihren Job machen? Dafr werden sie bezahlt! Das war zu soft!'",
+          de: "Legende Roy Keane wütet im TV: 'Ihren Job machen? Dafür werden sie bezahlt! Das war zu soft!'",
         },
         opt1: {
           title: { en: "Rally Squad with Keane's Fire", de: 'Team mit Keanes Wut anstacheln' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: 'Fighting Spirit (+2 OVR)', de: 'Kampfgeist (+2 GES)' },
         },
         opt2: {
-          title: { en: 'Defend Squad Professionally', de: 'Mannschaft schtzen' },
+          title: { en: 'Defend Squad Professionally', de: 'Mannschaft schützen' },
           goodPct: 100,
-          goodTxt: { en: 'Leadership Praise (+2 Rep)', de: 'Fuehrungslob (+2 Ansehen)' },
+          goodTxt: { en: 'Leadership Praise (+2 Rep)', de: 'Führungslob (+2 Ansehen)' },
         },
       },
       {
@@ -4211,13 +4211,13 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'MAN UNITED: FERGIE TIME TRADITION', de: 'MAN UNITED: FERGIE TIME TRADITION' },
         desc: {
           en: 'At Old Trafford, the Theatre of Dreams demands relentless injury-time winning mentality!',
-          de: 'Im Theatre of Dreams fordert die Stretford End Tribne die legendre Fergie-Time-Mentalitt!',
+          de: 'Im Theatre of Dreams fordert die Stretford End Tribüne die legendäre Fergie-Time-Mentalität!',
         },
         opt1: {
-          title: { en: 'Unleash All-Out Attack!', de: 'Bedingungsose Attacke!' },
+          title: { en: 'Unleash All-Out Attack!', de: 'Bedingungslose Attacke!' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: `Fergie Time Winner (+2 OVR, +${getLeagueScaledFans(tier, 4000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Fergie Time Sieg (+2 GES, +${getLeagueScaledFans(tier, 4000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
@@ -4231,19 +4231,19 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'MAN CITY: INVERTED FULLBACK SYSTEM', de: 'MAN CITY: INVERTIERTE AUSSENVERTEIDIGER' },
         desc: {
           en: 'Your tactics lab introduces pushing fullbacks into central midfield to overload possession in 3-2-4-1!',
-          de: 'Dein Taktiklabor schlgt vor, die Auenverteidiger ins Mittelfeld zu schieben fr 70%+ Ballbesitz!',
+          de: 'Dein Taktiklabor schlägt vor, die Außenverteidiger ins Mittelfeld zu schieben für 70%+ Ballbesitz!',
         },
         opt1: {
           title: { en: 'Deploy Inverted System', de: 'Invertiertes System umsetzen' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: 'Tactical Masterclass (+2 OVR, +3 Rep)', de: 'Taktik-Meisterklasse (+2 GES, +3 Ansehen)' },
         },
         opt2: {
           title: { en: 'Stick to Standard Formation', de: 'Standard-Formation behalten' },
           goodPct: 100,
-          goodTxt: { en: 'Stability (+3 OVR)', de: 'Stabilitt (+3 GES)' },
+          goodTxt: { en: 'Stability (+3 OVR)', de: 'Stabilität (+3 GES)' },
         },
       },
       {
@@ -4251,19 +4251,19 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'LIVERPOOL: ANFIELD KOP EUROPEAN NIGHT', de: 'LIVERPOOL: ANFIELD KOP EUROPA-NACHT' },
         desc: {
           en: "Spine-tingling 'You'll Never Walk Alone' fills Anfield ahead of a European showdown!",
-          de: "Gnsehaut-Atmosphaere mit 'You'll Never Walk Alone' erschttert Anfield vor der Pokalnacht!",
+          de: "Gänsehaut-Atmosphäre mit 'You'll Never Walk Alone' erschüttert Anfield vor der Pokalnacht!",
         },
         opt1: {
           title: { en: 'Unleash Heavy-Metal Gegenpress', de: 'Gegenpressing entfesseln' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: `Anfield Roar (+2 OVR, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Anfield-Feuer (+2 GES, +${getLeagueScaledFans(tier, 5000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
-          title: { en: 'Pace Squad Energy', de: 'Krfte dosieren' },
+          title: { en: 'Pace Squad Energy', de: 'Kräfte dosieren' },
           goodPct: 100,
-          goodTxt: { en: 'Controlled Energy (+3 OVR)', de: 'Energie kontolliert (+3 GES)' },
+          goodTxt: { en: 'Controlled Energy (+3 OVR)', de: 'Energie kontrolliert (+3 GES)' },
         },
       },
       {
@@ -4274,16 +4274,16 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
           de: 'Bringe emotionale Leidenschaft & Hund Win ins Training vor dem North London Derby!',
         },
         opt1: {
-          title: { en: 'Fire Up Squad with Passion', de: 'Team heimachen' },
+          title: { en: 'Fire Up Squad with Passion', de: 'Team heißmachen' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: `Derby Fire (+2 OVR, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Derby-Feuer (+2 GES, +${getLeagueScaledFans(tier, 3000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
           title: { en: 'Focus on Set Piece Routines', de: 'Fokus auf Standards' },
           goodPct: 100,
-          goodTxt: { en: 'Set Piece Precision (+3 OVR)', de: 'Standard-Przision (+3 GES)' },
+          goodTxt: { en: 'Set Piece Precision (+3 OVR)', de: 'Standard-Präzision (+3 GES)' },
         },
       },
       {
@@ -4291,19 +4291,19 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'CHELSEA: 8-YEAR CONTRACT MEGA-DEAL', de: 'CHELSEA: 8-JAHRES-MEGA-VERTRAG' },
         desc: {
           en: 'Ownership wants to secure an elite young winger on an unprecedented 8-year contract to amortize fees!',
-          de: 'Die Eigentmer wollen ein Toptalent mit einem 8-Jahres-Vertrag binden!',
+          de: 'Die Eigentümer wollen ein Toptalent mit einem 8-Jahres-Vertrag binden!',
         },
         opt1: {
           title: { en: 'Sign 8-Year Contract', de: '8-Jahres-Vertrag zeichnen' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: 'Long-Term Asset (+2 OVR)', de: 'Langzeit-Talent (+2 GES)' },
         },
         opt2: {
           title: { en: 'Standard 4-Year Deal', de: 'Klassischer 4-Jahres-Vertrag' },
           goodPct: 100,
-          goodTxt: { en: 'Flexibility Preserved (+3 OVR)', de: 'Flexibilitt gewahrt (+3 GES)' },
+          goodTxt: { en: 'Flexibility Preserved (+3 OVR)', de: 'Flexibilität gewahrt (+3 GES)' },
         },
       },
       {
@@ -4311,13 +4311,13 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'PSG: PARC DES PRINCES CL OBSESSION', de: 'PSG: PARC DES PRINCES CL-OBSESSION' },
         desc: {
           en: 'Ultras in Virage Auteuil demand hard team effort over individual megastar egos!',
-          de: 'Ultras in der Virage Auteuil fordern bedingungslosen Teamgeist statt Star-Allren!',
+          de: 'Ultras in der Virage Auteuil fordern bedingungslosen Teamgeist statt Star-Allüren!',
         },
         opt1: {
           title: { en: 'Enforce Team-First Culture', de: 'Teamgeist durchsetzen' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: `Paris Unity (+2 OVR, +${getLeagueScaledFans(tier, 4000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('en-US')} Fans)`, de: `Pariser Einheit (+2 GES, +${getLeagueScaledFans(tier, 4000, currentState.club.country || 'GER', currentState.club.originalStartLeague || tier).toLocaleString('de-DE')} Fans)` },
         },
         opt2: {
@@ -4328,20 +4328,20 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
       },
       {
         type: 'top_club_juventus_fino_alla_fine',
-        title: { en: 'JUVENTUS: FINO ALLA FINE SPIRIT', de: 'JUVENTUS: FINO ALLA FINE MENTALITT' },
+        title: { en: 'JUVENTUS: FINO ALLA FINE SPIRIT', de: 'JUVENTUS: FINO ALLA FINE MENTALITÄT' },
         desc: {
           en: "The Bianconeri rally behind the 'Fino Alla Fine' slogan to grind out a gritty 1-0 victory in Turin!",
-          de: "Die Bianconeri beschwren 'Fino Alla Fine', um in Turin ein eisernes 1:0 zu erzwingen!",
+          de: "Die Bianconeri beschwören 'Fino Alla Fine', um in Turin ein eisernes 1:0 zu erzwingen!",
         },
         opt1: {
-          title: { en: 'Embrace Gritty Defense', de: 'Eiserne Defensiv-Mentalitt' },
+          title: { en: 'Embrace Gritty Defense', de: 'Eiserne Defensiv-Mentalität' },
           goodPct: 50,
           badPct: 50,
-          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulr gescheitert! (-2 GES, -2000 Fans)' },
+          badTxt: { en: 'Backfires spectacularly! (-2 OVR, -2000 Fans)', de: 'Spektakulär gescheitert! (-2 GES, -2000 Fans)' },
           goodTxt: { en: 'Juve Wall (+2 OVR, +2 Rep)', de: 'Turiner Mauer (+2 GES, +2 Ansehen)' },
         },
         opt2: {
-          title: { en: 'Play Offensive Football', de: 'Offensivfuball wagen' },
+          title: { en: 'Play Offensive Football', de: 'Offensivfußball wagen' },
           goodPct: 100,
           goodTxt: { en: 'Attacking Spark (+3 OVR)', de: 'Offensiv-Schub (+3 GES)' },
         },
@@ -4351,7 +4351,7 @@ export const generateRandomEvent = (currentState: GameState, isModActive: boolea
         title: { en: 'DORTMUND: YELLOW WALL ROAR', de: 'DORTMUND: GELBE WAND EUPHORIE' },
         desc: {
           en: '25,000 supporters on the Gelbe Wand in Signal Iduna Park roar for fast, aggressive youth football!',
-          de: '25.000 Stehpltze auf der Gelben Wand fordern rasanten Tempofuball im Signal Iduna Park!',
+          de: '25.000 Stehplätze auf der Gelben Wand fordern rasanten Tempofußball im Signal Iduna Park!',
         },
         opt1: {
           title: { en: 'Unleash Full Youth Attack', de: 'Vollgas-Jugendoffensive' },

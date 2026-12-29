@@ -166,10 +166,11 @@ export const OvrModal: React.FC<OvrModalProps> = ({ state, lang, onClose }) => {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-4 backdrop-blur-sm bg-[#18191F]/45 cursor-pointer overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[60] flex flex-col items-center justify-center p-2.5 sm:p-4 backdrop-blur-sm bg-[#18191F]/45 cursor-pointer overflow-y-auto overscroll-contain"
       onClick={onClose}
-    >
+     role="dialog" aria-modal="true">
       <motion.div
+        data-testid="ovr-modal"
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.98, opacity: 0 }}

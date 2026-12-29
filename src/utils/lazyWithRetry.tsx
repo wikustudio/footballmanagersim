@@ -47,11 +47,23 @@ export async function retryImportWithBackoff<T>(
   const retries = options.retries ?? 2;
   const baseDelayMs = options.baseDelayMs ?? 250;
   const delayFn = options.delayFn ?? defaultDelay;
+  const attemptTimeoutMs = 8000;
 
   let lastError: unknown;
   for (let attempt = 0; attempt <= retries; attempt++) {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
     try {
-      const result = await importer();
+      const result = await Promise.race([
+        importer(),
+        new Promise<never>((_, reject) => {
+          timeoutId = setTimeout(() => {
+            const err = new Error('ChunkLoadError: Dynamic import timed out');
+            err.name = 'ChunkLoadError';
+            reject(err);
+          }, attemptTimeoutMs);
+        }),
+      ]);
+      if (timeoutId) clearTimeout(timeoutId);
       if (result === undefined || result === null) {
         const err = new Error('ChunkLoadError: Dynamic import resolved to empty module');
         err.name = 'ChunkLoadError';
@@ -59,6 +71,7 @@ export async function retryImportWithBackoff<T>(
       }
       return result;
     } catch (err) {
+      if (timeoutId) clearTimeout(timeoutId);
       lastError = err;
       if (attempt < retries) {
         await delayFn(baseDelayMs * Math.pow(2, attempt));
@@ -79,8 +92,10 @@ export async function retryImportWithBackoff<T>(
     }
     if (shouldAttemptChunkReload(storage)) {
       window.location.reload();
-      // Keep the Suspense promise pending while the browser navigates to the fresh build.
-      return new Promise<T>(() => {});
+      // Give the browser a brief window to unload; otherwise surface ChunkErrorBoundary instead of spinning forever.
+      return new Promise<T>((_, reject) => {
+        setTimeout(() => reject(lastError), 2500);
+      });
     }
   }
 
@@ -144,6 +159,7 @@ export class ChunkErrorBoundary extends React.Component<
 > {
   props: ChunkErrorBoundaryProps;
   state: ChunkErrorBoundaryState = { hasError: false, isChunkError: false };
+  declare setState: (state: Partial<ChunkErrorBoundaryState>) => void;
 
   constructor(props: ChunkErrorBoundaryProps) {
     super(props);
@@ -160,6 +176,10 @@ export class ChunkErrorBoundary extends React.Component<
   componentDidCatch(error: Error) {
     console.warn(`[ChunkErrorBoundary${this.props.label ? `:${this.props.label}` : ''}]`, error);
   }
+
+  private handleReset = () => {
+    this.setState({ hasError: false, isChunkError: false });
+  };
 
   private handleReload = () => {
     if (typeof window !== 'undefined') {
@@ -188,9 +208,16 @@ export class ChunkErrorBoundary extends React.Component<
             <p className="text-xs text-[#6B6A64] mb-4 leading-relaxed">
               {this.state.isChunkError
                 ? 'A newer version of this screen was deployed or the connection dropped.'
-                : 'Something interrupted loading this panel. Refreshing should fix it.'}
+                : 'Something interrupted loading this panel. Try again or refresh the page.'}
             </p>
-            <div className="flex items-center justify-center">
+            <div className="flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={this.handleReset}
+                className="px-4 py-2 rounded-xl bg-white hover:bg-[#EAE7E0] border border-[#E6E3DC] text-xs font-bold text-[#18191F] cursor-pointer transition"
+              >
+                Try Again
+              </button>
               <button
                 type="button"
                 onClick={this.handleReload}

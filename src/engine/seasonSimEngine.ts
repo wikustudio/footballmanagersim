@@ -1382,6 +1382,7 @@ export function calculateProbabilisticSeason(
       medicalInvestment: state.medicalInvestment,
       squadAvgAge: state.squadAvgAge,
       cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+      trainingComplexLevel: state.campusUpgrades?.trainingComplex ?? 0,
     }).ovrPenalty;
   }
 

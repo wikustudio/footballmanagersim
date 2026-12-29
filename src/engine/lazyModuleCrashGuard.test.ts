@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -114,7 +115,7 @@ test('resolveSafeNamedModule handles valid, default-wrapped, and proxy-corrupted
 });
 
 test('App.tsx and components contain zero raw React.lazy calls and route dynamic imports through lazyWithRetry', () => {
-  const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+  const appSrc = readAppWithHooksSource();
   const headerSrc = fs.readFileSync('src/components/Header.tsx', 'utf-8');
 
   assert.ok(!appSrc.includes('React.lazy('), 'App.tsx must not use raw React.lazy for modals or pages');
@@ -131,10 +132,19 @@ test('App.tsx and components contain zero raw React.lazy calls and route dynamic
     'App.tsx must wrap Suspense boundaries with ChunkErrorBoundary'
   );
 
-  // Instant-critical boot & safety modules remain static
+  // Instant-critical boot, safety & gameplay modals remain static for zero-latency opens
   const requiredStaticImports = [
     "import { ClubIntroModal } from './components/ClubIntroModal';",
     "import { MidSeasonDilemmaModal } from './components/MidSeasonDilemmaModal';",
+    "import { TransferModal } from './components/TransferModal';",
+    "import { StadiumModal } from './components/StadiumModal';",
+    "import { LeagueTableModal } from './components/LeagueTableModal';",
+    "import { CoachMarketModal } from './components/CoachMarketModal';",
+    "import { IPOModal } from './components/IPOModal';",
+    "import { SeasonFinishModal } from './components/SeasonFinishModal';",
+    "import { CupRunModal } from './components/CupRunModal';",
+    "import DecisionDayModal from './components/DecisionDayModal';",
+    "import { FeedbackModal } from './components/FeedbackModal';",
     "import { ModModal } from './components/ModModal';",
     "import { SeasonFinishErrorBoundary } from './components/SeasonFinishErrorBoundary';",
   ];
@@ -142,19 +152,12 @@ test('App.tsx and components contain zero raw React.lazy calls and route dynamic
     assert.ok(appSrc.includes(stmt), `Expected static import in App.tsx: ${stmt}`);
   }
 
-  // Heavy modals & pages must use safe lazyNamedWithRetry / lazyDefaultWithRetry wrappers
+  // Heavy 3D modal & secondary full-page views must use safe lazyNamedWithRetry / lazyDefaultWithRetry wrappers
   const safeLazyTargets = [
-    'SeasonFinishModal',
-    'CupRunModal',
-    'DecisionDayModal',
-    'CoachMarketModal',
+    'ArenaEvent3DModal',
     'CareerSummary',
     'AboutPage',
     'LeaderboardPage',
-    'FeedbackModal',
-    'TransferModal',
-    'StadiumModal',
-    'LeagueTableModal',
   ];
   for (const name of safeLazyTargets) {
     assert.ok(
@@ -178,7 +181,7 @@ test('App.tsx and components contain zero raw React.lazy calls and route dynamic
 
 test('MidSeasonDilemmaModal fallback schema and one-shot guard prevent NaN state corruption and double resolution', () => {
   const modalSrc = fs.readFileSync('src/components/MidSeasonDilemmaModal.tsx', 'utf-8');
-  const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+  const appSrc = readAppWithHooksSource();
 
   assert.ok(modalSrc.includes('hasResolvedRef'), 'MidSeasonDilemmaModal must guard against double clicks');
   assert.ok(modalSrc.includes('budgetDeltaK: 0'), 'Fallback dilemma must include numeric budgetDeltaK');

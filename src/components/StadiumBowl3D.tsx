@@ -2869,7 +2869,9 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
     ? `2nd half · MD ${Math.floor(totalMatchdays / 2) + 1}–${totalMatchdays}`
     : `1st half · MD 1–${Math.max(1, Math.floor(totalMatchdays / 2))}`;
   const scoreboardPhaseText = isLive
-    ? `Live MD ${currentMatchday}`
+    ? seasonPhase === 'mid'
+      ? '2nd half'
+      : '1st half'
     : supercupEligibility
     ? 'Supercup Final'
     : seasonPhase === 'mid'
@@ -7764,31 +7766,31 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
 
       {/* TOP HUD ROW: Unified Broadcast Match Bar (Interactive) OR Clean Venue Showcase Header */}
       {!hideTopHud && (
-      <div className="pointer-events-none absolute inset-x-2 top-2 @[440px]:inset-x-3 @[440px]:top-3 z-20 flex items-start justify-between gap-1.5 @[440px]:gap-2">
+      <div className="pointer-events-none absolute inset-x-1.5 top-1.5 @[440px]:inset-x-3 @[440px]:top-3 z-20 flex items-start justify-between gap-1.5 @[440px]:gap-2">
         {isInteractiveMatchMode ? (
           <div
             data-testid="stadium-matchup-hud"
-            className={`pointer-events-auto w-full bg-white/95 rounded-2xl px-2 py-1.5 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-1.5 @[440px]:gap-2 transition-colors duration-200 ${
+            className={`pointer-events-auto w-full bg-white/95 rounded-xl @[440px]:rounded-2xl px-2 py-1 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-1 @[440px]:gap-2 transition-colors duration-200 ${
               isLive && derbyBanner
                 ? 'border border-amber-400 ring-2 ring-amber-400/30'
                 : 'border border-white/85 ring-1 ring-black/[0.04]'
             }`}
           >
             {/* Unified Broadcast Scoreline + Quiet Venue Context */}
-            <div className="min-w-0 flex-1 space-y-0.5 @[440px]:space-y-1">
+            <div className="min-w-0 flex-1 space-y-0 @[440px]:space-y-1">
               {/* Row 1: Single Non-Duplicated Scorebug */}
               <div
                 data-testid="stadium-scoreboard-hud"
-                className="flex items-center justify-between @[440px]:justify-start gap-1.5 @[480px]:gap-2 min-w-0"
+                className="flex items-center justify-between @[440px]:justify-start gap-1 @[480px]:gap-2 min-w-0"
               >
-                <div className="flex items-center gap-1.5 min-w-0">
+                <div className="flex items-center gap-1 @[480px]:gap-1.5 min-w-0">
                   <ClubLogo
                     club={club}
                     size={20}
                     isModActive={isModActive}
                     className="w-4 h-4 @[480px]:w-5 @[480px]:h-5 shrink-0 rounded-md"
                   />
-                  <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[122px] @[480px]:max-w-[144px] leading-tight">
+                  <span className="text-[10.5px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[138px] @[480px]:max-w-[152px] leading-tight">
                     {club.name}
                   </span>
                 </div>
@@ -7826,8 +7828,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   );
                 })()}
 
-                <div className="flex items-center justify-end gap-1.5 min-w-0">
-                  <span className="text-[11px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[122px] @[480px]:max-w-[144px] leading-tight text-right @[440px]:text-left">
+                <div className="flex items-center justify-end gap-1 @[480px]:gap-1.5 min-w-0">
+                  <span className="text-[10.5px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[138px] @[480px]:max-w-[152px] leading-tight text-right @[440px]:text-left">
                     {effectiveOppName}
                   </span>
                   <ClubLogo
@@ -7999,7 +8001,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   {displayStadiumName}
                 </div>
                 <div className="text-[10px] font-medium text-[#6B7280] truncate">
-                  {displayIconicStadium
+                  {isModActive && displayIconicStadium
                     ? (displayStadiumName.trim().toLowerCase() === displayIconicStadium.displayLandmarkName.trim().toLowerCase()
                         ? displayIconicStadium.shortTag
                         : displayIconicStadium.displayLandmarkName)

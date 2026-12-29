@@ -105,7 +105,9 @@ test('fan culture investment and youth scouting intensity reconcile identically 
     (fin.severanceOp || 0) +
     (fin.debtInterest || 0) +
     (fin.bankLoanDebtService || 0) +
-    (fin.shareholderDividend || 0);
+    (fin.corporateTax || 0) +
+    (fin.shareholderDividend || 0) -
+    (fin.campusUpkeepSavingsK || 0);
 
   assert.equal(
     ledgerExpenseSum,

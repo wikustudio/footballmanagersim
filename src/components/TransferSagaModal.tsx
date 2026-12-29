@@ -45,8 +45,8 @@ export const TransferSagaModal: React.FC<TransferSagaModalProps> = ({ saga, onSe
   return (
     <div 
       onClick={onClose}
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/40 backdrop-blur-md overflow-y-auto overscroll-contain animate-fadeIn cursor-pointer"
-    >
+      className="fixed inset-0 z-[60] flex flex-col items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/40 backdrop-blur-md overflow-y-auto overscroll-contain animate-fadeIn cursor-pointer"
+     role="dialog" aria-modal="true">
       <div 
         onClick={(e) => e.stopPropagation()}
         className="bg-white border border-[#E6E3DC] rounded-[28px] sm:rounded-[32px] max-w-xl w-full p-4 sm:p-6 text-[#18191F] shadow-[0_24px_64px_rgba(24,25,31,0.16)] relative flex flex-col max-h-[92vh] sm:max-h-[88vh] min-h-0 my-auto overflow-hidden text-left shrink-0 cursor-default"

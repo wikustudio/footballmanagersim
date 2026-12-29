@@ -415,6 +415,7 @@ export function resolveMedicalOperations(params: {
   squadSize?: number;
   squadAvgAge?: number;
   cmoLevel?: number;
+  trainingComplexLevel?: number;
 }): MedicalOperationsSummary {
   const level = Math.max(1, Math.min(5, Math.round(params.medicalLevel || 1)));
   const tierMeta = getMedicalTierMeta(level);
@@ -444,6 +445,7 @@ export function resolveMedicalOperations(params: {
     medicalInvestment: investment,
     squadAvgAge: params.squadAvgAge ?? 25.8,
     cmoLevel: params.cmoLevel ?? 0,
+    trainingComplexLevel: params.trainingComplexLevel ?? 0,
   });
 
   const loadStatus: MedicalOperationsSummary['loadStatus'] =

@@ -11,7 +11,7 @@
  */
 
 import * as THREE from 'three';
-import { ActiveRareStadiumEvent, Club, PitchDesignId } from '../types';
+import { ActiveRareStadiumEvent, CampusUpgrades, Club, PitchDesignId } from '../types';
 import {
   getClubCampusColors,
   getPitchDesign,
@@ -21,6 +21,8 @@ import { hashDeterministic } from './stadiumWebGLCrowd';
 import { resolveTacticalPhilosophyProfile } from './match3DSimEngine';
 import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 import { applyColorStableSrgbMipmaps } from './srgbCanvasMipmaps';
+import { resolvePracticeFieldFanCount } from './boardroomMood';
+import { normalizeCampusUpgrades } from './campusUpgrades';
 
 export interface CampusTrainingWebGLConfig {
   club: Club;
@@ -30,6 +32,7 @@ export interface CampusTrainingWebGLConfig {
   activeTactic: string;
   youthCount?: number;
   activeInjuryCount?: number;
+  campusUpgrades?: CampusUpgrades;
 }
 
 export interface CampusHQWebGLConfig {
@@ -42,6 +45,7 @@ export interface CampusHQWebGLConfig {
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   financialDistress?: boolean;
   isProsperous?: boolean;
+  campusUpgrades?: CampusUpgrades;
 }
 
 export interface CampusWebGLSceneRig {
@@ -1012,6 +1016,262 @@ export function buildTrainingPitchWebGLScene(
     rehabJoggers.push({ person: rp, laneZ: -9.8 + i * 0.65, phase: i * 1.9 });
   }
 
+  // Group F: Tier 1 Open-Session Fans + Optional Training Complex L1/L2 Expansions
+  const tcUpgrades = normalizeCampusUpgrades(config.campusUpgrades);
+  const tcLevel = tcUpgrades.trainingComplex;
+
+  if (tcLevel >= 1) {
+    // L1: Second Floodlit Mini-Pitch & Rebound Board on the West Apron
+    const miniGroup = new THREE.Group();
+    const miniTurf = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(8.6, 0.08, 12.6)),
+      makeToon('#16A34A')
+    );
+    const miniLineMat = makeToon('#F8FAFC');
+    const borderN = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.0, 0.09, 0.14)), miniLineMat);
+    borderN.position.set(0, 0.01, -5.8);
+    const borderS = borderN.clone();
+    borderS.position.z = 5.8;
+    const borderW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.09, 11.7)), miniLineMat);
+    borderW.position.set(-3.95, 0.01, 0);
+    const borderE = borderW.clone();
+    borderE.position.x = 3.95;
+    const midLine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.0, 0.09, 0.12)), miniLineMat);
+    midLine.position.set(0, 0.01, 0);
+    // Miniature goals at both ends
+    const miniGoalMat = makeToon('#F8FAFC');
+    [-5.9, 5.9].forEach((gz) => {
+      const barTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.1, 0.1)), miniGoalMat);
+      barTop.position.set(0, 1.0, gz);
+      const pL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 1.0, 0.1)), miniGoalMat);
+      pL.position.set(-1.3, 0.5, gz);
+      const pR = pL.clone();
+      pR.position.x = 1.3;
+      miniGroup.add(barTop, pL, pR);
+    });
+    // Twin low LED masts
+    [-6.0, 6.0].forEach((lz) => {
+      const pole = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 5.6, 6)), makeToon('#64748B'));
+      pole.position.set(-4.5, 2.8, lz);
+      const lamp = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.85, 0.36, 0.2)), darkTrimMat);
+      lamp.position.set(-4.5, 5.65, lz);
+      miniGroup.add(pole, lamp);
+    });
+    // Club-accent rebound wall
+    const rebound = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 1.1, 8.6)), accentMat);
+    rebound.position.set(-4.55, 0.55, 0);
+    miniGroup.add(miniTurf, borderN, borderS, borderW, borderE, midLine, rebound);
+    miniGroup.position.set(-21.2, 0.02, 0.4);
+    scene.add(miniGroup);
+  }
+
+  if (tcLevel >= 2) {
+    // L2: Geodesic Indoor Recovery Dome on the East Apron
+    const domeGroup = new THREE.Group();
+    const domeBase = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(4.45, 4.6, 0.55, 20)), concreteMat);
+    domeBase.position.y = 0.27;
+    const domeShell = new THREE.Mesh(
+      trackGeo(new THREE.SphereGeometry(4.25, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2)),
+      makeToon('#F8FAFC')
+    );
+    domeShell.position.y = 0.52;
+    const domeBand = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(4.26, 0.14, 6, 24)),
+      accentMat
+    );
+    domeBand.rotation.x = Math.PI / 2;
+    domeBand.position.y = 0.6;
+    const arch1 = new THREE.Mesh(
+      trackGeo(new THREE.TorusGeometry(4.28, 0.08, 6, 20, Math.PI)),
+      accentMat
+    );
+    arch1.position.y = 0.52;
+    const arch2 = arch1.clone();
+    arch2.rotation.y = Math.PI / 2;
+    const domeDoor = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 1.85, 0.5)), darkTrimMat);
+    domeDoor.position.set(-3.9, 1.0, 1.2);
+    domeDoor.rotation.y = Math.PI / 2;
+    domeGroup.add(domeBase, domeShell, domeBand, arch1, arch2, domeDoor);
+    domeGroup.position.set(20.6, 0.02, -1.6);
+    scene.add(domeGroup);
+
+    // L2: Covered Open-Session Fan Viewing Bleacher Stand (South-East touchline)
+    const standGroup = new THREE.Group();
+    const stDeck1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.6, 0.35, 1.2)), makeToon('#CBD5E1'));
+    stDeck1.position.set(0, 0.18, 0.4);
+    const stDeck2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.6, 0.68, 1.0)), makeToon('#94A3B8'));
+    stDeck2.position.set(0, 0.34, 1.25);
+    const stRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.8, 0.18, 2.55)), accentMat);
+    stRoof.position.set(0, 2.85, 0.9);
+    stRoof.rotation.x = 0.08;
+    [-3.6, 0, 3.6].forEach((px) => {
+      const post = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 2.8, 0.14)), darkTrimMat);
+      post.position.set(px, 1.4, 1.85);
+      standGroup.add(post);
+    });
+    standGroup.add(stDeck1, stDeck2, stRoof);
+    standGroup.position.set(6.2, 0.02, pitchD / 2 + 2.55);
+    scene.add(standGroup);
+  }
+
+  const fanCount = resolvePracticeFieldFanCount(config.club.tier, config.academyLevel, tcLevel);
+  const trainingFans: Array<{
+    person: ArticulatedPerson;
+    baseY: number;
+    phase: number;
+    holdsScarf: boolean;
+    holdsFlag: boolean;
+    lookTargetX: number;
+    lookTargetZ: number;
+    facingYaw: number;
+    cheerBias: number;
+  }> = [];
+  if (fanCount > 0) {
+    const railMat = makeToon('#334155');
+    const curbMat = makeToon('#E2E8F0');
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.06, 0.72, 6));
+    const barGeo = trackGeo(new THREE.BoxGeometry(7.2, 0.08, 0.08));
+    const curbGeo = trackGeo(new THREE.BoxGeometry(7.6, 0.12, 1.35));
+
+    // South-West & South-East low spectator rails (leaving central camera tower at x=0 completely clear)
+    [-6.6, 6.2].forEach((rx) => {
+      const curb = new THREE.Mesh(curbGeo, curbMat);
+      curb.position.set(rx, 0.02, pitchD / 2 + 1.48);
+      scene.add(curb);
+      const railBar = new THREE.Mesh(barGeo, railMat);
+      railBar.position.set(rx, 0.68, pitchD / 2 + 0.92);
+      scene.add(railBar);
+      [-3.3, -1.1, 1.1, 3.3].forEach((po) => {
+        const post = new THREE.Mesh(postGeo, railMat);
+        post.position.set(rx + po, 0.36, pitchD / 2 + 0.92);
+        scene.add(post);
+      });
+    });
+
+    // Subtle North-East fan standing pad behind the advertising board facing the finishing drill
+    const nePad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.8, 0.1, 1.45)), curbMat);
+    nePad.position.set(6.0, 0.02, -(pitchD / 2 + 1.45));
+    scene.add(nePad);
+
+    const casualTops = [primaryHex, '#1E293B', secondaryHex === '#FFFFFF' ? '#E2E8F0' : secondaryHex, '#334155', primaryHex, '#475569'];
+    const casualTrousers = ['#1E293B', '#334155', '#0F172A', '#3F3F46'];
+
+    // Up to 14 distinct supporter spots clearly visible from all 3 camera angles
+    const fanSlots: Array<{ x: number; z: number; yaw: number; lookX: number; lookZ: number }> = [
+      // South-West rail watching Rondo & sprint lane
+      { x: -9.0, z: pitchD / 2 + 1.48, yaw: Math.PI, lookX: -4.0, lookZ: 0 },
+      { x: -7.5, z: pitchD / 2 + 1.56, yaw: Math.PI - 0.18, lookX: -4.0, lookZ: 0 },
+      { x: -5.9, z: pitchD / 2 + 1.45, yaw: Math.PI - 0.1, lookX: -3.5, lookZ: 0 },
+      { x: -4.3, z: pitchD / 2 + 1.58, yaw: Math.PI + 0.12, lookX: -3.5, lookZ: 0 },
+      // South-East rail watching finishing drill
+      { x: 3.7, z: pitchD / 2 + 1.48, yaw: Math.PI + 0.28, lookX: 8.8, lookZ: 0 },
+      { x: 5.2, z: pitchD / 2 + 1.58, yaw: Math.PI + 0.35, lookX: 9.2, lookZ: 0 },
+      { x: 6.7, z: pitchD / 2 + 1.46, yaw: Math.PI + 0.42, lookX: 9.5, lookZ: 0 },
+      { x: 8.3, z: pitchD / 2 + 1.54, yaw: Math.PI + 0.52, lookX: 10.2, lookZ: 0 },
+      // North-East touchline behind north board peeking over at finishing drill
+      { x: 2.8, z: -(pitchD / 2 + 1.42), yaw: 0.2, lookX: 7.5, lookZ: 0 },
+      { x: 4.5, z: -(pitchD / 2 + 1.48), yaw: 0.35, lookX: 8.8, lookZ: 0 },
+      { x: 6.2, z: -(pitchD / 2 + 1.4), yaw: 0.4, lookX: 9.2, lookZ: 0 },
+      { x: 7.9, z: -(pitchD / 2 + 1.48), yaw: 0.25, lookX: 10.0, lookZ: 0 },
+      { x: 9.5, z: -(pitchD / 2 + 1.42), yaw: -0.1, lookX: 10.2, lookZ: 0 },
+      { x: -3.2, z: pitchD / 2 + 1.72, yaw: Math.PI, lookX: -3.0, lookZ: 0 },
+      // Extra 6 Covered Stand seats unlocked at Training Complex Level 2
+      { x: 3.1, z: pitchD / 2 + 3.65, yaw: Math.PI + 0.15, lookX: 7.5, lookZ: 0 },
+      { x: 4.3, z: pitchD / 2 + 3.65, yaw: Math.PI + 0.18, lookX: 8.2, lookZ: 0 },
+      { x: 5.5, z: pitchD / 2 + 3.65, yaw: Math.PI + 0.22, lookX: 8.8, lookZ: 0 },
+      { x: 6.7, z: pitchD / 2 + 3.65, yaw: Math.PI + 0.25, lookX: 9.2, lookZ: 0 },
+      { x: 7.9, z: pitchD / 2 + 3.65, yaw: Math.PI + 0.28, lookX: 9.5, lookZ: 0 },
+      { x: 9.1, z: pitchD / 2 + 3.65, yaw: Math.PI + 0.35, lookX: 9.8, lookZ: 0 },
+    ];
+
+    const scarfPrimaryMat = makeToon(primaryHex);
+    const scarfSecondaryMat = makeToon(secondaryHex === primaryHex ? '#FACC15' : secondaryHex);
+    const capMat = makeToon(primaryHex);
+    const pennantMat = makeToon(primaryHex);
+    const poleMat = makeToon('#E2E8F0');
+
+    const countToSpawn = Math.min(fanSlots.length, fanCount);
+    for (let i = 0; i < countToSpawn; i++) {
+      const slot = fanSlots[i];
+      const topColor = casualTops[i % casualTops.length];
+      const pantColor = casualTrousers[i % casualTrousers.length];
+      const scale = 0.88 + (i % 3) * 0.05;
+      const fan = buildArticulatedPerson(
+        topColor,
+        pantColor,
+        SKIN_TONES[(i + 1) % SKIN_TONES.length],
+        scale,
+        gradientMap,
+        trackGeo,
+        trackMat
+      );
+
+      // Add supporter scarf draped around the neck for half the fans
+      if (i % 2 === 0) {
+        const scarf = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.46 * scale, 0.09 * scale, 0.28 * scale)),
+          i % 4 === 0 ? scarfPrimaryMat : scarfSecondaryMat
+        );
+        scarf.position.y = 1.03 * scale;
+        fan.bodyPivot.add(scarf);
+      }
+
+      // Add club cap on every third fan
+      if (i % 3 === 0) {
+        const capBrim = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.32 * scale, 0.05 * scale, 0.36 * scale)),
+          capMat
+        );
+        capBrim.position.set(0, 1.25 * scale, 0.08 * scale);
+        fan.bodyPivot.add(capBrim);
+      }
+
+      // 4 fans raise a club scarf or mini pennant overhead to clearly read as open-training supporters
+      const holdsScarf = i === 1 || i === 5 || i === 9 || i === 12;
+      const holdsFlag = !holdsScarf && (i === 2 || i === 6);
+      if (holdsScarf) {
+        const banner = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.95 * scale, 0.22 * scale, 0.04 * scale)),
+          i % 2 === 1 ? scarfPrimaryMat : scarfSecondaryMat
+        );
+        banner.position.set(0, 1.52 * scale, 0.04 * scale);
+        fan.bodyPivot.add(banner);
+        fan.leftArm.rotation.x = -2.4;
+        fan.rightArm.rotation.x = -2.4;
+      } else if (holdsFlag) {
+        const staff = new THREE.Mesh(
+          trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.05 * scale, 5)),
+          poleMat
+        );
+        // Arm points along local -Y; raising rotation.x near -PI points this straight overhead
+        staff.position.set(0, -0.78 * scale, 0);
+        const flag = new THREE.Mesh(
+          trackGeo(new THREE.BoxGeometry(0.46 * scale, 0.28 * scale, 0.03 * scale)),
+          pennantMat
+        );
+        flag.position.set(0.24 * scale, -1.16 * scale, 0);
+        fan.rightArm.add(staff, flag);
+        fan.rightArm.rotation.x = -2.85;
+      }
+
+      fan.group.position.set(slot.x, 0.06, slot.z);
+      fan.group.rotation.y = slot.yaw;
+      scene.add(fan.group);
+
+      trainingFans.push({
+        person: fan,
+        baseY: 0.06,
+        phase: i * 1.15,
+        holdsScarf,
+        holdsFlag,
+        lookTargetX: slot.lookX,
+        lookTargetZ: slot.lookZ,
+        facingYaw: slot.yaw,
+        cheerBias: i >= 4 ? 1 : 0.45,
+      });
+    }
+  }
+
   // Two Live 3D Footballs (Rondo ball + Finishing drill ball)
   const ballGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
   const ballMat = makeToon('#FFFFFF');
@@ -1176,6 +1436,34 @@ export function buildTrainingPitchWebGLScene(
       goalkeeper.group.position.set(goalX - 0.55, 0.02, 0);
       goalkeeper.bodyPivot.rotation.z = 0;
       shotBall.position.set(8.6, 0.24, 0.2);
+    }
+
+    // 4. Tier 1 Open-Session Fans swaying, waving scarves & cheering shots
+    const isCheeringShot = shotCycle >= 0.56 && shotCycle < 0.78;
+    for (let i = 0; i < trainingFans.length; i++) {
+      const f = trainingFans[i];
+      const sway = Math.sin(tSec * 2.1 + f.phase);
+      const cheerBounce = isCheeringShot
+        ? Math.abs(Math.sin(tSec * 8.5 + f.phase)) * 0.16 * f.cheerBias
+        : Math.abs(sway) * 0.03;
+      f.person.group.position.y = f.baseY + cheerBounce;
+      f.person.group.rotation.y = f.facingYaw + sway * 0.09;
+      if (f.holdsScarf) {
+        f.person.bodyPivot.rotation.z = sway * (isCheeringShot ? 0.12 : 0.05);
+        f.person.leftArm.rotation.x = -2.45 + Math.sin(tSec * 5.2 + f.phase) * 0.16;
+        f.person.rightArm.rotation.x = -2.45 - Math.sin(tSec * 5.2 + f.phase) * 0.16;
+      } else if (f.holdsFlag) {
+        f.person.bodyPivot.rotation.z = sway * (isCheeringShot ? 0.09 : 0.04);
+        f.person.leftArm.rotation.x = isCheeringShot ? -1.8 - Math.abs(sway) * 0.3 : Math.sin(tSec * 2.4 + f.phase) * 0.1;
+        f.person.rightArm.rotation.x = -2.85 + Math.sin(tSec * (isCheeringShot ? 6.8 : 3.2) + f.phase) * (isCheeringShot ? 0.24 : 0.14);
+        f.person.rightArm.rotation.z = Math.sin(tSec * (isCheeringShot ? 5.2 : 2.6) + f.phase) * 0.18;
+      } else if (isCheeringShot && i % 2 === 0) {
+        f.person.leftArm.rotation.x = -1.9 - Math.abs(sway) * 0.35;
+        f.person.rightArm.rotation.x = -1.9 - Math.abs(sway) * 0.35;
+      } else {
+        f.person.leftArm.rotation.x = Math.sin(tSec * 2.6 + f.phase) * 0.12;
+        f.person.rightArm.rotation.x = -Math.sin(tSec * 2.6 + f.phase) * 0.12;
+      }
     }
   };
 
@@ -1518,6 +1806,131 @@ export function buildCommercialHQWebGLScene(
     });
   });
 
+  // 7B. Late-Game Visible Campus Upgrades (Solar Microgrid L1/L2 & Heritage Museum Plaza L1/L2)
+  const hqUpgrades = normalizeCampusUpgrades(config.campusUpgrades);
+  let windTurbineRotor: THREE.Group | null = null;
+
+  if (hqUpgrades.greenSolarCampus >= 1) {
+    // L1: Photovoltaic Solar Arrays + EV Charging Bays
+    const solarPanelMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#1E3A8A', roughness: 0.25, metalness: 0.65 })
+    );
+    const solarFrameMat = makeToon('#CBD5E1');
+    const mountSolarBank = (sx: number, sy: number, sz: number, cols: number, rows: number) => {
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const panel = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.08, 0.8)), solarPanelMat);
+          panel.position.set(sx + (c - (cols - 1) / 2) * 1.32, sy, sz + (r - (rows - 1) / 2) * 1.05);
+          panel.rotation.x = 0.28;
+          scene.add(panel);
+        }
+      }
+    };
+    if (spec.hasEastWing || lvl >= 2) {
+      const ew = 4.8 + (lvl - 2) * 0.45;
+      const eh = 3.2 + (lvl - 2) * 1.1;
+      const ex = mainW / 2 + ew / 2 + 1.3;
+      mountSolarBank(ex, 0.38 + eh + 0.42, -1.8, 3, 2);
+    } else {
+      const pgRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.12, 3.0)), solarFrameMat);
+      pgRoof.position.set(mainW / 2 + 3.4, 2.3, -1.2);
+      scene.add(pgRoof);
+      [-1.8, 1.8].forEach((px) => {
+        const post = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 2.0, 6)), slateMat);
+        post.position.set(mainW / 2 + 3.4 + px, 1.3, -1.2);
+        scene.add(post);
+      });
+      mountSolarBank(mainW / 2 + 3.4, 2.52, -1.2, 3, 2);
+    }
+
+    // 3 EV Charging Bays on front-east roadside edge
+    const evGreenMat = trackMat(new THREE.MeshBasicMaterial({ color: '#10B981' }));
+    [0, 1.25, 2.5].forEach((off) => {
+      const charger = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 1.15, 0.28)), makeToon('#F8FAFC'));
+      charger.position.set(plazaW / 2 - 4.6 + off, 0.95, plazaD / 2 - 0.85);
+      const glow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.3)), evGreenMat);
+      glow.position.set(plazaW / 2 - 4.6 + off, 1.35, plazaD / 2 - 0.85);
+      scene.add(charger, glow);
+    });
+  }
+
+  if (hqUpgrades.greenSolarCampus >= 2) {
+    // L2: Rotating Zero-Carbon Wind Turbine Mast on back-east lawn + extra solar bank
+    const turbineX = plazaW / 2 + 2.8;
+    const turbineZ = -5.8;
+    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.36, 13.5, 10)), makeToon('#F8FAFC'));
+    mast.position.set(turbineX, 6.75, turbineZ);
+    const hubGroup = new THREE.Group();
+    hubGroup.position.set(turbineX, 13.5, turbineZ + 0.35);
+    const nose = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.32, 0.72, 10)), makeToon('#10B981'));
+    nose.rotation.x = Math.PI / 2;
+    hubGroup.add(nose);
+    for (let b = 0; b < 3; b++) {
+      const bladeWrap = new THREE.Group();
+      bladeWrap.rotation.z = (b * Math.PI * 2) / 3;
+      const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 3.6, 0.08)), makeToon('#F8FAFC'));
+      blade.position.y = 1.85;
+      bladeWrap.add(blade);
+      hubGroup.add(bladeWrap);
+    }
+    scene.add(mast, hubGroup);
+    windTurbineRotor = hubGroup;
+  }
+
+  if (hqUpgrades.heritagePlaza >= 1) {
+    // L1: Glass-and-Bronze Club Heritage Museum Pavilion on front-west plaza
+    const musGroup = new THREE.Group();
+    const bronzeMat = trackMat(
+      new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.38, metalness: 0.65 })
+    );
+    const musBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.2, 0.28, 3.1)), stoneMat);
+    musBase.position.y = 0.14;
+    const musGlass = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(3.7, 1.9, 2.6)),
+      trackMat(new THREE.MeshStandardMaterial({ color: '#FEF3C7', roughness: 0.18, metalness: 0.25, transparent: true, opacity: 0.72 }))
+    );
+    musGlass.position.y = 1.22;
+    const musRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.5, 0.28, 3.4)), bronzeMat);
+    musRoof.position.y = 2.28;
+    const musTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 0.16, 3.5)), clubAccentMat);
+    musTrim.position.y = 2.48;
+    // Mini golden trophy pedestal glowing inside the glass museum box
+    const innerPlinth = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.28, 0.32, 0.65, 8)), slateMat);
+    innerPlinth.position.y = 0.6;
+    const innerCup = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.24, 0.12, 0.52, 10)), goldAccentMat);
+    innerCup.position.y = 1.2;
+    musGroup.add(musBase, musGlass, musRoof, musTrim, innerPlinth, innerCup);
+    musGroup.position.set(-(plazaW / 2 - 3.6), 0.38, 4.1);
+    scene.add(musGroup);
+  }
+
+  if (hqUpgrades.heritagePlaza >= 2) {
+    // L2: Golden Statue Monument Promenade & Twin Fountain on front-east plaza
+    const promGroup = new THREE.Group();
+    const ftnBasin = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(1.75, 1.9, 0.32, 16)), stoneMat);
+    ftnBasin.position.y = 0.16;
+    const ftnWater = new THREE.Mesh(
+      trackGeo(new THREE.CylinderGeometry(1.48, 1.48, 0.08, 16)),
+      trackMat(new THREE.MeshStandardMaterial({ color: '#0EA5E9', roughness: 0.1, metalness: 0.55 }))
+    );
+    ftnWater.position.y = 0.31;
+    const monPlinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 1.3, 1.1)), slateMat);
+    monPlinth.position.y = 0.92;
+    const statueBody = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.22, 0.3, 1.35, 8)), goldAccentMat);
+    statueBody.position.y = 2.15;
+    const statueHead = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.24, 10, 10)), goldAccentMat);
+    statueHead.position.y = 3.0;
+    const archL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 2.8, 0.22)), clubAccentMat);
+    archL.position.set(-2.15, 1.4, 0);
+    const archR = archL.clone();
+    archR.position.x = 2.15;
+    const archTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.52, 0.28, 0.32)), goldAccentMat);
+    archTop.position.set(0, 2.86, 0);
+    promGroup.add(ftnBasin, ftnWater, monPlinth, statueBody, statueHead, archL, archR, archTop);
+    promGroup.position.set(plazaW / 2 - 3.9, 0.38, 4.1);
+    scene.add(promGroup);
+  }
+
   // Plaza Lighting Bollards (glow warmly at night!)
   const bollardGlowMats: THREE.MeshBasicMaterial[] = [];
   [-7.5, -3.8, 3.8, 7.5].forEach((bx) => {
@@ -1806,6 +2219,11 @@ export function buildCommercialHQWebGLScene(
       const dx = -Math.sin(angle) * 4.8;
       const dz = Math.cos(angle) * 2.4;
       vipHeliGroup.rotation.y = Math.atan2(-dz, dx);
+    }
+
+    // Green Solar Microgrid L2 Wind Turbine rotation
+    if (windTurbineRotor) {
+      windTurbineRotor.rotation.z -= dt * 1.45;
     }
   };
 

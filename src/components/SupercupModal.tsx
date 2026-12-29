@@ -324,7 +324,7 @@ export const SupercupModal: React.FC<SupercupModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#070B14]/82 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
+      className="fixed inset-0 z-[60] bg-[#070B14]/82 flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-label={eligibility.cupName}

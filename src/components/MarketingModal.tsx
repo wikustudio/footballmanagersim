@@ -328,7 +328,9 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto text-left cursor-pointer"
+      className="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto text-left cursor-pointer"
+      role="dialog"
+      aria-modal="true"
       onClick={() => {
         if (rollingId === null) onClose();
       }}
@@ -360,7 +362,7 @@ export const MarketingModal: React.FC<MarketingModalProps> = ({
             onClick={onClose}
             disabled={rollingId !== null}
             className="w-9 h-9 rounded-full bg-[#F5F4F0] hover:bg-[#EAE7E0] border border-[#E6E3DC] flex items-center justify-center text-[#6B7280] hover:text-[#18191F] disabled:opacity-30 transition cursor-pointer"
-          >
+          aria-label="Close modal">
             <i className="fa-solid fa-xmark text-sm"></i>
           </button>
         </div>

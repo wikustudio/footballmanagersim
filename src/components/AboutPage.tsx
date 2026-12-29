@@ -98,6 +98,15 @@ const TACTICAL_PHILOSOPHIES = [
 
 const RELEASE_ARCHIVE = [
   {
+    version: 'v3.5 Archive',
+    headline: 'Benelux Mod Leagues, 3D Arena Events & Matchday Realism',
+    points: [
+      'CR27 Community Mod added 108 Dutch and Belgian clubs across Eredivisie, Jupiler Pro League, and Tiers 2–3 with domestic cups and UEFA qualification.',
+      'Host Global Stadium Concerts, NFL Showcases, or Esports Finals previewed live inside your club\'s own 3D venue.',
+      'Customizable Away Section (5%–15%) and Ultras Curva allocations with permanent safe-standing away terraces and action bell tracking.',
+    ],
+  },
+  {
     version: 'v3.4 Archive',
     headline: 'Competition Broadcast Branding, Capo-Led 3D Crowds & Dynamic AI Leagues',
     points: [
@@ -304,7 +313,7 @@ const RoadmapAfricaVisual: React.FC = () => (
               aria-hidden="true"
             />
             <div className="text-[11px] font-semibold text-[#6B7280] tabular-nums">
-              Live Now · v3.5
+              Live Now · v3.7
             </div>
             <div className="text-xs font-extrabold text-[#18191F]">
               21 Nations · 1,206 Clubs · 325 3D Stadiums
@@ -437,7 +446,7 @@ export const AboutPage: React.FC<AboutPageProps> = ({
         <div className="flex items-center justify-center gap-2 text-xs font-semibold text-[#5E5D57] mb-3">
           <span>About &amp; Rulebook</span>
           <span aria-hidden="true">·</span>
-          <span className="text-[#6B7280] tabular-nums">v3.5</span>
+          <span className="text-[#6B7280] tabular-nums">v3.7</span>
           <span aria-hidden="true">·</span>
           <span className="tabular-nums">{ALL_CLUBS.length.toLocaleString()} Clubs</span>
         </div>
@@ -672,15 +681,15 @@ export const AboutPage: React.FC<AboutPageProps> = ({
             {/* Latest Release Spotlight */}
             <section
               className="bg-white border border-[#E6E3DC] rounded-[24px] p-5 sm:p-7"
-              data-testid="about-v35-spotlight"
+              data-testid="about-v37-spotlight"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
                 <div>
                   <div className="text-xs font-semibold text-emerald-800">
-                    v3.5 Spotlight · Latest Release
+                    v3.7 Spotlight · Latest Release
                   </div>
                   <h2 className="text-xl sm:text-2xl font-extrabold text-[#18191F] tracking-tight mt-0.5">
-                    Benelux Mod Leagues, 3D Arena Events &amp; Matchday Realism
+                    Instant Modals, Wage &amp; Campus Realism &amp; Global AI Balance
                   </h2>
                 </div>
               </div>
@@ -688,34 +697,34 @@ export const AboutPage: React.FC<AboutPageProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4 pt-4 border-t border-[#EAE7E0] text-xs text-[#4B5563] leading-relaxed">
                 <div>
                   <h3 className="text-sm font-bold text-[#18191F] mb-1">
-                    Netherlands &amp; Belgium Tiers 1–3
+                    Instant Zero-Latency Modals
                   </h3>
                   <p>
-                    CR27 Community Mod adds 108 Dutch and Belgian clubs across Eredivisie, Jupiler Pro League, and Tiers 2–3 with KNVB Beker, Croky Cup, and UEFA qualification.
+                    Transfer Market, Stadium Expansion, Financial Ledger, Coach Market, OVR Breakdown, and all core gameplay modals now open instantaneously with no loading spinner delays, backed by hardened timeout safeguards on secondary views.
                   </p>
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[#18191F] mb-1">
-                    3D Non-Matchday Arena Events
+                    Realistic Rookie Youth Wages
                   </h3>
                   <p>
-                    Host Global Stadium Concerts, NFL Showcases, or Esports Finals previewed live inside your club&apos;s own 3D venue.
+                    Academy call-ups promoted above a 24-man squad now earn rookie wages (~25% of a senior slot) instead of multiplying the full superstar payroll, while intentional 95+ OVR FFP gravity keeps elite Champions League stakes sharp.
                   </p>
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[#18191F] mb-1">
-                    Fan Section Scaling &amp; Standing Terraces
+                    Campus Upgrades &amp; Ledger Reliability
                   </h3>
                   <p>
-                    Customize Away Section (5%–15%) and Ultras Curva allocations right inside Venue, with authentic permanent safe-standing away terraces in Germany and standing-culture nations.
+                    Direct campus upgrade access inside Expand &amp; Campus alongside resilient Financial Ledger rendering that cleanly guards legacy IPO and invalid pipeline entries against NaN or crash errors.
                   </p>
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-[#18191F] mb-1">
-                    Action Bell &amp; Matchday Polish
+                    AI Parity, Tier Realism &amp; Accessibility
                   </h3>
                   <p>
-                    Boardroom bell tracks every open managerial decision alongside metropolitan-scaled away turnouts and clean oval/continental 3D stadiums.
+                    Dynamic runaway-leader fatigue and chasing-pack parity break long-term single-club monopolies, Wales Tier 1 economics align with peer European leagues, Base Mode aliases stay clean, and every modal meets dialog/Escape and compact viewport standards.
                   </p>
                 </div>
               </div>

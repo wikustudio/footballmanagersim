@@ -34,6 +34,14 @@ const HIGH_PYRO_COUNTRIES: Record<string, { authorityName: string; derbyFlavorLa
   POR: { authorityName: 'FPF Disciplinary Council', derbyFlavorLabel: 'Claque Flares & Scarves' },
   MEX: { authorityName: 'FMF Disciplinary Commission', derbyFlavorLabel: 'Porra Smoke & Drums' },
   CZE: { authorityName: 'FAČR Disciplinary Commission', derbyFlavorLabel: 'Kotel Pyro & Banners' },
+  NOR: { authorityName: 'NFF Disciplinary Panel', derbyFlavorLabel: 'Eliteserien Bluss & Tifo' },
+  SWE: { authorityName: 'SvFF Disciplinary Board', derbyFlavorLabel: 'Ståplats Bengal Flares & Tifo' },
+  DEN: { authorityName: 'DBU Disciplinary Panel', derbyFlavorLabel: 'Curva Pyro & Smoke Wall' },
+  SVK: { authorityName: 'SFZ Disciplinary Commission', derbyFlavorLabel: 'Ultras Pyro & Banners' },
+  IDN: { authorityName: 'PSSI Disciplinary Committee', derbyFlavorLabel: 'Supporter Flares & Giant Tifo' },
+  PER: { authorityName: 'FPF Disciplinary Commission', derbyFlavorLabel: 'Barra Popular Flares & Smoke' },
+  BOL: { authorityName: 'FBF Disciplinary Tribunal', derbyFlavorLabel: 'High-Altitude Flare & Drum Wall' },
+  PAR: { authorityName: 'APF Disciplinary Tribunal', derbyFlavorLabel: 'Barra Brava Pyro & Confetti' },
 };
 
 const STRICT_BAN_COUNTRIES: Record<string, { authorityName: string; derbyFlavorLabel: string }> = {
@@ -50,9 +58,6 @@ const CHOREO_TIFO_COUNTRIES: Record<string, { authorityName: string; derbyFlavor
   JPN: { authorityName: 'J.League Match Operations', derbyFlavorLabel: 'Synchronized Card Display & Chants' },
   KOR: { authorityName: 'K League Match Operations', derbyFlavorLabel: 'Card Mosaic & Drum Wall' },
   ESP: { authorityName: 'LaLiga Security Commission', derbyFlavorLabel: 'Giant Mosaico & High-Risk Security' },
-  NOR: { authorityName: 'NFF Matchday Panel', derbyFlavorLabel: 'Supporters Flags & Chants' },
-  SWE: { authorityName: 'SvFF Matchday Panel', derbyFlavorLabel: 'Terrace Banners & Tifo' },
-  DEN: { authorityName: 'DBU Matchday Panel', derbyFlavorLabel: 'Curva Banners & Chants' },
 };
 
 export function getCountryFanCulture(countryCode?: string): CountryFanCultureProfile {

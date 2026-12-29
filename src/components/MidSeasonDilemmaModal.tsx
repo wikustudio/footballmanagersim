@@ -129,7 +129,7 @@ export const MidSeasonDilemmaModal: React.FC<MidSeasonDilemmaModalProps> = ({
       exit={{ opacity: 0 }}
       transition={{ duration: 0.12 }}
       className="fixed inset-0 z-[9998] bg-[#18191F]/40 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain text-left"
-    >
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}

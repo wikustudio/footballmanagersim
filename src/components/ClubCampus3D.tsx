@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { ActiveRareStadiumEvent, Club, PitchDesignId } from '../types';
+import { ActiveRareStadiumEvent, CampusUpgrades, Club, PitchDesignId } from '../types';
 import { getClubCampusColors, getPitchDesign } from '../engine/liveSimVisualEngine';
 import {
   COMMERCIAL_LEVEL_TITLES,
@@ -10,7 +10,13 @@ import {
 import { formatMoney, formatNum } from '../data/gameConstants';
 import { getIncubatorCapacity } from '../engine/incubatorEngine';
 import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
-import { resolveBoardroomMood } from '../engine/boardroomMood';
+import {
+  getBoardroomTierLabel,
+  resolveBoardroomMood,
+  resolveBoardroomTierStyle,
+  resolvePracticeFieldFanCount,
+} from '../engine/boardroomMood';
+import { normalizeCampusUpgrades } from '../engine/campusUpgrades';
 import { ClubLogo } from './ClubLogo';
 import { WebGLErrorBoundary } from './WebGLErrorBoundary';
 import { probeWebGLSupport } from '../utils/webglProbe';
@@ -60,10 +66,13 @@ interface ClubCampus3DProps {
   boardConfidence?: number;
   hasUltimatum?: boolean;
   isModActive?: boolean;
+  campusUpgrades?: CampusUpgrades;
   onPrimaryAction?: () => void;
   onSecondaryAction?: () => void;
+  onTertiaryAction?: () => void;
   primaryActionLabel?: string;
   secondaryActionLabel?: string;
+  tertiaryActionLabel?: string;
 }
 
 const SKIN_TONES = ['#FDE68A', '#F3C998', '#D99B66', '#B87344', '#7C4B2C'];
@@ -98,10 +107,13 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
   boardConfidence,
   hasUltimatum = false,
   isModActive = false,
+  campusUpgrades,
   onPrimaryAction,
   onSecondaryAction,
+  onTertiaryAction,
   primaryActionLabel,
   secondaryActionLabel,
+  tertiaryActionLabel,
 }) => {
   const [camIdx, setCamIdx] = useState<0 | 1 | 2>(0);
   const [previewCommLevel, setPreviewCommLevel] = useState<number | null>(null);
@@ -118,6 +130,22 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
         rareEventType: activeRareStadiumEvent?.type ?? null,
       }),
     [effectiveBoardConfidence, hasUltimatum, activeRareStadiumEvent?.type]
+  );
+  const normCampusUpgrades = useMemo(
+    () => normalizeCampusUpgrades(campusUpgrades),
+    [campusUpgrades]
+  );
+  const boardroomTierStyle = useMemo(
+    () => resolveBoardroomTierStyle(club.tier),
+    [club.tier]
+  );
+  const boardroomTierLabel = useMemo(
+    () => getBoardroomTierLabel(boardroomTierStyle),
+    [boardroomTierStyle]
+  );
+  const trainingFanCount = useMemo(
+    () => resolvePracticeFieldFanCount(club.tier, academyLevel, normCampusUpgrades.trainingComplex),
+    [club.tier, academyLevel, normCampusUpgrades.trainingComplex]
   );
 
   const [webglCrashed, setWebglCrashed] = useState(false);
@@ -593,6 +621,8 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
       }}
       data-testid={`campus-3d-${scene}`}
       data-commercial-level={scene === 'hq' ? effectiveCommLevel : undefined}
+      data-boardroom-tier={scene === 'boardroom' ? boardroomTierStyle : undefined}
+      data-training-fans={scene === 'training' ? trainingFanCount : undefined}
       data-render-engine={useWebGL ? 'webgl2' : 'svg'}
     >
       {/* Real-Time Three.js WebGL2 Campus Canvas (Training Pitch, Commercial HQ & Interactive 3D Boardroom) */}
@@ -646,6 +676,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
                 hasUltimatum={hasUltimatum}
                 camIdx={camIdx}
                 isDaytime={isDaytime}
+                campusUpgrades={normCampusUpgrades}
                 onWebGLUnavailable={() => setWebglCrashed(true)}
               />
             </React.Suspense>
@@ -1663,110 +1694,134 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
       </div>
       )}
 
-      {/* Top-Left Editorial Title & Action Card */}
-      <div className="absolute top-2.5 left-2.5 sm:top-3 sm:left-3 bg-white/95 border border-[#E6E3DC] rounded-2xl p-2 sm:p-2.5 shadow-sm max-w-[57%] sm:max-w-[52%]">
-        <div className="flex items-center gap-2 sm:gap-2.5">
-          <ClubLogo club={club} size={30} isModActive={isModActive} className="w-6 h-6 sm:w-8 sm:h-8 shrink-0 rounded-lg" />
-          <div className="min-w-0">
-            <div className="text-[11px] sm:text-sm font-extrabold text-[#18191F] truncate">
-              {scene === 'hq'
-                ? `${club.name} HQ`
-                : scene === 'training'
-                ? `${shortCity} Training Pitch`
-                : `${shortCity} Boardroom`}
-            </div>
-            <div className="text-[10px] font-medium text-[#6B7280] truncate">
-              {scene === 'hq'
-                ? activeRareStadiumEvent?.type === 'ultra_strike'
-                  ? `Supporter Protest Outside HQ · Level ${effectiveCommLevel}`
-                  : activeRareStadiumEvent?.type === 'corporate_sponsor_summit'
-                  ? `Global Sponsor Gala · Level ${effectiveCommLevel} ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]}`
-                  : financialDistress
-                  ? `Austerity Mode · Level ${effectiveCommLevel} ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]}`
-                  : `Level ${effectiveCommLevel} · ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]} (Acad L${academyLevel} / Med L${medicalLevel})`
-                : scene === 'training'
-                ? `${tacticProfile.formationLabel} · ${tacticProfile.pressersCount}-Man Press Drill`
-                : `${managerName} · ${trophyCount} ${trophyCount === 1 ? 'Trophy' : 'Trophies'} · ${
-                    boardMood === 'tense'
-                      ? 'Board Alert'
-                      : boardMood === 'confident'
-                      ? 'Full Backing'
-                      : 'Steady Backing'
-                  }`}
+      {/* Top HUD Row — Flex layout prevents overlap on narrow mobile screens */}
+      <div
+        className="pointer-events-none absolute top-2.5 inset-x-2.5 sm:top-3 sm:inset-x-3 z-10 flex items-start justify-between gap-2"
+        data-testid={`campus-hud-top-${scene}`}
+      >
+        <div className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl p-2 sm:p-2.5 shadow-sm min-w-0 flex-1 max-w-[65%] sm:max-w-[54%]">
+          <div className="flex items-center gap-2 sm:gap-2.5">
+            <ClubLogo club={club} size={30} isModActive={isModActive} className="w-6 h-6 sm:w-8 sm:h-8 shrink-0 rounded-lg" />
+            <div className="min-w-0">
+              <div className="text-[11px] sm:text-sm font-extrabold text-[#18191F] truncate">
+                {scene === 'hq'
+                  ? `${club.name} HQ`
+                  : scene === 'training'
+                  ? `${shortCity} Training Pitch`
+                  : boardroomTierStyle === 'simple'
+                  ? `${shortCity} Club Office`
+                  : boardroomTierStyle === 'modern'
+                  ? `${shortCity} Meeting Room`
+                  : `${shortCity} Boardroom`}
+              </div>
+              <div className="text-[10px] font-medium text-[#6B7280] truncate">
+                {scene === 'hq'
+                  ? activeRareStadiumEvent?.type === 'ultra_strike'
+                    ? `Supporter Protest Outside HQ · Level ${effectiveCommLevel}`
+                    : activeRareStadiumEvent?.type === 'corporate_sponsor_summit'
+                    ? `Global Sponsor Gala · Level ${effectiveCommLevel} ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]}`
+                    : financialDistress
+                    ? `Austerity Mode · Level ${effectiveCommLevel} ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]}`
+                    : `Level ${effectiveCommLevel} · ${COMMERCIAL_LEVEL_TITLES[effectiveCommLevel]} (Acad L${academyLevel} / Med L${medicalLevel})`
+                  : scene === 'training'
+                  ? `${tacticProfile.formationLabel} · ${tacticProfile.pressersCount}-Man Press Drill${
+                      trainingFanCount > 0 ? ` · ${trainingFanCount} fans` : ''
+                    }`
+                  : `${boardroomTierLabel} · ${trophyCount} ${trophyCount === 1 ? 'Trophy' : 'Trophies'} · ${
+                      boardMood === 'tense'
+                        ? 'Board Alert'
+                        : boardMood === 'confident'
+                        ? 'Full Backing'
+                        : 'Steady Backing'
+                    }`}
+              </div>
             </div>
           </div>
+          {(primaryActionLabel || secondaryActionLabel || tertiaryActionLabel) && (
+            <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-1.5 sm:mt-2">
+              {primaryActionLabel && onPrimaryAction && (
+                <button
+                  type="button"
+                  onClick={onPrimaryAction}
+                  className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#18191F] text-white text-[10px] font-bold hover:bg-[#2A2C35] transition cursor-pointer whitespace-nowrap"
+                >
+                  {primaryActionLabel}
+                </button>
+              )}
+              {secondaryActionLabel && onSecondaryAction && (
+                <button
+                  type="button"
+                  onClick={onSecondaryAction}
+                  className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#F5F4F0] text-[#18191F] border border-[#E6E3DC] text-[10px] font-bold hover:bg-[#EAE7E0] transition cursor-pointer whitespace-nowrap"
+                >
+                  {secondaryActionLabel}
+                </button>
+              )}
+              {tertiaryActionLabel && onTertiaryAction && (
+                <button
+                  type="button"
+                  data-testid={`campus-upgrade-open-${scene}`}
+                  onClick={onTertiaryAction}
+                  className="px-2 py-1 sm:px-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold hover:bg-emerald-100 transition cursor-pointer whitespace-nowrap"
+                >
+                  {tertiaryActionLabel}
+                </button>
+              )}
+            </div>
+          )}
         </div>
-        {(primaryActionLabel || secondaryActionLabel) && (
-          <div className="flex flex-wrap items-center gap-1 sm:gap-1.5 mt-1.5 sm:mt-2">
-            {primaryActionLabel && onPrimaryAction && (
-              <button
-                type="button"
-                onClick={onPrimaryAction}
-                className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#18191F] text-white text-[10px] font-bold hover:bg-[#2A2C35] transition cursor-pointer whitespace-nowrap"
-              >
-                {primaryActionLabel}
-              </button>
-            )}
-            {secondaryActionLabel && onSecondaryAction && (
-              <button
-                type="button"
-                onClick={onSecondaryAction}
-                className="px-2 py-1 sm:px-2.5 rounded-lg bg-[#F5F4F0] text-[#18191F] border border-[#E6E3DC] text-[10px] font-bold hover:bg-[#EAE7E0] transition cursor-pointer whitespace-nowrap"
-              >
-                {secondaryActionLabel}
-              </button>
-            )}
-          </div>
-        )}
+
+        {/* Top-Right Scene Metric Card */}
+        <div className="pointer-events-auto bg-white/95 border border-[#E6E3DC] rounded-2xl px-2 py-1.5 sm:px-3 sm:py-2 shadow-sm text-right shrink-0 max-w-[38%] sm:max-w-[44%]">
+          {scene === 'hq' && (
+            <>
+              <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 flex-wrap leading-tight">
+                <span>Valuation</span>
+                {isPublic && <span className="font-bold text-emerald-700">PLC</span>}
+              </div>
+              <div className="text-[11px] sm:text-base font-black text-[#18191F] tabular-nums whitespace-nowrap">
+                {formatMoney(valuationK)}
+              </div>
+            </>
+          )}
+          {scene === 'training' && (
+            <>
+              <div className="text-[10px] sm:text-xs font-extrabold text-[#18191F] tabular-nums truncate">
+                {squadSize}/{maxSquadSize} Active · {morale}%
+              </div>
+              <div className="text-[9px] sm:text-[10px] font-semibold text-[#4B5563] truncate">
+                {activeTactic}
+              </div>
+            </>
+          )}
+          {scene === 'boardroom' && (
+            <>
+              <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 flex-wrap leading-tight">
+                <span>Club Impact</span>
+                <span className="font-bold text-[#18191F]">{shieldsCount} Shld</span>
+              </div>
+              <div className="text-[11px] sm:text-base font-black text-[#18191F] tabular-nums whitespace-nowrap">
+                {clubImpactScore} / 100
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
-      {/* Top-Right Scene Metric Card */}
-      <div className="absolute top-2.5 right-2.5 sm:top-3 sm:right-3 bg-white/95 border border-[#E6E3DC] rounded-2xl px-2.5 py-1.5 sm:px-3 sm:py-2 shadow-sm text-right max-w-[38%] sm:max-w-none">
-        {scene === 'hq' && (
-          <>
-            <div className="text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 sm:gap-1.5 flex-wrap">
-              <span>Club Valuation</span>
-              {isPublic && <span className="font-bold text-emerald-700">Listed PLC</span>}
-            </div>
-            <div className="text-xs sm:text-base font-black text-[#18191F] tabular-nums">
-              {formatMoney(valuationK)}
-            </div>
-          </>
-        )}
-        {scene === 'training' && (
-          <>
-            <div className="text-[10px] sm:text-xs font-extrabold text-[#18191F] tabular-nums truncate">
-              {squadSize}/{maxSquadSize} Active · {morale}%
-            </div>
-            <div className="text-[10px] font-semibold text-[#4B5563] truncate">
-              {activeTactic}
-            </div>
-          </>
-        )}
-        {scene === 'boardroom' && (
-          <>
-            <div className="text-[10px] font-semibold text-[#6B7280] flex items-center justify-end gap-1 sm:gap-1.5 flex-wrap">
-              <span>Club Impact</span>
-              <span className="font-bold text-[#18191F]">{shieldsCount} Shield{shieldsCount === 1 ? '' : 's'}</span>
-            </div>
-            <div className="text-xs sm:text-base font-black text-[#18191F] tabular-nums">
-              {clubImpactScore} / 100
-            </div>
-          </>
-        )}
-      </div>
-
-      {/* Bottom HUD Row */}
-      <div className="pointer-events-none absolute inset-x-2.5 bottom-2.5 sm:inset-x-3 sm:bottom-3 flex flex-wrap items-end justify-between gap-1.5">
-        <div className="pointer-events-auto bg-white/96 border border-white/80 ring-1 ring-black/[0.04] rounded-2xl p-1 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-wrap items-center gap-0.5 xl:gap-1 max-w-full">
-          <span className="hidden sm:inline lg:hidden xl:inline text-[10px] font-bold text-[#6B7280] px-1.5">Camera</span>
+      {/* Bottom HUD Row — Stacks cleanly on mobile so control pills and stats never collide */}
+      <div
+        className="pointer-events-none absolute inset-x-2.5 bottom-2.5 sm:inset-x-3 sm:bottom-3 z-10 flex flex-col-reverse items-stretch gap-1.5 sm:flex-row sm:items-end sm:justify-between sm:gap-2"
+        data-testid={`campus-hud-bottom-${scene}`}
+      >
+        <div className="pointer-events-auto bg-white/96 border border-white/80 ring-1 ring-black/[0.04] rounded-2xl p-1 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-0.5 xl:gap-1 max-w-full overflow-x-auto no-scrollbar sm:w-auto">
+          <span className="hidden 2xl:inline text-[10px] font-bold text-[#6B7280] px-1.5 shrink-0">Camera</span>
           {[0, 1, 2].map((idx) => (
             <button
               key={idx}
               type="button"
               onClick={() => setCamIdx(idx as 0 | 1 | 2)}
               aria-label={`Campus Camera View ${idx + 1}`}
-              className={`px-1.5 xl:px-2 py-1.5 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer flex items-center justify-center min-h-[28px] ${
+              className={`px-1.5 xl:px-2 py-1.5 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer flex items-center justify-center min-h-[28px] shrink-0 ${
                 camIdx === idx ? 'bg-[#18191F] text-white shadow-xs' : 'text-[#4B5563] hover:bg-[#F5F4F0]'
               }`}
             >
@@ -1790,12 +1845,12 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
 
           {(scene === 'hq' || scene === 'training' || scene === 'boardroom') && (
             <>
-              <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5" />
+              <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5 shrink-0" />
               <button
                 type="button"
                 data-testid={`campus-tod-toggle-${scene}`}
                 onClick={() => setIsDaytime((prev) => !prev)}
-                className={`px-1.5 xl:px-2 py-1 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer min-h-[28px] whitespace-nowrap ${
+                className={`px-1.5 xl:px-2 py-1 rounded-xl text-[10px] font-bold transition active:scale-95 cursor-pointer min-h-[28px] whitespace-nowrap shrink-0 ${
                   isDaytime
                     ? 'bg-[#F6F5F1] text-[#18191F] hover:bg-[#EAE7E0]'
                     : 'bg-[#18191F] text-amber-300 hover:bg-[#2A2C35]'
@@ -1808,8 +1863,8 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
 
           {scene === 'hq' && (
             <>
-              <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5" />
-              <span className="hidden md:inline lg:hidden xl:inline text-[10px] font-bold text-[#6B7280] px-1">Scale:</span>
+              <div className="h-4 w-[1px] bg-[#E6E3DC] mx-0.5 shrink-0" />
+              <span className="hidden 2xl:inline text-[10px] font-bold text-[#6B7280] px-1 shrink-0">Scale:</span>
               {[1, 2, 3, 4, 5].map((lvl) => {
                 const active = effectiveCommLevel === lvl;
                 return (
@@ -1818,7 +1873,7 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
                     type="button"
                     data-testid={`hq-level-btn-${lvl}`}
                     onClick={() => setPreviewCommLevel(lvl === computedCommLevel ? null : lvl)}
-                    className={`px-1 xl:px-1.5 py-1 rounded-lg text-[10px] font-mono font-extrabold transition active:scale-95 cursor-pointer ${
+                    className={`px-1.5 py-1 rounded-lg text-[10px] font-mono font-extrabold transition active:scale-95 cursor-pointer shrink-0 ${
                       active ? 'bg-[#18191F] text-white shadow-xs' : 'bg-[#F6F5F1] text-[#4B5563] hover:bg-[#EAE7E0]'
                     }`}
                   >
@@ -1830,19 +1885,19 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           )}
         </div>
 
-        <div className="pointer-events-auto bg-white/96 border border-white/80 ring-1 ring-black/[0.04] rounded-2xl px-2 py-1 xl:px-3 xl:py-1.5 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center gap-1.5 xl:gap-3 text-left ml-auto">
+        <div className="pointer-events-auto bg-white/96 border border-white/80 ring-1 ring-black/[0.04] rounded-2xl px-2.5 py-1.5 sm:px-3 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex items-center justify-between sm:justify-end gap-2 sm:gap-3 text-left shrink-0 self-end sm:self-auto">
           {scene === 'hq' && (
             <>
               <div>
                 <div className="text-[9px] xl:text-[10px] font-semibold text-[#6B7280] leading-tight">Est. Revenue</div>
-                <div className="text-[10px] xl:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] xl:text-xs font-mono font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
                   {formatMoney(estRevenueK)}
                 </div>
               </div>
-              <div className="h-5 w-[1px] bg-[#E6E3DC]" />
+              <div className="h-5 w-[1px] bg-[#E6E3DC] shrink-0" />
               <div>
                 <div className="text-[9px] xl:text-[10px] font-semibold text-[#6B7280] leading-tight">Supporters</div>
-                <div className="text-[10px] xl:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[10px] xl:text-xs font-mono font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
                   {formatNum(club.fanBase || 0)}
                 </div>
               </div>
@@ -1851,15 +1906,15 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           {scene === 'training' && (
             <>
               <div>
-                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Squad Rating</div>
-                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] leading-tight">Squad Rating</div>
+                <div className="text-[10px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
                   {club.baseOvr} OVR
                 </div>
               </div>
-              <div className="h-5 w-[1px] bg-[#E6E3DC]" />
+              <div className="h-5 w-[1px] bg-[#E6E3DC] shrink-0" />
               <div>
-                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Youth Pipeline</div>
-                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] leading-tight">Youth Pipeline</div>
+                <div className="text-[10px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
                   {youthCount}/{getIncubatorCapacity(academyLevel)}
                 </div>
               </div>
@@ -1868,15 +1923,15 @@ export const ClubCampus3D: React.FC<ClubCampus3DProps> = ({
           {scene === 'boardroom' && (
             <>
               <div>
-                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Roadmap</div>
-                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] leading-tight">Roadmap</div>
+                <div className="text-[10px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
                   {roadmapGoalsDone}/{roadmapGoalsTotal} Goals
                 </div>
               </div>
-              <div className="h-5 w-[1px] bg-[#E6E3DC]" />
+              <div className="h-5 w-[1px] bg-[#E6E3DC] shrink-0" />
               <div>
-                <div className="text-[10px] font-semibold text-[#6B7280] leading-tight">Director Pts</div>
-                <div className="text-[11px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums">
+                <div className="text-[9px] sm:text-[10px] font-semibold text-[#6B7280] leading-tight">Director Pts</div>
+                <div className="text-[10px] sm:text-xs font-mono font-extrabold text-[#18191F] tabular-nums whitespace-nowrap">
                   {skillPoints} DP
                 </div>
               </div>

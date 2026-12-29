@@ -730,8 +730,8 @@ export const InternationalTournamentModal: React.FC<InternationalTournamentModal
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.14, ease: 'linear' }}
-      className="fixed inset-0 bg-[#18191F]/65 flex items-center justify-center p-3 sm:p-4 z-50 overflow-y-auto overscroll-contain"
-    >
+      className="fixed inset-0 bg-[#18191F]/65 flex items-center justify-center p-3 sm:p-4 z-[60] overflow-y-auto overscroll-contain"
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}

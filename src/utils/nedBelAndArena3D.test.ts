@@ -38,6 +38,12 @@ import {
   computeStadiumDimensions3D,
   buildStadiumSeatLayout,
 } from '../engine/stadiumWebGLCrowd';
+import { resolveArenaEventStadiumSpec } from '../engine/arenaEventStadiumSpec';
+import {
+  getRegionalStadiumById,
+  resolveClubRegionalStadium,
+} from '../engine/regionalStadiums';
+import { resolveClubStadiumStyle } from '../engine/liveSimVisualEngine';
 
 describe('Netherlands & Belgium Mod-Only Tier 1–3 Expansion + 3D Arena Event Scenes', () => {
   const modClubs = getBaseModClubs();
@@ -192,5 +198,107 @@ describe('Netherlands & Belgium Mod-Only Tier 1–3 Expansion + 3D Arena Event S
     const wallSrc = fs.readFileSync('src/components/PressConferenceWall.tsx', 'utf-8');
     expect(wallSrc).toContain('Football Manager Sim');
     expect(wallSrc).not.toContain('Wiku Studio');
+  });
+
+  it('resolves exact home venue specs in ArenaEvent3DModal matching StadiumBowl3D (blueprints, filledCorners, VIP, and Ecuador T2 oval)', () => {
+    const ajax = modClubs.find((c) => c.id === 3802)!;
+
+    // 1. Default iconic resolution honors iconic stadium & vipHospitality / commercial policy
+    const ajaxDefault = resolveArenaEventStadiumSpec(
+      {
+        club: ajax,
+        stadiumStyle: undefined,
+        stadiumBlueprintId: undefined,
+        stadiumNamingRights: undefined,
+        stadiumSectionSeating: { north: 'standing' },
+        stadiumPolicy: 'balanced',
+        vipHospitality: true,
+        stadiumCondition: 88,
+        totals: { trophies: 4 } as any,
+        trophyHistory: [],
+      },
+      true
+    );
+    expect(ajaxDefault.iconicStadium?.id).toBeTruthy();
+    expect(ajaxDefault.vipHospitalityActive).toBe(true);
+    expect(ajaxDefault.stadiumSectionSeating).toEqual({ north: 'standing' });
+    expect(ajaxDefault.trophiesWon).toBe(4);
+    expect(ajaxDefault.stadiumCondition).toBe(88);
+    expect(ajaxDefault.effectiveStyle).toBe(resolveClubStadiumStyle(ajax, undefined));
+
+    const ajaxCommercial = resolveArenaEventStadiumSpec(
+      {
+        club: ajax,
+        stadiumStyle: undefined,
+        stadiumBlueprintId: undefined,
+        stadiumNamingRights: undefined,
+        stadiumSectionSeating: undefined,
+        stadiumPolicy: 'commercial',
+        vipHospitality: false,
+        stadiumCondition: undefined,
+        totals: undefined,
+        trophyHistory: [{ name: 'Cup', year: 2026 } as any],
+      },
+      false
+    );
+    expect(ajaxCommercial.vipHospitalityActive).toBe(true);
+    expect(ajaxCommercial.trophiesWon).toBe(1);
+    expect(ajaxCommercial.stadiumCondition).toBe(100);
+
+    // 2. Top-level state.stadiumBlueprintId overrides club.stadiumBlueprintId & disables iconicStadium
+    const bp = getRegionalStadiumById('eu_german_kurve_arena');
+    expect(bp).toBeTruthy();
+    const overridden = resolveArenaEventStadiumSpec(
+      {
+        club: { ...ajax, stadiumBlueprintId: undefined },
+        stadiumStyle: undefined,
+        stadiumBlueprintId: bp!.id,
+        stadiumNamingRights: undefined,
+        stadiumSectionSeating: undefined,
+        stadiumPolicy: 'balanced',
+        vipHospitality: false,
+        stadiumCondition: 95,
+        totals: undefined,
+        trophyHistory: [],
+      },
+      false
+    );
+    expect(overridden.iconicStadium).toBeNull();
+    expect(overridden.regionalStadium.id).toBe('eu_german_kurve_arena');
+    expect(overridden.effectiveStyle).toBe(bp!.baseStyle);
+
+    // 3. Ecuador Tier 2 oval club resolves identically to StadiumBowl3D (olympic_track oval preserved)
+    const ecuT2Oval = ALL_CLUBS.find(
+      (c) =>
+        c.country === 'ECU' &&
+        c.tier === 2 &&
+        resolveClubStadiumStyle(c, undefined) === 'olympic_track'
+    );
+    expect(ecuT2Oval).toBeTruthy();
+    const ecuSpec = resolveArenaEventStadiumSpec(
+      {
+        club: ecuT2Oval!,
+        stadiumStyle: undefined,
+        stadiumBlueprintId: undefined,
+        stadiumNamingRights: undefined,
+        stadiumSectionSeating: undefined,
+        stadiumPolicy: 'balanced',
+        vipHospitality: false,
+        stadiumCondition: 90,
+        totals: undefined,
+        trophyHistory: [],
+      },
+      false
+    );
+    const expectedStyle = resolveClubStadiumStyle(ecuT2Oval!, undefined);
+    const expectedRegional = resolveClubRegionalStadium(
+      { ...ecuT2Oval!, stadiumBlueprintId: undefined },
+      ecuT2Oval!.stadium || 25000,
+      null,
+      expectedStyle
+    );
+    expect(ecuSpec.effectiveStyle).toBe('olympic_track');
+    expect(ecuSpec.regionalStadium.id).toBe(expectedRegional.id);
+    expect(ecuSpec.arch.hasRunningTrack).toBe(true);
   });
 });

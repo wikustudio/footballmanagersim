@@ -31,7 +31,7 @@ const stripHeaderBreaks = (val: unknown, maxLen: number): string =>
 
     const reportTypeLabel = type === 'feature' ? 'Feature Request' : 'Bug / Crash Report';
     const safeTitle = stripHeaderBreaks(title || 'Untitled Report', 160) || 'Untitled Report';
-    const emailSubject = stripHeaderBreaks(subject || `[FMS v3.5 ${reportTypeLabel}] ${safeTitle}`, 200);
+    const emailSubject = stripHeaderBreaks(subject || `[FMS v3.7 ${reportTypeLabel}] ${safeTitle}`, 200);
     const safeDescription = String(description || '(No additional details provided)').slice(0, 4000);
     const safeDiagnostics = String(diagnostics || '(No diagnostics attached)').slice(0, 8000);
     const rawContact = stripHeaderBreaks(contactEmail || '', 120);
@@ -148,7 +148,7 @@ const stripHeaderBreaks = (val: unknown, maxLen: number): string =>
             'Accept': 'application/json',
             'Origin': originHeader,
             'Referer': refererHeader,
-            'User-Agent': 'Mozilla/5.0 (compatible; FootballManagerSim/3.5)'
+            'User-Agent': 'Mozilla/5.0 (compatible; FootballManagerSim/3.7)'
           },
           body: JSON.stringify(formSubmitPayload)
         });

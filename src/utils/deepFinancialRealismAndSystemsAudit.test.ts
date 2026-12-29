@@ -463,7 +463,9 @@ describe('Deep Financial Logic, Realism & Systems Audit', () => {
       // Debt interest on -€10M should be exactly 10% = €1M (1,000K)
       expect(finSolvent.debtInterest).toBe(0);
       expect(finDebt.debtInterest).toBe(1000);
-      expect(finDebt.wages).toBeGreaterThanOrEqual(finSolvent.wages + 1000);
+      const solventPreTaxOpEx = finSolvent.wages - finSolvent.corporateTax - finSolvent.shareholderDividend;
+      const debtPreTaxOpEx = finDebt.wages - finDebt.corporateTax - finDebt.shareholderDividend;
+      expect(debtPreTaxOpEx).toBeGreaterThanOrEqual(solventPreTaxOpEx + 1000);
     });
 
     it('deducts annual bank loan debt service payment from operational ledger', () => {
@@ -489,7 +491,9 @@ describe('Deep Financial Logic, Realism & Systems Audit', () => {
       });
 
       expect(finWithLoan.bankLoanDebtService).toBe(3500);
-      expect(finWithLoan.net).toBe(finNoLoan.net - 3500);
+      expect(finWithLoan.preTaxProfit).toBe(finNoLoan.preTaxProfit - 3500);
+      const taxShield = finNoLoan.corporateTax - finWithLoan.corporateTax;
+      expect(finWithLoan.net).toBe(finNoLoan.net - 3500 + taxShield);
     });
   });
 

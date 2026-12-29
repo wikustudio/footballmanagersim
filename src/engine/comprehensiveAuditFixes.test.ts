@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -119,7 +120,7 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
   });
 
   it('prevents permanent OVR loss near cap, restores flopped loan OVR, guards World Cup double-count & double-sacking, and removes remaining -5 MP labels', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const decisionSrc = fs.readFileSync('src/components/DecisionDayModal.tsx', 'utf-8');
     const cupSrc = fs.readFileSync('src/components/CupRunModal.tsx', 'utf-8');
     const prestigeSrc = fs.readFileSync('src/components/PrestigeModal.tsx', 'utf-8');
@@ -129,7 +130,11 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
     assert.ok(appSrc.includes('if (state.activeLoanOvrBoost && state.activeLoanOvrBoost !== 0)'));
     assert.ok(appSrc.includes('const ringerDrop = state.veteranRingerOvrGain ?? 5;'));
     assert.ok(appSrc.includes('if (state.boardVision && !isSackedRelegation && !sackedJobOffer)'));
-    assert.ok(appSrc.includes('(latest.worldCupCampaigns || []).some((c) => c.year === tournamentYear)'));
+    assert.ok(
+      appSrc
+        .replace(/\s+/g, ' ')
+        .includes('(latest.worldCupCampaigns || []).some( (c) => c.year === tournamentYear )')
+    );
     assert.ok(!decisionSrc.includes('-5 MP'), 'DecisionDayModal should use -5 DP');
     assert.ok(!cupSrc.includes('-5 MP'), 'CupRunModal should use -5 DP');
     assert.ok(prestigeSrc.includes('state.budget >= prestigeCosts.unlockThreshold || hasAnyUpgrade'), 'PrestigeModal should unlock at country-scaled threshold or with existing upgrades');
@@ -238,7 +243,7 @@ describe('Comprehensive Bug Audit & Logical Flaw Fixes', () => {
   });
 
   it('enforces second-pass audit fixes across App.tsx and modals', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const eventsSrc = fs.readFileSync('src/data/randomEvents.ts', 'utf-8');
     const transferSrc = fs.readFileSync('src/components/TransferModal.tsx', 'utf-8');
     const youthSrc = fs.readFileSync('src/components/YouthModal.tsx', 'utf-8');

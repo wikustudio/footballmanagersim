@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import fs from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
@@ -304,7 +305,7 @@ describe('Global Country & Mod-Country Financial Systems Audit', () => {
   });
 
   it('enforces static source guards: zero 2-arg getLeagueScaledVal calls in App.tsx and proper scaling in modals', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const marketingSrc = fs.readFileSync('src/components/MarketingModal.tsx', 'utf-8');
 
     // Count 2-arg getLeagueScaledVal calls in src/App.tsx
@@ -417,7 +418,7 @@ describe('Global Country & Mod-Country Financial Systems Audit', () => {
     }
 
     // 6. Zero buy/sell player transfer arbitrage in England (no double engMult on sales)
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     expect(appSrc).not.toContain("const engMult = country === 'ENG' ? 1.3 : 1.0;");
     expect(getLeagueScaledVal(1, 12000, 'ENG')).toBeLessThan(getLeagueScaledVal(1, 15000, 'ENG'));
 

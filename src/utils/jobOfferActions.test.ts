@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 
@@ -23,7 +24,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('ensures pendingForcedEvent and forced events are cleared when accepting a new club', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
 
     // handleAcceptJobOffer clears pendingForcedEvent
     expect(appSrc).toContain('pendingForcedEvent: undefined');
@@ -60,7 +61,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('ensures youth pipeline and coach nurturing logic fixes are active', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const winterModalSrc = fs.readFileSync('src/components/WinterCampModal.tsx', 'utf-8');
 
     // Bug 1: Pull Youth Early uses timer <= 1
@@ -76,21 +77,20 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('ensures AI tier overwrite is removed and global tour morale changes are active', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
 
     // Bug 1: No rogue maxCountryTier overwrite block corrupting AI engine tier results
     expect(appSrc).not.toContain('const maxCountryTier = getMaxTier(state.club.country || \'GER\', newClubsDb);');
     expect(appSrc).not.toContain('c.tier = seasonLeague - 1; // Sync promotions!');
 
     // Bug 2: handleGlobalTour has dynamic moraleChange enabled without debug if (false) bypass
-    expect(appSrc).toContain('moraleChange = -15;');
-    expect(appSrc).toContain('moraleChange = 30;');
-    expect(appSrc).toContain('updated.club.morale = Math.max(0, (updated.club.morale ?? 100) + moraleChange);');
-    expect(appSrc).toContain('updated.club.morale = Math.min(100, (updated.club.morale ?? 100) + moraleChange);');
+    expect(appSrc).toContain('const moraleChange = isFlop ? -15 : 30;');
+    expect(appSrc).toContain('Math.max(0, (updated.club.morale ?? 100) + moraleChange)');
+    expect(appSrc).toContain('Math.min(100, (updated.club.morale ?? 100) + moraleChange)');
   });
 
   it('ensures resigned coach resurrection loophole is closed and handleResolveEvent has no duplicate shadowing', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
 
     // Resigned coach resurrection safeguard
     expect(appSrc).toContain('(state.currentCoach && !coachResigned) ? JSON.parse(JSON.stringify(state.currentCoach)) : null');
@@ -106,7 +106,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('ensures formerly managed clubs preserve tier and OVR and autoRepairClubsDb balances 17/19 deficits to exact 18-team leagues', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const safeguardsSrc = fs.readFileSync('src/utils/modSafeguards.ts', 'utf-8');
 
     // 1. handleAcceptJobOffer persists tier into managedClubFacilities
@@ -126,7 +126,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('ensures single-trophy Champions League wrap avoids multi-trophy wording and 100-rep directors receive premium job offers and proactive poaching', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const seasonFinishSrc = fs.readFileSync('src/components/SeasonFinishModal.tsx', 'utf-8');
     const jobMarketSrc = fs.readFileSync('src/components/JobMarketModal.tsx', 'utf-8');
     const eventUiSrc = fs.readFileSync('src/components/EventUI.tsx', 'utf-8');
@@ -141,7 +141,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(appSrc).toContain('const totalCareerTrophies = Math.max(');
     expect(appSrc).toContain('rep >= 85 ||');
     expect(appSrc).toContain('(rep >= 78 && (totalCareerTrophies >= 2 || everWonLeagueTitle))');
-    expect(appSrc).toContain('if (!isBadSeason && (isHeavyweightEligible || hasWonCL || rep >= 80)) {\n      targetTiers = [1];');
+    expect(appSrc).toContain('if (!isBadSeason && (isHeavyweightEligible || hasWonCL || rep >= 80)) {\n    targetTiers = [1];');
     expect(appSrc).toContain("'Real Madrid'");
     expect(appSrc).toContain("'FC Bayern München'");
     expect(appSrc).toContain('const minGiantOvr = rep >= 90 || (rep >= 85 && totalCareerTrophies >= 2) || hasWonCL ? 84 : 82;');
@@ -205,7 +205,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(errorBoundarySrc).toContain('Boolean(navigator.webdriver)');
   }, 40000);
 
-  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.5', () => {
+  it('aligns UI badges, patch notes spotlight, crash/feedback headers, and package metadata on v3.7', () => {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf-8'));
     const indexHtml = fs.readFileSync('index.html', 'utf-8');
     const onboardingSrc = fs.readFileSync('src/components/Onboarding.tsx', 'utf-8');
@@ -215,11 +215,13 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     const serverSrc = fs.readFileSync('server.ts', 'utf-8');
     const netlifyFeedbackSrc = fs.readFileSync('netlify/functions/feedback.ts', 'utf-8');
 
-    expect(pkg.version).toBe('3.5.0');
-    expect(indexHtml).toContain('"softwareVersion": "3.5"');
+    expect(pkg.version).toBe('3.7.0');
+    expect(indexHtml).toContain('"softwareVersion": "3.7"');
     expect(onboardingSrc).not.toContain('v 3.4');
-    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.5</span>');
-    expect(aboutSrc).toContain('v3.5 Spotlight');
+    expect(aboutSrc).toContain('<span className="text-[#6B7280] tabular-nums">v3.7</span>');
+    expect(aboutSrc).toContain('v3.7 Spotlight');
+    expect(aboutSrc).toContain('Live Now · v3.7');
+    expect(aboutSrc).toContain('v3.5 Archive');
     expect(aboutSrc).toContain('v3.4 Archive');
     expect(aboutSrc).toContain('v3.3 Archive');
     expect(aboutSrc).toContain('v3.1 Archive');
@@ -227,16 +229,16 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
     expect(aboutSrc).toContain('v2.6 Archive');
     expect(aboutSrc).toContain('v2.3 Archive');
     expect(aboutSrc).toContain('v2.2 Archive');
-    expect(feedbackSrc).toContain('[FMS v3.5');
-    expect(errorBoundarySrc).toContain('[FMS v3.5 Auto Crash Report]');
-    expect(serverSrc).toContain('[FMS v3.5');
-    expect(serverSrc).toContain('FootballManagerSim/3.5');
-    expect(netlifyFeedbackSrc).toContain('[FMS v3.5');
-    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.5');
+    expect(feedbackSrc).toContain('[FMS v3.7');
+    expect(errorBoundarySrc).toContain('[FMS v3.7 Auto Crash Report]');
+    expect(serverSrc).toContain('[FMS v3.7');
+    expect(serverSrc).toContain('FootballManagerSim/3.7');
+    expect(netlifyFeedbackSrc).toContain('[FMS v3.7');
+    expect(netlifyFeedbackSrc).toContain('FootballManagerSim/3.7');
 
     // Verify handleAcceptJobOffer strips temporary coach/loan/ringer boosts from departing club,
     // aligns lastOvr with boostedNewClubOvr, and saves state immediately
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     expect(appSrc).toContain('const trueDepartingBaseOvr = adjustOvr(departingClub.baseOvr || 60, -(departingCoachBoost + departingTempBoost));');
     expect(appSrc).toContain('(currentSnap.veteranRingerActive ? (currentSnap.veteranRingerOvrGain ?? 5) : 0)');
     expect(appSrc).toContain('updated.lastOvr = boostedNewClubOvr;');
@@ -253,7 +255,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('prevents dynasty random-event starvation, World Cup modal collisions, and Enter-on-select dismissal', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const historyTableSrc = fs.readFileSync('src/components/SeasonHistoryTable.tsx', 'utf-8');
     const seasonFinishSrc = fs.readFileSync('src/components/SeasonFinishModal.tsx', 'utf-8');
 
@@ -276,7 +278,7 @@ describe('Job Offers & Contract Vacancy UI Surgery', () => {
   });
 
   it('excludes reserve teams from all job-offer fallbacks, prevents TransferSaga close soft-locks/races, and guards EventUI double-clicks', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const eventUiSrc = fs.readFileSync('src/components/EventUI.tsx', 'utf-8');
 
     // 1. All generateJobOffers fallback pools exclude reserve clubs

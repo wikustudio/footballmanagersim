@@ -35,6 +35,9 @@ import {
   resolveCuratedExtendedStadiumStyle,
 } from './clubStadiumDesigns';
 import { resolveIconicClubStadium } from './iconicClubStadiums';
+import { resolveModTier2RealStadium } from './modTier2RealStadiums';
+import { resolveModTier3RealStadium } from './modTier3RealStadiums';
+import { resolveBaseModeStadiumName } from './baseModeStadiumNames';
 import {
   computeCupTieOdds,
   computeMatchdayReadinessModifier,
@@ -207,7 +210,7 @@ const KNOWN_RESERVE_GROUNDS: Record<string, string> = {
   'psv ii': 'De Herdgang',
   'jong psv': 'De Herdgang',
   '1. fc magdeburg ii': 'Avnet Arena',
-  'fc elbe magdeburg ii': 'Avnet Arena',
+  'fc elbe magdeburg ii': 'Elbe Magdeburg Sportpark',
   'hannover 96 ii': 'Eilenriedestadion',
   'tsv 1860 münchen ii': 'Grünwalder Stadion',
   'tsv 1860 munich ii': 'Grünwalder Stadion',
@@ -1016,6 +1019,25 @@ export const getEffectiveStadiumName = (
     if (iconic?.displayLandmarkName) {
       return iconic.displayLandmarkName;
     }
+
+    const modTier2 = resolveModTier2RealStadium(club.id, club.country);
+    if (modTier2) {
+      return modTier2;
+    }
+
+    const modTier3 = resolveModTier3RealStadium(club.id, club.country);
+    if (modTier3) {
+      return modTier3;
+    }
+  }
+
+  if ((club.tier || 1) >= 2) {
+    return resolveBaseModeStadiumName({
+      clubId: club.id,
+      clubName: name,
+      country: club.country,
+      tier: club.tier,
+    });
   }
 
   const cityWord = name
@@ -3748,7 +3770,7 @@ export const getNamingRightsOffers = (
       : Math.max(0.75, Math.min(1.45, stadiumCap / Math.max(2500, 14000 / Math.max(1, tier - 3))));
   const baseAnnual = Math.max(
     minAnnualFloor,
-    Math.round(getLeagueScaledVal(tier, 520, country) * stadFactor)
+    Math.round(getLeagueScaledVal(tier, 2200, country) * stadFactor)
   );
   const cMult = getCountryMult(country);
   const globalBonusMult = Math.max(0.9, Math.min(1.4, cMult));

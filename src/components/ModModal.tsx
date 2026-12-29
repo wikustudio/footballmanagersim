@@ -181,7 +181,7 @@ export const ModModal: React.FC<ModModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain">
+    <div className="fixed inset-0 z-[60] flex flex-col items-center justify-center p-2.5 sm:p-5 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true">
       {/* Backdrop */}
       <div 
         className="absolute inset-0 bg-[#18191F]/45 backdrop-blur-sm transition-opacity cursor-pointer" 

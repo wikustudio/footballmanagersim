@@ -126,6 +126,7 @@ import { buildLeagueWorldPulse } from '../engine/leagueWorldPulse';
 import { buildCoachScoutingProfile } from '../engine/coachScoutingEngine';
 import { projectTacticalDialPreview } from '../engine/seasonPerformanceStats';
 import { resolveAcademyOperations, resolveMedicalOperations } from '../engine/facilitiesOperationsEngine';
+import { getCampusUpgradeEffects, normalizeCampusUpgrades } from '../engine/campusUpgrades';
 import { ExecutiveRoleId } from '../types';
 import {
   MOBILE_SUBTABS_BY_WORKSPACE,
@@ -245,6 +246,7 @@ interface WorkspaceTabsProps {
   onOpenMorale?: () => void;
   onOpenFanBonding?: () => void;
   onOpenPrestige?: () => void;
+  onOpenCampusUpgrades?: () => void;
   onOpenShields?: () => void;
   onSignMultiYearSponsor?: () => void;
   onHireCSuite?: (roleId: ExecutiveRoleId) => void;
@@ -329,6 +331,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onOpenMorale,
   onOpenFanBonding,
   onOpenPrestige,
+  onOpenCampusUpgrades,
   onOpenShields,
   onSignMultiYearSponsor,
   onHireCSuite,
@@ -1001,7 +1004,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   aria-expanded={snapshotYearMenuOpen}
                   title="Browse current and previous seasons"
                   onClick={() => setSnapshotYearMenuOpen((open) => !open)}
-                  className={`inline-flex items-center gap-1 px-2 xl:px-2.5 py-0.5 xl:py-1 rounded-full border text-[10px] xl:text-[11px] font-extrabold tabular-nums transition cursor-pointer whitespace-nowrap ${
+                  className={`inline-flex items-center gap-1 min-h-[28px] px-2.5 py-1 rounded-full border text-[10px] xl:text-[11px] font-extrabold tabular-nums transition cursor-pointer whitespace-nowrap ${
                     snapshotStats.isHistorical
                       ? 'bg-[#18191F] border-[#18191F] text-white hover:bg-[#2A2C35]'
                       : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] border-[#E6E3DC] hover:border-[#18191F]/40 text-[#18191F]'
@@ -1866,7 +1869,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   className="text-[10px] font-semibold text-[#6B7280] hover:text-[#18191F] tabular-nums cursor-pointer shrink-0 whitespace-nowrap"
                 >
                   <span className="hidden xl:inline">{totalTrophiesCount} trophies · </span>
-                  {formatNum(state.club.fanBase || 0)} fans
+                  {formatNum(state.club.fanBase || 0)} reach
                 </button>
               </div>
             <div className="grid grid-cols-2 gap-2">
@@ -2343,10 +2346,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             financialDistress={(state.budget < 0 && !clubFinancialHealth.isStructuredEligible) || Boolean(state.bankLoan && state.bankLoan.yearsLeft > 0 && financials.net < 0)}
             isProsperous={state.budget > 0 && financials.net > 0 && !state.bankLoan}
             isModActive={isModActive}
+            campusUpgrades={state.campusUpgrades}
             primaryActionLabel="Financial Ledger"
             secondaryActionLabel="PLC Shares"
+            tertiaryActionLabel={onOpenCampusUpgrades ? 'Campus' : undefined}
             onPrimaryAction={onOpenLedger}
             onSecondaryAction={onOpenIpo}
+            onTertiaryAction={onOpenCampusUpgrades}
           />
         </div>
 
@@ -2693,7 +2699,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                   {(state.mediaPressure ?? 15) >= 60 ? 'Hot press' : 'Calm press'}
                 </span>
               </div>
-              <div className="text-[11px] text-[#6B7280] mt-2">Active supporter base</div>
+              <div className="text-[11px] text-[#6B7280] mt-2">Global supporter reach</div>
               <div className="text-2xl font-black text-[#18191F] tabular-nums mt-0.5">
                 {formatNum(state.club.fanBase || 0)}
               </div>
@@ -2814,9 +2820,15 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     <div className="text-[10px] text-[#6B7280] truncate">{state.club.name}</div>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded-lg bg-[#F6F5F1] border border-[#E6E3DC] text-[10px] font-black text-[#18191F] tabular-nums shrink-0">
+                <button
+                  type="button"
+                  data-testid="squad-ovr-badge-btn"
+                  onClick={onOpenOvrModal}
+                  aria-label="Open Squad OVR Dynamics"
+                  className="min-h-[28px] px-2.5 py-1 rounded-lg bg-[#F6F5F1] hover:bg-[#EAE7E0] border border-[#E6E3DC] hover:border-[#18191F] text-[10px] font-black text-[#18191F] tabular-nums shrink-0 transition cursor-pointer inline-flex items-center"
+                >
                   OVR {state.club.baseOvr}
-                </span>
+                </button>
               </div>
 
               <div className="text-[11px] text-[#6B7280] mt-3">Transfer Funds Available</div>
@@ -2825,12 +2837,17 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
 
               <div className="grid grid-cols-2 gap-2 mt-3">
-                <div className="editorial-well p-2.5">
+                <button
+                  type="button"
+                  data-testid="squad-team-ovr-btn"
+                  onClick={onOpenOvrModal}
+                  className="editorial-well p-2.5 text-left hover:border-[#18191F] transition cursor-pointer"
+                >
                   <div className="text-[10px] text-[#6B7280]">Team OVR</div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
                     {state.club.baseOvr} OVR
                   </div>
-                </div>
+                </button>
                 <button
                   type="button"
                   onClick={onOpenSquadRegistration || onOpenTransfers}
@@ -2851,12 +2868,17 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     {state.club.morale ?? 80}%
                   </div>
                 </button>
-                <div className="editorial-well p-2.5">
+                <button
+                  type="button"
+                  data-testid="squad-youth-slots-btn"
+                  onClick={onOpenYouthModal}
+                  className="editorial-well p-2.5 text-left hover:border-[#18191F] transition cursor-pointer"
+                >
                   <div className="text-[10px] text-[#6B7280]">Youth slots</div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
                     {(state.youthPipeline || []).length} / {youthCap}
                   </div>
-                </div>
+                </button>
                 {(() => {
                   const ageProf = evaluateSquadAgeProfile(state.squadAvgAge ?? 25.8);
                   const activeFronts = 2 + (state.euroStatus ? 1 : 0);
@@ -2870,6 +2892,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                     medicalInvestment: state.medicalInvestment,
                     squadAvgAge: state.squadAvgAge ?? 25.8,
                     cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+                    trainingComplexLevel: state.campusUpgrades?.trainingComplex ?? 0,
                   });
                   return (
                     <>
@@ -2997,10 +3020,13 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             pitchDesignId={state.pitchDesign}
             activeSponsorName={effectiveSponsorName}
             isModActive={isModActive}
+            campusUpgrades={state.campusUpgrades}
             primaryActionLabel="Transfers"
             secondaryActionLabel="Tactics"
+            tertiaryActionLabel={onOpenCampusUpgrades ? 'Campus' : undefined}
             onPrimaryAction={onOpenTransfers}
             onSecondaryAction={onOpenPhilosophy}
+            onTertiaryAction={onOpenCampusUpgrades}
           />
         </div>
 
@@ -3954,7 +3980,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             type="button"
                             data-testid={`infra-away-allocation-preset-${preset}`}
                             onClick={() => onSelectAwaySectionAllocation?.(preset)}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold tabular-nums transition cursor-pointer border whitespace-nowrap ${
+                            className={`min-h-[28px] min-w-[34px] px-2 py-1 rounded-lg text-[10px] font-extrabold tabular-nums transition cursor-pointer border whitespace-nowrap ${
                               activeAwayAllocPct === preset
                                 ? 'bg-[#18191F] border-[#18191F] text-white'
                                 : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] border-[#E6E3DC] text-[#4B5563]'
@@ -4028,7 +4054,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             type="button"
                             data-testid={`infra-ultras-allocation-preset-${preset.id}`}
                             onClick={() => onSelectUltrasSectionAllocation?.(preset.pct)}
-                            className={`px-2 py-0.5 rounded-lg text-[10px] font-extrabold tabular-nums transition cursor-pointer border whitespace-nowrap ${
+                            className={`min-h-[28px] min-w-[34px] px-2 py-1 rounded-lg text-[10px] font-extrabold tabular-nums transition cursor-pointer border whitespace-nowrap ${
                               activeUltrasAllocPct === preset.pct
                                 ? 'bg-[#18191F] border-[#18191F] text-white'
                                 : 'bg-[#F6F5F1] hover:bg-[#EAE7E0] border-[#E6E3DC] text-[#4B5563]'
@@ -4053,7 +4079,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         {/* ROW 2 · LEFT (Club Facilities — aligns top & bottom flush with Increase Stadium Size & New Stadium) */}
         <div className={`${showMobileGroup('infra_expand') ? 'flex' : 'hidden'} order-4 lg:order-none lg:col-start-1 lg:col-span-5 lg:row-start-2 lg:flex flex-col h-full`}>
           <div
-            className="editorial-card p-4 sm:p-5 flex flex-col justify-between gap-3 flex-1 h-full"
+            className="editorial-card p-3.5 sm:p-4 flex flex-col justify-between gap-2.5 flex-1 h-full"
             data-testid="club-facilities-card"
           >
             <div className="flex items-center justify-between">
@@ -4096,6 +4122,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 squadSize: state.club.squadSize ?? 24,
                 squadAvgAge: state.squadAvgAge ?? 25.8,
                 cmoLevel: state.executiveStaff?.cmoLevel ?? 0,
+                trainingComplexLevel: state.campusUpgrades?.trainingComplex ?? 0,
               });
               return (
                 <div className="grid grid-cols-2 gap-2.5 items-stretch">
@@ -4141,6 +4168,46 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 </div>
               );
             })()}
+
+            {onOpenCampusUpgrades && (() => {
+              const norm = normalizeCampusUpgrades(state.campusUpgrades);
+              const fx = getCampusUpgradeEffects(norm);
+              const builtLevels = norm.trainingComplex + norm.greenSolarCampus + norm.heritagePlaza;
+              const isTierLocked = (state.club.tier || 1) > 3;
+              const summaryParts: string[] = [];
+              if (fx.upkeepReductionPct > 0) summaryParts.push(`-${fx.upkeepReductionPct}% Upkeep`);
+              if (fx.commercialRevenueBonusPct > 0) summaryParts.push(`+${fx.commercialRevenueBonusPct}% Rev`);
+              if (fx.injuryReductionPct > 0) summaryParts.push(`-${fx.injuryReductionPct}% Wear`);
+              return (
+                <button
+                  type="button"
+                  data-testid="venue-campus-upgrades-btn"
+                  onClick={onOpenCampusUpgrades}
+                  className="w-full rounded-2xl px-3 py-2.5 bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/80 transition cursor-pointer flex items-center justify-between gap-2 text-left"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-xs font-extrabold text-[#18191F] truncate">
+                        3D Campus Upgrades
+                      </span>
+                      <span className="text-[10px] font-bold text-emerald-800 tabular-nums shrink-0">
+                        {builtLevels}/6
+                      </span>
+                    </div>
+                    <div className="text-[10px] font-medium text-[#4B5563] truncate mt-0.5">
+                      {isTierLocked
+                        ? 'Unlocks at Tier 3+ · Training, Solar ESG & Museum'
+                        : summaryParts.length > 0
+                        ? summaryParts.join(' · ')
+                        : 'Solar microgrid, Heritage museum & Training dome'}
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-xl bg-[#18191F] text-white text-[10px] font-bold shrink-0 whitespace-nowrap">
+                    {isTierLocked ? 'View' : builtLevels >= 6 ? 'Built' : 'Expand'}
+                  </span>
+                </button>
+              );
+            })()}
           </div>
         </div>
 
@@ -4170,7 +4237,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       document.getElementById('venue-condition-section')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     });
                   }}
-                  className={`px-2 py-0.5 rounded-lg border text-[10px] font-extrabold tabular-nums transition cursor-pointer whitespace-nowrap ${venueStatusMeta.headerPill}`}
+                  className={`min-h-[28px] px-2.5 py-1 rounded-lg border text-[10px] font-extrabold tabular-nums transition cursor-pointer whitespace-nowrap inline-flex items-center ${venueStatusMeta.headerPill}`}
                 >
                   {venueStatusMeta.shortLabel} · {venueCondition}%
                 </button>
@@ -4267,6 +4334,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 club={state.club}
                 budget={state.budget}
                 maxAtt={maxAtt}
+                isModActive={isModActive}
                 stadiumStyle={state.stadiumStyle}
                 stadiumBlueprintId={state.stadiumBlueprintId}
                 unlockedStadiumStyles={state.unlockedStadiumStyles}
@@ -4309,7 +4377,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
         {/* ROW 2 · RIGHT (Increase Stadium Size & VIP + New Stadium Complex — aligns flush with Club Facilities) */}
         <div className={`${showMobileGroup('infra_expand') ? 'grid' : 'hidden'} order-3 lg:order-none lg:col-start-6 lg:col-span-7 lg:row-start-2 lg:grid grid-cols-1 md:grid-cols-2 gap-4 items-stretch h-full`}>
             {/* Increase Stadium Size & VIP Hospitality Suites */}
-            <div className="editorial-card p-5 flex flex-col justify-between h-full">
+            <div className="editorial-card p-3.5 sm:p-4 flex flex-col justify-between h-full">
               <div>
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-[#18191F]">
@@ -4358,7 +4426,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             </div>
 
             {/* New Stadium Complex */}
-            <div className="editorial-card p-5 flex flex-col justify-between h-full">
+            <div className="editorial-card p-3.5 sm:p-4 flex flex-col justify-between h-full">
               <div>
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-extrabold text-[#18191F]">New Stadium Complex</h3>
@@ -4395,7 +4463,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             clubName: state.club.name,
           });
           return (
-            <div className={`${showMobileGroup('infra_expand') ? 'block' : 'hidden'} lg:block order-5 lg:order-none lg:col-span-12 editorial-card p-4 sm:p-5`} data-testid="infra-arena-events-section">
+            <div className={`${showMobileGroup('infra_expand') ? 'block' : 'hidden'} lg:block order-5 lg:order-none lg:col-span-12 editorial-card p-3.5 sm:p-4`} data-testid="infra-arena-events-section">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <h3 className="text-sm font-extrabold text-[#18191F]">365-Day Non-Matchday Arena Events</h3>

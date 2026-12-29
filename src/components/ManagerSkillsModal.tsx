@@ -40,8 +40,8 @@ export const ManagerSkillsModal: React.FC<ManagerSkillsModalProps> = ({
       exit={{ opacity: 0 }} 
       transition={{ duration: 0.1, ease: 'linear' }}
       onClick={onClose}
-      className="fixed inset-0 bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 z-50 cursor-pointer text-left overflow-y-auto overscroll-contain"
-    >
+      className="fixed inset-0 bg-[#18191F]/45 backdrop-blur-sm flex flex-col items-center justify-center p-2.5 sm:p-5 z-[60] cursor-pointer text-left overflow-y-auto overscroll-contain"
+     role="dialog" aria-modal="true">
       <motion.div 
         initial={{ scale: 0.98, opacity: 0 }} 
         animate={{ scale: 1, opacity: 1 }} 

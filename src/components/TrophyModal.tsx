@@ -350,7 +350,7 @@ export const TrophyModal: React.FC<TrophyModalProps> = React.memo(({
         exit={{ opacity: 0 }}
         transition={{ duration: 0.1, ease: "linear" }}
         className="fixed inset-0 bg-[#18191F]/45 flex flex-col items-center justify-center z-[70] p-2.5 sm:p-4 backdrop-blur-sm overflow-y-auto overscroll-contain"
-      >
+       role="dialog" aria-modal="true">
         <motion.div
           initial={{ scale: 0.98, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}

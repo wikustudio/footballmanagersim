@@ -146,8 +146,8 @@ export const PressureMomentModal: React.FC<PressureMomentModalProps> = ({
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      className={`fixed inset-0 z-50 flex flex-col justify-center items-center p-2.5 sm:p-5 bg-[#18191F]/40 backdrop-blur-md overflow-y-auto overscroll-contain ${isClosing ? 'pointer-events-none' : ''}`}
-    >
+      className={`fixed inset-0 z-[60] flex flex-col justify-center items-center p-2.5 sm:p-5 bg-[#18191F]/40 backdrop-blur-md overflow-y-auto overscroll-contain ${isClosing ? 'pointer-events-none' : ''}`}
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.96, y: 12 }}
         animate={{ scale: 1, y: 0 }}

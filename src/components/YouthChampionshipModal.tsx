@@ -401,7 +401,7 @@ export const YouthChampionshipModal: React.FC<Props> = ({ state, lang, clubsDb, 
       exit={{ opacity: 0 }}
       transition={{ duration: 0.1, ease: 'linear' }}
       className="fixed inset-0 bg-[#18191F]/50 backdrop-blur-sm z-[60] flex flex-col items-center justify-center p-2.5 sm:p-4 text-left overflow-y-auto overscroll-contain"
-    >
+     role="dialog" aria-modal="true">
       <motion.div 
         initial={{ scale: 0.98, opacity: 0, y: 20 }} 
         animate={{ scale: 1, opacity: 1, y: 0 }}

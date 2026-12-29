@@ -257,28 +257,37 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
 
       {/* 3 Tactical Output Index Tiles */}
       <div className="grid grid-cols-3 gap-1.5">
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0">
+        <div
+          title="Tactical attacking threat index (0–100), not squad OVR"
+          className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0"
+        >
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Attack</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.attackIndex}</div>
           <div className="text-[10px] font-medium text-[#6B7280] truncate">
-            <span className="lg:inline xl:hidden">Threat</span>
-            <span className="hidden xl:inline">Threat idx</span>
+            <span className="lg:inline xl:hidden">Style</span>
+            <span className="hidden xl:inline">Style idx</span>
           </div>
         </div>
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0">
+        <div
+          title="Tactical pressing tempo index (0–100), not squad OVR"
+          className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0"
+        >
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Press</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.pressIntensity}</div>
           <div className="text-[10px] font-medium text-[#6B7280] truncate">
             <span className="lg:inline xl:hidden">Tempo</span>
-            <span className="hidden xl:inline">PPDA tempo</span>
+            <span className="hidden xl:inline">Press idx</span>
           </div>
         </div>
-        <div className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0">
+        <div
+          title="Tactical compactness & ball control index (0–100), not squad OVR"
+          className="bg-[#F6F5F1] border border-[#E6E3DC] rounded-xl px-1.5 py-2 xl:p-2 text-center min-w-0"
+        >
           <div className="text-[10px] font-semibold text-[#6B7280] truncate">Control</div>
           <div className="text-sm font-black text-[#18191F] tabular-nums">{outcome.controlIndex}</div>
           <div className="text-[10px] font-medium text-[#6B7280] truncate">
             <span className="lg:inline xl:hidden">Shape</span>
-            <span className="hidden xl:inline">Compactness</span>
+            <span className="hidden xl:inline">Shape idx</span>
           </div>
         </div>
       </div>

@@ -325,7 +325,9 @@ export const TransferModal: React.FC<TransferModalProps> = ({
       onClick={() => {
         if (!isMinimized) onClose();
       }}
-      className={`fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm text-left cursor-pointer overflow-y-auto overscroll-contain transition-opacity duration-150 ${isMinimized ? 'opacity-0 pointer-events-none invisible' : ''}`}
+      className={`fixed inset-0 z-[60] flex flex-col items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm text-left cursor-pointer overflow-y-auto overscroll-contain transition-opacity duration-150 ${isMinimized ? 'opacity-0 pointer-events-none invisible' : ''}`}
+      role="dialog"
+      aria-modal="true"
     >
       <motion.div
         initial={{ scale: 0.98, opacity: 0 }}

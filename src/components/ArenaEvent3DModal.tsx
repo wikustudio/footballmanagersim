@@ -1,7 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import type { GameState } from '../types';
 import type { ArenaNonMatchdayEventOffer } from '../engine/macroRealismEngine';
 import {
@@ -15,15 +14,11 @@ import {
   type ArenaEvent3DOverlayHandle,
   type ArenaEventCameraPreset,
 } from '../engine/arenaEvent3DBuilder';
+import { resolveArenaEventStadiumSpec } from '../engine/arenaEventStadiumSpec';
 import {
   computeSeatOccupancyProfile,
-  computeStadiumArchitecture,
   getClubCampusColors,
-  getEffectiveStadiumName,
-  resolveClubStadiumStyle,
 } from '../engine/liveSimVisualEngine';
-import { resolveIconicClubStadium } from '../engine/iconicClubStadiums';
-import { resolveClubRegionalStadium } from '../engine/regionalStadiums';
 import { resolveEffectiveHomeKitVariant } from '../engine/clubKitEngine';
 import { formatMoney } from '../data/gameConstants';
 import { probeWebGLSupport, safeDisposeWebGLRenderer, safeRenderWebGL } from '../utils/webglSafety';
@@ -49,11 +44,24 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
 
   const eventConfig = useMemo(() => getArenaEvent3DConfig(offer.id), [offer.id]);
   const clubCountry = state.club.country || 'GER';
-  const stadiumCap = state.club.stadium || 25000;
-  const stadiumName = useMemo(
-    () => getEffectiveStadiumName(state.club, state.stadiumNamingRights),
-    [state.club, state.stadiumNamingRights]
+  const venueSpec = useMemo(
+    () => resolveArenaEventStadiumSpec(state, isModActive),
+    [
+      state.club,
+      state.stadiumStyle,
+      state.stadiumBlueprintId,
+      state.stadiumNamingRights,
+      state.stadiumSectionSeating,
+      state.stadiumPolicy,
+      state.vipHospitality,
+      state.stadiumCondition,
+      state.totals?.trophies,
+      state.trophyHistory?.length,
+      isModActive,
+    ]
   );
+  const stadiumCap = venueSpec.capacity;
+  const stadiumName = venueSpec.stadiumName;
 
   // Close on Escape key
   useEffect(() => {
@@ -88,8 +96,6 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
     let rafId = 0;
     let renderer: THREE.WebGLRenderer | null = null;
     let scene: THREE.Scene | null = null;
-    let pmrem: THREE.PMREMGenerator | null = null;
-    let envTarget: THREE.WebGLRenderTarget | null = null;
     let controls: OrbitControls | null = null;
     let rig: StadiumWebGLSceneRig | null = null;
     let overlay: ArenaEvent3DOverlayHandle | null = null;
@@ -111,12 +117,6 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       }
       try {
         overlay?.dispose();
-      } catch {
-        // ignore
-      }
-      try {
-        envTarget?.dispose();
-        pmrem?.dispose();
       } catch {
         // ignore
       }
@@ -156,11 +156,11 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
         setWebglFallback(true);
         return undefined;
       }
-      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(width, height, false);
       renderer.outputColorSpace = THREE.SRGBColorSpace;
-      renderer.toneMapping = THREE.ACESFilmicToneMapping;
-      renderer.toneMappingExposure = eventConfig.isDaytime ? 1.06 : 1.12;
+      renderer.toneMapping = THREE.NoToneMapping;
+      renderer.shadowMap.enabled = false;
       renderer.debug.checkShaderErrors = false;
       renderer.domElement.style.width = '100%';
       renderer.domElement.style.height = '100%';
@@ -181,23 +181,6 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       renderer.domElement.addEventListener('webglcontextlost', handleContextLost, false);
 
       scene = new THREE.Scene();
-
-      // Subtle PBR environment reflections for trusses, helmets, and metallic accents
-      let roomEnv: RoomEnvironment | null = null;
-      try {
-        pmrem = new THREE.PMREMGenerator(renderer);
-        roomEnv = new RoomEnvironment();
-        envTarget = pmrem.fromScene(roomEnv, 0.04);
-        scene.environment = envTarget.texture;
-      } catch {
-        // Non-fatal on limited contexts
-      } finally {
-        try {
-          roomEnv?.dispose();
-        } catch {
-          // ignore
-        }
-      }
 
       const camera = new THREE.PerspectiveCamera(42, width / height, 0.5, 420);
       const initialPreset = eventConfig.cameraPresets[0];
@@ -223,22 +206,19 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       controls.update();
       controlsRef.current = controls;
 
-      // Build the club's REAL 3D stadium architecture & full-house crowd
-      const iconicStadium = resolveIconicClubStadium(
-        state.club,
-        state.stadiumStyle,
-        stadiumCap
-      );
-      const regionalStadium = resolveClubRegionalStadium(
-        state.club,
-        stadiumCap,
-        state.club.stadiumBlueprintId,
-        state.stadiumStyle
-      );
-      const effectiveStyle = resolveClubStadiumStyle(state.club, state.stadiumStyle);
-      const arch = computeStadiumArchitecture(stadiumCap, effectiveStyle);
+      // Build the club's EXACT 3D stadium architecture matching StadiumBowl3D / StadiumWebGL3D
+      const {
+        iconicStadium,
+        regionalStadium,
+        effectiveStyle,
+        arch,
+        vipHospitalityActive,
+        stadiumSectionSeating,
+        trophiesWon,
+        stadiumCondition,
+      } = venueSpec;
       const homeKit = resolveEffectiveHomeKitVariant(state.club, isModActive);
-      const maxAniso = renderer.capabilities.getMaxAnisotropy();
+      const maxAniso = isSoftwareGl ? 1 : Math.min(4, renderer.capabilities.getMaxAnisotropy());
 
       rig = buildStadiumWebGLScene(
         scene,
@@ -258,10 +238,11 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
           stadiumSecondaryColor: state.stadiumSecondaryColor,
           stadiumSeatPattern: state.stadiumSeatPattern,
           ultrasStandingSection: state.ultrasStandingSection,
+          stadiumSectionSeating,
           awaySectionAllocationPct: state.awaySectionAllocationPct,
           ultrasSectionAllocationPct: state.ultrasSectionAllocationPct,
           stadiumPolicy: state.stadiumPolicy || 'balanced',
-          vipHospitalityActive: Boolean(state.vipHospitalityActive),
+          vipHospitalityActive,
           activeSponsorName:
             state.multiYearSponsor?.brandName ||
             state.stadiumNamingRights?.partnerName ||
@@ -269,6 +250,8 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
           homeKit,
           awayKit: null,
           isModActive,
+          trophiesWon,
+          stadiumCondition,
         },
         maxAniso
       );
@@ -444,13 +427,13 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
   }, [
     offer.id,
     eventConfig,
+    venueSpec,
     state.club,
     clubCountry,
     stadiumCap,
     stadiumName,
     isModActive,
     state.pitchDesign,
-    state.stadiumStyle,
     state.stadiumRoofType,
     state.stadiumFloodlightType,
     state.stadiumScoreboardType,
@@ -461,7 +444,6 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
     state.awaySectionAllocationPct,
     state.ultrasSectionAllocationPct,
     state.stadiumPolicy,
-    state.vipHospitalityActive,
     state.multiYearSponsor?.brandName,
     state.stadiumNamingRights?.partnerName,
   ]);

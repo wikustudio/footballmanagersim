@@ -189,10 +189,10 @@ describe('Financial Health Engine — Zero Starting Debt & Risk-Reward Finance',
     });
 
     it('keeps tier-scaled debt point deductions aligned with Structured Debt (0 pts) and lower-tier >65% leverage', () => {
-      const tier7Limit = getCreditLimit(7, 'ENG'); // 2,400K
+      const tier7Limit = getCreditLimit(7, 'ENG'); // ~1,280K
       // Moderate negative treasury + positive net in Tier 7 -> Structured Debt pause -> 0 pts deducted
       const structuredTier7 = evaluateSeasonDebtSanctions({
-        budget: -800,
+        budget: -400,
         creditLimit: tier7Limit,
         net: 250,
         seasonsInDebt: 1,
@@ -201,9 +201,9 @@ describe('Financial Health Engine — Zero Starting Debt & Risk-Reward Finance',
       expect(structuredTier7.pointsDeducted).toBe(0);
       expect(structuredTier7.isStructuredPause).toBe(true);
 
-      // Extreme leverage (>65% of Tier 7 2,400K limit = -1,700K) -> points deducted even with positive net
+      // Extreme leverage (>65% of Tier 7 limit) -> points deducted even with positive net
       const extremeTier7 = evaluateSeasonDebtSanctions({
-        budget: -1700,
+        budget: -950,
         creditLimit: tier7Limit,
         net: 250,
         seasonsInDebt: 0,
@@ -214,9 +214,9 @@ describe('Financial Health Engine — Zero Starting Debt & Risk-Reward Finance',
     });
 
     it('applies real tier-scaled point deductions to lower-tier clubs running operating losses in debt', () => {
-      const tier7Limit = getCreditLimit(7, 'ENG'); // 2,400K
+      const tier7Limit = getCreditLimit(7, 'ENG'); // ~1,280K
       const lowerTierLoss = evaluateSeasonDebtSanctions({
-        budget: -800,
+        budget: -450,
         creditLimit: tier7Limit,
         net: -120,
         seasonsInDebt: 1,
@@ -230,7 +230,7 @@ describe('Financial Health Engine — Zero Starting Debt & Risk-Reward Finance',
 
   describe('3. Fiscal Rewards, Prime Borrowing Terms & Risk-Reward Capital Ventures', () => {
     it('pays 4% treasury reserve yield on positive reserves up to tier/FFP ceiling and rewards AAA credit with -20% loan rates', () => {
-      const tier1Limit = getCreditLimit(1, 'GER'); // 500,000
+      const tier1Limit = getCreditLimit(1, 'GER'); // 180,000
       expect(calculateTreasuryYieldK(50000, tier1Limit)).toBe(2000); // 4% of €50M
       expect(calculateTreasuryYieldK(150000, tier1Limit)).toBe(2400); // Capped at €60M FFP threshold
       expect(calculateTreasuryYieldK(-5000, tier1Limit)).toBe(0);

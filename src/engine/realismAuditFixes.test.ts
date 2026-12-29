@@ -1,3 +1,4 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -240,7 +241,7 @@ test('Transfermarkt.com stays open across decisions, uses pop-up toasts, and Fix
   assert.ok(transferSrc.includes("'Transfermarkt.com'"));
   assert.ok(!transferSrc.includes('data-testid="transfer-last-deal-banner"'));
 
-  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+  const appSrc = readAppWithHooksSource();
   assert.ok(appSrc.includes('pendingEvent && isValidGameEvent(pendingEvent) && !showTransferModal'));
   assert.ok(appSrc.includes('handleExecuteDirectSale'));
   assert.ok(appSrc.includes('handleGraduateYouth(id, \'promote\', { suppressReveal: true })'));

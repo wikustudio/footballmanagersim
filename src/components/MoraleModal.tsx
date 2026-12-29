@@ -14,7 +14,7 @@ export const MoraleModal: React.FC<MoraleModalProps> = ({ state, lang, onClose }
   const morale = state.club.morale ?? 100;
 
   return (
-    <motion.div initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}} transition={{duration: 0.1, ease: 'linear'}} className="fixed inset-0 z-50 flex flex-col items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain">
+    <motion.div initial={{opacity: 0}} animate={{opacity: 1}} exit={{opacity: 0}} transition={{duration: 0.1, ease: 'linear'}} className="fixed inset-0 z-[60] flex flex-col items-center justify-center p-2.5 sm:p-4 overflow-y-auto overscroll-contain" role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-[#18191F]/45 backdrop-blur-sm" onClick={onClose}></div>
       <motion.div initial={{scale: 0.98, opacity: 0}} animate={{scale: 1, opacity: 1}} exit={{scale: 0.98, opacity: 0}} transition={{duration: 0.12, ease: [0.16, 1, 0.3, 1]}} className="bg-white w-full max-w-md rounded-[28px] border border-[#E6E3DC] shadow-[0_24px_64px_rgba(24,25,31,0.18)] overflow-hidden relative z-10 flex flex-col max-h-[92vh] sm:max-h-[88vh] min-h-0 my-auto shrink-0">
         {/* Header */}

@@ -542,6 +542,7 @@ export const evaluateFixtureCongestion = (params: {
   medicalInvestment?: 'lean' | 'standard' | 'ambitious';
   squadAvgAge?: number;
   cmoLevel?: number;
+  trainingComplexLevel?: number;
 }): FixtureCongestionAssessment => {
   const tier = params.tier || 1;
   const country = params.country || 'GER';
@@ -586,9 +587,11 @@ export const evaluateFixtureCongestion = (params: {
     params.medicalInvestment === 'ambitious' ? 0.92 : params.medicalInvestment === 'lean' ? 1.08 : 1.0;
   const medicalRelief = (1.0 - (medicalLvl - 1) * 0.08) * invRelief;
   const cmoRelief = cmoLvl === 3 ? 0.55 : cmoLvl === 2 ? 0.68 : cmoLvl === 1 ? 0.82 : 1.0;
+  const tcLvl = Math.max(0, Math.min(2, Math.round(params.trainingComplexLevel || 0)));
+  const trainingComplexRelief = tcLvl === 2 ? 0.86 : tcLvl === 1 ? 0.92 : 1.0;
 
   const baseFrontLoad = activeFronts === 1 ? 18 : activeFronts === 2 ? 40 : activeFronts === 3 ? 64 : 84;
-  const rawLoad = baseFrontLoad * tacticIntensity * ageProfile.congestionWearMult * depthFactor * medicalRelief * cmoRelief;
+  const rawLoad = baseFrontLoad * tacticIntensity * ageProfile.congestionWearMult * depthFactor * medicalRelief * cmoRelief * trainingComplexRelief;
   const loadScore = Math.max(5, Math.min(100, Math.round(rawLoad)));
 
   let status: FixtureCongestionAssessment['status'] = 'fresh';

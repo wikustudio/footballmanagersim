@@ -750,7 +750,7 @@ export const CareerSummary: React.FC<CareerSummaryProps> = ({
   }, [history, state.totals?.att, state.club.stadium]);
 
   return (
-    <div className={onClose ? "fixed inset-0 z-50 bg-[#18191F]/45 flex justify-center overflow-y-auto overscroll-contain backdrop-blur-sm p-2.5 sm:p-6 text-[#18191F] animate-in fade-in duration-100" : "w-full text-[#18191F]"}>
+    <div className={onClose ? "fixed inset-0 z-[60] bg-[#18191F]/45 flex justify-center overflow-y-auto overscroll-contain backdrop-blur-sm p-2.5 sm:p-6 text-[#18191F] animate-in fade-in duration-100" : "w-full text-[#18191F]"} role={onClose ? "dialog" : undefined} aria-modal={onClose ? true : undefined}>
       <div className={`max-w-4xl mx-auto px-3 sm:px-6 pb-14 sm:pb-20 w-full relative ${onClose ? 'mt-2 sm:mt-4 bg-white rounded-[24px] sm:rounded-[32px] border border-[#E6E3DC] shadow-[0_24px_64px_rgba(24,25,31,0.18)] pt-12 sm:pt-8 my-auto' : 'mt-4 px-2 sm:px-4 pb-20'}`}>
         
         {/* Close Button */}

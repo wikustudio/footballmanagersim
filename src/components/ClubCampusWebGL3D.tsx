@@ -2,8 +2,9 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { ActiveRareStadiumEvent, Club, PitchDesignId } from '../types';
+import { ActiveRareStadiumEvent, CampusUpgrades, Club, PitchDesignId } from '../types';
 import { HqScaleSpec } from '../engine/campusAndBowlGeometry';
+import { normalizeCampusUpgrades } from '../engine/campusUpgrades';
 import {
   CampusWebGLSceneRig,
   buildCommercialHQWebGLScene,
@@ -13,6 +14,10 @@ import {
   buildBoardroomWebGLScene,
   resolveBoardroomMood,
 } from '../engine/boardroomWebGLBuilder';
+import {
+  resolveBoardroomTierStyle,
+  resolvePracticeFieldFanCount,
+} from '../engine/boardroomMood';
 import { resolveTacticalPhilosophyProfile } from '../engine/match3DSimEngine';
 import {
   disposeSceneResources,
@@ -49,6 +54,7 @@ export interface ClubCampusWebGL3DProps {
   hasUltimatum?: boolean;
   camIdx: 0 | 1 | 2;
   isDaytime: boolean;
+  campusUpgrades?: CampusUpgrades;
   onWebGLUnavailable?: (reason: string) => void;
 }
 
@@ -77,8 +83,8 @@ function getCampusCameraPreset(
     // Executive Isometric Cutaway Default (shows Panoramic Stadium Window, Trophy Cabinet, KPI Wall & Directors unobstructed)
     return {
       pos: new THREE.Vector3(17.8, 13.4, 18.4),
-      target: new THREE.Vector3(-0.35, 2.35, -0.35),
-      zoom: 0.91,
+      target: new THREE.Vector3(-0.65, 3.05, 0.05),
+      zoom: 0.87,
     };
   }
 
@@ -229,6 +235,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     return () => io.disconnect();
   }, [hasEnteredViewport]);
 
+  const normCampus = normalizeCampusUpgrades(props.campusUpgrades);
   const structuralKey = [
     props.sceneKind,
     props.club.id,
@@ -236,13 +243,13 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
     props.club.color,
     props.pitchDesignId || 'default',
     props.sceneKind === 'training'
-      ? `${props.academyLevel}:${props.medicalLevel}:${props.activeTactic}:${props.youthCount ?? 0}:${props.activeInjuryCount ?? 0}`
+      ? `${props.club.tier ?? 1}:${props.academyLevel}:${props.medicalLevel}:${props.activeTactic}:${props.youthCount ?? 0}:${props.activeInjuryCount ?? 0}:${normCampus.trainingComplex}`
       : '',
     props.sceneKind === 'hq'
-      ? `${props.commercialLevel}:${props.isPublic ? 'plc' : 'priv'}:${props.valuationLabel}:${props.activeRareStadiumEvent?.type || 'none'}:${props.financialDistress ? 'dist' : 'ok'}:${props.isProsperous ? 'prosp' : 'std'}`
+      ? `${props.commercialLevel}:${props.isPublic ? 'plc' : 'priv'}:${props.valuationLabel}:${props.activeRareStadiumEvent?.type || 'none'}:${props.financialDistress ? 'dist' : 'ok'}:${props.isProsperous ? 'prosp' : 'std'}:${normCampus.greenSolarCampus}:${normCampus.heritagePlaza}`
       : '',
     props.sceneKind === 'boardroom'
-      ? `${props.trophyCount ?? 0}:${props.clubImpactScore ?? 50}:${Math.round(props.boardConfidence ?? 50)}:${props.roadmapGoalsDone ?? 0}:${props.hasUltimatum ? 'ult' : 'ok'}:${props.activeRareStadiumEvent?.type || 'none'}`
+      ? `${props.club.tier ?? 1}:${props.trophyCount ?? 0}:${props.clubImpactScore ?? 50}:${Math.round(props.boardConfidence ?? 50)}:${props.roadmapGoalsDone ?? 0}:${props.hasUltimatum ? 'ult' : 'ok'}:${props.activeRareStadiumEvent?.type || 'none'}`
       : '',
   ].join('|');
 
@@ -403,6 +410,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
                   activeTactic: initial.activeTactic,
                   youthCount: initial.youthCount,
                   activeInjuryCount: initial.activeInjuryCount,
+                  campusUpgrades: initial.campusUpgrades,
                 })
               : initial.sceneKind === 'boardroom'
               ? buildBoardroomWebGLScene(scene, {
@@ -426,6 +434,7 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
                   activeRareStadiumEvent: initial.activeRareStadiumEvent,
                   financialDistress: initial.financialDistress,
                   isProsperous: initial.isProsperous,
+                  campusUpgrades: initial.campusUpgrades,
                 });
         } catch (err) {
           console.warn('[ClubCampusWebGL3D] Scene build failed:', err);
@@ -455,12 +464,17 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       rig.updateLightingForTimeOfDay(scene, initial.isDaytime);
 
       // Orthographic Architectural Camera matching StadiumWebGL3D
+      const initialBoardroomTier = resolveBoardroomTierStyle(initial.club.tier);
       const frustumHalf =
-      initial.sceneKind === 'hq'
-        ? 16.5 + initial.commercialLevel * 1.15
-        : initial.sceneKind === 'boardroom'
-        ? 10.6
-        : 16.2;
+        initial.sceneKind === 'hq'
+          ? 16.5 + initial.commercialLevel * 1.15
+          : initial.sceneKind === 'boardroom'
+          ? initialBoardroomTier === 'simple'
+            ? 9.4
+            : initialBoardroomTier === 'modern'
+            ? 10.6
+            : 11.7
+          : 16.2;
     const aspect = initW / initH;
     const cam = new THREE.OrthographicCamera(
       -frustumHalf * aspect,
@@ -841,6 +855,13 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       ? 'prosperity'
       : 'standard';
 
+  const boardroomTierStyle = resolveBoardroomTierStyle(props.club.tier);
+  const trainingFanCount = resolvePracticeFieldFanCount(
+    props.club.tier,
+    props.academyLevel,
+    normCampus.trainingComplex
+  );
+
   return (
     <div
       ref={mountRef}
@@ -848,8 +869,10 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       data-testid={`campus-webgl-${props.sceneKind}`}
       data-time-of-day={props.isDaytime ? 'day' : 'night'}
       data-tactic-drill={props.sceneKind === 'training' ? tacticKey : undefined}
+      data-training-fans={props.sceneKind === 'training' ? trainingFanCount : undefined}
       data-hq-mode={props.sceneKind === 'hq' ? hqMode : undefined}
       data-boardroom-mood={props.sceneKind === 'boardroom' ? boardMood : undefined}
+      data-boardroom-tier={props.sceneKind === 'boardroom' ? boardroomTierStyle : undefined}
     />
   );
 });

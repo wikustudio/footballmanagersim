@@ -106,6 +106,16 @@ export interface SeasonFinishModalProps {
       pendingDecisionTitle?: string;
     } | null;
     att?: number;
+    isPostWorldCupRecap?: boolean;
+    worldCupRecap?: {
+      year: number;
+      teamName: string;
+      wonTrophy: boolean;
+      bestFinish: string;
+      finalScore?: string;
+      runnerUp?: string;
+      tournamentWinner?: string;
+    };
   };
   lang?: Language;
   onClose: () => void;
@@ -939,6 +949,21 @@ export const SeasonFinishModal: React.FC<SeasonFinishModalProps> = React.memo(({
                     {outcomeBanner.tagline}
                   </span>
                 </div>
+                {seasonData.worldCupRecap && (
+                  <div
+                    className={`mt-1.5 inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${
+                      seasonData.worldCupRecap.wonTrophy
+                        ? 'bg-amber-50 border-amber-300 text-amber-900'
+                        : 'bg-sky-50 border-sky-200 text-sky-900'
+                    }`}
+                  >
+                    <i className={`fa-solid ${seasonData.worldCupRecap.wonTrophy ? 'fa-trophy text-amber-600' : 'fa-earth-americas text-sky-600'} text-[10px]`}></i>
+                    <span>
+                      World Cup {seasonData.worldCupRecap.year} · {seasonData.worldCupRecap.teamName} — {seasonData.worldCupRecap.bestFinish}
+                      {seasonData.worldCupRecap.finalScore ? ` (${seasonData.worldCupRecap.finalScore})` : ''}
+                    </span>
+                  </div>
+                )}
               </div>
             </div>
 

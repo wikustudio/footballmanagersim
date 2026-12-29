@@ -252,7 +252,7 @@ test('active arch-rival fixture sits in mid-half window and organic rivalry evol
 });
 
 test('country-authentic fan culture blocks pyro fines/visuals in ENG/USA/CAN/JPN/AUS while enabling GER/ITA/ARG/ECU/POL', () => {
-  for (const strictCountry of ['ENG', 'USA', 'CAN', 'JPN', 'AUS', 'SCO']) {
+  for (const strictCountry of ['ENG', 'USA', 'CAN', 'JPN', 'AUS', 'SCO', 'WAL', 'KOR', 'ESP']) {
     const profile = getCountryFanCulture(strictCountry);
     assert.equal(profile.allowsPyroFines, false, `${strictCountry} must not allow routine pyro fines`);
     assert.equal(profile.allowsPyroVisuals, false, `${strictCountry} must not render routine 3D pyro`);
@@ -277,7 +277,7 @@ test('country-authentic fan culture blocks pyro fines/visuals in ENG/USA/CAN/JPN
     assert.equal(inc.isPyroFine, false);
   }
 
-  for (const pyroCountry of ['GER', 'ITA', 'ARG', 'BRA', 'ECU', 'POL', 'TUR', 'NED', 'FRA']) {
+  for (const pyroCountry of ['GER', 'ITA', 'ARG', 'BRA', 'ECU', 'POL', 'TUR', 'NED', 'FRA', 'NOR', 'SWE', 'DEN', 'SVK', 'IDN', 'PER', 'BOL', 'PAR']) {
     const profile = getCountryFanCulture(pyroCountry);
     assert.equal(profile.allowsPyroFines, true, `${pyroCountry} should allow pyro fines`);
     assert.equal(profile.allowsPyroVisuals, true, `${pyroCountry} should allow 3D pyro visuals`);

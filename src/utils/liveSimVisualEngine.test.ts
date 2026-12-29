@@ -137,7 +137,7 @@ describe('liveSimVisualEngine', () => {
         },
         null
       )
-    ).toBe('Teststadt Arena');
+    ).toBe('Sportplatz Teststadt');
   });
 
   it('derives accessible secondary/text colors from club primary hex', () => {

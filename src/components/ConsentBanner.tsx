@@ -91,47 +91,47 @@ export const ConsentBanner: React.FC = () => {
             exit={{ opacity: 0, y: 20 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
             aria-label="Privacy and Cookie Consent"
-            className="fixed bottom-2 inset-x-2.5 sm:bottom-3 sm:inset-x-4 sm:max-w-4xl sm:mx-auto z-[45] pointer-events-auto"
+            className="fixed bottom-[68px] lg:bottom-3 inset-x-2 sm:left-4 sm:right-auto sm:max-w-xl sm:mx-0 z-[45] pointer-events-auto"
           >
-            <div className="bg-white/98 backdrop-blur-md border border-[#DCD8CE] rounded-[18px] sm:rounded-2xl p-2.5 sm:px-4 sm:py-2.5 shadow-[0_12px_32px_rgba(24,25,31,0.16)] text-[#18191F] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-4">
-              <div className="flex items-start sm:items-center gap-2.5 min-w-0 flex-1">
+            <div className="bg-white/98 backdrop-blur-md border border-[#DCD8CE] rounded-2xl px-2.5 py-2 sm:px-4 sm:py-2.5 shadow-[0_12px_32px_rgba(24,25,31,0.16)] text-[#18191F] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-4">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
                 <div className="hidden sm:flex w-8 h-8 rounded-xl bg-sky-50 border border-sky-200 items-center justify-center shrink-0 text-sky-700">
                   <i className="fa-solid fa-shield-halved text-xs" aria-hidden="true"></i>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 mb-0.5 sm:mb-0 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <h2 className="text-[11px] sm:text-xs font-bold text-[#18191F] tracking-tight whitespace-nowrap">
                       Privacy &amp; Cookie Consent
                     </h2>
                     <span className="text-[10px] text-[#C7C4BC] font-mono hidden sm:inline" aria-hidden="true">·</span>
-                    <span className="text-[10px] text-[#6B7280] font-mono whitespace-nowrap">GDPR &amp; ePrivacy</span>
+                    <span className="text-[10px] text-[#6B7280] font-mono whitespace-nowrap">GDPR</span>
                   </div>
-                  <p className="text-[10.5px] sm:text-[11px] text-[#4B5563] leading-snug line-clamp-2 sm:line-clamp-1">
-                    Local storage saves your career; optional analytics help improve gameplay unless rejected.
+                  <p className="text-[10px] sm:text-[11px] text-[#4B5563] leading-tight truncate">
+                    Career saved locally; optional analytics.
                   </p>
                 </div>
               </div>
 
               {/* Action Buttons: Parity of choice between Accept and Reject under EU law */}
-              <div className="grid grid-cols-3 sm:flex sm:flex-row items-center justify-end gap-1.5 sm:gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-[#E6E3DC] shrink-0">
+              <div className="grid grid-cols-3 sm:flex sm:flex-row items-center justify-end gap-1.5 sm:gap-2 pt-1 sm:pt-0 border-t sm:border-t-0 border-[#E6E3DC] shrink-0">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(true)}
-                  className="min-h-[38px] sm:min-h-0 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-[#4B5563] hover:text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
+                  className="min-h-[32px] sm:min-h-0 px-2 sm:px-3 py-1 sm:py-1.5 rounded-xl text-[10.5px] sm:text-xs font-semibold text-[#4B5563] hover:text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
                 >
                   Preferences
                 </button>
                 <button
                   type="button"
                   onClick={handleRejectAll}
-                  className="min-h-[38px] sm:min-h-0 px-2 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
+                  className="min-h-[32px] sm:min-h-0 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-[10.5px] sm:text-xs font-semibold text-[#18191F] bg-[#FAF9F6] hover:bg-[#EFECE4] border border-[#E6E3DC] transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
                 >
                   Reject
                 </button>
                 <button
                   type="button"
                   onClick={handleAcceptAll}
-                  className="min-h-[38px] sm:min-h-0 px-2 sm:px-3.5 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold text-white bg-[#18191F] hover:bg-[#2A2C35] shadow-sm transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
+                  className="min-h-[32px] sm:min-h-0 px-2 sm:px-3.5 py-1 sm:py-1.5 rounded-xl text-[10.5px] sm:text-xs font-bold text-white bg-[#18191F] hover:bg-[#2A2C35] shadow-sm transition text-center whitespace-nowrap truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] cursor-pointer"
                 >
                   Accept All
                 </button>

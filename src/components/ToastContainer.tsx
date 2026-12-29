@@ -93,8 +93,8 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
     <div
       className={
         dockBottom
-          ? 'fixed bottom-3 sm:bottom-5 right-0 sm:right-5 left-0 sm:left-auto z-[99999] pointer-events-none flex flex-col items-center sm:items-end gap-2 px-3 sm:px-0'
-          : 'fixed top-3 sm:top-5 pt-safe inset-x-0 z-[99999] pointer-events-none flex flex-col items-center gap-2 px-3 sm:px-4'
+          ? 'fixed bottom-16 lg:bottom-5 right-0 sm:right-5 left-0 sm:left-auto z-[99999] pointer-events-none flex flex-col items-center sm:items-end gap-2 px-3 sm:px-0'
+          : 'fixed top-[66px] sm:top-[72px] pt-safe right-0 sm:right-5 left-0 sm:left-auto z-[99999] pointer-events-none flex flex-col items-center sm:items-end gap-2 px-3 sm:px-0'
       }
     >
       <AnimatePresence initial={false}>

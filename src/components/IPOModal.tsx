@@ -2,6 +2,11 @@ import React, { useState, useRef, useEffect } from 'react';
 import { motion } from 'motion/react';
 import { GameState } from '../types';
 import { formatMoney, getCountryCurrency, getCountryMult, normalizeCountryCode, calculateClubFinancials } from '../data/gameConstants';
+import {
+  evaluateShareBuyback,
+  INITIAL_IPO_SHARES,
+  type ShareBuybackMode,
+} from '../engine/financialHealthEngine';
 
 interface IPOModalProps {
   state: GameState;
@@ -17,6 +22,7 @@ interface IPOModalProps {
     toastMessage?: string,
     toastType?: 'success' | 'error' | 'info'
   ) => void;
+  onBuybackShares?: (mode: ShareBuybackMode) => void;
 }
 
 const PITCH_PHRASES = [
@@ -37,6 +43,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
   isModActive = false,
   onClose,
   onExecuteIpo,
+  onBuybackShares,
 }) => {
   const bankName = isModActive ? 'J.P. Morgan & Goldman Sachs' : 'FMS Global Investment Bank';
   const clubCountry = state.club.country || 'GER';
@@ -150,7 +157,8 @@ export const IPOModal: React.FC<IPOModalProps> = ({
       ? Number((((currentPrice - ipoReferencePrice) / ipoReferencePrice) * 100).toFixed(1))
       : 0;
   const marketCapK = Math.round((totalShares * currentPrice) / 1000);
-  const publicFloatValueK = Math.round((floatShares * currentPrice) / 1000);
+  const activeFloatRatio = Math.max(0, Math.min(1, totalShares / INITIAL_IPO_SHARES));
+  const publicFloatValueK = Math.round((floatShares * activeFloatRatio * currentPrice) / 1000);
 
   // Roadshow Strategy Handlers
   const handleConservativeIpo = () => {
@@ -237,7 +245,9 @@ export const IPOModal: React.FC<IPOModalProps> = ({
       onClick={() => {
         if (!isPitching) onClose();
       }}
-      className="fixed inset-0 bg-[#18191F]/45 flex items-center justify-center p-3 sm:p-4 z-50 backdrop-blur-sm cursor-pointer overflow-y-auto overscroll-contain"
+      className="fixed inset-0 bg-[#18191F]/45 flex items-center justify-center p-3 sm:p-4 z-[60] backdrop-blur-sm cursor-pointer overflow-y-auto overscroll-contain"
+      role="dialog"
+      aria-modal="true"
     >
       <motion.div
         initial={{ scale: 0.96, opacity: 0, y: 8 }}
@@ -275,7 +285,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
             onClick={onClose}
             disabled={isPitching}
             className="w-9 h-9 rounded-full bg-[#F5F4F0] hover:bg-[#EAE7E0] border border-[#E6E3DC] flex items-center justify-center text-[#6B7280] hover:text-[#18191F] transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-          >
+          aria-label="Close modal">
             <i className="fa-solid fa-xmark text-sm"></i>
           </button>
         </div>
@@ -615,8 +625,8 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                     <div className="text-2xl font-bold tabular-nums text-sky-700">
                       {formatMoney(marketCapK, clubCountry)}
                     </div>
-                    <span className="text-[10px] text-[#6B7280] block mt-1">
-                      10M Shares Outstanding
+                    <span className="text-[10px] text-[#6B7280] block mt-1 tabular-nums">
+                      {(totalShares / 1_000_000).toFixed(1)}M Shares Outstanding
                     </span>
                   </div>
 
@@ -628,7 +638,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       {formatSharePrice(ipoReferencePrice)}
                     </div>
                     <span className="text-[10px] text-[#6B7280] block mt-1 tabular-nums">
-                      Float: 25% ({formatMoney(publicFloatValueK, clubCountry)})
+                      Active Float: {Math.round((totalShares / INITIAL_IPO_SHARES) * 100)}% ({formatMoney(publicFloatValueK, clubCountry)})
                     </span>
                   </div>
                 </div>
@@ -811,10 +821,10 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                   <span>Dividend Covenant & Seasonal Math</span>
                 </div>
                 <p className="text-[#4B5563] leading-relaxed text-[11px]">
-                  <strong className="text-[#18191F]">15% Shareholder Dividend target:</strong> As your stock price rises, the cash payout owed to public shareholders increases proportionately:
+                  <strong className="text-[#18191F]">15% After-Tax Dividend target:</strong> Paid from after-tax profit and scaled by your active public float &amp; stock price ratio:
                 </p>
                 <div className="p-3 bg-white border border-[#E6E3DC] rounded-xl font-mono text-[11px] text-[#4B5563] space-y-1">
-                  <div className="text-[#6B7280]">baseDividend = operatingProfit × 15%</div>
+                  <div className="text-[#6B7280]">baseDividend = afterTaxProfit × 15% × floatRatio</div>
                   <div className="text-emerald-700 font-bold">
                     actualPayout = baseDividend × (stockPrice / ipoPrice)
                   </div>
@@ -824,7 +834,7 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                       <span className="text-amber-700 font-bold tabular-nums">
                         {(ipoReferencePrice > 0 ? currentPrice / ipoReferencePrice : 1).toFixed(2)}x
                       </span>{' '}
-                      relative to IPO launch.
+                      · Float {Math.round((totalShares / INITIAL_IPO_SHARES) * 100)}%
                     </span>
                     <span className="text-[#4B5563]">
                       Est. Season Payout:{' '}
@@ -835,9 +845,72 @@ export const IPOModal: React.FC<IPOModalProps> = ({
                   </div>
                 </div>
                 <p className="text-[11px] text-[#6B7280] leading-relaxed">
-                  Dividends are deducted automatically from your projected operating ledger at season conclusion.
+                  Dividends are deducted automatically from your projected operating ledger at season conclusion. Buying back shares lowers future dividends permanently.
                 </p>
               </div>
+
+              {/* Share Buyback & Take Private Controls */}
+              {onBuybackShares && (
+                <div className="bg-[#FAF9F6] rounded-2xl p-4 border border-[#E6E3DC] space-y-2.5 text-xs" data-testid="ipo-buyback-panel">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 text-[#18191F] font-bold text-sm">
+                      <i className="fa-solid fa-rotate-left text-emerald-700"></i>
+                      <span>Share Buyback &amp; Take Private</span>
+                    </div>
+                    <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums">
+                      Cash: {formatMoney(state.budget, clubCountry)}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-[#4B5563] leading-relaxed">
+                    Use surplus treasury cash to retire public shares (+10% tender premium; +20% to take private). Shrinks annual dividends, lowers Luxury Tax exposure, and lifts the remaining share price.
+                  </p>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {(['10pct', '25pct', 'take_private'] as ShareBuybackMode[]).map((mode) => {
+                      const q = evaluateShareBuyback({
+                        mode,
+                        isPublic: state.isPublic,
+                        budgetK: state.budget,
+                        stockPrice: currentPrice,
+                        ipoPrice: ipoReferencePrice,
+                        sharesOutstanding: totalShares,
+                        currentAnnualDividendK: liveFinancials.shareholderDividend || 0,
+                      });
+                      const title =
+                        mode === 'take_private'
+                          ? 'Take Private (100%)'
+                          : mode === '25pct'
+                          ? 'Buyback 25%'
+                          : 'Buyback 10%';
+                      return (
+                        <button
+                          key={mode}
+                          type="button"
+                          data-testid={`buyback-btn-${mode}`}
+                          disabled={!q.allowed}
+                          onClick={() => onBuybackShares(mode)}
+                          className={`rounded-xl p-2.5 text-left border transition flex flex-col justify-between gap-1 ${
+                            q.allowed
+                              ? mode === 'take_private'
+                                ? 'bg-[#18191F] text-white border-[#18191F] hover:bg-[#2A2C35] cursor-pointer active:scale-[0.98]'
+                                : 'bg-white text-[#18191F] border-[#E6E3DC] hover:border-emerald-400 cursor-pointer active:scale-[0.98]'
+                              : 'bg-[#EFECE4] text-[#9A9890] border-[#E6E3DC] cursor-not-allowed'
+                          }`}
+                        >
+                          <div className="font-bold text-[11px]">{title}</div>
+                          <div className={`text-[10px] font-mono font-bold tabular-nums ${q.allowed ? (mode === 'take_private' ? 'text-amber-300' : 'text-rose-700') : ''}`}>
+                            {q.cashCostK > 0 ? formatMoney(q.cashCostK, clubCountry) : '—'}
+                          </div>
+                          <div className={`text-[9px] leading-tight ${q.allowed && mode === 'take_private' ? 'text-white/75' : 'text-[#6B7280]'}`}>
+                            {q.goesPrivate
+                              ? 'Ends dividends forever'
+                              : `Price +${q.priceLiftPct}% · Save ${formatMoney(q.estimatedAnnualDividendSavedK, clubCountry)}/yr`}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
 
               {/* Performance Factors */}
               <div className="bg-[#FAF9F6] rounded-2xl p-4 border border-[#E6E3DC] space-y-2 text-xs">

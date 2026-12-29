@@ -10,6 +10,11 @@ import {
   resolveMatchdayWeather,
 } from '../engine/stadiumWeatherEngine';
 import { resolveBoardroomMood } from '../engine/boardroomWebGLBuilder';
+import {
+  getBoardroomTierLabel,
+  resolveBoardroomTierStyle,
+  resolvePracticeFieldFanCount,
+} from '../engine/boardroomMood';
 
 describe('Tactical Philosophy 3D Match Engine, Weather & Boardroom Logic', () => {
   it('maps all 5 tactical philosophies to distinct profiles, anchors, presser counts, and pass tempos', () => {
@@ -216,6 +221,34 @@ describe('Tactical Philosophy 3D Match Engine, Weather & Boardroom Logic', () =>
         expect(Math.abs(p.z)).toBeLessThanOrEqual(19);
       }
     }
+  });
+
+  it('resolves boardroom tier styles, labels, and Tier 1 practice-field fan counts consistently', () => {
+    expect(resolveBoardroomTierStyle(1)).toBe('executive');
+    expect(resolveBoardroomTierStyle(undefined)).toBe('executive');
+    expect(resolveBoardroomTierStyle(Number.NaN)).toBe('executive');
+    expect(resolveBoardroomTierStyle(2)).toBe('modern');
+    expect(resolveBoardroomTierStyle(3)).toBe('modern');
+    expect(resolveBoardroomTierStyle(4)).toBe('simple');
+    expect(resolveBoardroomTierStyle(5)).toBe('simple');
+    expect(resolveBoardroomTierStyle(11)).toBe('simple');
+
+    expect(getBoardroomTierLabel('executive')).toBe('Executive Boardroom');
+    expect(getBoardroomTierLabel('modern')).toBe('Modern Meeting Room');
+    expect(getBoardroomTierLabel('simple')).toBe('Simple Club Office');
+
+    for (const lowerTier of [2, 3, 4, 5, 6, 8, 11]) {
+      expect(resolvePracticeFieldFanCount(lowerTier, 1)).toBe(0);
+      expect(resolvePracticeFieldFanCount(lowerTier, 5)).toBe(0);
+    }
+
+    expect(resolvePracticeFieldFanCount(1, 1)).toBe(10);
+    expect(resolvePracticeFieldFanCount(1, 2)).toBe(11);
+    expect(resolvePracticeFieldFanCount(1, 3)).toBe(12);
+    expect(resolvePracticeFieldFanCount(1, 4)).toBe(13);
+    expect(resolvePracticeFieldFanCount(1, 5)).toBe(14);
+    expect(resolvePracticeFieldFanCount(1, 99)).toBe(14);
+    expect(resolvePracticeFieldFanCount(1, 0)).toBe(10);
   });
 });
 

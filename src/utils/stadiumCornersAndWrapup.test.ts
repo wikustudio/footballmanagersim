@@ -16,6 +16,7 @@ import {
   WRAPUP_ENTER_GRACE_MS,
   applySeasonWrapupResetState,
   buildFallbackSeasonFinishPayload,
+  buildPostWorldCupSeasonWrapup,
   evaluateSeasonSimulationGate,
   shouldAllowWrapupDismiss,
   shouldPersistGameStateImmediately,
@@ -413,5 +414,60 @@ describe('Season Wrap-Up lifecycle & reset gate', () => {
         stadiumColor: '#1e3a8a',
       } as GameState)
     ).toBe(false);
+  });
+
+  it('builds enriched post-World Cup Season Wrap-Up payload and falls back safely when deferred payload is missing', () => {
+    const stateAfterWc = makeMockState({
+      year: 2027,
+      budget: 28_500_000,
+      skillPoints: 9,
+      history: [{ year: 2026, tier: 1, pos: 1, pts: 74, wins: 23, draws: 5, losses: 6, gf: 70, ga: 30 } as any],
+    });
+
+    const basePayload = {
+      year: 2026,
+      clubName: stateAfterWc.club.name,
+      trophiesThisYear: { league: 1 },
+      endBudget: 25_000_000,
+      totalSkillPoints: 7,
+    };
+
+    const wonRecap = buildPostWorldCupSeasonWrapup(basePayload, stateAfterWc, {
+      year: 2026,
+      teamName: 'Germany',
+      wonTrophy: true,
+      bestFinish: 'Champion 🏆',
+      finalScore: '2-1',
+    });
+    expect(wonRecap.isPostWorldCupRecap).toBe(true);
+    expect(wonRecap.year).toBe(2026);
+    expect(wonRecap.trophiesThisYear).toEqual({ league: 1, wc: 1 });
+    expect(wonRecap.endBudget).toBe(28_500_000);
+    expect(wonRecap.totalSkillPoints).toBe(9);
+    expect(wonRecap.worldCupRecap?.teamName).toBe('Germany');
+    expect(wonRecap.worldCupRecap?.finalScore).toBe('2-1');
+
+    const lostRecap = buildPostWorldCupSeasonWrapup(basePayload, stateAfterWc, {
+      year: 2026,
+      teamName: 'Germany',
+      wonTrophy: false,
+      bestFinish: 'Semi-Finals',
+    });
+    expect(lostRecap.isPostWorldCupRecap).toBe(true);
+    expect(lostRecap.trophiesThisYear).toEqual({ league: 1 });
+    expect(lostRecap.trophiesThisYear.wc).toBeUndefined();
+
+    // Missing deferred payload synthesizes a valid fallback wrap-up instead of dropping the modal
+    const fallbackRecap = buildPostWorldCupSeasonWrapup(null, stateAfterWc, {
+      year: 2026,
+      teamName: 'Brazil',
+      wonTrophy: true,
+      bestFinish: 'Champion 🏆',
+    });
+    expect(fallbackRecap.isPostWorldCupRecap).toBe(true);
+    expect(fallbackRecap.year).toBe(2026);
+    expect(fallbackRecap.clubName).toBe(stateAfterWc.club.name);
+    expect(fallbackRecap.trophiesThisYear.wc).toBe(1);
+    expect(fallbackRecap.recoveredFromError).toBe(true);
   });
 });

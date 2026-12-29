@@ -4,6 +4,7 @@ import { GameState } from '../types';
 import { getLeagueInfo, formatMoney, calculateClubFinancials, getCreditLimit, isReserveClub, getLuxuryTaxThresholds } from '../data/gameConstants';
 import { getFanCultureInvestmentProfile } from '../engine/fanCultureInvestment';
 import { evaluateClubFinancialHealth } from '../engine/financialHealthEngine';
+import { getTotalCampusCapExK } from '../engine/campusUpgrades';
 import { getRegion, getScrLimitPct } from '../utils/regionHelpers';
 import { t as translate } from '../data/translations';
 
@@ -25,7 +26,8 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
   const clubCountry = state.club.country || 'GER';
   const fmt = (val: number) => formatMoney(val, clubCountry);
   const league = getLeagueInfo(state.club.tier, clubCountry);
-  const fin = calculateClubFinancials({ ...state, isManaged: true });
+  const safeBudget = typeof state.budget === 'number' && Number.isFinite(state.budget) ? state.budget : 0;
+  const fin = calculateClubFinancials({ ...state, budget: safeBudget, isManaged: true });
   const financials = fin;
 
   const wages = fin.wages;
@@ -59,15 +61,29 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
   const severanceOp = (fin as any).severanceOp || 0;
   const bankLoanDebtService = (fin as any).bankLoanDebtService || 0;
   const shareholderDividend = (fin as any).shareholderDividend || 0;
+  const corporateTax = (fin as any).corporateTax || 0;
+  const corporateTaxRatePct = (fin as any).corporateTaxRatePct ?? 0;
+  const preTaxProfit = (fin as any).preTaxProfit ?? 0;
+  const publicFloatPct = (fin as any).publicFloatPct ?? 100;
+  const campusSponsorBonusK = (fin as any).campusSponsorBonusK || 0;
+  const heritagePlazaIncomeK = (fin as any).heritagePlazaIncomeK || 0;
+  const campusUpkeepSavingsK = (fin as any).campusUpkeepSavingsK || 0;
+  const totalCampusCapExK = getTotalCampusCapExK(state.capitalHistory);
+  const capitalHistory = Array.isArray(state.capitalHistory)
+    ? state.capitalHistory.filter(
+        (ev): ev is NonNullable<typeof ev> =>
+          Boolean(ev && typeof ev === 'object' && Number.isFinite(ev.amountK))
+      )
+    : [];
 
-  const operatingMargin = fin.net;
+  const operatingMargin = Number.isFinite(fin.net) ? fin.net : 0;
   
   const creditLimit = getCreditLimit(state.club.tier, clubCountry);
   const luxuryThresholds = getLuxuryTaxThresholds(clubCountry);
-  const seasonsInDebt = state.seasonsInDebt || 0;
+  const seasonsInDebt = Number.isFinite(state.seasonsInDebt) ? (state.seasonsInDebt || 0) : 0;
   const maxDebtYears = 3;
 
-  const currentBudget = typeof state.budget === 'number' ? state.budget : 100000;
+  const currentBudget = safeBudget;
   const projectedEndBalance = currentBudget + operatingMargin;
   const treasuryYield = (fin as any).treasuryYield || 0;
   const debtInterestRatePct = (fin as any).debtInterestRatePct || 10;
@@ -103,9 +119,10 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
       exit={{ opacity: 0 }} 
       transition={{ duration: 0.1, ease: 'linear' }}
       onClick={onClose}
-      className="fixed inset-0 bg-[#18191F]/45 flex flex-col items-center p-2.5 sm:p-4 justify-center z-50 backdrop-blur-sm cursor-pointer overflow-y-auto overscroll-contain"
-    >
+      className="fixed inset-0 bg-[#18191F]/45 flex flex-col items-center p-2.5 sm:p-4 justify-center z-[60] backdrop-blur-sm cursor-pointer overflow-y-auto overscroll-contain"
+     role="dialog" aria-modal="true">
       <motion.div 
+        data-testid="ledger-modal"
         initial={{ scale: 0.98, opacity: 0 }} 
         animate={{ scale: 1, opacity: 1 }} 
         exit={{ scale: 0.98, opacity: 0 }} 
@@ -339,6 +356,20 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                 <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(treasuryYield)}</span>
               </div>
             )}
+
+            {campusSponsorBonusK > 0 && (
+              <div className="flex justify-between text-xs mb-1.5" data-testid="ledger-esg-bonus">
+                <span className="text-[#4B5563]">ESG Green Sponsor Bonus</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(campusSponsorBonusK)}</span>
+              </div>
+            )}
+
+            {heritagePlazaIncomeK > 0 && (
+              <div className="flex justify-between text-xs mb-1.5" data-testid="ledger-heritage-income">
+                <span className="text-[#4B5563]">Heritage Plaza &amp; Museum Yield</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(heritagePlazaIncomeK)}</span>
+              </div>
+            )}
             
             <div className="flex justify-between text-xs mb-2">
               <span className="text-[#4B5563] flex items-center gap-1.5">
@@ -424,6 +455,13 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               </div>
             )}
 
+            {campusUpkeepSavingsK > 0 && (
+              <div className="flex justify-between text-xs mb-1.5" data-testid="ledger-solar-savings">
+                <span className="text-emerald-700 font-medium">Solar &amp; ESG Upkeep Savings</span>
+                <span className="text-emerald-700 tabular-nums font-semibold">+{fmt(campusUpkeepSavingsK)} credit</span>
+              </div>
+            )}
+
             {fanCultureCostK > 0 && (
               <div className="flex justify-between text-xs mb-1.5">
                 <span className="text-[#4B5563]">
@@ -487,9 +525,9 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                   <i className="fa-solid fa-building-columns text-[10px]"></i>
                   <span>
                     {tr('Bank Debt Service', 'Bankkredit-Tilgung')}
-                    {state.bankLoan && (
+                    {state.bankLoan && state.bankLoan.totalYears > 0 && (
                       <span className="text-[10px] text-[#6B7280] ml-1 font-normal">
-                        ({state.bankLoan.totalYears - state.bankLoan.yearsLeft + 1}/{state.bankLoan.totalYears} {tr('yrs', 'J.')})
+                        ({Math.max(1, state.bankLoan.totalYears - state.bankLoan.yearsLeft + 1)}/{state.bankLoan.totalYears} {tr('yrs', 'J.')})
                       </span>
                     )}
                   </span>
@@ -498,9 +536,26 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               </div>
             )}
 
+            <div className="flex items-center justify-between text-xs mb-1.5 mt-2 pt-2 border-t border-[#E6E3DC]" data-testid="ledger-corporate-tax">
+              <span className="text-[#4B5563]">
+                Corporate Income Tax{' '}
+                <span className="text-[10px] text-[#6B7280]">
+                  ({corporateTaxRatePct}%{preTaxProfit <= 0 ? ' · Loss/Breakeven' : corporateTaxRatePct === 0 ? ' · Lower-Tier Exempt' : ' on profit'})
+                </span>
+              </span>
+              <span className={`tabular-nums font-semibold ${corporateTax > 0 ? 'text-rose-700' : 'text-[#6B7280]'}`}>
+                {corporateTax > 0 ? `-${fmt(corporateTax)}` : fmt(0)}
+              </span>
+            </div>
+
             {state.isPublic && (
-              <div className="flex items-center justify-between text-xs mb-1.5 mt-2 pt-2 border-t border-[#E6E3DC] text-amber-800 font-medium">
-                <span>{t('Public Shareholder Dividend', 'Aktionärsdividende')}</span>
+              <div className="flex items-center justify-between text-xs mb-1.5 text-amber-800 font-medium" data-testid="ledger-shareholder-dividend">
+                <span>
+                  {t('Public Shareholder Dividend', 'Aktionärsdividende')}{' '}
+                  <span className="text-[10px] text-[#6B7280] font-normal">
+                    ({publicFloatPct}% float · after-tax)
+                  </span>
+                </span>
                 <span className="font-bold tabular-nums">
                   -{fmt(shareholderDividend)}
                 </span>
@@ -520,6 +575,72 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
             </div>
             <p className="text-[11px] text-[#6B7280] mt-1 text-left font-medium">
               {tr('Applied to your club treasury on Decision Day.', 'Diese Bilanz wird am Decision Day mit dem Konto verrechnet.')}
+            </p>
+          </div>
+
+          {/* Capital & Financing Statement (Balance-Sheet Flows — Separate from Operating Margin) */}
+          <div className="bg-[#FAF9F6] rounded-2xl p-4 border border-[#E6E3DC] space-y-2" data-testid="ledger-capital-financing">
+            <div className="flex items-center justify-between border-b border-[#E6E3DC] pb-1.5">
+              <span className="text-[11px] font-extrabold text-[#18191F]">
+                Capital &amp; Financing Statement
+              </span>
+              <span className="text-[10px] font-semibold text-[#6B7280]">
+                {state.isPublic ? `Listed PLC · ${publicFloatPct}% Float` : 'Private Ownership'}
+              </span>
+            </div>
+
+            <div className="flex justify-between text-xs">
+              <span className="text-[#4B5563]">
+                IPO Equity Raised{state.ipoYear ? ` (${state.ipoYear})` : ''}
+              </span>
+              <span className="tabular-nums font-semibold text-emerald-700">
+                {typeof state.ipoCapitalRaisedK === 'number' && Number.isFinite(state.ipoCapitalRaisedK) && state.ipoCapitalRaisedK > 0
+                  ? `+${fmt(state.ipoCapitalRaisedK)}`
+                  : state.isPublic
+                  ? 'Legacy IPO (unlogged)'
+                  : fmt(0)}
+              </span>
+            </div>
+
+            <div className="flex justify-between text-xs">
+              <span className="text-[#4B5563]">
+                Cumulative Share Buybacks
+                {typeof state.sharesBoughtBack === 'number' && Number.isFinite(state.sharesBoughtBack) && state.sharesBoughtBack > 0
+                  ? ` (${(state.sharesBoughtBack / 1_000_000).toFixed(1)}M sh.)`
+                  : ''}
+              </span>
+              <span className={`tabular-nums font-semibold ${typeof state.buybackSpentTotalK === 'number' && Number.isFinite(state.buybackSpentTotalK) && state.buybackSpentTotalK > 0 ? 'text-rose-700' : 'text-[#6B7280]'}`}>
+                {typeof state.buybackSpentTotalK === 'number' && Number.isFinite(state.buybackSpentTotalK) && state.buybackSpentTotalK > 0
+                  ? `-${fmt(state.buybackSpentTotalK)}`
+                  : fmt(0)}
+              </span>
+            </div>
+
+            <div className="flex justify-between text-xs">
+              <span className="text-[#4B5563]">Campus &amp; Infrastructure CapEx</span>
+              <span className={`tabular-nums font-semibold ${totalCampusCapExK > 0 ? 'text-rose-700' : 'text-[#6B7280]'}`}>
+                {totalCampusCapExK > 0 ? `-${fmt(totalCampusCapExK)}` : fmt(0)}
+              </span>
+            </div>
+
+            {capitalHistory.length > 0 && (
+              <div className="pt-2 border-t border-[#E6E3DC] space-y-1">
+                <div className="text-[10px] font-bold text-[#6B7280]">Recent Capital Events</div>
+                {capitalHistory.slice(-4).reverse().map((ev, idx) => (
+                  <div key={`${ev.type || 'event'}-${ev.year ?? 'na'}-${idx}`} className="flex justify-between text-[11px] gap-2">
+                    <span className="text-[#4B5563] truncate">
+                      {ev.year ?? '—'} · {ev.label || 'Capital Event'}
+                    </span>
+                    <span className={`tabular-nums font-semibold shrink-0 ${ev.amountK >= 0 ? 'text-emerald-700' : 'text-rose-700'}`}>
+                      {ev.amountK >= 0 ? `+${fmt(ev.amountK)}` : `-${fmt(Math.abs(ev.amountK))}`}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <p className="text-[10px] text-[#6B7280] leading-snug pt-1">
+              Equity raises, buybacks, and campus CapEx update treasury cash immediately and are tracked separately from Operating Margin to avoid double-counting.
             </p>
           </div>
 
@@ -593,7 +714,7 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
               )
             )}
 
-            {state.bankLoan && state.bankLoan.yearsLeft > 0 && (
+            {state.bankLoan && Number.isFinite(state.bankLoan.yearsLeft) && state.bankLoan.yearsLeft > 0 && (
               <div className="pt-2.5 border-t border-[#E6E3DC] text-xs">
                 <div className="flex justify-between items-center mb-1">
                   <span className="text-sky-700 text-xs font-bold flex items-center gap-1.5">
@@ -601,17 +722,23 @@ export const LedgerModal: React.FC<LedgerModalProps> = ({ state, lang, onUpdateS
                     {tr('Active bank facility', 'Aktiver Bankkredit')}
                   </span>
                   <span className="text-sky-800 text-[11px] font-bold tabular-nums">
-                    {state.bankLoan.yearsLeft} / {state.bankLoan.totalYears} {tr('yrs left', 'Jahre')}
+                    {state.bankLoan.yearsLeft} / {Number.isFinite(state.bankLoan.totalYears) && state.bankLoan.totalYears > 0 ? state.bankLoan.totalYears : state.bankLoan.yearsLeft} {tr('yrs left', 'Jahre')}
                   </span>
                 </div>
                 <div className="flex justify-between items-center text-[#4B5563] text-[11px]">
                   <span>{tr('Principal Repayment / Yr', 'Tilgung p.a.')}</span>
-                  <span className="text-rose-700 font-semibold tabular-nums">-{fmt(state.bankLoan.annualPayment)}/yr</span>
+                  <span className="text-rose-700 font-semibold tabular-nums">
+                    -{fmt(Number.isFinite(state.bankLoan.annualPayment) ? state.bankLoan.annualPayment : 0)}/yr
+                  </span>
                 </div>
                 <div className="flex justify-between items-center text-[#4B5563] text-[11px] mt-0.5">
                   <span>{tr('Estimated Balance Due', 'Restverbindlichkeit')}</span>
                   <span className="text-[#18191F] font-semibold tabular-nums">
-                    {fmt(state.bankLoan.principal)}
+                    {Number.isFinite(state.bankLoan.principal) ? (
+                      <>{fmt(state.bankLoan.principal)}</>
+                    ) : (
+                      fmt(0)
+                    )}
                   </span>
                 </div>
               </div>

@@ -278,7 +278,7 @@ export const PlayerRevealModal: React.FC<PlayerRevealModalProps> = ({
       transition={{ duration: 0.15, ease: 'easeOut' }}
       onClick={onClose}
       className="fixed inset-0 z-[70] flex flex-col items-center justify-center p-2.5 sm:p-4 bg-[#18191F]/45 backdrop-blur-sm overflow-y-auto overscroll-contain select-none cursor-pointer"
-    >
+     role="dialog" aria-modal="true">
       <motion.div
         initial={{ scale: 0.94, opacity: 0, y: 16 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}

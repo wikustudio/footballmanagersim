@@ -166,6 +166,49 @@ export function buildFallbackSeasonFinishPayload(
   };
 }
 
+export interface WorldCupWrapupRecap {
+  year: number;
+  teamName: string;
+  wonTrophy: boolean;
+  bestFinish: string;
+  finalScore?: string;
+  runnerUp?: string;
+  tournamentWinner?: string;
+}
+
+/**
+ * Builds the enriched post-World Cup Season Wrap-Up payload shown immediately after
+ * completing an international World Cup campaign so the player never loses or misses
+ * their season recap and sees any World Cup trophy reflected in the summary card.
+ */
+export function buildPostWorldCupSeasonWrapup(
+  basePayload: Record<string, any> | null | undefined,
+  stateAfterWc: GameState,
+  wc: WorldCupWrapupRecap
+): Record<string, any> {
+  const safeBase =
+    basePayload && typeof basePayload === 'object'
+      ? { ...basePayload }
+      : buildFallbackSeasonFinishPayload(stateAfterWc, {
+          completedSeasonYearSnap: wc.year,
+        });
+
+  const mergedTrophies = {
+    ...(safeBase.trophiesThisYear || {}),
+    ...(wc.wonTrophy ? { wc: 1 } : {}),
+  };
+
+  return {
+    ...safeBase,
+    year: typeof safeBase.year === 'number' ? safeBase.year : wc.year,
+    trophiesThisYear: mergedTrophies,
+    endBudget: stateAfterWc.budget,
+    totalSkillPoints: stateAfterWc.skillPoints ?? safeBase.totalSkillPoints ?? 0,
+    isPostWorldCupRecap: true,
+    worldCupRecap: wc,
+  };
+}
+
 /**
  * Executes the clean, idempotent season reset when the user closes the Season Wrap-Up modal.
  * Clears all transient season-phase artifacts and guarantees monotonic season year/count progression.

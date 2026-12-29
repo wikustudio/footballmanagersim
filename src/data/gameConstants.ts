@@ -3,7 +3,14 @@ import { formatMoneyWithCountry, getCountryCurrency, setGlobalCurrencyCountry, g
 import { REAL_INTL_CUP_URLS, REAL_DOMESTIC_CUP_URLS, REAL_SUPERCUP_URLS } from '../utils/competitionLogos';
 import { isRealModActiveFlag } from '../utils/safeStoragePolyfill';
 import { getCatchmentAttendanceModifier } from '../engine/catchmentEngine';
-import { calculateOverdraftInterest, calculateTreasuryYieldK } from '../engine/financialHealthEngine';
+import {
+  calculateOverdraftInterest,
+  calculateTreasuryYieldK,
+  computeShareholderDividendK,
+  getCorporateTaxRatePct,
+  getPublicFloatRatio,
+} from '../engine/financialHealthEngine';
+import { getCampusUpgradeEffects } from '../engine/campusUpgrades';
 import { applyRareStadiumEventAttendance, getRareStadiumEventGateMultiplier } from '../engine/rareStadiumEventEngine';
 import {
   type FanCultureInvestmentLevel,
@@ -87,7 +94,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Scottish Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 60, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 4000, stadBase: 10000 }
   },
   WAL: {
-    1: { name: "Cymru Premier", tag: "CYM", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 55, ticket: 10, tvPrize: 500, wages: 650, attBase: 750, stadBase: 3500 },
+    1: { name: "Cymru Premier", tag: "CYM", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 55, ticket: 10, tvPrize: 560, wages: 560, attBase: 900, stadBase: 3500 },
     2: { name: "Cymru North / South", tag: "CYM 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 50, ticket: 6, tvPrize: 90, wages: 180, attBase: 320, stadBase: 1800 }
   },
   BRA: {
@@ -1573,8 +1580,8 @@ export const getStartingBudget = (tier: number, country: string = 'GER'): number
 };
 
 export const getCreditLimit = (tier: number, country: string = 'GER'): number => {
-  const limits = [0, 500000, 150000, 50000, 20000, 7500, 3000, 1500, 800, 400, 200, 100];
-  const baseLimit = limits[tier] || 100;
+  const limits = [0, 180000, 55000, 18000, 7000, 3000, 1400, 800, 450, 250, 140, 75];
+  const baseLimit = limits[tier] || 75;
   const cMult = getCountryMult(country);
   return Math.round(baseLimit * cMult);
 };
@@ -3024,6 +3031,7 @@ export const calculateClubFinancials = (state: {
   vipHospitality?: boolean;
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   youthPipeline?: any[];
+  academyCallUpsThisSeason?: number;
   isPublic?: boolean;
   stockPrice?: number;
   ipoPrice?: number;
@@ -3141,7 +3149,7 @@ export const calculateClubFinancials = (state: {
     }
   }
 
-  const pipeline = (state as any).youthPipeline || [];
+  const pipeline = Array.isArray((state as any).youthPipeline) ? (state as any).youthPipeline : [];
   let baseYouthCoaching = tier === 1 ? 1200 : tier === 2 ? 500 : tier === 3 ? 200 : tier === 4 ? 80 : tier === 5 ? 30 : tier === 6 ? 10 : tier === 7 ? 5 : tier === 8 ? 2 : 1;
   let perProspectCost = tier === 1 ? 200 : tier === 2 ? 100 : tier === 3 ? 50 : tier === 4 ? 25 : tier === 5 ? 10 : tier === 6 ? 5 : tier === 7 ? 2 : 1;
   
@@ -3151,13 +3159,21 @@ export const calculateClubFinancials = (state: {
   perProspectCost = Math.floor(perProspectCost * youthCostMult);
 
   const activeYouthCost = pipeline.reduce((sum: number, p: any) => {
+    if (!p || typeof p !== 'object') return sum;
     const typeMult = p.type === 'generational' ? 1.8 : p.type === 'top_prospect' ? 1.4 : 1.0;
     return sum + Math.floor(perProspectCost * typeMult);
   }, 0);
 
   let youthMaintenance = isReserve ? 0 : baseYouthCoaching + activeYouthCost;
 
-  const squadSizeModifier = (state.club.squadSize || 24) / 24;
+  const rawSquadSize = state.club.squadSize || 24;
+  // Newly promoted academy call-ups earn rookie wages (~25% of a senior slot)
+  // rather than multiplying the entire senior payroll by 1/24 per extra youth player.
+  const rookieSlots = isReserve
+    ? 0
+    : Math.min(Math.max(0, rawSquadSize - 24), Math.max(0, state.academyCallUpsThisSeason || 0));
+  const effectiveSquadSize = rawSquadSize - rookieSlots * 0.75;
+  const squadSizeModifier = effectiveSquadSize / 24;
   let pureWages = Math.floor(league.wages * wageMultiplier * squadSizeModifier * (typeof baseWageDiscount !== 'undefined' ? baseWageDiscount : 1.0));
   pureWages = Math.floor(pureWages * (0.7 + 0.3 * Math.min(1.2, Math.max(0.75, (state.club.stadium || league.stadBase) / league.stadBase))));
   if (isReserve) {
@@ -3393,6 +3409,21 @@ export const calculateClubFinancials = (state: {
   const creditLimitForFin = getCreditLimit(tier, country);
   const treasuryYield = calculateTreasuryYieldK(state.budget, creditLimitForFin, getLuxuryTaxThresholds(country).t1);
 
+  // Late-game Campus Infrastructure revenue boosts (Solar ESG sponsor bonus + Heritage Museum Plaza)
+  const campusEffects = getCampusUpgradeEffects((state as any).campusUpgrades);
+  const campusSponsorBonusK =
+    !isReserve && campusEffects.sponsorBonusPct > 0
+      ? Math.round((Math.max(0, autoSponsorFinal) * campusEffects.sponsorBonusPct) / 100)
+      : 0;
+  const heritagePlazaIncomeK =
+    !isReserve && campusEffects.commercialRevenueBonusPct > 0
+      ? Math.round(
+          ((matchdayIncomeK + Math.max(0, autoSponsorFinal) + multiYearSponsorIncome) *
+            campusEffects.commercialRevenueBonusPct) /
+            100
+        )
+      : 0;
+
   // FIX: Do NOT include extraSponsorInc in estRevenue to prevent double-counting upfront cash
   let boardSubsidy = 0;
   let estRevenue = Math.floor(
@@ -3406,7 +3437,9 @@ export const calculateClubFinancials = (state: {
       namingRightsIncome +
       parachuteIncome +
       multiYearSponsorIncome +
-      treasuryYield
+      treasuryYield +
+      campusSponsorBonusK +
+      heritagePlazaIncomeK
   );
   
   // Ensure starting ops margin is net zero or slightly positive strictly at the inaugural season
@@ -3588,33 +3621,50 @@ export const calculateClubFinancials = (state: {
   const profileWagePremiumK =
     !isReserve && profileWagePct > 0 ? Math.round((pureWages * profileWagePct) / 100) : 0;
 
-  const operatingExpensesBeforeDividend =
-    pureWages +
-    dynastyWageInflationK +
-    profileWagePremiumK +
-    stadiumOp +
-    stadiumAgingUpkeepK +
-    fanCultureCostK +
-    medicalOp +
-    academyOp +
-    cSuiteSalary +
-    luxuryTax +
-    severanceTotal +
-    debtInterest +
-    bankLoanDebtService;
+  const campusUpkeepSavingsK =
+    !isReserve && campusEffects.upkeepReductionPct > 0
+      ? Math.round(((stadiumOp + stadiumAgingUpkeepK) * campusEffects.upkeepReductionPct) / 100)
+      : 0;
 
-  // Public Shareholder Dividend (Step 5)
-  // 15% of operating profit, scaled by stock performance ratio (stockPrice / ipoPrice)
-  let shareholderDividend = 0;
-  if (state.isPublic) {
-    const operatingProfit = Math.max(0, estRevenue - operatingExpensesBeforeDividend);
-    const baseDividend = Math.floor(Math.max(0, operatingProfit * 0.15)); // 15% of profits
-    const stockPrice = typeof state.stockPrice === 'number' ? state.stockPrice : 10;
-    const ipoPrice = typeof state.ipoPrice === 'number' && state.ipoPrice > 0 ? state.ipoPrice : stockPrice;
-    const actualDividendPayout = Math.floor(baseDividend * (stockPrice / ipoPrice));
-    shareholderDividend = Math.min(Math.floor(operatingProfit * 0.60), actualDividendPayout);
-  }
-  totalExpenses = operatingExpensesBeforeDividend + shareholderDividend;
+  const operatingExpensesBeforeTaxAndDividend = Math.max(
+    0,
+    pureWages +
+      dynastyWageInflationK +
+      profileWagePremiumK +
+      stadiumOp +
+      stadiumAgingUpkeepK +
+      fanCultureCostK +
+      medicalOp +
+      academyOp +
+      cSuiteSalary +
+      luxuryTax +
+      severanceTotal +
+      debtInterest +
+      bankLoanDebtService -
+      campusUpkeepSavingsK
+  );
+
+  // Corporate Income Tax: charged strictly on POSITIVE pre-tax operating profit.
+  // Tier 5+ pays 0%, Tiers 3–4 pay 10%, Tier 1–2 pays country corporate rate (18%–25%).
+  const preTaxProfit = estRevenue - operatingExpensesBeforeTaxAndDividend;
+  const corporateTaxRatePct = isReserve ? 0 : getCorporateTaxRatePct(country, tier);
+  const corporateTax =
+    preTaxProfit > 0 ? Math.floor((preTaxProfit * corporateTaxRatePct) / 100) : 0;
+  const afterTaxProfit = preTaxProfit - corporateTax;
+
+  // Public Shareholder Dividend: paid out of AFTER-TAX profit and scaled by active public float
+  // (so buying back shares directly reduces the annual dividend outflow!)
+  const publicFloatPct = Math.round(
+    getPublicFloatRatio((state as any).sharesOutstanding) * 100
+  );
+  const shareholderDividend = computeShareholderDividendK({
+    isPublic: state.isPublic,
+    afterTaxProfitK: afterTaxProfit,
+    stockPrice: state.stockPrice,
+    ipoPrice: state.ipoPrice,
+    sharesOutstanding: (state as any).sharesOutstanding,
+  });
+  totalExpenses = operatingExpensesBeforeTaxAndDividend + corporateTax + shareholderDividend;
 
   // Accounting Transfer Amortization (included in UEFA 70% / Domestic 85% Squad Cost Ratio, not double-charged in cash)
   let transferAmortizationK = 0;
@@ -3670,7 +3720,15 @@ export const calculateClubFinancials = (state: {
     overdraftTierLabel,
     treasuryYield,
     bankLoanDebtService,
+    corporateTax,
+    corporateTaxRatePct,
+    preTaxProfit,
+    afterTaxProfit,
+    publicFloatPct,
     shareholderDividend,
+    campusSponsorBonusK,
+    heritagePlazaIncomeK,
+    campusUpkeepSavingsK,
     boardSubsidy,
     academyDividend,
     namingRightsIncome,
@@ -4005,8 +4063,8 @@ export const getClubHistoricContext = (clubName: string, tier: number, isDe: boo
       country: 'ENG'
     },
     "Liverpool Blue": {
-      en: "One of English football's founding fathers, proud custodians of Goodison Park and the fierce Merseyside Derby.",
-      de: "One of English football's founding fathers, proud custodians of Goodison Park and the fierce Merseyside Derby.",
+      en: "One of English football's founding fathers, proud custodians of a historic Merseyside ground and fierce local derby.",
+      de: "One of English football's founding fathers, proud custodians of a historic Merseyside ground and fierce local derby.",
       country: 'ENG'
     },
     "Everton": {
@@ -4015,8 +4073,8 @@ export const getClubHistoricContext = (clubName: string, tier: number, isDe: boo
       country: 'ENG'
     },
     "Liverpool Red": {
-      en: "Six-time European champions, famous for the magical, roaring atmosphere of Anfield nights.",
-      de: "Sechsmaliger Europapokalsieger, berühmt für die magische Atmosphäre der Anfield-Nächte.",
+      en: "Six-time European champions, famous for the magical, roaring atmosphere of Merseyside European nights.",
+      de: "Sechsmaliger Europapokalsieger, berühmt für die magische Atmosphäre europäischer Nächte am Mersey.",
       country: 'ENG'
     },
     "Liverpool FC": {

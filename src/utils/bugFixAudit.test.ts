@@ -1,9 +1,10 @@
+import { readAppWithHooksSource } from '../testUtils/readAppSource';
 import { describe, it, expect } from 'vitest';
 import fs from 'fs';
 
 describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', () => {
   it('ensures Customization Erasure Bug (Mod Sync) is surgically guarded for custom Blob/Base64 logos and custom identity', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const syncSrc = fs.readFileSync('src/engine/clubIdentitySync.ts', 'utf-8');
 
     // 1. App.tsx delegates club sync and customization persistence to clubIdentitySync
@@ -22,7 +23,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
   });
 
   it('ensures "Time Travel" Cup Bug (Chronological Desync) records completedSeasonYear for all cup runs and trophy history', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
 
     // Domestic & continental cup results push
     expect(appSrc).toContain('state.cupRunResults.push({ year: completedSeasonYear, id: cup.id, nameEn: cup.nameEn, nameDe: cup.nameDe, ...cupResult });');
@@ -38,7 +39,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
   });
 
   it('ensures Cross-Tier Playoff data generation assigns relegation-tier stats and DecisionDayModal renders direct Matchup Card', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const modalSrc = fs.readFileSync('src/components/DecisionDayModal.tsx', 'utf-8');
 
     // 1. App.tsx distinguishes cross-tier promotion playoffs
@@ -57,13 +58,13 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
 
   it('ensures infinite Farm Loan exploit is patched in both YouthModal and App engine', () => {
     const youthModalSrc = fs.readFileSync('src/components/YouthModal.tsx', 'utf-8');
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
 
     // 1. YouthModal.tsx excludes loaned prospects from isReady
     expect(youthModalSrc).toContain("const isReady = (p.status === 'ready' || (typeof p.timer === 'number' && p.timer <= 0)) && p.status !== 'loaned';");
 
     // 2. App.tsx guards against duplicate loan calls
-    expect(appSrc).toContain("if (prospect.status === 'loaned') return; // Prevent infinite loan exploit");
+    expect(appSrc).toContain("if (prospect.status === 'loaned') return;");
   });
 
   it('ensures Free Billboard URL Spoof is prevented and client never inserts to Supabase anon table', () => {
@@ -75,7 +76,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
   });
 
   it('ensures Highscore submission requires authenticated signature and is routed through server endpoint', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const supabaseClientSrc = fs.readFileSync('src/lib/supabaseClient.ts', 'utf-8');
     const serverSrc = fs.readFileSync('server.ts', 'utf-8');
 
@@ -105,7 +106,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
   });
 
   it('ensures Tactical Chessboard Maestro coach trait provides match engine bonus', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     expect(appSrc).toContain("state.currentCoach?.strength === 'Tactical Chessboard Maestro'");
     expect(appSrc).toContain("hasChessboardMaestro");
   });
@@ -271,7 +272,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
 
   it('ensures Prestige Sinks are defined in dedicated VIP PrestigeModal and types', () => {
     const prestigeModalSrc = fs.readFileSync('src/components/PrestigeModal.tsx', 'utf-8');
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
 
     expect(prestigeModalSrc).toContain('Legacy & Prestige');
     expect(prestigeModalSrc).toContain('Bronze Statue');
@@ -292,7 +293,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
   });
 
   it('ensures Stale Tactic penalty matches simulation rules and facility cushion across App, OvrModal, and SeasonFinishModal', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const ovrHelpersSrc = fs.readFileSync('src/engine/ovrAndYouthHelpers.ts', 'utf-8');
     const ovrModalSrc = fs.readFileSync('src/components/OvrModal.tsx', 'utf-8');
     const seasonFinishSrc = fs.readFileSync('src/components/SeasonFinishModal.tsx', 'utf-8');
@@ -339,7 +340,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
   });
 
   it('ensures transfer OVR injections apply diminishing returns at >92 and >=96 OVR', () => {
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const transferModalSrc = fs.readFileSync('src/components/TransferModal.tsx', 'utf-8');
 
     // Galactico clamping logic
@@ -613,7 +614,7 @@ describe('Surgical Bug Fix Verification: Mod Sync Customization & Cup Desync', (
     expect(rehydrated[1].logo).toBe('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAUA');
 
     // Verify Winter Break full state merge and Server-Side Highscore Sanity Check in server.ts and netlify/functions/submit-highscore.ts
-    const appSrc = fs.readFileSync('src/App.tsx', 'utf-8');
+    const appSrc = readAppWithHooksSource();
     const serverSrc = fs.readFileSync('server.ts', 'utf-8');
     const netlifyHighscoreSrc = fs.readFileSync('netlify/functions/submit-highscore.ts', 'utf-8');
     const netlifyTomlSrc = fs.readFileSync('netlify.toml', 'utf-8');

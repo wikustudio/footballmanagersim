@@ -443,6 +443,11 @@ export interface GameState {
   ipoPrice?: number;
   sharesOutstanding?: number;
   stockHistory?: { year: number; price: number }[];
+  ipoCapitalRaisedK?: number;
+  ipoYear?: number;
+  sharesBoughtBack?: number;
+  buybackSpentTotalK?: number;
+  capitalHistory?: CapitalHistoryEntry[];
 
   hasResolvedInsolvencyBefore?: boolean;
   careerScore?: number;
@@ -617,9 +622,15 @@ export interface GameState {
     feederClubPurchased?: boolean;
     managerialImmortality?: boolean;
   };
+  campusUpgrades?: CampusUpgrades;
   pendingSeasonState?: PendingSeasonState | null;
   pendingSeasonFinishData?: any | null;
-  pendingInternationalTournament?: { year: number; offeredTeams: NationalTeam[]; isFreshInvite?: boolean } | null;
+  pendingInternationalTournament?: {
+    year: number;
+    offeredTeams: NationalTeam[];
+    isFreshInvite?: boolean;
+    deferredSeasonFinishData?: any | null;
+  } | null;
   veteranRingerSignedThisSeason?: boolean;
   veteranRingerActive?: boolean;
   veteranRingerOvrGain?: number;
@@ -1238,6 +1249,22 @@ export interface ActiveRareStadiumEvent {
   gateRevenueMultiplier: number;
   ovrModifier: number;
   moraleDelta: number;
+}
+
+export type CampusUpgradeId = 'trainingComplex' | 'greenSolarCampus' | 'heritagePlaza';
+
+export interface CampusUpgrades {
+  trainingComplex?: 0 | 1 | 2;
+  greenSolarCampus?: 0 | 1 | 2;
+  heritagePlaza?: 0 | 1 | 2;
+}
+
+export interface CapitalHistoryEntry {
+  year: number;
+  type: 'ipo' | 'buyback' | 'campus_upgrade' | 'go_private';
+  label: string;
+  amountK: number; // positive = cash inflow, negative = cash outflow
+  sharesDelta?: number; // negative when shares are retired
 }
 
 declare global {

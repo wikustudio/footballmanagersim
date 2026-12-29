@@ -449,14 +449,17 @@ test('stadium batching excludes animated or toggled objects and preserves mutabl
   assert.match(surroundings3D, /mutableMaterials:\s*\[waterMat,\s*seawallMat,\s*miniPitchMat\]/);
 });
 
-test('ArenaEvent3DModal disposes RoomEnvironment, ClubCampusWebGL3D guards empty scenes, and StadiumWebGL3D syncs lighting/kit cache keys', () => {
+test('ArenaEvent3DModal matches StadiumWebGL3D graphics pipeline, ClubCampusWebGL3D guards empty scenes, and StadiumWebGL3D syncs lighting/kit cache keys', () => {
   const read = (rel: string) => fs.readFileSync(path.resolve(rel), 'utf8');
   const arenaModal = read('src/components/ArenaEvent3DModal.tsx');
   const campusWebGL = read('src/components/ClubCampusWebGL3D.tsx');
   const stadiumWebGL = read('src/components/StadiumWebGL3D.tsx');
 
-  // RoomEnvironment must be disposed in finally block after PMREM baking
-  assert.match(arenaModal, /roomEnv\?\.dispose\(\)/);
+  // ArenaEvent3DModal must match StadiumWebGL3D's exact NoToneMapping / no-RoomEnvironment pipeline
+  assert.match(arenaModal, /renderer\.toneMapping\s*=\s*THREE\.NoToneMapping/);
+  assert.match(arenaModal, /renderer\.shadowMap\.enabled\s*=\s*false/);
+  assert.doesNotMatch(arenaModal, /RoomEnvironment|ACESFilmicToneMapping/);
+  assert.match(arenaModal, /resolveArenaEventStadiumSpec/);
 
   // ClubCampusWebGL3D must guard cache reuse and parking against empty scenes
   assert.match(campusWebGL, /existingEntry\.scene\.children\.length > 0/);

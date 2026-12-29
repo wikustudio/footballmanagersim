@@ -308,45 +308,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
   const t = (en: string, de?: string, _ignoredEs?: string) => tr(lang, en, de);
 
   const [dossierCoach, setDossierCoach] = useState<Coach | null>(null);
-  const hasAutostartedRef = useRef(false);
-
-  React.useEffect(() => {
-    if (
-      !hasAutostartedRef.current &&
-      typeof window !== 'undefined' &&
-      new URLSearchParams(window.location.search).get('autostart') === '1' &&
-      clubsDb.length > 0
-    ) {
-      hasAutostartedRef.current = true;
-      const params = new URLSearchParams(window.location.search);
-      const reqClubId = Number(params.get('clubId'));
-      const reqTier = Number(params.get('tier'));
-      const baseClub =
-        (reqClubId ? clubsDb.find((c) => Number(c.id) === reqClubId) : undefined) ||
-        clubsDb.find((c) => c.tier === 1 && (c.country || 'GER') === 'GER') ||
-        clubsDb[0];
-      const defaultClub = reqTier >= 1 && reqTier <= 11 ? { ...baseClub, tier: reqTier } : baseClub;
-      try {
-        sessionStorage.setItem(`fms_dismissed_boardroom_${defaultClub.id}`, 'true');
-      } catch {
-        // Ignore storage error
-      }
-      const pool = generateCoachMarket(defaultClub.tier || 1, defaultClub.country || 'GER', 50, 0, undefined, undefined, {
-        excludeClubId: defaultClub.id,
-        excludeClubName: defaultClub.name,
-      });
-      onStartGame({
-        club: defaultClub,
-        managerName: 'ALEX',
-        startYear,
-        tactic: 'Total Football',
-        nationality: defaultClub.country || 'GER',
-        mode: 'standard',
-        archetype: 'balanced',
-        coach: pool[0],
-      });
-    }
-  }, [clubsDb, onStartGame, startYear]);
+  // Note: ?autostart=1 is owned exclusively by App.tsx to prevent duplicate career initialization & stacked welcome toasts.
 
   React.useEffect(() => {
     if (step === 4 && selectedClubForArchetype) {
@@ -714,6 +676,9 @@ export const Onboarding: React.FC<OnboardingProps> = ({
               '21 Countries · 1954–2026 Eras · 3D Stadiums · World Cup',
               '21 Länder · Ären 1954–2026 · 3D-Stadien · WM'
             )}
+            <span className="block text-[10.5px] text-[#9CA3AF] mt-1">
+              {t('(+15 extra nations available with Real-Name Mod)', '(+15 weitere Länder mit Real-Name-Mod)')}
+            </span>
           </p>
 
           <div className="grid grid-cols-2 gap-3 sm:gap-5 w-full max-w-[500px] mx-auto fade-in-delay-1">
@@ -2131,8 +2096,17 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                     return (
                       <div
                         key={coach.id}
+                        role="button"
+                        tabIndex={0}
+                        aria-pressed={isSelected}
                         onClick={() => setSelectedCoach(coach)}
-                        className={`p-4 sm:p-5 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 ${
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedCoach(coach);
+                          }
+                        }}
+                        className={`p-4 sm:p-5 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] ${
                           isSelected
                             ? 'bg-[#FAF9F6] border-[#18191F] ring-2 ring-[#18191F]/10 shadow-[0_10px_28px_rgba(24,25,31,0.08)] scale-[1.01]'
                             : 'bg-white border-[#E6E3DC] hover:border-[#CFCAC0] shadow-[0_4px_16px_rgba(24,25,31,0.04)]'

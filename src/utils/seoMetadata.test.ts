@@ -45,6 +45,8 @@ describe('SEO Metadata & Structured Data', () => {
 
     expect(sitemapXml).toContain(`${SEO_CANONICAL_ORIGIN}/`);
     expect(sitemapXml).toContain(`${SEO_CANONICAL_ORIGIN}/assets/og-card.png`);
+    expect(sitemapXml).toContain('<lastmod>2026-12-29</lastmod>');
+    expect(indexHtml).toContain(`<meta name="twitter:url" content="${SEO_CANONICAL_ORIGIN}/" />`);
     expect(robotsTxt).toContain(`Sitemap: ${SEO_CANONICAL_ORIGIN}/sitemap.xml`);
   });
 
@@ -70,7 +72,8 @@ describe('SEO Metadata & Structured Data', () => {
         Array.isArray(n['@type']) && (n['@type'] as string[]).includes('VideoGame')
     );
     expect(gameNode).toBeTruthy();
-    expect(gameNode.softwareVersion).toBe('3.5');
+    expect(gameNode.softwareVersion).toBe('3.7');
+    expect(gameNode.dateModified).toBe('2026-12-29');
     expect(gameNode.offers?.price).toBe('0');
     expect(gameNode.description).toContain('1,206 clubs across 21 nations');
     expect(gameNode.aggregateRating).toBeUndefined();
