@@ -52,18 +52,22 @@ test('computePreMatchPreview detects iconic derbies and blocks cross-country or 
   assert.equal(reserveFalseMatch.isDerby, false);
   assert.equal(reserveFalseMatch.derbyName, null);
 
-  // Cross-country fixture must NOT trigger domestic derby
+  // Cross-country fixture must NOT trigger domestic derby, and MD 1 must omit fake #1 vs #2 rankings
   const crossCountry = computePreMatchPreview({
     club: { id: 1, name: 'Liverpool', country: 'ENG', tier: 1, baseOvr: 86 },
     opponent: { id: 99, name: 'Liverpool Montevideo', country: 'URU', tier: 1, baseOvr: 70 },
     year: 2027,
-    standings: [],
+    standings: [
+      { id: 1, name: 'Liverpool', pts: 0, isUser: true },
+      { id: 99, name: 'Liverpool Montevideo', pts: 0 },
+    ],
     schedule: [],
     playedMatchdays: 0,
     totalMatchdays: 38,
   });
   assert.equal(crossCountry.isDerby, false);
   assert.equal(crossCountry.stakesLabel, 'Season Opener');
+  assert.equal(crossCountry.rankGapText, null);
 });
 
 test('computePreMatchPreview classifies late-season title and relegation 6-pointers accurately', () => {

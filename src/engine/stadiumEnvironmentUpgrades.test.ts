@@ -150,7 +150,7 @@ test('all 36 base + mod nations and World Cup regions resolve to geographically 
   assert.equal(getClubCatchment({ name: 'Tigres UANL', country: 'MEX', tier: 1 }).city, 'Monterrey');
   assert.equal(getClubCatchment({ name: 'HNK Hajduk Split', country: 'CRO', tier: 1 }).city, 'Split');
 
-  // Verify ALL 1,692 modded clubs across all 36 nations never leak US ballparks or British biomes outside their regions
+  // Verify ALL 1,782 modded clubs across all 36 nations never leak US ballparks or British biomes outside their regions
   const seenCountries = new Set<string>();
   const seenArchetypes = new Set<string>();
   for (const team of TEAMS) {

@@ -26,6 +26,7 @@ import {
   recordOvrHistoryEntry,
 } from '../engine/ovrAndYouthHelpers';
 import { evaluateYouthVictoryClaimGuard } from '../engine/actionGuards';
+import { applyLeagueCeilingToOvrGain, getDeepTierActionOvrCap } from '../engine/globalLeaguePower';
 import {
   getVeteranRingerEconomics,
   pickVeteranRinger,
@@ -146,7 +147,26 @@ export function useYouthAndAcademyHandlers({
         }
       );
 
-      const finalOvrGain = integrationResult.actualGain;
+      const deepYouthGainCap = getDeepTierActionOvrCap(gameState.club.tier || 1, gameState.club.baseOvr, 'youth');
+      const scaledYouthGain =
+        integrationResult.actualGain > 0
+          ? Math.min(integrationResult.actualGain, deepYouthGainCap)
+          : integrationResult.actualGain;
+      const ceilingCheck = applyLeagueCeilingToOvrGain(
+        gameState.club.baseOvr,
+        scaledYouthGain,
+        {
+          country: gameState.club.country,
+          tier: gameState.club.tier,
+          stadium: gameState.club.stadium,
+          fanBase: gameState.club.fanBase,
+          academyLevel: gameState.club.academyLevel,
+          reputation: gameState.reputation,
+          euroStatus: gameState.euroStatus,
+          isManaged: true,
+        }
+      );
+      const finalOvrGain = ceilingCheck.adjustedGain;
       newOvr = adjustOvr(gameState.club.baseOvr, finalOvrGain);
 
       setGameState((prev) => {
@@ -155,6 +175,7 @@ export function useYouthAndAcademyHandlers({
         const updatedPipeline = (prev.youthPipeline || []).filter((y) => y.id !== id);
         const nextVision = prev.boardVision ? applyYouthGraduationToBoardVision(prev.boardVision, 1) : prev.boardVision;
         const nextOvr = adjustOvr(prev.club.baseOvr, finalOvrGain);
+        const appliedDelta = Math.max(0, nextOvr - prev.club.baseOvr);
         const nextMorale = Math.max(0, Math.min(100, (prev.club.morale ?? 80) + integrationResult.moraleDelta));
         const nextGradState = {
           ...prev,
@@ -184,6 +205,7 @@ export function useYouthAndAcademyHandlers({
           boardVision: nextVision || prev.boardVision,
           academySpendHistory: recordSeasonAcademySpend(prev, 1),
           academyCallUpsThisSeason: (prev.academyCallUpsThisSeason || 0) + 1,
+          academyOvrGainThisSeason: (prev.academyOvrGainThisSeason || 0) + appliedDelta,
         };
         latestGameStateRef.current = nextGradState;
         return nextGradState;
@@ -200,8 +222,9 @@ export function useYouthAndAcademyHandlers({
         });
       }
       if (integrationResult.outcome === 'clicked') {
+        const capNote = ceilingCheck.cappedByLeague ? ` · League cap ${ceilingCheck.ceiling} OVR` : '';
         showToast(
-          `🌟 Seamless Breakthrough! ${prospect.name} clicked immediately with the Senior Squad (+${finalOvrGain} OVR, +2 Morale)!`,
+          `🌟 Seamless Breakthrough! ${prospect.name} clicked immediately with the Senior Squad (+${finalOvrGain} OVR, +2 Morale${capNote})!`,
           'success'
         );
         if (showTransferModal || options?.suppressReveal) {
@@ -524,11 +547,31 @@ export function useYouthAndAcademyHandlers({
         recruitmentHeadLevel: gameState.executiveStaff?.recruitmentLevel || 0,
       }
     );
-    const displayNetGain = integrationResult.actualGain;
+    const deepEarlyYouthCap = getDeepTierActionOvrCap(gameState.club.tier || 1, gameState.club.baseOvr, 'youth');
+    const scaledEarlyYouthGain =
+      integrationResult.actualGain > 0
+        ? Math.min(integrationResult.actualGain, deepEarlyYouthCap)
+        : integrationResult.actualGain;
+    const earlyCeilingCheck = applyLeagueCeilingToOvrGain(
+      gameState.club.baseOvr,
+      scaledEarlyYouthGain,
+      {
+        country: gameState.club.country,
+        tier: gameState.club.tier,
+        stadium: gameState.club.stadium,
+        fanBase: gameState.club.fanBase,
+        academyLevel: gameState.club.academyLevel,
+        reputation: gameState.reputation,
+        euroStatus: gameState.euroStatus,
+        isManaged: true,
+      }
+    );
+    const displayNetGain = earlyCeilingCheck.adjustedGain;
 
     setGameState(prev => {
       if (!prev || !(prev.youthPipeline || []).some(y => y.id === chosen.id)) return prev;
       const newOvr = adjustOvr(prev.club.baseOvr, displayNetGain);
+      const appliedEarlyDelta = Math.max(0, newOvr - prev.club.baseOvr);
       const nextVision = prev.boardVision ? applyYouthGraduationToBoardVision(prev.boardVision, 1) : prev.boardVision;
       const nextMorale = Math.max(0, Math.min(100, (prev.club.morale ?? 80) + integrationResult.moraleDelta));
       const nextYouthEarlyState = {
@@ -549,6 +592,7 @@ export function useYouthAndAcademyHandlers({
         boardVision: nextVision || prev.boardVision,
         academySpendHistory: recordSeasonAcademySpend(prev, 1),
         academyCallUpsThisSeason: (prev.academyCallUpsThisSeason || 0) + 1,
+        academyOvrGainThisSeason: (prev.academyOvrGainThisSeason || 0) + appliedEarlyDelta,
         club: {
           ...prev.club,
           baseOvr: newOvr,

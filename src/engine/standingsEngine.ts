@@ -1603,6 +1603,10 @@ export const buildDeterministicDivisionTable = (
       isReserve: Boolean(club.isReserve) || isReserveTeam(club.name),
       isRival: isPeerRival(club),
       pointsDeducted: appliedDeduction > 0 ? appliedDeduction : undefined,
+      relegationCrisisYears:
+        typeof club.relegationCrisisYears === 'number' && club.relegationCrisisYears > 0
+          ? club.relegationCrisisYears
+          : undefined,
       form: slice.slice(-5).map((m) => m.res),
     };
   };
@@ -1707,6 +1711,10 @@ export const buildDeterministicDivisionTable = (
       isReserve: Boolean(userClub.isReserve) || isReserveTeam(userClub.name),
       isRival: false,
       pointsDeducted: userPointsDeducted > 0 ? userPointsDeducted : undefined,
+      relegationCrisisYears:
+        typeof userClub.relegationCrisisYears === 'number' && userClub.relegationCrisisYears > 0
+          ? userClub.relegationCrisisYears
+          : undefined,
       form,
     });
   }

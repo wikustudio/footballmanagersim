@@ -17,12 +17,23 @@ import {
   getPitchDesign,
 } from './liveSimVisualEngine';
 import { HqScaleSpec } from './campusAndBowlGeometry';
-import { hashDeterministic } from './stadiumWebGLCrowd';
+import { hashDeterministic, RETRO_PLAYER_STYLE } from './stadiumWebGLCrowd';
 import { resolveTacticalPhilosophyProfile } from './match3DSimEngine';
 import { releaseCanvasTextureMemory } from '../utils/webglSafety';
 import { applyColorStableSrgbMipmaps } from './srgbCanvasMipmaps';
 import { resolvePracticeFieldFanCount } from './boardroomMood';
 import { normalizeCampusUpgrades } from './campusUpgrades';
+import { createStandingSeamRoofCanvases } from './stadiumRoofArchitecture';
+import {
+  USM98_PALETTE,
+  createUsm98AwningCanvas,
+  createUsm98BrickCanvas,
+  createUsm98ShingleRoofCanvas,
+  createUsm98TarmacCanvas,
+  createUsm98TurfCanvas,
+  getUsm98ArchitecturalRampBytes,
+  weatherUsm98Pigment,
+} from './usm98DesignSystem';
 
 export interface CampusTrainingWebGLConfig {
   club: Club;
@@ -85,10 +96,11 @@ function safeHex(raw?: string | null, fallback = '#1D4ED8'): string {
 }
 
 function createToonGradientTexture(): THREE.DataTexture {
-  const data = new Uint8Array([150, 150, 150, 255, 255, 255, 255, 255]);
-  const tex = new THREE.DataTexture(data, 2, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
+  // Smooth 8-step USM98 architectural shading ramp (eliminates harsh 2-step cel banding)
+  const data = getUsm98ArchitecturalRampBytes();
+  const tex = new THREE.DataTexture(data, 8, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
@@ -113,9 +125,11 @@ function createTrainingPitchTexture(
 
   const w = canvas.width;
   const h = canvas.height;
-  const turfPrimary = design.turfPrimary || '#2E9656';
-  const turfStripe = design.turfStripe || '#268249';
-  const apronHex = design.apronColor === 'CLUB_PRIMARY' ? clubColors.primary : (design.apronColor || '#267847');
+  const turfPrimary = weatherUsm98Pigment(design.turfPrimary || '#4E6A42', 0.34, 0.1);
+  const turfStripe = weatherUsm98Pigment(design.turfStripe || '#3E5734', 0.34, 0.1);
+  const apronHex = design.apronColor === 'CLUB_PRIMARY'
+    ? weatherUsm98Pigment(clubColors.primary, 0.34, 0.08)
+    : weatherUsm98Pigment(design.apronColor || '#465F3A', 0.3, 0.08);
 
   // Outer touchline apron rim
   ctx.fillStyle = apronHex;
@@ -466,6 +480,34 @@ function createHqTickerTexture(
   return tex;
 }
 
+const PERSON_HAIR_PALETTE = RETRO_PLAYER_STYLE.hairPalette;
+
+function createRetroFootballTexture(): THREE.CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const size = 64;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.fillStyle = '#F8FAFC';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = RETRO_PLAYER_STYLE.outlineColor;
+  const cell = 16;
+  for (let row = 0; row < 4; row++) {
+    for (let col = 0; col < 4; col++) {
+      if ((row + col) % 2 === 0) {
+        ctx.fillRect(col * cell + 2, row * cell + 2, cell - 4, cell - 4);
+      }
+    }
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  return tex;
+}
+
 function buildArticulatedPerson(
   jerseyHex: string,
   shortsHex: string,
@@ -473,68 +515,213 @@ function buildArticulatedPerson(
   scale: number,
   gradientMap: THREE.DataTexture,
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
-  trackMat: <T extends THREE.Material>(m: T) => T
+  trackMat: <T extends THREE.Material>(m: T) => T,
+  opts?: {
+    isGoalkeeper?: boolean;
+    isCoach?: boolean;
+    isCasual?: boolean;
+    sockHex?: string;
+    hairHex?: string;
+  }
 ): ArticulatedPerson {
   const group = new THREE.Group();
   const bodyPivot = new THREE.Group();
   group.add(bodyPivot);
 
+  const isGk = Boolean(opts?.isGoalkeeper);
+  const isCoach = Boolean(opts?.isCoach);
+  const isCasual = Boolean(opts?.isCasual);
+  const isFullLength = isCoach || isCasual;
+
   const jerseyMat = trackMat(new THREE.MeshToonMaterial({ color: jerseyHex, gradientMap }));
   const shortsMat = trackMat(new THREE.MeshToonMaterial({ color: shortsHex, gradientMap }));
   const skinMat = trackMat(new THREE.MeshToonMaterial({ color: skinHex, gradientMap }));
-  const hairMat = trackMat(new THREE.MeshToonMaterial({ color: '#1E293B', gradientMap }));
-  const bootMat = trackMat(new THREE.MeshToonMaterial({ color: '#0F172A', gradientMap }));
+  const hairCol = opts?.hairHex ?? PERSON_HAIR_PALETTE[Math.abs(Math.round((jerseyHex.charCodeAt(1) + skinHex.charCodeAt(2)) % PERSON_HAIR_PALETTE.length))];
+  const hairMat = trackMat(new THREE.MeshToonMaterial({ color: hairCol, gradientMap }));
+  const bootMat = trackMat(new THREE.MeshToonMaterial({ color: RETRO_PLAYER_STYLE.bootColor, gradientMap }));
+  const bootSoleMat = trackMat(new THREE.MeshToonMaterial({ color: RETRO_PLAYER_STYLE.bootSoleColor, gradientMap }));
+  const inkOutlineMat = trackMat(new THREE.MeshBasicMaterial({ color: RETRO_PLAYER_STYLE.outlineColor, side: THREE.BackSide }));
+  const eyeMat = trackMat(new THREE.MeshBasicMaterial({ color: RETRO_PLAYER_STYLE.eyeColor }));
+  const trimHex = isCoach
+    ? '#475569'
+    : shortsHex.toLowerCase() === jerseyHex.toLowerCase()
+    ? '#F4F1EA'
+    : shortsHex;
+  const trimMat = trackMat(new THREE.MeshToonMaterial({ color: trimHex, gradientMap }));
+  const sockMat = isFullLength
+    ? shortsMat
+    : trackMat(new THREE.MeshToonMaterial({ color: opts?.sockHex ?? RETRO_PLAYER_STYLE.defaultSockColor, gradientMap }));
+  const gloveMat = isGk
+    ? trackMat(new THREE.MeshToonMaterial({ color: '#F8FAFC', gradientMap }))
+    : skinMat;
 
-  // Ground shadow disc
+  const addOutlinedBox = (
+    size: readonly [number, number, number],
+    mat: THREE.Material,
+    outlineScale: number = RETRO_PLAYER_STYLE.outlineScale
+  ) => {
+    const geo = trackGeo(new THREE.BoxGeometry(size[0] * scale, size[1] * scale, size[2] * scale));
+    const mesh = new THREE.Mesh(geo, mat);
+    const hull = new THREE.Mesh(geo, inkOutlineMat);
+    hull.scale.setScalar(outlineScale);
+    mesh.add(hull);
+    return mesh;
+  };
+
+  // Ground contact shadow disc
   const shadow = new THREE.Mesh(
-    trackGeo(new THREE.CircleGeometry(0.36 * scale, 12)),
+    trackGeo(new THREE.CircleGeometry(0.36 * scale, 14)),
     trackMat(new THREE.MeshBasicMaterial({ color: '#0F172A', transparent: true, opacity: 0.28, depthWrite: false }))
   );
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.02;
   group.add(shadow);
 
-  // Legs
+  // Legs (boxy shorts thigh -> exposed skin knee gap -> bright white sock + cuff stripe -> chunky navy boot + sole)
   const makeLeg = (xOff: number) => {
     const pivot = new THREE.Group();
-    pivot.position.set(xOff * scale, 0.44 * scale, 0);
-    const shin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.12 * scale, 0.32 * scale, 0.13 * scale)), skinMat);
-    shin.position.y = -0.16 * scale;
-    const boot = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.13 * scale, 0.1 * scale, 0.2 * scale)), bootMat);
-    boot.position.set(0, -0.35 * scale, 0.03 * scale);
-    pivot.add(shin, boot);
+    pivot.position.set(xOff * scale, 0.43 * scale, 0);
+    const thigh = addOutlinedBox(RETRO_PLAYER_STYLE.thighSize, shortsMat, 1.12);
+    thigh.position.y = -0.055 * scale;
+    const knee = addOutlinedBox(RETRO_PLAYER_STYLE.kneeSize, isFullLength ? shortsMat : skinMat, 1.10);
+    knee.position.y = -0.145 * scale;
+    const shin = addOutlinedBox(RETRO_PLAYER_STYLE.shinSize, sockMat, 1.12);
+    shin.position.y = -0.268 * scale;
+    const boot = addOutlinedBox(RETRO_PLAYER_STYLE.bootSize, bootMat, 1.11);
+    boot.position.set(0, -0.375 * scale, 0.044 * scale);
+    const sole = new THREE.Mesh(
+      trackGeo(
+        new THREE.BoxGeometry(
+          RETRO_PLAYER_STYLE.bootSoleSize[0] * scale,
+          RETRO_PLAYER_STYLE.bootSoleSize[1] * scale,
+          RETRO_PLAYER_STYLE.bootSoleSize[2] * scale
+        )
+      ),
+      bootSoleMat
+    );
+    sole.position.set(0, -0.422 * scale, 0.044 * scale);
+    pivot.add(thigh, knee, shin, boot, sole);
+    if (!isFullLength) {
+      const cuff = new THREE.Mesh(
+        trackGeo(
+          new THREE.BoxGeometry(
+            RETRO_PLAYER_STYLE.sockCuffSize[0] * scale,
+            RETRO_PLAYER_STYLE.sockCuffSize[1] * scale,
+            RETRO_PLAYER_STYLE.sockCuffSize[2] * scale
+          )
+        ),
+        trimMat
+      );
+      cuff.position.y = -0.195 * scale;
+      pivot.add(cuff);
+    }
     bodyPivot.add(pivot);
     return pivot;
   };
-  const leftLeg = makeLeg(-0.1);
-  const rightLeg = makeLeg(0.1);
+  const leftLeg = makeLeg(-0.112);
+  const rightLeg = makeLeg(0.112);
 
-  // Shorts + Torso
-  const shorts = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.34 * scale, 0.22 * scale, 0.22 * scale)), shortsMat);
-  shorts.position.y = 0.52 * scale;
-  const torso = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.40 * scale, 0.42 * scale, 0.24 * scale)), jerseyMat);
-  torso.position.y = 0.82 * scale;
+  // Boxy Retro Shorts + Waistband + Flat-Faced Jersey Torso + Contrast Collar + Neck
+  const shorts = addOutlinedBox(RETRO_PLAYER_STYLE.shortsSize, shortsMat, 1.09);
+  shorts.position.y = 0.50 * scale;
 
-  // Arms
+  const waist = new THREE.Mesh(
+    trackGeo(
+      new THREE.BoxGeometry(
+        RETRO_PLAYER_STYLE.waistBandSize[0] * scale,
+        RETRO_PLAYER_STYLE.waistBandSize[1] * scale,
+        RETRO_PLAYER_STYLE.waistBandSize[2] * scale
+      )
+    ),
+    trimMat
+  );
+  waist.position.y = 0.605 * scale;
+
+  const torso = addOutlinedBox(RETRO_PLAYER_STYLE.torsoSize, jerseyMat, 1.09);
+  torso.position.y = 0.815 * scale;
+
+  const collar = new THREE.Mesh(
+    trackGeo(
+      new THREE.BoxGeometry(
+        RETRO_PLAYER_STYLE.collarSize[0] * scale,
+        RETRO_PLAYER_STYLE.collarSize[1] * scale,
+        RETRO_PLAYER_STYLE.collarSize[2] * scale
+      )
+    ),
+    trimMat
+  );
+  collar.position.set(0, 1.022 * scale, 0.015 * scale);
+
+  const neck = addOutlinedBox(RETRO_PLAYER_STYLE.neckSize, skinMat, 1.08);
+  neck.position.y = 1.055 * scale;
+
+  // Articulated Blocky Arms (short sleeve + contrast cuff + skin forearm + square hand / oversized GK glove)
   const makeArm = (xOff: number) => {
     const pivot = new THREE.Group();
-    pivot.position.set(xOff * scale, 0.98 * scale, 0);
-    const sleeve = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.11 * scale, 0.34 * scale, 0.11 * scale)), jerseyMat);
-    sleeve.position.y = -0.15 * scale;
-    pivot.add(sleeve);
+    pivot.position.set(xOff * scale, 0.985 * scale, 0);
+    const shoulder = addOutlinedBox(RETRO_PLAYER_STYLE.shoulderSize, jerseyMat, 1.11);
+    const upper = addOutlinedBox(RETRO_PLAYER_STYLE.sleeveUpperSize, jerseyMat, 1.11);
+    upper.position.y = -0.068 * scale;
+    const cuff = new THREE.Mesh(
+      trackGeo(
+        new THREE.BoxGeometry(
+          RETRO_PLAYER_STYLE.sleeveCuffSize[0] * scale,
+          RETRO_PLAYER_STYLE.sleeveCuffSize[1] * scale,
+          RETRO_PLAYER_STYLE.sleeveCuffSize[2] * scale
+        )
+      ),
+      trimMat
+    );
+    cuff.position.y = -0.125 * scale;
+    const forearm = addOutlinedBox(RETRO_PLAYER_STYLE.forearmSize, isGk || isFullLength ? jerseyMat : skinMat, 1.11);
+    forearm.position.y = -0.205 * scale;
+    const hand = addOutlinedBox(RETRO_PLAYER_STYLE.handSize, gloveMat, 1.12);
+    hand.position.y = -0.305 * scale;
+    if (isGk) {
+      hand.scale.set(1.42, 1.48, 1.12);
+    }
+    pivot.add(shoulder, upper, cuff, forearm, hand);
     bodyPivot.add(pivot);
     return pivot;
   };
-  const leftArm = makeArm(-0.26);
-  const rightArm = makeArm(0.26);
+  const leftArm = makeArm(-0.278);
+  const rightArm = makeArm(0.278);
 
-  // Head + hair cap
-  const head = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.165 * scale, 10, 8)), skinMat);
-  head.position.y = 1.18 * scale;
-  const hair = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.172 * scale, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.56)), hairMat);
-  hair.position.y = 1.2 * scale;
+  // Oversized Blocky Head + Wide Stepped Curly Hair Crown + Back Nape + Brow Fringe + Pixel Eyes
+  const head = addOutlinedBox(RETRO_PLAYER_STYLE.headSize, skinMat, 1.09);
+  head.position.y = 1.215 * scale;
 
-  bodyPivot.add(shorts, torso, head, hair);
+  const hairCrown = addOutlinedBox(RETRO_PLAYER_STYLE.hairCrownSize, hairMat, 1.09);
+  hairCrown.position.set(0, 1.375 * scale, -0.015 * scale);
+
+  const hairBack = addOutlinedBox(RETRO_PLAYER_STYLE.hairBackSize, hairMat, 1.09);
+  hairBack.position.set(0, 1.245 * scale, -0.122 * scale);
+
+  const hairFringe = new THREE.Mesh(
+    trackGeo(
+      new THREE.BoxGeometry(
+        RETRO_PLAYER_STYLE.hairFringeSize[0] * scale,
+        RETRO_PLAYER_STYLE.hairFringeSize[1] * scale,
+        RETRO_PLAYER_STYLE.hairFringeSize[2] * scale
+      )
+    ),
+    hairMat
+  );
+  hairFringe.position.set(0, 1.33 * scale, 0.132 * scale);
+
+  const eyeGeo = trackGeo(
+    new THREE.BoxGeometry(
+      RETRO_PLAYER_STYLE.eyeSize[0] * scale,
+      RETRO_PLAYER_STYLE.eyeSize[1] * scale,
+      RETRO_PLAYER_STYLE.eyeSize[2] * scale
+    )
+  );
+  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
+  leftEye.position.set(-0.072 * scale, 1.215 * scale, 0.156 * scale);
+  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
+  rightEye.position.set(0.072 * scale, 1.215 * scale, 0.156 * scale);
+
+  bodyPivot.add(shorts, waist, torso, collar, neck, head, hairCrown, hairBack, hairFringe, leftEye, rightEye);
 
   return { group, leftLeg, rightLeg, leftArm, rightArm, bodyPivot };
 }
@@ -556,7 +743,7 @@ function addInstancedTreeGrove(
   const canopies = new THREE.InstancedMesh(canopyGeo, canopyMat, positions.length);
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
-  const greens = ['#15803D', '#16A34A', '#22C55E', '#166534'];
+  const greens = ['#3F563B', '#4B6342', '#576E48', '#334832'];
 
   positions.forEach((p, idx) => {
     dummy.position.set(p.x, 0.65 * p.scale, p.z);
@@ -608,33 +795,76 @@ export function buildTrainingPitchWebGLScene(
 
   const gradientMap = trackTex(createToonGradientTexture());
   const clubColors = getClubCampusColors(config.club);
-  const primaryHex = safeHex(clubColors.primary, '#1D4ED8');
-  const secondaryHex = safeHex(clubColors.secondary, '#F8FAFC');
+  const primaryHex = weatherUsm98Pigment(safeHex(clubColors.primary, '#1D4ED8'), 0.34, 0.08);
+  const secondaryHex = weatherUsm98Pigment(safeHex(clubColors.secondary, '#F8FAFC'), 0.3, 0.08);
 
   const makeToon = (color: string, extra?: THREE.MeshToonMaterialParameters) =>
     trackMat(new THREE.MeshToonMaterial({ color, gradientMap, ...extra }));
 
-  // 1. Lights
-  const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.68);
-  const hemiLight = new THREE.HemisphereLight('#E0F2FE', '#65A30D', 0.56);
-  const sunLight = new THREE.DirectionalLight('#FFF7ED', 1.24);
+  // 1. Lights (matched USM98 warm overcast daylight rig)
+  const ambientLight = new THREE.AmbientLight(USM98_PALETTE.dayAmbient, 0.58);
+  const hemiLight = new THREE.HemisphereLight(USM98_PALETTE.dayHemiSky, USM98_PALETTE.dayHemiGround, 0.54);
+  const sunLight = new THREE.DirectionalLight(USM98_PALETTE.daySun, 1.38);
   sunLight.position.set(22, 34, 18);
-  const rimLight = new THREE.DirectionalLight('#93C5FD', 0.42);
+  const rimLight = new THREE.DirectionalLight(USM98_PALETTE.dayRim, 0.42);
   rimLight.position.set(-24, 16, -20);
   scene.add(ambientLight, hemiLight, sunLight, rimLight);
 
-  // 2. Ground Park Apron + Training Complex Perimeter
-  const groundMat = makeToon('#74AE58');
+  // 2. Ground Park Apron + Training Complex Perimeter (USM98 natural mowed turf & weathered tarmac)
+  const tpTurfCanvas = createUsm98TurfCanvas((config.club.id || 11) + 3);
+  let tpTurfTex: THREE.CanvasTexture | null = null;
+  if (tpTurfCanvas) {
+    tpTurfTex = trackTex(new THREE.CanvasTexture(tpTurfCanvas));
+    tpTurfTex.colorSpace = THREE.SRGBColorSpace;
+    tpTurfTex.wrapS = THREE.RepeatWrapping;
+    tpTurfTex.wrapT = THREE.RepeatWrapping;
+    tpTurfTex.repeat.set(12, 12);
+    tpTurfTex.anisotropy = 4;
+  }
+  const groundMat = makeToon(
+    USM98_PALETTE.turfLawn,
+    tpTurfTex ? { map: tpTurfTex } : undefined
+  );
   const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(140, 140)), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.04;
   scene.add(ground);
 
-  // Asphalt service walkway around north pavilion & touchline
-  const pathMat = makeToon('#CBD5E1');
+  // Weathered tarmac service walkway & apron around north pavilion & touchline
+  const tpTarmacCanvas = createUsm98TarmacCanvas((config.club.id || 11) + 9);
+  let tpTarmacTex: THREE.CanvasTexture | null = null;
+  if (tpTarmacCanvas) {
+    tpTarmacTex = trackTex(new THREE.CanvasTexture(tpTarmacCanvas));
+    tpTarmacTex.colorSpace = THREE.SRGBColorSpace;
+    tpTarmacTex.wrapS = THREE.RepeatWrapping;
+    tpTarmacTex.wrapT = THREE.RepeatWrapping;
+    tpTarmacTex.repeat.set(6, 2);
+    tpTarmacTex.anisotropy = 4;
+  }
+  const pathMat = makeToon(
+    USM98_PALETTE.limestonePlaza,
+    tpTarmacTex ? { map: tpTarmacTex } : undefined
+  );
   const northWalk = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(36, 0.08, 7.5)), pathMat);
   northWalk.position.set(0, 0.0, -13.6);
   scene.add(northWalk);
+
+  // Low USM98 red-brick perimeter wall with stone coping along south touchline & east/west edges
+  const tpWallBrickMat = makeToon(USM98_PALETTE.brickRed);
+  const tpWallCopingMat = makeToon(USM98_PALETTE.curbStone);
+  const lowWallDefs: Array<[number, number, number, number]> = [
+    [-11.8, 11.4, 12.6, 0.42],
+    [11.8, 11.4, 12.6, 0.42],
+    [-18.2, -1.2, 0.42, 25.4],
+    [18.2, -1.2, 0.42, 25.4],
+  ];
+  for (const [wx, wz, ww, wd] of lowWallDefs) {
+    const wBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww, 0.68, wd)), tpWallBrickMat);
+    wBody.position.set(wx, 0.34, wz);
+    const wCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww + 0.12, 0.12, wd + 0.12)), tpWallCopingMat);
+    wCap.position.set(wx, 0.72, wz);
+    scene.add(wBody, wCap);
+  }
 
   // 3. Striped Training Pitch
   const pitchW = 28;
@@ -714,11 +944,53 @@ export function buildTrainingPitchWebGLScene(
     }
   });
 
-  // 6. Modern Club Training & Performance Pavilion (scales with Academy + Medical levels!)
+  // 6. USM98 Architectural Clubhouse Training Pavilion (brick walls + North-Star standing-seam metal roof!)
   const pavilionGroup = new THREE.Group();
   pavilionGroup.position.set(0, 0, -14.2);
-  const concreteMat = makeToon('#F1F5F9');
-  const darkTrimMat = makeToon('#1E293B');
+
+  const brickCanvas = createUsm98BrickCanvas(USM98_PALETTE.brickRed, (config.club.id || 11) + 4);
+  let brickTex: THREE.CanvasTexture | null = null;
+  if (brickCanvas) {
+    brickTex = trackTex(new THREE.CanvasTexture(brickCanvas));
+    brickTex.colorSpace = THREE.SRGBColorSpace;
+    brickTex.wrapS = THREE.RepeatWrapping;
+    brickTex.wrapT = THREE.RepeatWrapping;
+    brickTex.repeat.set(3, 1);
+  }
+  const tpRoofCanvases = createStandingSeamRoofCanvases((config.club.id || 11) * 5);
+  let tpRoofAlbedo: THREE.CanvasTexture | null = null;
+  let tpRoofBump: THREE.CanvasTexture | null = null;
+  if (tpRoofCanvases) {
+    tpRoofAlbedo = trackTex(new THREE.CanvasTexture(tpRoofCanvases.albedo));
+    tpRoofAlbedo.colorSpace = THREE.SRGBColorSpace;
+    tpRoofAlbedo.wrapS = THREE.RepeatWrapping;
+    tpRoofAlbedo.wrapT = THREE.ClampToEdgeWrapping;
+    tpRoofAlbedo.repeat.set(3, 1);
+    tpRoofAlbedo.anisotropy = 4;
+
+    tpRoofBump = trackTex(new THREE.CanvasTexture(tpRoofCanvases.bump));
+    tpRoofBump.wrapS = THREE.RepeatWrapping;
+    tpRoofBump.wrapT = THREE.ClampToEdgeWrapping;
+    tpRoofBump.repeat.set(3, 1);
+  }
+  const pavilionRoofMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      map: tpRoofAlbedo || undefined,
+      bumpMap: tpRoofBump || undefined,
+      bumpScale: tpRoofBump ? 0.12 : 0,
+      emissive: new THREE.Color('#FFFFFF'),
+      emissiveIntensity: 0.08,
+      roughness: 0.6,
+      metalness: 0.06,
+    })
+  );
+  const concreteMat = makeToon(
+    brickTex ? '#FFFFFF' : USM98_PALETTE.stuccoCream,
+    brickTex ? { map: brickTex } : undefined
+  );
+  const stuccoTrimMat = makeToon(USM98_PALETTE.stuccoCream);
+  const darkTrimMat = makeToon(USM98_PALETTE.slateTrim);
   const accentMat = makeToon(primaryHex);
   const dayGlassTex = trackTex(createFacadeWindowTexture(false, primaryHex, 6, 2));
   const nightGlassTex = trackTex(createFacadeWindowTexture(true, primaryHex, 6, 2));
@@ -733,20 +1005,37 @@ export function buildTrainingPitchWebGLScene(
     })
   );
 
-  // Central Training Hall
+  // Central Training Hall with pitched standing-seam corrugated roof, fascia & transverse portal bay ribs
   const hallW = 13.5 + Math.min(4, config.academyLevel * 0.8);
   const hallH = 3.2 + (config.academyLevel >= 3 ? 1.1 : 0);
   const hallBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW, hallH, 4.4)), concreteMat);
   hallBody.position.set(0, hallH / 2, 0);
+  const hallBaseTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 0.18, 0.36, 4.58)), stuccoTrimMat);
+  hallBaseTrim.position.set(0, 0.18, 0);
   const hallGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(hallW - 1.2, hallH - 0.8)), pavilionGlassMat);
   hallGlass.position.set(0, hallH / 2 - 0.05, 2.22);
-  const hallRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.1, 0.38, 5.4)), darkTrimMat);
-  hallRoof.position.set(0, hallH + 0.19, 0.2);
-  const hallStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.16, 0.24, 5.46)), accentMat);
-  hallStripe.position.set(0, hallH + 0.44, 0.2);
-  pavilionGroup.add(hallBody, hallGlass, hallRoof, hallStripe);
+  const hallRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.15, 0.32, 5.7)), pavilionRoofMat);
+  hallRoof.position.set(0, hallH + 0.38, 0.2);
+  hallRoof.rotation.x = 0.095;
+  const hallFascia = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.2, 0.34, 0.24)), makeToon(USM98_PALETTE.roofFascia));
+  hallFascia.position.set(0, hallH + 0.14, 2.95);
+  const hallRidge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.2, 0.36, 0.28)), makeToon(USM98_PALETTE.roofRidge));
+  hallRidge.position.set(0, hallH + 0.66, -2.55);
+  const hallStripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(hallW + 1.16, 0.18, 0.2)), accentMat);
+  hallStripe.position.set(0, hallH - 0.06, 2.96);
+  pavilionGroup.add(hallBody, hallBaseTrim, hallGlass, hallRoof, hallFascia, hallRidge, hallStripe);
 
-  // Club Signboard atop Pavilion
+  // Raised transverse standing-seam bay ribs across the pavilion roof
+  const ribCount = 8;
+  for (let b = 0; b <= ribCount; b++) {
+    const rx = -(hallW + 1.0) / 2 + (b / ribCount) * (hallW + 1.0);
+    const rib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.12, 5.72)), makeToon(USM98_PALETTE.roofRib));
+    rib.position.set(rx, hallH + 0.56, 0.2);
+    rib.rotation.x = 0.095;
+    pavilionGroup.add(rib);
+  }
+
+  // Club Signboard anchored cleanly atop Pavilion fascia with steel mounting struts
   const daySignTex = trackTex(
     createClubSignTexture(config.club.name, `TRAINING COMPLEX · AC LV.${config.academyLevel}`, primaryHex, false)
   );
@@ -755,8 +1044,28 @@ export function buildTrainingPitchWebGLScene(
   );
   const signMat = trackMat(new THREE.MeshBasicMaterial({ map: daySignTex }));
   const signMesh = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(6.8, 1.3, 0.24)), signMat);
-  signMesh.position.set(0, hallH + 1.2, 2.2);
+  signMesh.position.set(0, hallH + 1.25, 2.38);
+  [-2.4, 2.4].forEach((sx) => {
+    const strut = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.9, 0.14)), darkTrimMat);
+    strut.position.set(sx, hallH + 0.72, 2.36);
+    pavilionGroup.add(strut);
+  });
   pavilionGroup.add(signMesh);
+
+  // Classic USM98 terracotta shingle roof texture for flanking Medical & Youth Academy wings
+  const shingleCanvas = createUsm98ShingleRoofCanvas(USM98_PALETTE.terracottaRoof, 12);
+  let shingleTex: THREE.CanvasTexture | null = null;
+  if (shingleCanvas) {
+    shingleTex = trackTex(new THREE.CanvasTexture(shingleCanvas));
+    shingleTex.colorSpace = THREE.SRGBColorSpace;
+    shingleTex.wrapS = THREE.RepeatWrapping;
+    shingleTex.wrapT = THREE.RepeatWrapping;
+    shingleTex.repeat.set(2, 1);
+  }
+  const wingRoofMat = makeToon(
+    shingleTex ? '#FFFFFF' : USM98_PALETTE.slateRoof,
+    shingleTex ? { map: shingleTex } : undefined
+  );
 
   // Medical & Sports Science Wing (right wing, grows with medicalLevel)
   if (config.medicalLevel >= 1) {
@@ -765,9 +1074,12 @@ export function buildTrainingPitchWebGLScene(
     medBody.position.set(hallW / 2 + medW / 2 + 0.4, 1.3, 0.2);
     const medGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(medW - 0.9, 1.7)), pavilionGlassMat);
     medGlass.position.set(hallW / 2 + medW / 2 + 0.4, 1.3, 2.12);
-    const medCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(medW + 0.4, 0.24, 4.1)), makeToon('#0EA5E9'));
-    medCap.position.set(hallW / 2 + medW / 2 + 0.4, 2.72, 0.2);
-    pavilionGroup.add(medBody, medGlass, medCap);
+    const medCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(medW + 0.55, 0.28, 4.35)), wingRoofMat);
+    medCap.position.set(hallW / 2 + medW / 2 + 0.4, 2.76, 0.2);
+    medCap.rotation.x = 0.06;
+    const medTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(medW + 0.58, 0.14, 0.18)), makeToon('#2563EB'));
+    medTrim.position.set(hallW / 2 + medW / 2 + 0.4, 2.58, 2.34);
+    pavilionGroup.add(medBody, medGlass, medCap, medTrim);
   }
 
   // Youth Academy Wing (left wing, appears at academyLevel >= 2)
@@ -777,19 +1089,32 @@ export function buildTrainingPitchWebGLScene(
     acBody.position.set(-(hallW / 2 + acW / 2 + 0.4), 1.35, 0.2);
     const acGlass = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(acW - 0.9, 1.7)), pavilionGlassMat);
     acGlass.position.set(-(hallW / 2 + acW / 2 + 0.4), 1.35, 2.12);
-    const acCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(acW + 0.4, 0.24, 4.1)), accentMat);
-    acCap.position.set(-(hallW / 2 + acW / 2 + 0.4), 2.82, 0.2);
-    pavilionGroup.add(acBody, acGlass, acCap);
+    const acCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(acW + 0.55, 0.28, 4.35)), wingRoofMat);
+    acCap.position.set(-(hallW / 2 + acW / 2 + 0.4), 2.86, 0.2);
+    acCap.rotation.x = 0.06;
+    const acTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(acW + 0.58, 0.14, 0.18)), accentMat);
+    acTrim.position.set(-(hallW / 2 + acW / 2 + 0.4), 2.68, 2.34);
+    pavilionGroup.add(acBody, acGlass, acCap, acTrim);
   }
   scene.add(pavilionGroup);
 
-  // 7. Dugout Shelter + Tactical Analysis Camera Tower
+  // 7. USM98 Dugout Shelter with Striped Awning + Tactical Analysis Camera Tower
+  const dgAwningCanvas = createUsm98AwningCanvas(primaryHex, USM98_PALETTE.awningCream);
+  let dgAwningTex: THREE.CanvasTexture | null = null;
+  if (dgAwningCanvas) {
+    dgAwningTex = trackTex(new THREE.CanvasTexture(dgAwningCanvas));
+    dgAwningTex.colorSpace = THREE.SRGBColorSpace;
+  }
   const dugout = new THREE.Group();
   const dgBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 1.4, 0.14)), darkTrimMat);
   dgBack.position.set(0, 0.7, -0.55);
-  const dgRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.6, 0.12, 1.3)), accentMat);
+  const dgRoof = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(4.65, 0.14, 1.35)),
+    dgAwningTex ? makeToon('#FFFFFF', { map: dgAwningTex }) : accentMat
+  );
   dgRoof.position.set(0, 1.44, 0);
-  const dgBench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.0, 0.34, 0.45)), makeToon('#64748B'));
+  dgRoof.rotation.x = 0.08;
+  const dgBench = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.0, 0.34, 0.45)), makeToon(USM98_PALETTE.woodOak));
   dgBench.position.set(0, 0.24, -0.2);
   dugout.add(dgBack, dgRoof, dgBench);
   dugout.position.set(-5.8, 0, -(pitchD / 2 + 1.55));
@@ -972,9 +1297,9 @@ export function buildTrainingPitchWebGLScene(
   }
 
   // Group C: East Penalty Box Finishing Drill (Striker + Coach + Diving Goalkeeper!)
-  const striker = buildArticulatedPerson(primaryHex, secondaryHex, SKIN_TONES[0], playerScale, gradientMap, trackGeo, trackMat);
-  const coach = buildArticulatedPerson('#18191F', '#18191F', SKIN_TONES[1], playerScale, gradientMap, trackGeo, trackMat);
-  const goalkeeper = buildArticulatedPerson('#FACC15', '#111827', SKIN_TONES[3], playerScale, gradientMap, trackGeo, trackMat);
+  const striker = buildArticulatedPerson(primaryHex, secondaryHex, SKIN_TONES[0], playerScale, gradientMap, trackGeo, trackMat, { hairHex: '#4A3121' });
+  const coach = buildArticulatedPerson('#18191F', '#18191F', SKIN_TONES[1], playerScale, gradientMap, trackGeo, trackMat, { isCoach: true, hairHex: '#334155' });
+  const goalkeeper = buildArticulatedPerson('#FACC15', '#111827', SKIN_TONES[3], playerScale, gradientMap, trackGeo, trackMat, { isGoalkeeper: true, sockHex: '#111827', hairHex: '#1E293B' });
   coach.group.position.set(5.4, 0.02, -4.4);
   coach.group.rotation.y = Math.PI * 0.25;
   scene.add(striker.group, coach.group, goalkeeper.group);
@@ -1203,7 +1528,8 @@ export function buildTrainingPitchWebGLScene(
         scale,
         gradientMap,
         trackGeo,
-        trackMat
+        trackMat,
+        { isCasual: true, hairHex: PERSON_HAIR_PALETTE[i % PERSON_HAIR_PALETTE.length] }
       );
 
       // Add supporter scarf draped around the neck for half the fans
@@ -1272,25 +1598,44 @@ export function buildTrainingPitchWebGLScene(
     }
   }
 
-  // Two Live 3D Footballs (Rondo ball + Finishing drill ball)
-  const ballGeo = trackGeo(new THREE.SphereGeometry(0.22, 10, 8));
-  const ballMat = makeToon('#FFFFFF');
+  // Two Live Checkered Retro 3D Footballs with Dark Ink Outline (Rondo ball + Finishing drill ball)
+  const ballTex = createRetroFootballTexture();
+  if (ballTex) trackTex(ballTex);
+  const ballGeo = trackGeo(new THREE.SphereGeometry(RETRO_PLAYER_STYLE.ballRadius, 12, 10));
+  const ballMat = trackMat(
+    new THREE.MeshToonMaterial(
+      ballTex
+        ? { color: '#FFFFFF', map: ballTex, gradientMap }
+        : { color: '#FFFFFF', gradientMap }
+    )
+  );
+  const ballOutlineMat = trackMat(
+    new THREE.MeshBasicMaterial({ color: RETRO_PLAYER_STYLE.outlineColor, side: THREE.BackSide })
+  );
   const rondoBall = new THREE.Mesh(ballGeo, ballMat);
+  const rondoHalo = new THREE.Mesh(ballGeo, ballOutlineMat);
+  rondoHalo.scale.setScalar(RETRO_PLAYER_STYLE.ballOutlineScale);
+  rondoBall.add(rondoHalo);
   const shotBall = new THREE.Mesh(ballGeo, ballMat);
+  const shotHalo = new THREE.Mesh(ballGeo, ballOutlineMat);
+  shotHalo.scale.setScalar(RETRO_PLAYER_STYLE.ballOutlineScale);
+  shotBall.add(shotHalo);
   scene.add(rondoBall, shotBall);
 
   // Day/Night updater
-  const dayBg = new THREE.Color('#DCEAF6');
+  const dayBg = new THREE.Color('#D8E2EA');
   const nightBg = new THREE.Color('#0B1424');
   const updateLightingForTimeOfDay = (targetScene: THREE.Scene, isDaytime: boolean) => {
     targetScene.background = isDaytime ? dayBg : nightBg;
-    targetScene.fog = new THREE.Fog(isDaytime ? '#DCEAF6' : '#0B1424', 52, 118);
+    targetScene.fog = new THREE.Fog(isDaytime ? '#D8E2EA' : '#0B1424', 52, 118);
     ambientLight.intensity = isDaytime ? 0.72 : 0.34;
     hemiLight.intensity = isDaytime ? 0.56 : 0.28;
     sunLight.intensity = isDaytime ? 1.24 : 0.78;
-    sunLight.color.set(isDaytime ? '#FFF7ED' : '#DBEAFE');
+    sunLight.color.set(isDaytime ? USM98_PALETTE.daySun : '#DBEAFE');
     rimLight.intensity = isDaytime ? 0.42 : 0.55;
-    groundMat.color.set(isDaytime ? '#74AE58' : '#1E3A2F');
+    groundMat.color.set(isDaytime ? USM98_PALETTE.turfLawn : '#243628');
+    pavilionRoofMat.color.set(isDaytime ? '#FFFFFF' : '#B5C4D4');
+    pavilionRoofMat.emissiveIntensity = isDaytime ? 0.08 : 0.14;
     pavilionGlassMat.map = isDaytime ? dayGlassTex : nightGlassTex;
     pavilionGlassMat.emissiveMap = isDaytime ? null : nightGlassTex;
     pavilionGlassMat.emissive.set(isDaytime ? '#000000' : '#FFFFFF');
@@ -1527,54 +1872,94 @@ export function buildCommercialHQWebGLScene(
 
   const gradientMap = trackTex(createToonGradientTexture());
   const clubColors = getClubCampusColors(config.club);
-  const primaryHex = safeHex(clubColors.primary, '#1D4ED8');
-  const secondaryHex = safeHex(clubColors.secondary, '#F8FAFC');
+  const primaryHex = weatherUsm98Pigment(safeHex(clubColors.primary, '#1D4ED8'), 0.34, 0.08);
+  const secondaryHex = weatherUsm98Pigment(safeHex(clubColors.secondary, '#F8FAFC'), 0.3, 0.08);
   const lvl = Math.max(1, Math.min(5, config.commercialLevel));
   const spec = config.hqSpec;
 
   const makeToon = (color: string, extra?: THREE.MeshToonMaterialParameters) =>
     trackMat(new THREE.MeshToonMaterial({ color, gradientMap, ...extra }));
 
-  // 1. Lights
-  const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.68);
-  const hemiLight = new THREE.HemisphereLight('#E0F2FE', '#94A3B8', 0.55);
-  const sunLight = new THREE.DirectionalLight('#FFF7ED', 1.28);
+  // 1. Lights (matched USM98 warm overcast daylight rig)
+  const ambientLight = new THREE.AmbientLight(USM98_PALETTE.dayAmbient, 0.58);
+  const hemiLight = new THREE.HemisphereLight(USM98_PALETTE.dayHemiSky, USM98_PALETTE.dayHemiGround, 0.54);
+  const sunLight = new THREE.DirectionalLight(USM98_PALETTE.daySun, 1.4);
   sunLight.position.set(22, 34, 20);
-  const rimLight = new THREE.DirectionalLight('#93C5FD', 0.45);
+  const rimLight = new THREE.DirectionalLight(USM98_PALETTE.dayRim, 0.42);
   rimLight.position.set(-22, 18, -18);
   scene.add(ambientLight, hemiLight, sunLight, rimLight);
 
-  // 2. Ground Park + Executive Boulevard + Limestone Plaza Plinth
-  const lawnMat = makeToon('#76B25B');
+  // 2. Ground Park + Weathered Tarmac Boulevard + Limestone Plaza Plinth (USM98)
+  const hqTurfCanvas = createUsm98TurfCanvas((config.club.id || 13) + 1);
+  let hqTurfTex: THREE.CanvasTexture | null = null;
+  if (hqTurfCanvas) {
+    hqTurfTex = trackTex(new THREE.CanvasTexture(hqTurfCanvas));
+    hqTurfTex.colorSpace = THREE.SRGBColorSpace;
+    hqTurfTex.wrapS = THREE.RepeatWrapping;
+    hqTurfTex.wrapT = THREE.RepeatWrapping;
+    hqTurfTex.repeat.set(14, 14);
+    hqTurfTex.anisotropy = 4;
+  }
+  const lawnMat = makeToon(USM98_PALETTE.turfLawn, hqTurfTex ? { map: hqTurfTex } : undefined);
   const ground = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(140, 140)), lawnMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.04;
   scene.add(ground);
 
   // Executive Boulevard Road along front (+Z)
-  const roadMat = makeToon('#334155');
+  const hqRoadCanvas = createUsm98TarmacCanvas((config.club.id || 13) + 6);
+  let hqRoadTex: THREE.CanvasTexture | null = null;
+  if (hqRoadCanvas) {
+    hqRoadTex = trackTex(new THREE.CanvasTexture(hqRoadCanvas));
+    hqRoadTex.colorSpace = THREE.SRGBColorSpace;
+    hqRoadTex.wrapS = THREE.RepeatWrapping;
+    hqRoadTex.wrapT = THREE.RepeatWrapping;
+    hqRoadTex.repeat.set(8, 2);
+    hqRoadTex.anisotropy = 4;
+  }
+  const roadMat = makeToon(USM98_PALETTE.tarmacBase, hqRoadTex ? { map: hqRoadTex } : undefined);
   const road = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(84, 0.06, 5.4)), roadMat);
   road.position.set(0, 0.0, 11.4);
   scene.add(road);
-  const dashMat = makeToon('#F8FAFC');
+  const dashMat = makeToon(USM98_PALETTE.tarmacLine);
   for (let i = -8; i <= 8; i++) {
     const dash = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.2, 0.08, 0.16)), dashMat);
     dash.position.set(i * 4.5, 0.01, 11.4);
     scene.add(dash);
   }
 
-  // Travertine / Limestone Architectural Plaza Plinth
+  // Low USM98 red-brick perimeter wall with stone coping along the boulevard edge
+  const hqBrickWallMat = makeToon(USM98_PALETTE.brickRed);
+  const hqCapMat = makeToon(USM98_PALETTE.curbStone);
+  for (const sx of [-1, 1]) {
+    const wallLen = 14.5;
+    const wx = sx * (4.8 + wallLen * 0.5);
+    const wallBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(wallLen, 0.72, 0.44)), hqBrickWallMat);
+    wallBody.position.set(wx, 0.36, 8.2);
+    const wallCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(wallLen + 0.12, 0.12, 0.54)), hqCapMat);
+    wallCap.position.set(wx, 0.76, 8.2);
+    const pier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.76, 1.08, 0.76)), hqBrickWallMat);
+    pier.position.set(sx * 4.75, 0.54, 8.2);
+    const pierCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.14, 0.92)), hqCapMat);
+    pierCap.position.set(sx * 4.75, 1.12, 8.2);
+    scene.add(wallBody, wallCap, pier, pierCap);
+  }
+
+  // Travertine / Limestone Architectural Plaza Plinth with paving texture
   const plazaW = 19 + lvl * 2.4;
   const plazaD = 15.5 + lvl * 0.9;
-  const plinthMat = makeToon('#E7E5E4');
-  const plinthEdgeMat = makeToon('#D6D3D1');
+  const plinthMat = makeToon(
+    USM98_PALETTE.limestonePlaza,
+    hqRoadTex ? { map: hqRoadTex } : undefined
+  );
+  const plinthEdgeMat = makeToon(USM98_PALETTE.curbStone);
   const plaza = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(plazaW, 0.38, plazaD)), plinthMat);
   plaza.position.set(0, 0.19, -0.4);
   const steps = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.4, 0.2, 1.4)), plinthEdgeMat);
   steps.position.set(0, 0.1, plazaD / 2 + 0.15);
   scene.add(plaza, steps);
 
-  // 3. Shared Architectural Glass & Cladding Materials (Day + Night swappable!)
+  // 3. Shared Architectural Glass, Brick, Stucco & Standing-Seam Roof Materials (Day + Night swappable!)
   const floorRows = Math.max(3, spec.centralFloors || lvl + 2);
   const dayWinTex = trackTex(createFacadeWindowTexture(false, primaryHex, 6, floorRows));
   const nightWinTex = trackTex(createFacadeWindowTexture(true, primaryHex, 6, floorRows));
@@ -1588,11 +1973,58 @@ export function buildCommercialHQWebGLScene(
       metalness: 0.12,
     })
   );
-  const stoneMat = makeToon('#F5F5F4');
-  const slateMat = makeToon('#1E293B');
+  const hqBrickCanvas = createUsm98BrickCanvas(USM98_PALETTE.brickRed, (config.club.id || 13) + 8);
+  let hqBrickTex: THREE.CanvasTexture | null = null;
+  if (hqBrickCanvas) {
+    hqBrickTex = trackTex(new THREE.CanvasTexture(hqBrickCanvas));
+    hqBrickTex.colorSpace = THREE.SRGBColorSpace;
+    hqBrickTex.wrapS = THREE.RepeatWrapping;
+    hqBrickTex.wrapT = THREE.RepeatWrapping;
+    hqBrickTex.repeat.set(3, 1);
+  }
+  const hqRoofCanvases = createStandingSeamRoofCanvases((config.club.id || 13) * 9);
+  let hqRoofAlbedo: THREE.CanvasTexture | null = null;
+  let hqRoofBump: THREE.CanvasTexture | null = null;
+  if (hqRoofCanvases) {
+    hqRoofAlbedo = trackTex(new THREE.CanvasTexture(hqRoofCanvases.albedo));
+    hqRoofAlbedo.colorSpace = THREE.SRGBColorSpace;
+    hqRoofAlbedo.wrapS = THREE.RepeatWrapping;
+    hqRoofAlbedo.wrapT = THREE.ClampToEdgeWrapping;
+    hqRoofAlbedo.repeat.set(2, 1);
+    hqRoofAlbedo.anisotropy = 4;
+
+    hqRoofBump = trackTex(new THREE.CanvasTexture(hqRoofCanvases.bump));
+    hqRoofBump.wrapS = THREE.RepeatWrapping;
+    hqRoofBump.wrapT = THREE.ClampToEdgeWrapping;
+    hqRoofBump.repeat.set(2, 1);
+  }
+  const hqRoofMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: '#FFFFFF',
+      map: hqRoofAlbedo || undefined,
+      bumpMap: hqRoofBump || undefined,
+      bumpScale: hqRoofBump ? 0.12 : 0,
+      emissive: new THREE.Color('#FFFFFF'),
+      emissiveIntensity: 0.08,
+      roughness: 0.6,
+      metalness: 0.06,
+    })
+  );
+  const stoneMat = makeToon(USM98_PALETTE.stuccoCream);
+  const podiumBrickMat = makeToon(
+    hqBrickTex ? '#FFFFFF' : USM98_PALETTE.brickRed,
+    hqBrickTex ? { map: hqBrickTex } : undefined
+  );
+  const hqAwningCanvas = createUsm98AwningCanvas(primaryHex, USM98_PALETTE.awningCream);
+  let hqAwningTex: THREE.CanvasTexture | null = null;
+  if (hqAwningCanvas) {
+    hqAwningTex = trackTex(new THREE.CanvasTexture(hqAwningCanvas));
+    hqAwningTex.colorSpace = THREE.SRGBColorSpace;
+  }
+  const slateMat = makeToon(USM98_PALETTE.slateTrim);
   const clubAccentMat = makeToon(primaryHex);
   const goldAccentMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.34, metalness: 0.25 })
+    new THREE.MeshStandardMaterial({ color: USM98_PALETTE.brassTrim, roughness: 0.36, metalness: 0.2 })
   );
 
   // 4. Central Club HQ Tower (scales smoothly with L1 -> L5!)
@@ -1602,9 +2034,9 @@ export function buildCommercialHQWebGLScene(
   const towerGroup = new THREE.Group();
   towerGroup.position.set(0, 0.38, -2.4);
 
-  // Podium Lobby Base
+  // Classic Brick Podium Lobby Base (matches USM98 clubhouse warmth!)
   const podiumH = 1.65;
-  const podium = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 1.2, podiumH, mainD + 1.0)), stoneMat);
+  const podium = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 1.2, podiumH, mainD + 1.0)), podiumBrickMat);
   podium.position.y = podiumH / 2;
   // Glazed Lobby Frontage & Club Flagship Megastore Windows
   const lobbyGlass = new THREE.Mesh(
@@ -1612,9 +2044,13 @@ export function buildCommercialHQWebGLScene(
     towerGlassMat
   );
   lobbyGlass.position.set(0, podiumH / 2 - 0.04, (mainD + 1.0) / 2 + 0.02);
-  // Cantilevered Club-Colored Entrance Awning Canopy
-  const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.24, 2.2)), clubAccentMat);
+  // Classic Striped Club-Shop Entrance Awning Canopy
+  const awning = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(5.6, 0.24, 2.2)),
+    hqAwningTex ? makeToon('#FFFFFF', { map: hqAwningTex }) : clubAccentMat
+  );
   awning.position.set(0, podiumH + 0.12, (mainD + 1.0) / 2 + 1.0);
+  awning.rotation.x = 0.08;
   // Architectural Canopy Columns
   [-2.3, 2.3].forEach((cx) => {
     const colMesh = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.11, podiumH, 8)), slateMat);
@@ -1653,11 +2089,21 @@ export function buildCommercialHQWebGLScene(
     towerGroup.add(pilaster);
   });
 
-  // Cornice Parapet & Club Accent Crown Band
-  const parapet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.5, 0.42, mainD + 0.5)), slateMat);
-  parapet.position.y = mainH + 0.21;
-  const crownRibbon = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.58, 0.26, mainD + 0.58)), clubAccentMat);
-  crownRibbon.position.y = mainH + 0.46;
+  // Cornice Parapet, Slim Club Accent Fascia Band & Exposed Standing-Seam Silver-White Roof Deck (North Star!)
+  const parapet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.5, 0.34, mainD + 0.5)), makeToon(USM98_PALETTE.roofFascia));
+  parapet.position.y = mainH + 0.17;
+  const crownRibbon = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.58, 0.18, mainD + 0.58)), clubAccentMat);
+  crownRibbon.position.y = mainH + 0.09;
+  const hqRoofDeck = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(mainW + 0.42, 0.24, mainD + 0.42)), hqRoofMat);
+  hqRoofDeck.position.y = mainH + 0.44;
+  towerGroup.add(hqRoofDeck);
+  const hqRibCount = 6;
+  for (let b = 0; b <= hqRibCount; b++) {
+    const rx = -(mainW + 0.3) / 2 + (b / hqRibCount) * (mainW + 0.3);
+    const rib = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.11, mainD + 0.44)), makeToon(USM98_PALETTE.roofRib));
+    rib.position.set(rx, mainH + 0.58, 0);
+    towerGroup.add(rib);
+  }
 
   // Rooftop Illuminated Club HQ Monument Sign
   const signSubtitle = `${spec.title || 'CLUB HQ'} · LV.${lvl}`;
@@ -2024,7 +2470,8 @@ export function buildCommercialHQWebGLScene(
       0.78,
       gradientMap,
       trackGeo,
-      trackMat
+      trackMat,
+      { isCasual: !isFan, hairHex: PERSON_HAIR_PALETTE[(i + 1) % PERSON_HAIR_PALETTE.length] }
     );
     scene.add(p.group);
     walkers.push({
@@ -2051,7 +2498,8 @@ export function buildCommercialHQWebGLScene(
         0.82,
         gradientMap,
         trackGeo,
-        trackMat
+        trackMat,
+        { isCasual: true, hairHex: PERSON_HAIR_PALETTE[(i + 2) % PERSON_HAIR_PALETTE.length] }
       );
       // Raised protest placard held in right hand
       const placardGroup = new THREE.Group();
@@ -2135,9 +2583,11 @@ export function buildCommercialHQWebGLScene(
     ambientLight.intensity = isDaytime ? (isAusterityHQ ? 0.56 : 0.72) : isAusterityHQ ? 0.22 : 0.32;
     hemiLight.intensity = isDaytime ? (isAusterityHQ ? 0.44 : 0.56) : 0.25;
     sunLight.intensity = isDaytime ? (isAusterityHQ ? 0.96 : 1.28) : isAusterityHQ ? 0.44 : 0.62;
-    sunLight.color.set(isDaytime ? (isVipGalaHQ ? '#FEF3C7' : '#FFF7ED') : '#93C5FD');
+    sunLight.color.set(isDaytime ? (isVipGalaHQ ? '#FEF3C7' : USM98_PALETTE.daySun) : '#93C5FD');
     rimLight.intensity = isDaytime ? 0.45 : isVipGalaHQ ? 0.85 : 0.65;
-    lawnMat.color.set(isDaytime ? (isAusterityHQ ? '#648F58' : '#76B25B') : '#1E3A2F');
+    lawnMat.color.set(isDaytime ? (isAusterityHQ ? '#5B6A4D' : USM98_PALETTE.turfLawn) : '#243628');
+    hqRoofMat.color.set(isDaytime ? '#FFFFFF' : '#B5C4D4');
+    hqRoofMat.emissiveIntensity = isDaytime ? 0.08 : 0.14;
     towerGlassMat.map = isDaytime ? dayWinTex : nightWinTex;
     towerGlassMat.emissiveMap = isDaytime ? null : nightWinTex;
     towerGlassMat.emissive.set(isDaytime ? '#000000' : isVipGalaHQ ? '#FEF3C7' : '#FFFFFF');

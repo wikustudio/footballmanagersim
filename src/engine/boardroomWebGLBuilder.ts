@@ -17,6 +17,13 @@ import type { ActiveRareStadiumEvent, Club } from '../types';
 import { getClubCampusColors } from './liveSimVisualEngine';
 import type { CampusWebGLSceneRig } from './campusWebGLBuilder';
 import { releaseCanvasTextureMemory } from '../utils/webglSafety';
+import {
+  USM98_PALETTE,
+  createUsm98BrickCanvas,
+  createUsm98WoodPanelCanvas,
+  getUsm98ArchitecturalRampBytes,
+  weatherUsm98Pigment,
+} from './usm98DesignSystem';
 
 import {
   resolveBoardroomMood,
@@ -57,10 +64,11 @@ function safeHex(raw?: string | null, fallback = '#1D4ED8'): string {
 }
 
 function createToonGradientTexture(): THREE.DataTexture {
-  const data = new Uint8Array([156, 156, 156, 255, 255, 255, 255, 255]);
-  const tex = new THREE.DataTexture(data, 2, 1, THREE.RGBAFormat);
-  tex.minFilter = THREE.NearestFilter;
-  tex.magFilter = THREE.NearestFilter;
+  // Smooth 8-step USM98 architectural shading ramp (eliminates harsh 2-step cel banding)
+  const data = getUsm98ArchitecturalRampBytes();
+  const tex = new THREE.DataTexture(data, 8, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
   tex.generateMipmaps = false;
   tex.needsUpdate = true;
   return tex;
@@ -449,8 +457,8 @@ export function buildBoardroomWebGLScene(
   const tierStyle = resolveBoardroomTierStyle(config.club.tier);
   const gradientMap = trackTex(createToonGradientTexture());
   const clubColors = getClubCampusColors(config.club);
-  const primaryHex = safeHex(clubColors.primary, '#1D4ED8');
-  const secondaryHex = safeHex(clubColors.secondary, '#F8FAFC');
+  const primaryHex = weatherUsm98Pigment(safeHex(clubColors.primary, '#1D4ED8'), 0.34, 0.08);
+  const secondaryHex = weatherUsm98Pigment(safeHex(clubColors.secondary, '#F8FAFC'), 0.3, 0.08);
   const mood = resolveBoardroomMood({
     boardConfidence: config.boardConfidence,
     hasUltimatum: config.hasUltimatum,
@@ -460,12 +468,12 @@ export function buildBoardroomWebGLScene(
   const makeToon = (color: string, extra?: THREE.MeshToonMaterialParameters) =>
     trackMat(new THREE.MeshToonMaterial({ color, gradientMap, ...extra }));
 
-  // 1. Lighting Rig
-  const ambientLight = new THREE.AmbientLight('#FFFFFF', 0.65);
-  const hemiLight = new THREE.HemisphereLight('#FFFBEB', '#475569', 0.55);
-  const keyLight = new THREE.DirectionalLight('#FFF7ED', 1.25);
+  // 1. Lighting Rig (matched USM98 warm heritage lighting)
+  const ambientLight = new THREE.AmbientLight(USM98_PALETTE.dayAmbient, 0.58);
+  const hemiLight = new THREE.HemisphereLight(USM98_PALETTE.dayHemiSky, USM98_PALETTE.woodWalnut, 0.54);
+  const keyLight = new THREE.DirectionalLight(USM98_PALETTE.daySun, 1.32);
   keyLight.position.set(12, 22, 16);
-  const rimLight = new THREE.DirectionalLight('#93C5FD', 0.48);
+  const rimLight = new THREE.DirectionalLight(USM98_PALETTE.dayRim, 0.42);
   rimLight.position.set(-14, 14, -10);
   const moodPointLight = new THREE.PointLight(
     mood === 'tense' ? '#EF4444' : mood === 'confident' ? '#FDE68A' : '#E0F2FE',
@@ -528,10 +536,39 @@ export function buildBoardroomWebGLScene(
     scene.add(rugOuter, rugInner);
   }
 
-  // Materials tuned per tier
+  // Materials tuned per tier in cohesive USM98 warm architectural palette
   const wallMat = makeToon(
-    tierStyle === 'simple' ? '#EFECE5' : tierStyle === 'modern' ? '#E5E9EF' : '#F4F1EA'
+    tierStyle === 'simple'
+      ? USM98_PALETTE.plasterOffice
+      : tierStyle === 'modern'
+      ? '#DFE3E8'
+      : USM98_PALETTE.plasterWarm
   );
+  const woodBaseHex =
+    tierStyle === 'simple'
+      ? USM98_PALETTE.woodOak
+      : tierStyle === 'modern'
+      ? '#9A7957'
+      : USM98_PALETTE.woodMahogany;
+  const wainscotCanvas = createUsm98WoodPanelCanvas(woodBaseHex, (config.club.id || 7) + 3);
+  let wainscotTex: THREE.CanvasTexture | null = null;
+  if (wainscotCanvas) {
+    wainscotTex = trackTex(new THREE.CanvasTexture(wainscotCanvas));
+    wainscotTex.colorSpace = THREE.SRGBColorSpace;
+    wainscotTex.wrapS = THREE.RepeatWrapping;
+    wainscotTex.wrapT = THREE.ClampToEdgeWrapping;
+    wainscotTex.repeat.set(3, 1);
+  }
+  const officeBrickCanvas =
+    tierStyle === 'simple' ? createUsm98BrickCanvas(USM98_PALETTE.brickRed, (config.club.id || 7) + 5) : null;
+  let officeBrickTex: THREE.CanvasTexture | null = null;
+  if (officeBrickCanvas) {
+    officeBrickTex = trackTex(new THREE.CanvasTexture(officeBrickCanvas));
+    officeBrickTex.colorSpace = THREE.SRGBColorSpace;
+    officeBrickTex.wrapS = THREE.RepeatWrapping;
+    officeBrickTex.wrapT = THREE.RepeatWrapping;
+    officeBrickTex.repeat.set(3, 1.5);
+  }
   const trimMetalMat = trackMat(
     new THREE.MeshStandardMaterial({
       color: tierStyle === 'modern' ? '#94A3B8' : '#334155',
@@ -644,10 +681,22 @@ export function buildBoardroomWebGLScene(
     scene.add(moodStrip);
   }
 
-  // 4. Left Wall (-X): Whiteboard/TV + Trophy Display scaled per Tier
-  const leftWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.4, wallH, roomD + 0.4)), wallMat);
+  // 4. Left Wall (-X): USM98 Brick Accent (simple) / Raised Timber Wainscoting (modern & executive) + Screen
+  const leftWallMat =
+    tierStyle === 'simple' && officeBrickTex
+      ? makeToon('#FFFFFF', { map: officeBrickTex })
+      : wallMat;
+  const leftWall = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.4, wallH, roomD + 0.4)), leftWallMat);
   leftWall.position.set(-roomW / 2, wallH / 2, 0);
   scene.add(leftWall);
+
+  // Classic raised wood wainscoting dado band grounding the boardroom walls
+  if (wainscotTex) {
+    const dadoMat = makeToon('#FFFFFF', { map: wainscotTex });
+    const dadoLeft = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 1.45, roomD)), dadoMat);
+    dadoLeft.position.set(-roomW / 2 + 0.22, 0.725, 0);
+    scene.add(dadoLeft);
+  }
 
   if (tierStyle === 'executive') {
     const slatGeo = trackGeo(new THREE.BoxGeometry(0.14, wallH - 0.5, 0.18));
@@ -1180,16 +1229,16 @@ export function buildBoardroomWebGLScene(
   scene.add(pot, foliage);
 
   // Day / Night Switcher
-  const dayBg = new THREE.Color(mood === 'tense' ? '#94A3B8' : '#DCE7F2');
+  const dayBg = new THREE.Color(mood === 'tense' ? '#94A3B8' : '#E8E3D9');
   const nightBg = new THREE.Color('#0B1120');
 
   const updateLightingForTimeOfDay = (targetScene: THREE.Scene, isDaytime: boolean) => {
     targetScene.background = isDaytime ? dayBg : nightBg;
-    targetScene.fog = new THREE.Fog(isDaytime ? (mood === 'tense' ? '#94A3B8' : '#DCE7F2') : '#0B1120', 42, 95);
+    targetScene.fog = new THREE.Fog(isDaytime ? (mood === 'tense' ? '#94A3B8' : '#E8E3D9') : '#0B1120', 42, 95);
     ambientLight.intensity = isDaytime ? (mood === 'tense' ? 0.54 : 0.72) : 0.34;
     hemiLight.intensity = isDaytime ? 0.56 : 0.26;
     keyLight.intensity = isDaytime ? (mood === 'tense' ? 0.98 : 1.32) : 0.72;
-    keyLight.color.set(isDaytime ? (mood === 'tense' ? '#FECACA' : '#FFF7ED') : '#DBEAFE');
+    keyLight.color.set(isDaytime ? (mood === 'tense' ? '#FECACA' : USM98_PALETTE.daySun) : '#DBEAFE');
     moodPointLight.intensity = isDaytime
       ? mood === 'tense'
         ? 1.9

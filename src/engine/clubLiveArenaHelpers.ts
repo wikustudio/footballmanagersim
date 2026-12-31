@@ -6,6 +6,7 @@ import {
   StadiumArchitectureStyle,
   StadiumFloodlightType,
   StadiumPolicy,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
@@ -41,6 +42,7 @@ export interface ClubMatchVenueConfig {
   explicitStadiumStyle?: StadiumArchitectureStyle;
   pitchDesignId: PitchDesignId;
   roofType: StadiumRoofType;
+  roofMaterial?: StadiumRoofMaterial;
   floodlightType: StadiumFloodlightType;
   scoreboardType: StadiumScoreboardType;
   timeOfDay: MatchTimeOfDay;
@@ -276,6 +278,7 @@ export function resolveClubMatchVenueConfig(params: {
     // Keep 'auto' when the user hasn't explicitly customized roof/floodlights/scoreboard so
     // iconic club landmarks and regional blueprint defaults render identically to Overview & Venue.
     const roofType: StadiumRoofType = gameState.stadiumRoofType || 'auto';
+    const roofMaterial: StadiumRoofMaterial = gameState.stadiumRoofMaterial || 'auto';
     const floodlightType: StadiumFloodlightType = gameState.stadiumFloodlightType || 'auto';
     const scoreboardType: StadiumScoreboardType = gameState.stadiumScoreboardType || 'auto';
     const pitchDesignId: PitchDesignId = gameState.pitchDesign || 'emerald_stripe';
@@ -303,6 +306,7 @@ export function resolveClubMatchVenueConfig(params: {
       explicitStadiumStyle,
       pitchDesignId,
       roofType,
+      roofMaterial,
       floodlightType,
       scoreboardType,
       timeOfDay,

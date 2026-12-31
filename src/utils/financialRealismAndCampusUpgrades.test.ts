@@ -462,6 +462,47 @@ describe('10-Pillar Realism, Licensing, AI Parity & Accessibility Contracts', ()
     expect(youthDelta).toBeLessThan(seniorDelta * 0.45);
     expect(youth26.wages).toBeLessThan(senior26.wages);
   });
+
+  it('prevents +4 OVR youth breakthroughs from spiking Scottish Premiership wage bills and delivers realistic UEFA CL payouts', () => {
+    const celtic = ALL_CLUBS.find((c) => c.country === 'SCO' && c.name === 'Glasgow Green')!;
+    const hearts = ALL_CLUBS.find((c) => c.country === 'SCO' && c.name === 'Edinburgh Maroon')!;
+    expect(celtic).toBeTruthy();
+    expect(hearts).toBeTruthy();
+
+    const heartsBase = calculateClubFinancials(
+      makeState({ club: { ...hearts, squadSize: 24, academyLevel: 2, medicalLevel: 1 }, budget: 5000, seasonCount: 2 })
+    );
+    const heartsYouth2 = calculateClubFinancials(
+      makeState({
+        club: { ...hearts, baseOvr: hearts.baseOvr + 8, squadSize: 26, academyLevel: 2, medicalLevel: 1 },
+        budget: 5000,
+        seasonCount: 2,
+        academyCallUpsThisSeason: 2,
+        academyOvrGainThisSeason: 8,
+      })
+    );
+    const heartsSenior2 = calculateClubFinancials(
+      makeState({
+        club: { ...hearts, baseOvr: hearts.baseOvr + 8, squadSize: 26, academyLevel: 2, medicalLevel: 1 },
+        budget: 5000,
+        seasonCount: 2,
+        academyCallUpsThisSeason: 0,
+        academyOvrGainThisSeason: 0,
+      })
+    );
+    // Homegrown youth jump must be dramatically lower than buying +8 OVR on the senior market
+    expect(heartsYouth2.pureWages - heartsBase.pureWages).toBeLessThan((heartsSenior2.pureWages - heartsBase.pureWages) * 0.35);
+    expect(heartsYouth2.pureWages / heartsBase.pureWages).toBeLessThan(1.2);
+
+    // UEFA CL payout for Scotland must be meaningful (~€15M), not cMult-crushed (~€3M)
+    const celticNoEur = calculateClubFinancials(
+      makeState({ club: { ...celtic, squadSize: 24 }, budget: 15000, seasonCount: 2, euroStatus: null })
+    );
+    const celticCl = calculateClubFinancials(
+      makeState({ club: { ...celtic, squadSize: 24 }, budget: 15000, seasonCount: 2, euroStatus: 'CL' })
+    );
+    expect(celticCl.estRevenue - celticNoEur.estRevenue).toBeGreaterThanOrEqual(14000);
+  });
 });
 
 

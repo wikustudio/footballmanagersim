@@ -45,6 +45,102 @@ const TACTIC_SHORT_LABELS: Record<string, string> = {
   Defensive: 'Low',
 };
 
+const TACTIC_PITCH_BLUEPRINTS: Record<
+  string,
+  {
+    accent: string;
+    nodes: Array<[number, number]>; // [x, y] in 0..100 x 0..62 pitch space (attacking left -> right)
+    links: Array<[number, number]>; // indices into nodes
+    arrows: Array<[number, number, number, number]>; // [x1, y1, x2, y2] style movement/pressing vectors
+  }
+> = {
+  'Total Football': {
+    accent: '#F59E0B',
+    // Fluid 4-3-3 with high wingers & overlapping fullbacks
+    nodes: [
+      [10, 31],
+      [25, 11], [22, 24], [22, 38], [25, 51],
+      [44, 17], [38, 31], [44, 45],
+      [67, 13], [73, 31], [67, 49],
+    ],
+    links: [
+      [1, 5], [2, 6], [3, 6], [4, 7],
+      [5, 6], [6, 7], [5, 8], [6, 9], [7, 10],
+    ],
+    arrows: [
+      [27, 11, 54, 9], [27, 51, 54, 53], [67, 13, 81, 21], [67, 49, 81, 41],
+    ],
+  },
+  Gegenpressing: {
+    accent: '#FB7185',
+    // Aggressive high-line 4-2-3-1 squeezing the opponent's half
+    nodes: [
+      [13, 31],
+      [34, 12], [31, 25], [31, 37], [34, 50],
+      [52, 23], [52, 39],
+      [67, 13], [66, 31], [67, 49],
+      [79, 31],
+    ],
+    links: [
+      [2, 5], [3, 6], [5, 6], [5, 7], [5, 8], [6, 8], [6, 9], [8, 10],
+    ],
+    arrows: [
+      [67, 13, 83, 19], [67, 49, 83, 43], [79, 31, 88, 31], [52, 23, 63, 21],
+    ],
+  },
+  'Tiki-Taka': {
+    accent: '#38BDF8',
+    // Compact midfield possession triangles in 4-3-3
+    nodes: [
+      [11, 31],
+      [27, 12], [24, 24], [24, 38], [27, 50],
+      [41, 31], [49, 20], [49, 42],
+      [66, 15], [64, 31], [66, 47],
+    ],
+    links: [
+      [2, 5], [3, 5], [5, 6], [5, 7], [6, 7],
+      [6, 9], [7, 9], [6, 8], [7, 10], [8, 9], [9, 10],
+    ],
+    arrows: [
+      [49, 20, 62, 18], [49, 42, 62, 44], [64, 31, 77, 31],
+    ],
+  },
+  'Direct Counter': {
+    accent: '#FBBF24',
+    // Disciplined mid-block 4-4-2 springing vertical transitions
+    nodes: [
+      [10, 31],
+      [22, 13], [19, 25], [19, 37], [22, 49],
+      [38, 14], [35, 25], [35, 37], [38, 48],
+      [65, 23], [67, 39],
+    ],
+    links: [
+      [1, 5], [2, 6], [3, 7], [4, 8],
+      [6, 7], [5, 9], [8, 10], [9, 10],
+    ],
+    arrows: [
+      [38, 14, 72, 15], [38, 48, 72, 47], [65, 23, 84, 28], [67, 39, 84, 34],
+    ],
+  },
+  Defensive: {
+    accent: '#6EE7B7',
+    // Deep compact 5-3-2 low block protecting the box
+    nodes: [
+      [9, 31],
+      [19, 11], [17, 21], [15, 31], [17, 41], [19, 51],
+      [31, 19], [29, 31], [31, 43],
+      [53, 24], [53, 38],
+    ],
+    links: [
+      [1, 2], [2, 3], [3, 4], [4, 5],
+      [6, 7], [7, 8], [2, 6], [4, 8], [9, 10],
+    ],
+    arrows: [
+      [31, 19, 44, 18], [31, 43, 44, 44], [53, 24, 68, 26],
+    ],
+  },
+};
+
 export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(({
   tactic = 'Total Football',
   subTick = 0,
@@ -64,6 +160,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
   );
 
   const isDefensiveRelaxed = outcome.tacticKey === 'Defensive';
+  const blueprint = TACTIC_PITCH_BLUEPRINTS[outcome.tacticKey] || TACTIC_PITCH_BLUEPRINTS['Total Football'];
 
   return (
     <div
@@ -134,6 +231,9 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
           );
         })}
       </div>
+      <p className="text-[10px] font-medium text-[#8A8881] -mt-1.5 mb-2 text-center truncate shrink-0">
+        Locked to club identity · Open Philosophy to adapt
+      </p>
 
       {/* Projected Match Outcome Probability Strip */}
       <div className="mb-2.5 bg-[#F6F5F1] border border-[#EAE6DE] rounded-xl p-2.5 shrink-0">
@@ -162,7 +262,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
         </div>
       </div>
 
-      {/* Full-Pitch Fluctuating Spatial Tactical Heatmap (Clean without Attacking Direction arrow) */}
+      {/* Full-Pitch Fluctuating Spatial Tactical Heatmap + Formation Blueprint */}
       <div
         className="w-full rounded-xl overflow-hidden border border-[#1E6E3E]/40 bg-[#1D6B3D] mb-2.5 relative flex-1 min-h-[144px]"
         data-testid="tactical-heatmap-svg"
@@ -177,25 +277,36 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
               <rect x="0" y="0" width="100" height="62" />
             </clipPath>
             <radialGradient id="heatGradHot" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={outcome.heatGlow} stopOpacity="0.92" />
-              <stop offset="52%" stopColor={outcome.heatTint} stopOpacity="0.52" />
+              <stop offset="0%" stopColor={outcome.heatGlow} stopOpacity="0.95" />
+              <stop offset="55%" stopColor={outcome.heatTint} stopOpacity="0.60" />
               <stop offset="100%" stopColor={outcome.heatTint} stopOpacity="0" />
             </radialGradient>
             <radialGradient id="heatGradWarm" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor={outcome.heatTint} stopOpacity="0.82" />
-              <stop offset="58%" stopColor={outcome.heatTint} stopOpacity="0.34" />
+              <stop offset="0%" stopColor={outcome.heatTint} stopOpacity="0.88" />
+              <stop offset="60%" stopColor={outcome.heatTint} stopOpacity="0.42" />
               <stop offset="100%" stopColor={outcome.heatTint} stopOpacity="0" />
             </radialGradient>
             <radialGradient id="heatGradSky" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.72" />
-              <stop offset="58%" stopColor="#0EA5E9" stopOpacity="0.28" />
+              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.84" />
+              <stop offset="58%" stopColor="#0EA5E9" stopOpacity="0.42" />
               <stop offset="100%" stopColor="#0EA5E9" stopOpacity="0" />
             </radialGradient>
             <radialGradient id="heatGradCool" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stopColor="#10B981" stopOpacity="0.58" />
-              <stop offset="60%" stopColor="#047857" stopOpacity="0.22" />
+              <stop offset="0%" stopColor="#34D399" stopOpacity="0.68" />
+              <stop offset="60%" stopColor="#059669" stopOpacity="0.30" />
               <stop offset="100%" stopColor="#047857" stopOpacity="0" />
             </radialGradient>
+            <marker
+              id="tacticalArrowHead"
+              viewBox="0 0 6 6"
+              refX="5"
+              refY="3"
+              markerWidth="3.6"
+              markerHeight="3.6"
+              orient="auto-start-reverse"
+            >
+              <path d="M0,0.5 L5.5,3 L0,5.5 Z" fill="rgba(255,255,255,0.88)" />
+            </marker>
           </defs>
 
           <g clipPath="url(#tacticalPitchClip)">
@@ -210,17 +321,17 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
               {outcome.zones.map((z) => {
                 const py = 5 + (z.row + 0.5) * (52 / 4);
                 const px = 5 + (z.col + 0.5) * (90 / 6);
-                const radius = (isDefensiveRelaxed ? 9.5 : 10.5) + z.intensity * (isDefensiveRelaxed ? 9.5 : 11.5);
-                const maxOp = isDefensiveRelaxed ? 0.72 : 0.92;
+                const radius = (isDefensiveRelaxed ? 10.5 : 11.2) + z.intensity * (isDefensiveRelaxed ? 10 : 12);
+                const maxOp = isDefensiveRelaxed ? 0.80 : 0.94;
                 const fillGrad = isDefensiveRelaxed
-                  ? z.intensity >= 0.48
+                  ? z.intensity >= 0.45
                     ? 'url(#heatGradSky)'
                     : 'url(#heatGradCool)'
-                  : z.intensity >= 0.78
+                  : z.intensity >= 0.72
                   ? 'url(#heatGradHot)'
-                  : z.intensity >= 0.52
+                  : z.intensity >= 0.48
                   ? 'url(#heatGradWarm)'
-                  : z.intensity >= 0.30
+                  : z.intensity >= 0.28
                   ? 'url(#heatGradSky)'
                   : 'url(#heatGradCool)';
                 return (
@@ -230,7 +341,7 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
                     cy={py}
                     r={radius}
                     fill={fillGrad}
-                    opacity={Math.min(maxOp, 0.14 + z.intensity * (isDefensiveRelaxed ? 0.58 : 0.76))}
+                    opacity={Math.min(maxOp, 0.22 + z.intensity * (isDefensiveRelaxed ? 0.56 : 0.72))}
                   />
                 );
               })}
@@ -252,6 +363,71 @@ export const ShotEfficiencyCard: React.FC<ShotEfficiencyCardProps> = React.memo(
           <rect x="81" y="16" width="14" height="30" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="0.65" />
           <rect x="90" y="23" width="5" height="16" fill="none" stroke="rgba(255,255,255,0.8)" strokeWidth="0.65" />
           <rect x="95" y="26" width="2" height="10" fill="rgba(255,255,255,0.28)" stroke="#FFFFFF" strokeWidth="0.7" />
+
+          {/* Passing Triangles / Shape Connections */}
+          <g data-testid="tactical-shape-links" opacity="0.58">
+            {blueprint.links.map(([aIdx, bIdx]) => {
+              const a = blueprint.nodes[aIdx];
+              const b = blueprint.nodes[bIdx];
+              if (!a || !b) return null;
+              return (
+                <line
+                  key={`link-${aIdx}-${bIdx}`}
+                  x1={a[0]}
+                  y1={a[1]}
+                  x2={b[0]}
+                  y2={b[1]}
+                  stroke="rgba(255,255,255,0.82)"
+                  strokeWidth="0.55"
+                  strokeDasharray="1.6 1.4"
+                />
+              );
+            })}
+          </g>
+
+          {/* Style Movement & Pressing Vectors */}
+          <g data-testid="tactical-style-vectors" opacity="0.9">
+            {blueprint.arrows.map(([x1, y1, x2, y2], idx) => (
+              <line
+                key={`vec-${idx}`}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="rgba(255,255,255,0.88)"
+                strokeWidth="0.7"
+                markerEnd="url(#tacticalArrowHead)"
+              />
+            ))}
+          </g>
+
+          {/* 11-Player Tactical Formation Nodes */}
+          <g data-testid="tactical-formation-nodes">
+            {blueprint.nodes.map(([nx, ny], idx) => {
+              const isGk = idx === 0;
+              return (
+                <g key={`node-${idx}`}>
+                  <circle
+                    cx={nx}
+                    cy={ny}
+                    r={isGk ? 2.15 : 1.95}
+                    fill={isGk ? '#FFFFFF' : blueprint.accent}
+                    fillOpacity="0.95"
+                    stroke="#0F3E23"
+                    strokeWidth="0.65"
+                  />
+                  <circle
+                    cx={nx}
+                    cy={ny}
+                    r={isGk ? 2.85 : 2.65}
+                    fill="none"
+                    stroke="rgba(255,255,255,0.5)"
+                    strokeWidth="0.35"
+                  />
+                </g>
+              );
+            })}
+          </g>
         </svg>
       </div>
 

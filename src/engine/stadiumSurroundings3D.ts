@@ -24,6 +24,7 @@ import type { MatchdayWeatherType } from './stadiumWeatherEngine';
 import type { StadiumDimensions3D } from './stadiumWebGLCrowd';
 import type { RegionalBiomeId, RegionalBiomePalette } from './regionalStadiums';
 import { getClubCatchment } from './catchmentEngine';
+import { weatherUsm98Pigment } from './usm98DesignSystem';
 
 export type DistrictScaleTier = 'grassroots' | 'town' | 'urban' | 'metropolis';
 
@@ -1759,30 +1760,30 @@ export function resolveLightingMoodProfile(
     base = {
       timeOfDay: 'day',
       weather,
-      bgHex: '#7CC4F8',
-      fogHex: '#B6DCF8',
+      bgHex: '#9EB0BE',
+      fogHex: '#B6C2CB',
       fogNear: 95,
-      fogFar: 220,
-      ambientIntensity: 0.60,
-      ambientHex: '#FFFFFF',
-      hemiIntensity: 0.52,
-      hemiSkyHex: '#E0F2FE',
-      hemiGroundHex: '#335942',
-      sunIntensity: 1.54,
-      sunHex: '#FFF6E0',
-      sunPosition: [32, 48, 22],
-      rimIntensity: 0.44,
-      rimHex: '#93C5FD',
-      groundHex: '#3F7657',
-      groundAmateurHex: '#3E8450',
-      plazaHex: '#CBD5E1',
-      plazaAmateurHex: '#5A9466',
-      roadHex: '#3B4454',
-      sidewalkHex: '#94A3B8',
-      concreteHex: '#B4C0CE',
-      rimSilverHex: '#E8EEF5',
-      canopyHex: '#2F734C',
-      waterHex: '#3898C8',
+      fogFar: 225,
+      ambientIntensity: 0.58,
+      ambientHex: '#FFFDF6',
+      hemiIntensity: 0.54,
+      hemiSkyHex: '#DDD6C8',
+      hemiGroundHex: '#544E44',
+      sunIntensity: 1.44,
+      sunHex: '#FFEAD0',
+      sunPosition: [32, 46, 22],
+      rimIntensity: 0.42,
+      rimHex: '#C8CED6',
+      groundHex: '#4E5E45',
+      groundAmateurHex: '#536449',
+      plazaHex: '#7B7970',
+      plazaAmateurHex: '#747269',
+      roadHex: '#4F4E49',
+      sidewalkHex: '#8C897F',
+      concreteHex: '#9E9B92',
+      rimSilverHex: '#DDDAD0',
+      canopyHex: '#3F563B',
+      waterHex: '#4B7D92',
       etfeEmissiveIntensity: 0.14,
       floodlightGlowHex: '#E2E8F0',
       useNightGlowColor: false,
@@ -2167,36 +2168,40 @@ function createArchitecturalFacadeTexture(
 
   const isLit = litMode !== 'day';
 
-  // Neutral white-warm base so per-instance `setColorAt` tints cleanly
-  ctx.fillStyle = litMode === 'night' ? '#B9C3D1' : '#FFFFFF';
+  // Warm weathered plaster/brick base so per-instance `setColorAt` tints cleanly
+  ctx.fillStyle = litMode === 'night' ? '#AFAFB6' : '#F3EFE6';
   ctx.fillRect(0, 0, 256, 256);
 
-  // Subtle architectural wall texture & regional facade courses
+  // Classic USM98 architectural wall texture & brick courses
   if (archetype === 'british_brick_terrace' || archetype === 'benelux_canal_town') {
-    ctx.fillStyle = 'rgba(120, 62, 42, 0.16)';
-    for (let y = 0; y < 256; y += 12) {
+    ctx.fillStyle = 'rgba(110, 56, 38, 0.28)';
+    for (let y = 0; y < 256; y += 10) {
       ctx.fillRect(0, y, 256, 2);
+      const stagger = (y / 10) % 2 === 0 ? 0 : 12;
+      for (let x = stagger; x < 256; x += 24) {
+        ctx.fillRect(x, y, 1.5, 10);
+      }
     }
   } else if (archetype === 'nordic_timber_town') {
     // Crisp Scandinavian vertical board-and-batten wood siding
-    ctx.fillStyle = 'rgba(30, 41, 59, 0.11)';
+    ctx.fillStyle = 'rgba(42, 42, 46, 0.14)';
     for (let x = 0; x < 256; x += 14) {
       ctx.fillRect(x, 0, 2, 256);
     }
   } else if (archetype === 'highrise_metropolis' || archetype === 'east_asian_urban') {
-    ctx.fillStyle = 'rgba(71, 85, 105, 0.14)';
+    ctx.fillStyle = 'rgba(66, 68, 72, 0.18)';
     for (let x = 0; x < 256; x += 32) {
       ctx.fillRect(x, 0, 3, 256);
     }
   }
 
-  // Stone ground-floor plinth band
-  ctx.fillStyle = litMode === 'night' ? 'rgba(30, 41, 59, 0.42)' : 'rgba(71, 85, 105, 0.16)';
+  // Warm stone ground-floor plinth band
+  ctx.fillStyle = litMode === 'night' ? 'rgba(30, 34, 42, 0.48)' : 'rgba(84, 78, 68, 0.24)';
   ctx.fillRect(0, 198, 256, 58);
 
-  // Crisp cornice trim lines between stories (or East Asian commercial signage band)
-  ctx.fillStyle = litMode === 'night' ? 'rgba(15, 23, 42, 0.45)' : 'rgba(100, 116, 139, 0.22)';
-  ctx.fillRect(0, 12, 256, 5);
+  // Crisp parapet cornice trim line
+  ctx.fillStyle = litMode === 'night' ? 'rgba(20, 22, 28, 0.5)' : 'rgba(92, 86, 76, 0.34)';
+  ctx.fillRect(0, 10, 256, 7);
   if (archetype === 'east_asian_urban') {
     ctx.fillStyle = litMode === 'night' ? '#1E3A5F' : '#334155';
     ctx.fillRect(10, 186, 236, 12);
@@ -2262,29 +2267,29 @@ function createArchitecturalFacadeTexture(
         ctx.fillRect(wx + ww, wy, 4, wh);
       }
 
-      // Window frame & stone sill (crisp bright trim for Nordic & Benelux, recessed arch for Maghreb/Savanna)
+      // Window frame & warm cream stone sill/lintel
       ctx.fillStyle =
         archetype === 'african_desert_savanna'
           ? litMode === 'night'
-            ? '#334155'
+            ? '#32363E'
             : '#C9B18F'
           : litMode === 'night'
-          ? '#334155'
-          : '#F8FAFC';
-      ctx.fillRect(wx - 2, wy - 2, ww + 4, wh + 4);
-      ctx.fillStyle = litMode === 'night' ? '#475569' : '#CBD5E1';
-      ctx.fillRect(wx - 3, wy + wh + 1, ww + 6, 4);
+          ? '#32363E'
+          : '#EAE2D2';
+      ctx.fillRect(wx - 2.5, wy - 3, ww + 5, wh + 5);
+      ctx.fillStyle = litMode === 'night' ? '#464950' : '#BFB6A4';
+      ctx.fillRect(wx - 3.5, wy + wh + 1, ww + 7, 4.5);
 
-      // Organic window glass: daytime sky-tinted glass vs inhabited warm/cool evening mix
+      // Organic window glass: deep recessed slate glass in day vs warm inhabited evening mix
       const h = hashUnit((r + 1) * 97 + (c + 1) * 31 + archetype.length * 17);
       if (!isLit) {
-        ctx.fillStyle = h > 0.5 ? '#5E7C99' : '#4C6884';
+        ctx.fillStyle = h > 0.5 ? '#3C4652' : '#2E3640';
       } else {
         const litThreshold = litMode === 'dusk' ? 0.44 : 0.36;
         if (h > litThreshold) {
-          ctx.fillStyle = h > 0.78 ? '#FEF08A' : h > 0.58 ? '#FDE68A' : '#FDBA74';
+          ctx.fillStyle = h > 0.78 ? '#F2DC86' : h > 0.58 ? '#E8CA74' : '#DC9C62';
         } else {
-          ctx.fillStyle = '#1E293B';
+          ctx.fillStyle = '#1E222A';
         }
       }
       ctx.fillRect(wx, wy, ww, wh);
@@ -2599,22 +2604,22 @@ export function buildStadiumSurroundings3D(
   group.name = 'stadium-surroundings-district';
   const dummy = new THREE.Object3D();
 
-  // 1. Continuous Perimeter Ring Boulevard & Outer Connecting City Avenues (ZERO roads entering stadium!)
+  // 1. Continuous Perimeter Ring Boulevard & Outer Connecting City Avenues (warm USM98 tarmac)
   const roadMat = trackMat(
     new THREE.MeshToonMaterial({
-      color: '#3B4454',
+      color: '#4F4E49',
       gradientMap: toonGrad,
     })
   );
   const sidewalkMat = trackMat(
     new THREE.MeshToonMaterial({
-      color: '#94A3B8',
+      color: '#8C897F',
       gradientMap: toonGrad,
     })
   );
   const clubCurbMat = trackMat(
     new THREE.MeshToonMaterial({
-      color: clubPrimaryHex,
+      color: weatherUsm98Pigment(clubPrimaryHex, 0.34, 0.08),
       gradientMap: toonGrad,
     })
   );

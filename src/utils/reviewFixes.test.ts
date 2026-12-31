@@ -106,7 +106,7 @@ describe('Comprehensive review fixes', () => {
 
   it('shows feature highlights on landing hero and Surprise RTG picker on Step 3', () => {
     const source = fs.readFileSync(path.resolve(process.cwd(), 'src/components/Onboarding.tsx'), 'utf8');
-    expect(source).toContain('21 Countries · 1954–2026 Eras · 3D Stadiums · World Cup');
+    expect(source).toContain('21 Countries · 1,206 Clubs · 1954–2026 Eras · 3D Stadiums · World Cup');
     expect(source).toContain('Surprise RTG');
   });
 });

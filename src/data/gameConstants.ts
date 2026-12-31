@@ -28,55 +28,55 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   GER: {
     1: { name: "1. Bundesliga", tag: "GER 1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 81, ticket: 44, tvPrize: 14000, wages: 39500, attBase: 38000, stadBase: 89000 },
     2: { name: "2. Bundesliga", tag: "GER 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 71, ticket: 22, tvPrize: 3500, wages: 12000, attBase: 20000, stadBase: 40000 },
-    3: { name: "3. Liga", tag: "3. LIGA", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 64, ticket: 18, tvPrize: 800, wages: 4150, attBase: 8500, stadBase: 27000 },
-    4: { name: "Regionalliga", tag: "REG", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 57, ticket: 12, tvPrize: 120, wages: 820, attBase: 2200, stadBase: 13000 },
-    5: { name: "Oberliga", tag: "OBER", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 53, ticket: 9, tvPrize: 20, wages: 240, attBase: 800, stadBase: 3200 },
-    6: { name: "Verbandsliga", tag: "VERB", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 51, ticket: 7, tvPrize: 8, wages: 120, attBase: 500, stadBase: 1800 },
-    7: { name: "Landesliga", tag: "LAND", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 49, ticket: 6, tvPrize: 4, wages: 70, attBase: 350, stadBase: 1200 },
-    8: { name: "Landesklasse", tag: "L-KLA", css: "bg-yellow-600/20 text-yellow-500 border border-yellow-600/30", avgOvr: 43, ticket: 5, tvPrize: 2, wages: 40, attBase: 200, stadBase: 800 },
-    9: { name: "Bezirksliga", tag: "BEZ", css: "bg-yellow-700/20 text-yellow-600 border border-yellow-700/30", avgOvr: 40, ticket: 4, tvPrize: 1, wages: 20, attBase: 120, stadBase: 500 },
-    10: { name: "Kreisliga", tag: "KREIS", css: "bg-yellow-800/20 text-yellow-700 border border-yellow-800/30", avgOvr: 24, ticket: 3, tvPrize: 0, wages: 8, attBase: 70, stadBase: 250 },
-    11: { name: "Kreisliga A", tag: "KREIS A", css: "bg-yellow-900/20 text-yellow-800 border border-yellow-900/30", avgOvr: 12, ticket: 2, tvPrize: 0, wages: 3, attBase: 30, stadBase: 100 }
+    3: { name: "3. Liga", tag: "3. LIGA", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 62, ticket: 18, tvPrize: 800, wages: 4150, attBase: 8500, stadBase: 27000 },
+    4: { name: "Regionalliga", tag: "REG", css: "bg-orange-500/20 text-orange-400 border border-orange-500/30", avgOvr: 54, ticket: 12, tvPrize: 120, wages: 820, attBase: 2200, stadBase: 13000 },
+    5: { name: "Oberliga", tag: "OBER", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 46, ticket: 9, tvPrize: 20, wages: 240, attBase: 800, stadBase: 3200 },
+    6: { name: "Verbandsliga", tag: "VERB", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 39, ticket: 7, tvPrize: 8, wages: 120, attBase: 500, stadBase: 1800 },
+    7: { name: "Landesliga", tag: "LAND", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 32, ticket: 6, tvPrize: 4, wages: 70, attBase: 350, stadBase: 1200 },
+    8: { name: "Landesklasse", tag: "L-KLA", css: "bg-yellow-600/20 text-yellow-500 border border-yellow-600/30", avgOvr: 25, ticket: 5, tvPrize: 2, wages: 40, attBase: 200, stadBase: 800 },
+    9: { name: "Bezirksliga", tag: "BEZ", css: "bg-yellow-700/20 text-yellow-600 border border-yellow-700/30", avgOvr: 19, ticket: 4, tvPrize: 1, wages: 20, attBase: 120, stadBase: 500 },
+    10: { name: "Kreisliga", tag: "KREIS", css: "bg-yellow-800/20 text-yellow-700 border border-yellow-800/30", avgOvr: 12, ticket: 3, tvPrize: 0, wages: 8, attBase: 70, stadBase: 250 },
+    11: { name: "Kreisliga A", tag: "KREIS A", css: "bg-yellow-900/20 text-yellow-800 border border-yellow-900/30", avgOvr: 6, ticket: 2, tvPrize: 0, wages: 3, attBase: 30, stadBase: 100 }
   },
   POR: {
     1: { name: "Primeira Liga", tag: "LIGA PT", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 77, ticket: 35, tvPrize: 12000, wages: 24000, attBase: 11000, stadBase: 50000 },
-    2: { name: "Liga Portugal 2", tag: "LIGA 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 68, ticket: 18, tvPrize: 2800, wages: 4800, attBase: 2800, stadBase: 12000 },
-    3: { name: "Liga 3", tag: "LIGA 3", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 12, tvPrize: 700, wages: 1150, attBase: 1500, stadBase: 6000 },
-    4: { name: "Campeonato de Portugal", tag: "CdP", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 53, ticket: 10, tvPrize: 100, wages: 380, attBase: 900, stadBase: 4000 },
-    5: { name: "Ligas Distritais (1)", tag: "DIST", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 7, tvPrize: 25, wages: 120, attBase: 500, stadBase: 2000 },
-    6: { name: "Ligas Distritais (2)", tag: "INATEL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 38, ticket: 5, tvPrize: 10, wages: 80, attBase: 300, stadBase: 1500 }
+    2: { name: "Liga Portugal 2", tag: "LIGA 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 66, ticket: 18, tvPrize: 2800, wages: 4800, attBase: 2800, stadBase: 12000 },
+    3: { name: "Liga 3", tag: "LIGA 3", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 52, ticket: 12, tvPrize: 700, wages: 1150, attBase: 1500, stadBase: 6000 },
+    4: { name: "Campeonato de Portugal", tag: "CdP", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 36, ticket: 10, tvPrize: 100, wages: 380, attBase: 900, stadBase: 4000 },
+    5: { name: "Ligas Distritais (1)", tag: "DIST", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 20, ticket: 7, tvPrize: 25, wages: 120, attBase: 500, stadBase: 2000 },
+    6: { name: "Ligas Distritais (2)", tag: "INATEL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 12, ticket: 5, tvPrize: 10, wages: 80, attBase: 300, stadBase: 1500 }
   },
   ESP: {
     1: { name: "La Liga", tag: "LA LIGA", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 81, ticket: 45, tvPrize: 14000, wages: 30000, attBase: 28000, stadBase: 70000 },
     2: { name: "Segunda División", tag: "LIGA 2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 8100, attBase: 12000, stadBase: 25000 },
-    3: { name: "Primera Federación", tag: "1. FED", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 62, ticket: 15, tvPrize: 750, wages: 2100, attBase: 4500, stadBase: 12000 },
-    4: { name: "Segunda Federación", tag: "2. FED", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 54, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 6000 },
-    5: { name: "Tercera Federación", tag: "3. FED", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 45, ticket: 8, tvPrize: 28, wages: 230, attBase: 800, stadBase: 3000 },
-    6: { name: "Divisiones Regionales", tag: "REG", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 38, ticket: 5, tvPrize: 15, wages: 100, attBase: 400, stadBase: 1500 }
+    3: { name: "Primera Federación", tag: "1. FED", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 60, ticket: 15, tvPrize: 750, wages: 2100, attBase: 4500, stadBase: 12000 },
+    4: { name: "Segunda Federación", tag: "2. FED", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 48, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 6000 },
+    5: { name: "Tercera Federación", tag: "3. FED", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 36, ticket: 8, tvPrize: 28, wages: 230, attBase: 800, stadBase: 3000 },
+    6: { name: "Divisiones Regionales", tag: "REG", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 24, ticket: 5, tvPrize: 15, wages: 100, attBase: 400, stadBase: 1500 }
   },
   ENG: {
     1: { name: "English Premier Div", tag: "PL", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 82, ticket: 78, tvPrize: 28600, wages: 72000, attBase: 38000, stadBase: 85000 },
     2: { name: "English Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 72, ticket: 34, tvPrize: 6400, wages: 23500, attBase: 21000, stadBase: 42000 },
-    3: { name: "English League One", tag: "L1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 65, ticket: 20, tvPrize: 1850, wages: 7400, attBase: 9200, stadBase: 25000 },
-    4: { name: "English League Two", tag: "L2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 59, ticket: 21, tvPrize: 585, wages: 2080, attBase: 4200, stadBase: 12000 },
-    5: { name: "National Premier", tag: "NAT L", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 56, ticket: 18, tvPrize: 195, wages: 910, attBase: 2200, stadBase: 8000 },
-    6: { name: "National North/South", tag: "NAT N/S", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 50, ticket: 12, tvPrize: 80, wages: 400, attBase: 1000, stadBase: 4000 },
-    7: { name: "Regional Premier", tag: "REG PREM", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 45, ticket: 8, tvPrize: 30, wages: 200, attBase: 500, stadBase: 2000 }
+    3: { name: "English League One", tag: "L1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 62, ticket: 20, tvPrize: 1850, wages: 7400, attBase: 9200, stadBase: 25000 },
+    4: { name: "English League Two", tag: "L2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 51, ticket: 21, tvPrize: 585, wages: 2080, attBase: 4200, stadBase: 12000 },
+    5: { name: "National Premier", tag: "NAT L", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 40, ticket: 18, tvPrize: 195, wages: 910, attBase: 2200, stadBase: 8000 },
+    6: { name: "National North/South", tag: "NAT N/S", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 30, ticket: 12, tvPrize: 80, wages: 400, attBase: 1000, stadBase: 4000 },
+    7: { name: "Regional Premier", tag: "REG PREM", css: "bg-yellow-500/20 text-yellow-400 border border-yellow-500/30", avgOvr: 20, ticket: 8, tvPrize: 30, wages: 200, attBase: 500, stadBase: 2000 }
   },
   ITA: {
     1: { name: "Serie A", tag: "SERIE A", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 81, ticket: 45, tvPrize: 14000, wages: 37500, attBase: 27000, stadBase: 65000 },
     2: { name: "Serie B", tag: "SERIE B", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 69, ticket: 22, tvPrize: 3200, wages: 8000, attBase: 11000, stadBase: 22000 },
-    3: { name: "Serie C", tag: "SERIE C", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 750, wages: 2650, attBase: 4200, stadBase: 10000 },
-    4: { name: "Serie D", tag: "SERIE D", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 57, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 5000 },
-    5: { name: "Eccellenza", tag: "ECC", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 48, ticket: 8, tvPrize: 28, wages: 170, attBase: 750, stadBase: 2500 },
-    6: { name: "Promozione", tag: "PROM", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 42, ticket: 5, tvPrize: 10, wages: 100, attBase: 350, stadBase: 1500 }
+    3: { name: "Serie C", tag: "SERIE C", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 60, ticket: 15, tvPrize: 750, wages: 2650, attBase: 4200, stadBase: 10000 },
+    4: { name: "Serie D", tag: "SERIE D", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 48, ticket: 12, tvPrize: 110, wages: 780, attBase: 1800, stadBase: 5000 },
+    5: { name: "Eccellenza", tag: "ECC", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 36, ticket: 8, tvPrize: 28, wages: 170, attBase: 750, stadBase: 2500 },
+    6: { name: "Promozione", tag: "PROM", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 24, ticket: 5, tvPrize: 10, wages: 100, attBase: 350, stadBase: 1500 }
   },
   FRA: {
     1: { name: "Ligue 1", tag: "LIGUE 1", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 80, ticket: 42, tvPrize: 13000, wages: 28000, attBase: 26000, stadBase: 50000 },
     2: { name: "Ligue 2", tag: "LIGUE 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 71, ticket: 20, tvPrize: 3000, wages: 5500, attBase: 9500, stadBase: 18000 },
-    3: { name: "National 1", tag: "NAT", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 14, tvPrize: 700, wages: 1800, attBase: 3500, stadBase: 8000 },
-    4: { name: "National 2", tag: "NAT 2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 53, ticket: 10, tvPrize: 100, wages: 520, attBase: 1200, stadBase: 4000 },
-    5: { name: "National 3", tag: "NAT 3", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 44, ticket: 7, tvPrize: 25, wages: 155, attBase: 500, stadBase: 2000 }
+    3: { name: "National 1", tag: "NAT", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 59, ticket: 14, tvPrize: 700, wages: 1800, attBase: 3500, stadBase: 8000 },
+    4: { name: "National 2", tag: "NAT 2", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 45, ticket: 10, tvPrize: 100, wages: 520, attBase: 1200, stadBase: 4000 },
+    5: { name: "National 3", tag: "NAT 3", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 30, ticket: 7, tvPrize: 25, wages: 155, attBase: 500, stadBase: 2000 }
   },
   ECU: {
     1: { name: "Liga Pro Serie A", tag: "ECU 1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 71, ticket: 12, tvPrize: 2500, wages: 4400, attBase: 9500, stadBase: 35000 },
@@ -84,13 +84,13 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   USA: {
     1: { name: "Major League Soccer", tag: "MLS", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 73, ticket: 45, tvPrize: 10500, wages: 23500, attBase: 22000, stadBase: 45000 },
-    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 67, ticket: 22, tvPrize: 2400, wages: 4800, attBase: 5600, stadBase: 15000 },
-    3: { name: "USL League One", tag: "USL1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 62, ticket: 15, tvPrize: 700, wages: 1750, attBase: 2800, stadBase: 8000 },
-    4: { name: "USL League Two", tag: "USL2", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 54, ticket: 10, tvPrize: 0, wages: 120, attBase: 1200, stadBase: 5000 },
-    5: { name: "NPSL", tag: "NPSL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 47, ticket: 5, tvPrize: 0, wages: 30, attBase: 500, stadBase: 2500 }
+    2: { name: "USL Championship", tag: "USLC", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 64, ticket: 22, tvPrize: 2400, wages: 4800, attBase: 5600, stadBase: 15000 },
+    3: { name: "USL League One", tag: "USL1", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 53, ticket: 15, tvPrize: 700, wages: 1750, attBase: 2800, stadBase: 8000 },
+    4: { name: "USL League Two", tag: "USL2", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 42, ticket: 10, tvPrize: 0, wages: 120, attBase: 1200, stadBase: 5000 },
+    5: { name: "NPSL", tag: "NPSL", css: "bg-pink-500/20 text-pink-400 border border-pink-500/30", avgOvr: 30, ticket: 5, tvPrize: 0, wages: 30, attBase: 500, stadBase: 2500 }
   },
   SCO: {
-    1: { name: "Scottish Premiership", tag: "PREM", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 69, ticket: 25, tvPrize: 5000, wages: 12000, attBase: 15000, stadBase: 35000 },
+    1: { name: "Scottish Premiership", tag: "PREM", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 69, ticket: 25, tvPrize: 5000, wages: 9200, attBase: 15000, stadBase: 35000 },
     2: { name: "Scottish Championship", tag: "CHAMP", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 60, ticket: 12, tvPrize: 1000, wages: 1800, attBase: 4000, stadBase: 10000 }
   },
   WAL: {
@@ -103,10 +103,10 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
   },
   POL: {
     1: { name: "Ekstraklasa", tag: "POL1", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 68, ticket: 15, tvPrize: 3000, wages: 6200, attBase: 10000, stadBase: 25000 },
-    2: { name: "I Liga", tag: "POL2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 62, ticket: 10, tvPrize: 800, wages: 1500, attBase: 4500, stadBase: 12000 },
-    3: { name: "II Liga", tag: "POL3", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 56, ticket: 7, tvPrize: 250, wages: 600, attBase: 2000, stadBase: 6000 },
-    4: { name: "III Liga", tag: "POL4", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 54, ticket: 5, tvPrize: 60, wages: 200, attBase: 900, stadBase: 3000 },
-    5: { name: "IV Liga", tag: "POL5", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 50, ticket: 4, tvPrize: 15, wages: 55, attBase: 400, stadBase: 1500 }
+    2: { name: "I Liga", tag: "POL2", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 58, ticket: 10, tvPrize: 800, wages: 1500, attBase: 4500, stadBase: 12000 },
+    3: { name: "II Liga", tag: "POL3", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 46, ticket: 7, tvPrize: 250, wages: 600, attBase: 2000, stadBase: 6000 },
+    4: { name: "III Liga", tag: "POL4", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 33, ticket: 5, tvPrize: 60, wages: 200, attBase: 900, stadBase: 3000 },
+    5: { name: "IV Liga", tag: "POL5", css: "bg-purple-500/20 text-purple-400 border border-purple-500/30", avgOvr: 20, ticket: 4, tvPrize: 15, wages: 55, attBase: 400, stadBase: 1500 }
   },
   AUT: {
     1: { name: "Austrian Bundesliga", tag: "BUND", css: "bg-red-500/20 text-red-400 border border-red-500/30", avgOvr: 70, ticket: 20, tvPrize: 4000, wages: 8000, attBase: 12000, stadBase: 25000 },
@@ -117,7 +117,7 @@ export const COUNTRY_LEAGUES: Record<string, Record<number, LeagueInfo>> = {
     2: { name: "Challenge League", tag: "CHALL", css: "bg-amber-500/20 text-amber-400 border border-amber-500/30", avgOvr: 61, ticket: 13, tvPrize: 900, wages: 1650, attBase: 3400, stadBase: 12000 }
   },
   AUS: {
-    1: { name: "A-League", tag: "A-L", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 66, ticket: 20, tvPrize: 3000, wages: 6900, attBase: 9200, stadBase: 25000 },
+    1: { name: "A-League", tag: "A-L", css: "bg-blue-500/20 text-blue-400 border border-blue-500/30", avgOvr: 66, ticket: 20, tvPrize: 3000, wages: 4600, attBase: 9200, stadBase: 25000 },
     2: { name: "Australian Championship", tag: "AUS 2", css: "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30", avgOvr: 59, ticket: 11, tvPrize: 500, wages: 1050, attBase: 2200, stadBase: 10000 }
   },
   ARG: {
@@ -351,6 +351,9 @@ export const getMaxTier = (country: string = 'GER', customOrClubs?: number | Clu
   }
   if (code === 'POL') {
     return isRealModActiveFlag() ? 5 : 1;
+  }
+  if (code === 'AUT' || code === 'SUI' || code === 'CRO' || code === 'SVK' || code === 'GRE') {
+    return isRealModActiveFlag() ? 2 : 1;
   }
   return BASE_MAX_TIERS[code] || 1;
 };
@@ -3032,6 +3035,7 @@ export const calculateClubFinancials = (state: {
   activeRareStadiumEvent?: ActiveRareStadiumEvent | null;
   youthPipeline?: any[];
   academyCallUpsThisSeason?: number;
+  academyOvrGainThisSeason?: number;
   isPublic?: boolean;
   stockPrice?: number;
   ipoPrice?: number;
@@ -3049,11 +3053,15 @@ export const calculateClubFinancials = (state: {
   const league = getLeagueInfo(tier, country);
   const isReserve = isReserveClub(state.club.name);
 
-  // Separate underlying player squad OVR from the head coach's tactical OVR boost:
-  // Coach salaries are already paid separately via coach.cost/severance, so appointing
-  // an elite head coach should NOT trigger phantom exponential player-wage spikes.
+  // Separate underlying player squad OVR from both head coach tactical boosts and
+  // newly promoted homegrown academy breakthroughs (rookie contracts phase in over
+  // subsequent seasons rather than instantly re-pricing all 24 senior squad wages).
   const coachTacticalBoost = Math.max(0, Number(state.currentCoach?.appliedOvrBoost) || 0);
-  const squadOvrForWages = Math.max(1, state.club.baseOvr - coachTacticalBoost);
+  const rawAcademyOvrGain = isReserve
+    ? 0
+    : Math.min(12, Math.max(0, Number(state.academyOvrGainThisSeason) || 0));
+  const academyRookieOvrDiscount = rawAcademyOvrGain * 0.75;
+  const squadOvrForWages = Math.max(1, state.club.baseOvr - coachTacticalBoost - academyRookieOvrDiscount);
 
 // 1. OVR Wage Scaling anchored to league average OVR
   const leagueAvgOvr = league.avgOvr || (tier === 1 ? 80 : tier === 2 ? 69 : tier === 3 ? 62 : tier === 4 ? 54 : 45);
@@ -3315,14 +3323,32 @@ export const calculateClubFinancials = (state: {
       : 1.0;
   const posPrizeK = Math.floor(basePosPrizeK * cMult * meritMultiplier);
 
+  // Centralized confederation-authentic continental prize distribution:
+  // Real UEFA participation fees are largely equal across nations regardless of domestic market size
+  // (e.g. Celtic/Rangers/Benfica/Dinamo earn transformative CL payouts), while CONMEBOL Libertadores,
+  // AFC Champions League Elite, CONCACAF Champions Cup, and Tier-4 UEFA minnows (WAL) scale authentically.
+  const CONMEBOL_COUNTRIES = new Set(['BRA', 'ARG', 'COL', 'ECU', 'CHI', 'PAR', 'PER', 'BOL']);
+  const AFC_COUNTRIES = new Set(['JPN', 'KOR', 'AUS', 'IDN', 'IND']);
+  const CONCACAF_COUNTRIES = new Set(['MEX', 'USA', 'CAN']);
+  const confederationPrizeScale =
+    country === 'WAL'
+      ? 0.38
+      : CONMEBOL_COUNTRIES.has(country)
+      ? 0.42
+      : AFC_COUNTRIES.has(country)
+      ? 0.32
+      : CONCACAF_COUNTRIES.has(country)
+      ? 0.28
+      : 1.0;
+  const euroPrizeScale = (cMult > 1.0 ? cMult : Math.max(0.55, 0.55 + cMult * 0.45)) * confederationPrizeScale;
   const euroRev = isReserve
     ? 0
     : state.euroStatus === 'CL'
-    ? Math.floor(25000 * cMult)
+    ? Math.floor(25000 * euroPrizeScale)
     : state.euroStatus === 'EL'
-    ? Math.floor(12000 * cMult)
+    ? Math.floor(12000 * euroPrizeScale)
     : state.euroStatus === 'ECL'
-    ? Math.floor(6000 * cMult)
+    ? Math.floor(6000 * euroPrizeScale)
     : 0;
 
   // Guaranteed Baseline Primary Sponsor Income + Global Megabrand Commercial Partnerships

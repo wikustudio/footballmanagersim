@@ -3,6 +3,7 @@ import {
   Club,
   StadiumArchitectureStyle,
   StadiumFloodlightType,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
@@ -32,12 +33,14 @@ import { computeStadiumArchitecture } from '../engine/liveSimVisualEngine';
 import {
   STADIUM_COLOR_PRESETS,
   STADIUM_FLOODLIGHT_OPTIONS,
+  STADIUM_ROOF_MATERIAL_OPTIONS,
   STADIUM_ROOF_OPTIONS,
   STADIUM_SCOREBOARD_OPTIONS,
   STADIUM_STYLE_OPTIONS,
   getClubCampusColors,
   getStadiumColorMeta,
   getStadiumFloodlightMeta,
+  getStadiumRoofMaterialMeta,
   getStadiumRoofMeta,
   getStadiumScoreboardMeta,
   resolveClubStadiumStyle,
@@ -77,6 +80,7 @@ interface StadiumConfiguratorDockProps {
   unlockedStadiumStyles?: StadiumArchitectureStyle[];
   unlockedStadiumBlueprints?: string[];
   roofType?: StadiumRoofType;
+  roofMaterial?: StadiumRoofMaterial;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
@@ -92,6 +96,7 @@ interface StadiumConfiguratorDockProps {
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
   onSelectStadiumBlueprint?: (blueprintId: string | 'auto', costK?: number) => void;
   onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
+  onSelectStadiumRoofMaterial?: (material: StadiumRoofMaterial) => void;
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
@@ -124,6 +129,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   unlockedStadiumStyles = [],
   unlockedStadiumBlueprints = [],
   roofType = 'auto' as StadiumRoofType,
+  roofMaterial = 'auto' as StadiumRoofMaterial,
   floodlightType = 'auto' as StadiumFloodlightType,
   scoreboardType = 'auto' as StadiumScoreboardType,
   stadiumColor,
@@ -139,6 +145,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   onSelectStadiumStyle,
   onSelectStadiumBlueprint,
   onSelectStadiumRoof,
+  onSelectStadiumRoofMaterial,
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
   onSelectStadiumColor,
@@ -193,6 +200,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   const normalizedSeatPattern = normalizeStadiumSeatPattern(stadiumSeatPattern);
   const activeSeatPatternMeta = getStadiumSeatPatternMeta(normalizedSeatPattern);
   const activeRoofMeta = getStadiumRoofMeta(roofType);
+  const activeRoofMaterialMeta = getStadiumRoofMaterialMeta(roofMaterial);
   const activeLightsMeta = getStadiumFloodlightMeta(floodlightType);
   const activeBoardMeta = getStadiumScoreboardMeta(scoreboardType);
 
@@ -219,6 +227,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     (fanAllocPolicy.awaySectionAllowed && activeAwayAllocPct !== fanAllocPolicy.awayDefaultPct) ||
     (fanAllocPolicy.ultrasAllocationAllowed && activeUltrasAllocPct !== fanAllocPolicy.ultrasDefaultPct) ||
     roofType !== 'auto' ||
+    roofMaterial !== 'auto' ||
     floodlightType !== 'auto' ||
     scoreboardType !== 'auto' ||
     infraPreviewCap !== null;
@@ -236,6 +245,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
       onSelectUltrasSectionAllocation?.(fanAllocPolicy.ultrasDefaultPct);
     }
     if (roofType !== 'auto') onSelectStadiumRoof?.('auto');
+    if (roofMaterial !== 'auto') onSelectStadiumRoofMaterial?.('auto');
     if (floodlightType !== 'auto') onSelectStadiumFloodlight?.('auto');
     if (scoreboardType !== 'auto') onSelectStadiumScoreboard?.('auto');
     if (infraPreviewCap !== null) onChangePreviewCap(null);
@@ -295,7 +305,10 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
     {
       id: 'roof',
       label: 'Roof',
-      value: activeRoofMeta.shortName,
+      value:
+        roofType !== 'open_air' && roofMaterial !== 'auto'
+          ? `${activeRoofMeta.shortName} · ${activeRoofMaterialMeta.shortName}`
+          : activeRoofMeta.shortName,
     },
     {
       id: 'lights',
@@ -1006,35 +1019,100 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
       )}
 
       {activeSection === 'roof' && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-          {STADIUM_ROOF_OPTIONS.map((opt) => {
-            const isActive = roofType === opt.id;
-            return (
-              <button
-                key={opt.id}
-                type="button"
-                data-testid={`infra-roof-btn-${opt.id}`}
-                onClick={() => onSelectStadiumRoof?.(opt.id)}
-                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
-                  isActive
-                    ? 'bg-[#18191F] border-[#18191F] text-white'
-                    : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-1.5">
-                  <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
-                  {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
-                </div>
-                <span
-                  className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
-                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {STADIUM_ROOF_OPTIONS.map((opt) => {
+              const isActive = roofType === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  data-testid={`infra-roof-btn-${opt.id}`}
+                  onClick={() => onSelectStadiumRoof?.(opt.id)}
+                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
+                    isActive
+                      ? 'bg-[#18191F] border-[#18191F] text-white'
+                      : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
                   }`}
                 >
-                  {opt.desc}
+                  <div className="flex items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
+                    {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                  </div>
+                  <span
+                    className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
+                      isActive ? 'text-white/75' : 'text-[#6B7280]'
+                    }`}
+                  >
+                    {opt.desc}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-2 border-t border-[#E6E3DC]">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
+                Roof Material
+              </span>
+              {roofType === 'open_air' && (
+                <span className="text-[10px] font-semibold text-[#9CA3AF]">
+                  Select a roof style above to customize finish
                 </span>
-              </button>
-            );
-          })}
+              )}
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {STADIUM_ROOF_MATERIAL_OPTIONS.map((opt) => {
+                const isActive = roofMaterial === opt.id;
+                const isDisabled = roofType === 'open_air';
+                const swatch =
+                  opt.id === 'white_membrane'
+                    ? '#F4F1EA'
+                    : opt.id === 'aluminium'
+                    ? '#9CA6B2'
+                    : opt.id === 'glass'
+                    ? '#7EB2CE'
+                    : '#CFCBC2';
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    disabled={isDisabled}
+                    data-testid={`infra-roof-mat-btn-${opt.id}`}
+                    onClick={() => onSelectStadiumRoofMaterial?.(opt.id)}
+                    className={`text-left px-2.5 py-2 rounded-xl border transition-all flex items-center gap-2 ${
+                      isDisabled
+                        ? 'opacity-45 cursor-not-allowed bg-[#F5F4F0] border-[#E6E3DC] text-[#6B7280]'
+                        : isActive
+                        ? 'cursor-pointer bg-[#18191F] border-[#18191F] text-white'
+                        : 'cursor-pointer bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                    }`}
+                  >
+                    <span
+                      className={`w-4 h-4 rounded-md shrink-0 border ${
+                        isActive ? 'border-white/40' : 'border-black/15'
+                      }`}
+                      style={{ backgroundColor: swatch }}
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11px] font-extrabold leading-tight truncate">
+                        {opt.shortName}
+                      </span>
+                      <span
+                        className={`block text-[9px] leading-tight truncate ${
+                          isActive ? 'text-white/70' : 'text-[#6B7280]'
+                        }`}
+                      >
+                        {opt.name}
+                      </span>
+                    </span>
+                    {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         </div>
       )}
 

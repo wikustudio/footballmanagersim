@@ -16,8 +16,8 @@ type AboutTab = 'overview' | 'roadmap' | 'guide' | 'updates';
 
 const OVERVIEW_PILLARS = [
   {
-    title: '1,206 Clubs Across 21 Nations & 67 Divisions',
-    body: 'Climb authentic promotion and relegation pyramids in Germany (11 tiers), England (7 tiers), Spain, Italy, Portugal, France, the USA, Brazil, Argentina, Japan, Turkey, and Scotland.',
+    title: '1,206 Clubs (1,782 w/ Mod) Across 21–36 Nations',
+    body: 'Climb authentic promotion and relegation pyramids across 67 base divisions (99 with the Real-Name Mod) in Germany (11 tiers), England (7 tiers), Spain, Italy, Portugal, France, the USA, Brazil, Argentina, Japan, Turkey, Scotland, Switzerland, Austria, Croatia, Slovakia, and Greece.',
   },
   {
     title: '325 Iconic 3D Stadiums & Live Match Engine',
@@ -316,10 +316,10 @@ const RoadmapAfricaVisual: React.FC = () => (
               Live Now · v3.7
             </div>
             <div className="text-xs font-extrabold text-[#18191F]">
-              21 Nations · 1,206 Clubs · 325 3D Stadiums
+              21 Nations · 1,206 Clubs (1,782 w/ Mod) · 325 3D Stadiums
             </div>
             <p className="text-[11px] text-[#4B5563] mt-0.5">
-              Europe, Americas &amp; Asia pyramids, Benelux CR27 leagues, 3D matchdays &amp; World Cup.
+              67 base / 99 mod divisions across Europe, Americas &amp; Asia, 3D matchdays &amp; World Cup.
             </p>
           </div>
 

@@ -897,10 +897,11 @@ export const generateCoachMarket = (
       coachQuality *= 0.7; // Harder to get good coaches
     }
     
-    // Scale OVR boost (Tier 1 can get up to +4, Tier 5 gets +1)
+    // Scale OVR boost (Tier 1 can get up to +4, Tier 9-11 caps at +1)
     let maxBoost = 4;
     if (tier > 2) maxBoost = 3;
     if (tier > 4) maxBoost = 2;
+    if (tier >= 9) maxBoost = 1;
     
     let ovrBoost = 1;
     if (coachQuality > 90 && effectiveRep > 80) ovrBoost = maxBoost;

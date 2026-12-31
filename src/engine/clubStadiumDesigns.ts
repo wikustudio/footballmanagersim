@@ -506,6 +506,106 @@ export const EXTENDED_CLUB_STADIUM_STYLES: Record<string, StadiumArchitectureSty
   'BEL:3952': 'open_terrace',     // URSL Visé — Stade de la Cité de l'Oie
   'BEL:3953': 'open_terrace',     // Jong KAA Gent — Chillax Arena
   'BEL:3954': 'open_terrace',     // Young Reds Antwerp — Bosuil Training Complex
+
+  // === AUT Tier 2 (2. Liga — 18 clubs) ===
+  'AUT:1619': 'olympic_track',    // First Vienna FC — Naturarena Hohe Warte
+  'AUT:1620': 'english_box',      // Grazer AK 1902 — Merkur Arena
+  'AUT:1621': 'english_box',      // FC Wacker Innsbruck — Tivoli Stadion Tirol
+  'AUT:1622': 'olympic_track',    // Kapfenberger SV 1919 — Franz-Fekete-Stadion
+  'AUT:1623': 'open_terrace',     // Floridsdorfer AC — FAC-Platz
+  'AUT:1624': 'open_terrace',     // SKU Amstetten — Ertl Glas-Stadion
+  'AUT:1625': 'open_terrace',     // SV Austria Salzburg — Max Aicher Stadion
+  'AUT:1626': 'open_terrace',     // ASK Voitsberg — Hans-Blümel-Stadion
+  'AUT:1627': 'open_terrace',     // FC Hertha Wels — Huber Arena
+  'AUT:1628': 'open_terrace',     // SV Stripfing — Sportplatz Stripfing
+  'AUT:1629': 'english_box',      // SV Mattersburg — Pappelstadion
+  'AUT:1630': 'open_terrace',     // SC Neusiedl am See 1919 — Sportzentrum Neusiedl
+  'AUT:1631': 'open_terrace',     // Union Gurten — Park21-Arena
+  'AUT:1632': 'olympic_track',    // SC Schwaz — Silberstadt Arena
+  'AUT:1633': 'open_terrace',     // SC Wiener Viktoria — Sportplatz Wiener Viktoria
+  'AUT:1634': 'open_terrace',     // SV Lafnitz — Fußballarena Lafnitz
+  'AUT:1635': 'english_box',      // SK Vorwärts Steyr — Liwest Arena
+  'AUT:1636': 'open_terrace',     // Wiener Sport-Club — Sportclub-Platz
+
+  // === SUI Tier 2 (Challenge League — 18 clubs) ===
+  'SUI:1719': 'olympic_track',    // FC Stade Lausanne Ouchy — Stade Olympique de la Pontaise
+  'SUI:1720': 'open_terrace',     // FC Wil 1900 — Bergholz (Lidl Arena)
+  'SUI:1721': 'open_terrace',     // Étoile Carouge FC — Stade de la Fontenette
+  'SUI:1722': 'open_terrace',     // FC Stade Nyonnais — Centre Sportif de Colovray
+  'SUI:1723': 'open_terrace',     // FC Rapperswil-Jona — Stadion Grünfeld
+  'SUI:1724': 'open_terrace',     // SC Kriens — Stadion Kleinfeld
+  'SUI:1725': 'olympic_track',    // FC Vevey-Sports — Stade de Copet
+  'SUI:1726': 'english_box',      // FC Biel-Bienne — Tissot Arena
+  'SUI:1727': 'olympic_track',    // FC Chiasso — Stadio Comunale Riva IV
+  'SUI:1728': 'open_terrace',     // FC Baden — Stadion Esp
+  'SUI:1729': 'open_terrace',     // SC Brühl — Paul-Grüninger-Stadion
+  'SUI:1730': 'open_terrace',     // SC Cham — Stadion Eizmoos
+  'SUI:1731': 'open_terrace',     // FC Wohlen — Stadion Niedermatten
+  'SUI:1732': 'open_terrace',     // SR Delémont — La Blancherie
+  'SUI:1733': 'open_terrace',     // FC Bulle — Stade de Bouleyres
+  'SUI:1734': 'open_terrace',     // FC Breitenrain — Spitalacker
+  'SUI:1735': 'open_terrace',     // FC Bavois — Terrain des Peupliers
+  'SUI:1736': 'open_terrace',     // FC Paradiso — Campo Pian Scairolo
+
+  // === SVK Tier 2 (2. Liga — 18 clubs) ===
+  'SVK:3419': 'english_box',      // FK Pohronie — Mestský štadión Žiar nad Hronom
+  'SVK:3420': 'olympic_track',    // MŠK Púchov — Mestský štadión Púchov
+  'SVK:3421': 'english_box',      // TJ Spartak Myjava — Štadión Myjava
+  'SVK:3422': 'open_terrace',     // ŠKF Sereď — Štadión ŠKF Sereď
+  'SVK:3423': 'open_terrace',     // MFK Tatran Liptovský Mikuláš — Štadión Okoličné
+  'SVK:3424': 'open_terrace',     // ŠTK 1914 Šamorín — Pomlé Stadium
+  'SVK:3425': 'olympic_track',    // FK Humenné — Štadión Humenné
+  'SVK:3426': 'olympic_track',    // MŠK Považská Bystrica — Mestský štadión
+  'SVK:3427': 'open_terrace',     // OFK Malženice — Štadión Malženice
+  'SVK:3428': 'open_terrace',     // Stará Ľubovňa Redfox FC — Mestský štadión
+  'SVK:3429': 'open_terrace',     // FK Slavoj Trebišov — Mestský štadión
+  'SVK:3430': 'open_terrace',     // MFK Zvolen — Štadión Zvolen
+  'SVK:3431': 'olympic_track',    // Partizán Bardejov — Mestský štadión Bardejov
+  'SVK:3432': 'olympic_track',    // MFK Dubnica — Mestský štadión Dubnica
+  'SVK:3433': 'english_box',      // FK Poprad — NTC Poprad
+  'SVK:3434': 'open_terrace',     // MFK Vranov nad Topľou — Mestský štadión
+  'SVK:3435': 'open_terrace',     // MFK Dolný Kubín — Štadión MFK
+  'SVK:3436': 'open_terrace',     // FK Rača Bratislava — Štadión Rača
+
+  // === CRO Tier 2 (Prva NL — 18 clubs) ===
+  'CRO:3519': 'english_box',      // NK Dugopolje — Stadion Hrvatski vitezovi
+  'CRO:3520': 'olympic_track',    // HNK Segesta Sisak — Gradski stadion Sisak
+  'CRO:3521': 'open_terrace',     // NK Zagora Unešić — Borovište
+  'CRO:3522': 'open_terrace',     // NK Slavonija Požega — Stadion Slavonije
+  'CRO:3523': 'open_terrace',     // NK Jarun Zagreb — Igralište NK Jarun
+  'CRO:3524': 'open_terrace',     // NK Solin — Stadion pokraj Jadra
+  'CRO:3525': 'open_terrace',     // NK Opatija — Stadion Opatija
+  'CRO:3526': 'open_terrace',     // NK Kustošija — Stadion Kustošija
+  'CRO:3527': 'english_box',      // NK Hrvatski Dragovoljac — Stadion NŠC Stjepan Spajić
+  'CRO:3528': 'english_box',      // NK Inter Zaprešić — Stadion Ivan Laljak-Ivić
+  'CRO:3529': 'open_terrace',     // NK Mladost Ždralovi — Igralište Brdo
+  'CRO:3530': 'open_terrace',     // NK Bjelovar — Gradski stadion Bjelovar
+  'CRO:3531': 'open_terrace',     // NK Jadran Luka Ploče — Jadranovo
+  'CRO:3532': 'olympic_track',    // NK Marsonia Slavonski Brod — Stadion uz Savu
+  'CRO:3533': 'english_box',      // HNK Zadar — Stadion Stanovi
+  'CRO:3534': 'open_terrace',     // NK Trnje Zagreb — Igralište Trnje
+  'CRO:3535': 'open_terrace',     // NK Grobničan — Stadion Adelija Beba Haramija
+  'CRO:3536': 'open_terrace',     // NK Zrinski Osječko 1664 — Igralište Bara
+
+  // === GRE Tier 2 (Super League 2 — 18 clubs) ===
+  'GRE:3619': 'olympic_track',    // AE Kifisia FC — Zirineio Municipal Stadium
+  'GRE:3620': 'english_box',      // Panionios FC — Nea Smyrni Stadium
+  'GRE:3621': 'olympic_track',    // Kalamata FC — Kalamata Municipal Stadium
+  'GRE:3622': 'english_box',      // Apollon Smyrnis — Georgios Kamaras Stadium
+  'GRE:3623': 'english_box',      // Xanthi FC — Xanthi FC Arena
+  'GRE:3624': 'olympic_track',    // Chania FC — Perivolia Municipal Stadium
+  'GRE:3625': 'english_box',      // Egaleo FC — Stavros Mavrothalassitis Stadium
+  'GRE:3626': 'open_terrace',     // GS Ilioupoli — Ilioupoli Municipal Stadium
+  'GRE:3627': 'olympic_track',    // Niki Volos FC — Panthessaliko / Pantelis Magoulas
+  'GRE:3628': 'open_terrace',     // Makedonikos FC — Makedonikos Stadium
+  'GRE:3629': 'open_terrace',     // Kampaniakos FC — Chalastra Stadium
+  'GRE:3630': 'olympic_track',    // Anagennisi Karditsa — Karditsa Municipal Stadium
+  'GRE:3631': 'olympic_track',    // Diagoras Rodos — Diagoras Stadium
+  'GRE:3632': 'olympic_track',    // Panachaiki FC — Kostas Davourlis Stadium
+  'GRE:3633': 'olympic_track',    // Kavala FC — Anthi Karagianni Stadium
+  'GRE:3634': 'open_terrace',     // Panargiakos FC — Argos Municipal Stadium
+  'GRE:3635': 'olympic_track',    // Olympiacos Volou FC — Panthessaliko / EAK Volou
+  'GRE:3636': 'open_terrace',     // Platanias FC — Maleme Municipal Stadium
 };
 
 /**

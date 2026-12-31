@@ -10,6 +10,7 @@ import {
   StadiumFloodlightType,
   StadiumNamingRightsDeal,
   StadiumPolicy,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
@@ -174,6 +175,7 @@ interface StadiumBowl3DProps {
   stadiumStyle?: StadiumArchitectureStyle;
   stadiumBlueprintId?: string;
   roofType?: StadiumRoofType;
+  roofMaterial?: StadiumRoofMaterial;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
@@ -262,6 +264,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   stadiumStyle,
   stadiumBlueprintId,
   roofType,
+  roofMaterial,
   floodlightType,
   scoreboardType,
   stadiumColor,
@@ -4022,6 +4025,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
       data-regional-stadium={displayRegionalStadium.id}
       data-regional-stadium-name={displayRegionalStadium.name}
       data-roof-type={isViewingAwayStadium ? 'auto' : roofType || 'auto'}
+      data-roof-material={isViewingAwayStadium ? 'auto' : roofMaterial || 'auto'}
       data-floodlight-type={isViewingAwayStadium ? 'auto' : floodlightType || 'auto'}
       data-scoreboard-type={isViewingAwayStadium ? 'auto' : scoreboardType || 'auto'}
       data-away-fill-pct={String(Math.round(displayLiveSeatProfile.awayEndFill * 100))}
@@ -4086,6 +4090,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               pitchDesignId={isViewingAwayStadium ? 'emerald_stripe' : pitchDesignId}
               stadiumStyle={displayResolvedStyle}
               roofType={isViewingAwayStadium ? 'auto' : roofType}
+              roofMaterial={isViewingAwayStadium ? 'auto' : roofMaterial}
               floodlightType={isViewingAwayStadium ? 'auto' : floodlightType}
               scoreboardType={isViewingAwayStadium ? 'auto' : scoreboardType}
               stadiumColor={isViewingAwayStadium ? undefined : stadiumColor}
@@ -7770,7 +7775,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
         {isInteractiveMatchMode ? (
           <div
             data-testid="stadium-matchup-hud"
-            className={`pointer-events-auto w-full bg-white/95 rounded-xl @[440px]:rounded-2xl px-2 py-1 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-1 @[440px]:gap-2 transition-colors duration-200 ${
+            className={`pointer-events-auto w-full overflow-hidden bg-white/95 rounded-xl @[440px]:rounded-2xl px-2 py-1 @[480px]:px-3.5 @[480px]:py-2 shadow-[0_8px_24px_rgba(15,23,42,0.14)] flex flex-col @[440px]:flex-row @[440px]:items-center @[440px]:justify-between gap-1 @[440px]:gap-2 transition-colors duration-200 ${
               isLive && derbyBanner
                 ? 'border border-amber-400 ring-2 ring-amber-400/30'
                 : 'border border-white/85 ring-1 ring-black/[0.04]'
@@ -7781,16 +7786,16 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               {/* Row 1: Single Non-Duplicated Scorebug */}
               <div
                 data-testid="stadium-scoreboard-hud"
-                className="flex items-center justify-between @[440px]:justify-start gap-1 @[480px]:gap-2 min-w-0"
+                className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 @[440px]:flex @[440px]:justify-start @[480px]:gap-2 min-w-0"
               >
                 <div className="flex items-center gap-1 @[480px]:gap-1.5 min-w-0">
                   <ClubLogo
                     club={club}
                     size={20}
                     isModActive={isModActive}
-                    className="w-4 h-4 @[480px]:w-5 @[480px]:h-5 shrink-0 rounded-md"
+                    className="w-4 h-4 @[480px]:w-5 @[480px]:h-5 shrink-0 rounded-md ring-1 ring-black/10"
                   />
-                  <span className="text-[10.5px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[138px] @[480px]:max-w-[152px] leading-tight">
+                  <span className="text-[10.5px] @[480px]:text-xs font-extrabold text-[#18191F] truncate @[480px]:max-w-[152px] leading-tight">
                     {club.name}
                   </span>
                 </div>
@@ -7829,7 +7834,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 })()}
 
                 <div className="flex items-center justify-end gap-1 @[480px]:gap-1.5 min-w-0">
-                  <span className="text-[10.5px] @[480px]:text-xs font-extrabold text-[#18191F] truncate max-w-[138px] @[480px]:max-w-[152px] leading-tight text-right @[440px]:text-left">
+                  <span className="text-[10.5px] @[480px]:text-xs font-extrabold text-[#18191F] truncate @[480px]:max-w-[152px] leading-tight text-right @[440px]:text-left">
                     {effectiveOppName}
                   </span>
                   <ClubLogo
@@ -7840,7 +7845,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     fallbackLogo={opponentClub?.fallbackLogo}
                     isModActive={isModActive}
                     size={20}
-                    className="w-4 h-4 @[480px]:w-5 @[480px]:h-5 shrink-0 rounded-md"
+                    className="w-4 h-4 @[480px]:w-5 @[480px]:h-5 shrink-0 rounded-md ring-1 ring-black/10"
                   />
                 </div>
               </div>
@@ -7868,7 +7873,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                   goalSide: statusGoalSide,
                 });
                 return (
-              <div className="flex items-center gap-1.5 text-[10px] text-[#6B7280] min-w-0 leading-tight">
+              <div className="flex items-center gap-1.5 text-[10px] text-[#6B7280] min-w-0 overflow-hidden leading-tight">
                 <span
                   className={`inline-flex items-center gap-1 font-extrabold shrink-0 ${statusStyle.statusTextClassName}`}
                 >
@@ -7886,7 +7891,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 <span aria-hidden="true" className="text-[#D1D5DB]">·</span>
                 <span
                   data-testid="stadium-active-venue-label"
-                  className="font-semibold text-[#4B5563] truncate min-w-0"
+                  className="font-semibold text-[#4B5563] truncate min-w-0 flex-1"
                 >
                   <span
                     className={`font-extrabold ${
@@ -8173,6 +8178,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
             data-testid="stadium-mobile-view-btn"
             aria-expanded={mobileViewMenuOpen}
             aria-label="Open stadium camera, lighting, and weather controls"
+            title="Camera, lighting & weather controls"
             onClick={() => setMobileViewMenuOpen((prev) => !prev)}
             className={`min-h-[38px] px-3 py-1.5 rounded-2xl border shadow-[0_8px_24px_rgba(15,23,42,0.16)] flex items-center gap-1.5 text-[11px] font-extrabold transition active:scale-95 cursor-pointer whitespace-nowrap ${
               mobileViewMenuOpen
@@ -8216,6 +8222,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setVenueMode('home')}
+                      title={`View Home Stadium (${stadiumName})`}
+                      aria-label="View Home Stadium"
                       className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                         !isViewingAwayStadium
                           ? 'bg-[#18191F] text-white'
@@ -8228,6 +8236,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                     <button
                       type="button"
                       onClick={() => setVenueMode('away')}
+                      title={`View Away Stadium (${effectiveOppName})`}
+                      aria-label="View Away Stadium"
                       className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                         isViewingAwayStadium
                           ? 'bg-[#18191F] text-white'
@@ -8324,6 +8334,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                         <button
                           key={`mob-weather-${w}`}
                           type="button"
+                          title={`Set weather to ${meta.label}`}
+                          aria-label={`Set weather to ${meta.label}`}
                           onClick={() => {
                             setForcedWeather(w);
                             if (w === 'floodlight_haze' && isDaytime) {
@@ -8350,6 +8362,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 {!emptyBowl && (
                   <button
                     type="button"
+                    title={`Toggle 3D Tactical Overlay (${tacticalProfile.label})`}
+                    aria-label="Toggle 3D Tactical Overlay"
                     onClick={() => setShowTacticalOverlay((prev) => !prev)}
                     className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                       showTacticalOverlay
@@ -8363,6 +8377,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 )}
                 <button
                   type="button"
+                  title={orbitUi.isAutoSpinning ? 'Stop 360° Stadium Spin' : 'Start 360° Stadium Spin'}
+                  aria-label={orbitUi.isAutoSpinning ? 'Stop 360 degree stadium spin' : 'Start 360 degree stadium spin'}
                   onClick={handleToggleSpin360}
                   className={`min-h-[34px] px-2 py-1 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1.5 cursor-pointer transition ${
                     emptyBowl ? 'col-span-2' : ''
@@ -8445,7 +8461,7 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
                 ? 'Switch to Night Lighting'
                 : 'Switch to Daytime Lighting'
             }
-            title="Cycle Daytime, Golden Hour Dusk, and Floodlit Night"
+            title={`Lighting: ${timeOfDay === 'day' ? 'Daytime' : timeOfDay === 'dusk' ? 'Golden Hour Dusk' : 'Floodlit Night'} — Click to cycle`}
             className={`shrink-0 whitespace-nowrap px-1.5 @[440px]:px-2 py-1 rounded-xl text-[10px] font-extrabold transition active:scale-95 cursor-pointer flex items-center gap-1 min-h-[28px] ${
               timeOfDay === 'day'
                 ? 'bg-amber-50 text-amber-900 border border-amber-200/80 hover:bg-amber-100'

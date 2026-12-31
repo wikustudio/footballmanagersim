@@ -39,7 +39,10 @@ const topHeavyweightNames = new Set([
   'PSV Eindhoven', 'Amsterdam Red-White', 'Ajax', 'Rotterdam Red-White', 'Feyenoord',
   // Turkey (vanilla, real-name mod)
   'Galatasaray', 'Fenerbahçe', 'Beşiktaş', 'Trabzonspor',
-  'Galata SK', 'Kadıköy FK', 'Boğaziçi Beşiktaş', 'Karadeniz Trabzon'
+  'Galata SK', 'Kadıköy FK', 'Boğaziçi Beşiktaş', 'Karadeniz Trabzon',
+  // Scotland (Old Firm domestic giants — capped at SCO 84 ceiling)
+  'Glasgow Green', 'Celtic FC', 'Celtic',
+  'Glasgow Blue', 'Rangers FC', 'Rangers'
 ]);
 
 // Global mega-clubs exempt from the random 1.5% Tier-1 insolvency wipeout to Tier 4/5.
@@ -455,8 +458,15 @@ function* simulateAiLeaguesGen(
         ovrShift += 1;
       }
 
+      // Post-relegation mismanagement hangover: clubs still reeling from relegation pressure
+      // risk a secondary spiral (panic coach sackings, wage-bill fire sales, toxic morale).
+      const activeCrisisYears = Math.max(0, c.relegationCrisisYears || 0);
+      if (activeCrisisYears > 0) {
+        ovrShift += Math.random() < 0.58 ? rand(-2, -1) : rand(-1, 0);
+      }
+
       const maxAiOvr = getAiClubOvrCeiling(c.country, c.tier, { isProtectedGiant: false });
-      const minClubOvrFloor = Math.min(10, Math.max(8, c.baseOvr || 10));
+      const minClubOvrFloor = c.tier >= 10 ? 1 : Math.min(10, Math.max(8, c.baseOvr || 10));
       newOvr = Math.max(minClubOvrFloor, Math.min(maxAiOvr, c.baseOvr + ovrShift));
     }
 
@@ -470,11 +480,14 @@ function* simulateAiLeaguesGen(
       nextMedical = Math.min(5, nextMedical + 1);
     }
 
+    const nextCrisisYears = (c.relegationCrisisYears || 0) > 1 ? (c.relegationCrisisYears || 0) - 1 : undefined;
+
     return {
       ...c,
       baseOvr: newOvr,
       academyLevel: nextAcademy,
       medicalLevel: nextMedical,
+      relegationCrisisYears: nextCrisisYears,
     };
   });
 
@@ -1389,19 +1402,57 @@ function* simulateAiLeaguesGen(
       finalRelegAi.forEach((row) => {
         const c = clubById.get(row.id);
         if (!c) return;
-        c.tier = tier + 1;
+        const wasInCrisis = (c.relegationCrisisYears || 0) > 0;
+        const destTier = tier + 1;
+        c.tier = destTier;
         const lowerCountry = c.country || country;
-        const lowerPeers = (clubsByCountry.get(lowerCountry) || []).filter((p) => p.tier === tier + 1);
+        const lowerPeers = (clubsByCountry.get(lowerCountry) || []).filter((p) => p.tier === destTier);
         const lowerTierAvg =
           lowerPeers.length >= 6
             ? lowerPeers.reduce((sum, p) => sum + (p.baseOvr || 55), 0) / lowerPeers.length
-            : getLeagueInfo(tier + 1, lowerCountry).avgOvr || 55;
-        // Sleeping Giant Rebuild: Big-stadium historic clubs occasionally rally instead of decaying
-        if ((c.stadium || 0) >= 28000 && tier + 1 >= 2 && Math.random() < 0.25) {
-          c.baseOvr = Math.min(getAiClubOvrCeiling(lowerCountry, tier + 1), c.baseOvr + 1);
-        } else if (c.baseOvr > Math.max(12, lowerTierAvg - 1)) {
-          c.baseOvr = Math.max(12, c.baseOvr - 1);
+            : getLeagueInfo(destTier, lowerCountry).avgOvr || 55;
+        const minRelOvrFloor = destTier >= 10 ? 1 : 8;
+        const lowerCap = getAiClubOvrCeiling(lowerCountry, destTier);
+
+        // Post-relegation outcomes: clubs sometimes handle the drop well, but under heavy
+        // financial/board pressure they can spiral into panic fire-sales or full meltdowns.
+        const falloutRoll = Math.random();
+        let relReason = row.playoffReason || `Relegated to ${getLeagueInfo(destTier, lowerCountry).name}`;
+
+        if (wasInCrisis) {
+          // Consecutive double-drop collapse from unresolved mismanagement
+          const drop = rand(3, 5);
+          c.baseOvr = Math.max(minRelOvrFloor, c.baseOvr - drop);
+          c.relegationCrisisYears = 2;
+          if ((c.academyLevel || 1) >= 2 && Math.random() < 0.5) c.academyLevel = (c.academyLevel || 2) - 1;
+          if ((c.medicalLevel || 1) >= 2 && Math.random() < 0.5) c.medicalLevel = (c.medicalLevel || 2) - 1;
+          relReason = `Double-Drop Collapse · Severe Mismanagement & Financial Crisis`;
+        } else if (falloutRoll < 0.14) {
+          // Full post-relegation meltdown: exodus, panic sackings, slashed facilities
+          const drop = rand(4, 6);
+          c.baseOvr = Math.max(minRelOvrFloor, c.baseOvr - drop);
+          c.relegationCrisisYears = 2;
+          if ((c.academyLevel || 1) >= 2 && Math.random() < 0.45) c.academyLevel = (c.academyLevel || 2) - 1;
+          if ((c.medicalLevel || 1) >= 2 && Math.random() < 0.35) c.medicalLevel = (c.medicalLevel || 2) - 1;
+          relReason = `Relegated · Full Meltdown, Star Exodus & Board Chaos`;
+        } else if (falloutRoll < 0.44) {
+          // Typical pressure mismanagement: panic fire-sale & unstable dressing room
+          const drop = rand(2, 3);
+          c.baseOvr = Math.max(minRelOvrFloor, c.baseOvr - drop);
+          c.relegationCrisisYears = 1;
+          relReason = row.playoffReason
+            ? `${row.playoffReason} · Panic Fire-Sale & Pressure`
+            : `Relegated · Board Turmoil & Panic Fire-Sale`;
+        } else if ((c.stadium || 0) >= 28000 && destTier >= 2 && falloutRoll > 0.84) {
+          // Sleeping Giant Rebuild: big-stadium historic clubs occasionally rally instead of decaying
+          c.baseOvr = Math.min(lowerCap, c.baseOvr + 1);
+          c.relegationCrisisYears = undefined;
+        } else if (c.baseOvr > Math.max(minRelOvrFloor, lowerTierAvg - 1)) {
+          // Standard soft-landing adjustment
+          c.baseOvr = Math.max(minRelOvrFloor, c.baseOvr - 1);
+          c.relegationCrisisYears = undefined;
         }
+
         movedClubIds.add(c.id);
         generatedMovements.push({
           id: `sim-rel-${c.id}-${seasonYear}`,
@@ -1410,14 +1461,14 @@ function* simulateAiLeaguesGen(
           clubName: c.name,
           clubLogo: c.logo,
           clubColor: c.color,
-          country: c.country || country,
+          country: lowerCountry,
           fromTier: tier,
-          toTier: tier + 1,
-          fromLeagueName: getLeagueInfo(tier, c.country || country).name,
-          toLeagueName: getLeagueInfo(tier + 1, c.country || country).name,
+          toTier: destTier,
+          fromLeagueName: getLeagueInfo(tier, lowerCountry).name,
+          toLeagueName: getLeagueInfo(destTier, lowerCountry).name,
           type: 'relegation',
           pos: row.pos,
-          reason: row.playoffReason || `Relegated to ${getLeagueInfo(tier + 1, c.country || country).name}`
+          reason: relReason
         });
       });
 

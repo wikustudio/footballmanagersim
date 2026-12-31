@@ -870,6 +870,7 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
             }
             stadiumBlueprintId={venue.useClubIdentity ? venue.stadiumBlueprintId : undefined}
             roofType={venue.roofType}
+            roofMaterial={venue.roofMaterial}
             floodlightType={venue.floodlightType}
             scoreboardType={venue.scoreboardType}
             stadiumColor={venue.useClubIdentity || isFinal ? venue.stadiumColor : undefined}

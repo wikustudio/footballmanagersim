@@ -9,6 +9,7 @@ import {
   StadiumFloodlightType,
   StadiumNamingRightsDeal,
   StadiumPolicy,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   SupercupResult,
@@ -571,7 +572,7 @@ const KNOWN_CLUB_STADIUMS: KnownClubStadiumRule[] = [
   { match: 'esbjerg', stadium: 'Blue Water Arena', country: 'DEN', maxTier: 2 },
   { match: 'lyngby', stadium: 'Lyngby Stadion', country: 'DEN', maxTier: 2 },
   // Greece (GRE)
-  { match: 'olympiacos', stadium: 'Karaiskakis Stadium', country: 'GRE', maxTier: 2 },
+  { match: 'olympiacos', stadium: 'Karaiskakis Stadium', country: 'GRE', maxTier: 2, exclude: ['volou', 'volos'] },
   { match: 'panathinaikos', stadium: 'Apostolos Nikolaidis Stadium', country: 'GRE', maxTier: 2 },
   { match: 'aek athens', stadium: 'Agia Sophia Stadium', country: 'GRE', maxTier: 2 },
   { match: 'paok', stadium: 'Toumba Stadium', country: 'GRE', maxTier: 2, wordBoundary: true },
@@ -581,7 +582,7 @@ const KNOWN_CLUB_STADIUMS: KnownClubStadiumRule[] = [
   { match: 'atromitos', stadium: 'Peristeri Stadium', country: 'GRE', maxTier: 2 },
   { match: 'iraklis thessaloniki', stadium: 'Kaftanzoglio Stadium', country: 'GRE', maxTier: 2 },
   { match: 'ael larissa', stadium: 'AEL FC Arena', country: 'GRE', maxTier: 2 },
-  { match: 'volos fc', stadium: 'Panthessaliko Stadium', country: 'GRE', maxTier: 2 },
+  { match: 'volos fc', stadium: 'Panthessaliko Stadium', country: 'GRE', maxTier: 2, exclude: ['niki'] },
   // Indonesia (IDN)
   { match: 'persib bandung', stadium: 'Gelora Bandung Lautan Api', country: 'IDN', maxTier: 2 },
   { match: 'persija jakarta', stadium: 'Gelora Bung Karno Stadium', country: 'IDN', maxTier: 2 },
@@ -1130,6 +1131,33 @@ export const STADIUM_ROOF_OPTIONS: Array<VenueFeatureOption<StadiumRoofType>> = 
   },
 ];
 
+export const STADIUM_ROOF_MATERIAL_OPTIONS: Array<VenueFeatureOption<StadiumRoofMaterial>> = [
+  {
+    id: 'auto',
+    name: 'Club Default Finish',
+    shortName: 'Auto',
+    desc: 'Matches roof finish automatically to your stadium style',
+  },
+  {
+    id: 'white_membrane',
+    name: 'White Membrane',
+    shortName: 'White',
+    desc: 'Bright matte tensioned PTFE roof panels with crisp seams',
+  },
+  {
+    id: 'aluminium',
+    name: 'Brushed Aluminium',
+    shortName: 'Aluminium',
+    desc: 'Cool standing-seam silver steel sheeting with metallic sheen',
+  },
+  {
+    id: 'glass',
+    name: 'Architectural Glass',
+    shortName: 'Glass',
+    desc: 'Translucent sky-tinted glazing framed in dark steel mullions',
+  },
+];
+
 export const STADIUM_FLOODLIGHT_OPTIONS: Array<VenueFeatureOption<StadiumFloodlightType>> = [
   {
     id: 'auto',
@@ -1141,7 +1169,7 @@ export const STADIUM_FLOODLIGHT_OPTIONS: Array<VenueFeatureOption<StadiumFloodli
     id: 'classic_pylons',
     name: 'Classic 4-Corner Pylons',
     shortName: '4 Pylons',
-    desc: 'Traditional tall steel floodlight towers with angled lamp banks',
+    desc: 'Tapered 4-leg open steel lattice masts with hooded lamp banks',
   },
   {
     id: 'modern_ring',
@@ -1151,15 +1179,15 @@ export const STADIUM_FLOODLIGHT_OPTIONS: Array<VenueFeatureOption<StadiumFloodli
   },
   {
     id: 'twin_towers',
-    name: 'Glowing Glass Towers',
-    shortName: 'Glass Towers',
-    desc: 'Four architectural corner towers illuminated in club colors at night',
+    name: 'Twin-Mast H-Towers',
+    shortName: 'H-Towers',
+    desc: 'Four heavy twin-column steel portal towers with dual splayed lamp wings',
   },
   {
     id: 'halo_paddles',
     name: 'Olympic Light Paddles',
     shortName: 'Halo Paddles',
-    desc: 'Twelve dramatic inward-tilted triangular floodlight paddles around the rim',
+    desc: 'Twelve inward-tilted triangular steel floodlight paddles around the rim',
   },
   {
     id: 'led_gantries',
@@ -1210,6 +1238,9 @@ export const STADIUM_SCOREBOARD_OPTIONS: Array<VenueFeatureOption<StadiumScorebo
 
 export const getStadiumRoofMeta = (id?: StadiumRoofType) =>
   STADIUM_ROOF_OPTIONS.find((o) => o.id === id) || STADIUM_ROOF_OPTIONS[0];
+
+export const getStadiumRoofMaterialMeta = (id?: StadiumRoofMaterial) =>
+  STADIUM_ROOF_MATERIAL_OPTIONS.find((o) => o.id === id) || STADIUM_ROOF_MATERIAL_OPTIONS[0];
 
 export const getStadiumFloodlightMeta = (id?: StadiumFloodlightType) =>
   STADIUM_FLOODLIGHT_OPTIONS.find((o) => o.id === id) || STADIUM_FLOODLIGHT_OPTIONS[0];

@@ -1,6 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getAiClubOvrCeiling, getCupOpponentOvrCeiling, clampAiClubOvr } from './globalLeaguePower';
+import {
+  getAiClubOvrCeiling,
+  getCupOpponentOvrCeiling,
+  clampAiClubOvr,
+  getEffectiveClubOvrCeiling,
+  applyLeagueCeilingToOvrGain,
+  getDeepTierActionOvrCap,
+} from './globalLeaguePower';
 import { simulateAiLeagues } from './simulateAiLeagues';
 import { ALL_CLUBS } from '../data/clubsData';
 import { TEAMS } from '../mod-data/teams';
@@ -13,17 +20,20 @@ const avgT1 = (clubs: Club[], country: string, tier = 1): number => {
   return list.reduce((s, c) => s + (c.baseOvr || 0), 0) / list.length;
 };
 
-test('country-scoped AI ceilings block 85-99 APAC/CAN/WAL giants and scale by tier', () => {
-  // APAC / AFC ceilings
-  assert.equal(getAiClubOvrCeiling('JPN', 1), 82);
-  assert.equal(getAiClubOvrCeiling('KOR', 1), 81);
-  assert.equal(getAiClubOvrCeiling('AUS', 1), 77);
-  assert.equal(getAiClubOvrCeiling('IDN', 1), 73);
-  assert.equal(getAiClubOvrCeiling('IND', 1), 72);
+test('country-scoped AI ceilings enforce global hierarchy from Big-5 to SCO/APAC/CAN/WAL and scale by tier', () => {
+  // APAC / AFC apex (protected giant) vs non-giant ceilings
+  assert.equal(getAiClubOvrCeiling('JPN', 1, { isProtectedGiant: true }), 82);
+  assert.equal(getAiClubOvrCeiling('KOR', 1, { isProtectedGiant: true }), 81);
+  assert.equal(getAiClubOvrCeiling('AUS', 1, { isProtectedGiant: true }), 76);
+  assert.equal(getAiClubOvrCeiling('IDN', 1, { isProtectedGiant: true }), 71);
+  assert.equal(getAiClubOvrCeiling('IND', 1, { isProtectedGiant: true }), 70);
 
-  // Developing leagues
-  assert.equal(getAiClubOvrCeiling('CAN', 1), 74);
-  assert.equal(getAiClubOvrCeiling('WAL', 1), 70);
+  // Scotland (Old Firm 84, rest ~81) & Developing leagues (CAN 72, WAL 63)
+  assert.equal(getAiClubOvrCeiling('SCO', 1, { isProtectedGiant: true }), 84);
+  assert.equal(getAiClubOvrCeiling('SCO', 1, { isProtectedGiant: false }), 81);
+  assert.equal(getAiClubOvrCeiling('CAN', 1, { isProtectedGiant: true }), 72);
+  assert.equal(getAiClubOvrCeiling('WAL', 1, { isProtectedGiant: true }), 63);
+  assert.equal(getAiClubOvrCeiling('WAL', 1, { isProtectedGiant: false }), 61);
 
   // Big 5 protected vs non-protected organic drift
   assert.equal(getAiClubOvrCeiling('ENG', 1, { isProtectedGiant: true }), 96);
@@ -31,8 +41,8 @@ test('country-scoped AI ceilings block 85-99 APAC/CAN/WAL giants and scale by ti
   assert.equal(getAiClubOvrCeiling('ESP', 1, { isProtectedGiant: true }), 96);
   assert.equal(getAiClubOvrCeiling('ITA', 1, { isProtectedGiant: false }), 94);
 
-  // Lower tiers stay strictly below tier 1
-  for (const cc of ['ENG', 'GER', 'BRA', 'USA', 'JPN', 'AUS', 'CAN', 'WAL']) {
+  // Lower tiers stay strictly below tier 1 and decay cleanly through amateur Tiers 4–11
+  for (const cc of ['ENG', 'GER', 'BRA', 'USA', 'SCO', 'JPN', 'AUS', 'CAN', 'WAL']) {
     const t1 = getAiClubOvrCeiling(cc, 1);
     const t2 = getAiClubOvrCeiling(cc, 2);
     const t3 = getAiClubOvrCeiling(cc, 3);
@@ -41,20 +51,59 @@ test('country-scoped AI ceilings block 85-99 APAC/CAN/WAL giants and scale by ti
     assert.ok(t3 < t2, `${cc} T3 ceiling (${t3}) must be < T2 (${t2})`);
     assert.ok(t4 < t3, `${cc} T4 ceiling (${t4}) must be < T3 (${t3})`);
   }
+  for (let tier = 5; tier <= 11; tier++) {
+    assert.ok(
+      getAiClubOvrCeiling('GER', tier) < getAiClubOvrCeiling('GER', tier - 1),
+      `GER T${tier} ceiling must be strictly below T${tier - 1}`
+    );
+  }
 
-  assert.equal(clampAiClubOvr(99, 'JPN', 1), 82);
-  assert.equal(clampAiClubOvr(99, 'AUS', 1), 77);
-  assert.equal(clampAiClubOvr(99, 'WAL', 1), 70);
+  assert.equal(clampAiClubOvr(99, 'JPN', 1, { isProtectedGiant: true }), 82);
+  assert.equal(clampAiClubOvr(99, 'SCO', 1, { isProtectedGiant: true }), 84);
+  assert.equal(clampAiClubOvr(99, 'AUS', 1, { isProtectedGiant: true }), 76);
+  assert.equal(clampAiClubOvr(99, 'WAL', 1, { isProtectedGiant: true }), 63);
+});
+
+test('dynamic league ceilings cap user clubs realistically in SCO/WAL/APAC while keeping Big-5 open to 99', () => {
+  // Scotland: Celtic/Rangers stature reaches 84 base, 85 with CL pull; smaller club caps ~82 max
+  const celticBase = getEffectiveClubOvrCeiling({ country: 'SCO', tier: 1, stadium: 60411, fanBase: 7600000, isManaged: true });
+  const celticCl = getEffectiveClubOvrCeiling({ country: 'SCO', tier: 1, stadium: 60411, fanBase: 7600000, euroStatus: 'CL', isManaged: true });
+  const heartsBase = getEffectiveClubOvrCeiling({ country: 'SCO', tier: 1, stadium: 19852, fanBase: 2700000, isManaged: true });
+  assert.equal(celticBase.ceiling, 84);
+  assert.equal(celticCl.ceiling, 85);
+  assert.ok(heartsBase.ceiling >= 80 && heartsBase.ceiling <= 83, `Expected SCO non-giant ceiling 80-83, got ${heartsBase.ceiling}`);
+
+  // Wales: caps at 61-64 max even with CL qualification
+  const tnsCl = getEffectiveClubOvrCeiling({ country: 'WAL', tier: 1, stadium: 3000, fanBase: 600000, euroStatus: 'CL', isManaged: true });
+  assert.ok(tnsCl.ceiling >= 62 && tnsCl.ceiling <= 64, `Expected WAL apex ceiling 62-64, got ${tnsCl.ceiling}`);
+
+  // Big-5 managed clubs remain uncapped up to 99
+  assert.equal(getEffectiveClubOvrCeiling({ country: 'ENG', tier: 1, isManaged: true }).ceiling, 99);
+  assert.equal(getEffectiveClubOvrCeiling({ country: 'GER', tier: 1, isManaged: true }).ceiling, 99);
+
+  // Soft resistance & hard stop without touching negative/flop deltas
+  const atCap = applyLeagueCeilingToOvrGain(85, 4, { country: 'SCO', tier: 1, stadium: 60411, fanBase: 7600000, euroStatus: 'CL' });
+  assert.equal(atCap.adjustedGain, 0);
+  assert.equal(atCap.cappedByLeague, true);
+
+  const nearCap = applyLeagueCeilingToOvrGain(83, 4, { country: 'SCO', tier: 1, stadium: 60411, fanBase: 7600000, euroStatus: 'CL' });
+  assert.equal(nearCap.softResisted, true);
+  assert.ok(nearCap.adjustedGain >= 1 && nearCap.adjustedGain <= 2);
+
+  const flop = applyLeagueCeilingToOvrGain(85, -2, { country: 'SCO', tier: 1, stadium: 60411, fanBase: 7600000, euroStatus: 'CL' });
+  assert.equal(flop.adjustedGain, -2);
+  assert.equal(flop.cappedByLeague, false);
 });
 
 test('Cup World Cup opponent ceilings prevent 95-99 smaller/APAC finalists', () => {
   assert.ok(getCupOpponentOvrCeiling('JPN', 1, true) <= 84);
   assert.ok(getCupOpponentOvrCeiling('KOR', 1, true) <= 83);
-  assert.ok(getCupOpponentOvrCeiling('AUS', 1, true) <= 79);
-  assert.ok(getCupOpponentOvrCeiling('IDN', 1, true) <= 75);
-  assert.ok(getCupOpponentOvrCeiling('IND', 1, true) <= 74);
-  assert.ok(getCupOpponentOvrCeiling('CAN', 1, true) <= 76);
-  assert.ok(getCupOpponentOvrCeiling('WAL', 1, true) <= 72);
+  assert.ok(getCupOpponentOvrCeiling('AUS', 1, true) <= 78);
+  assert.ok(getCupOpponentOvrCeiling('IDN', 1, true) <= 73);
+  assert.ok(getCupOpponentOvrCeiling('IND', 1, true) <= 72);
+  assert.ok(getCupOpponentOvrCeiling('CAN', 1, true) <= 74);
+  assert.ok(getCupOpponentOvrCeiling('WAL', 1, true) <= 65);
+  assert.ok(getCupOpponentOvrCeiling('SCO', 1, true) <= 86);
   assert.ok(getCupOpponentOvrCeiling('BRA', 1, true) <= 91);
   assert.ok(getCupOpponentOvrCeiling('ENG', 1, true) <= 96);
   assert.ok(getCupOpponentOvrCeiling('ESP', 1, false) <= 96);
@@ -163,3 +212,31 @@ test('multi-season AI simulation never inflates APAC/CAN/WAL AI clubs above coun
     }
   }
 });
+
+test('deep-tier single-action OVR caps prevent one loan, signing, or youth graduate from doubling low-tier clubs', () => {
+  // Germany Tier 11 (1–10 OVR, cap 14)
+  assert.equal(getDeepTierActionOvrCap(11, 5, 'loan'), 1);
+  assert.equal(getDeepTierActionOvrCap(11, 5, 'regular'), 1);
+  assert.equal(getDeepTierActionOvrCap(11, 5, 'key'), 2);
+  assert.equal(getDeepTierActionOvrCap(11, 5, 'youth'), 2);
+
+  // England Tier 7 / Portugal Tier 5 / Poland Tier 5 (~20 OVR, cap 30–31)
+  assert.equal(getDeepTierActionOvrCap(7, 20, 'loan'), 1);
+  assert.equal(getDeepTierActionOvrCap(7, 20, 'regular'), 2);
+  assert.equal(getDeepTierActionOvrCap(7, 20, 'key'), 3);
+  assert.equal(getDeepTierActionOvrCap(7, 20, 'youth'), 2);
+
+  // Semi-pro T4–T5
+  assert.equal(getDeepTierActionOvrCap(4, 45, 'loan'), 2);
+  assert.equal(getDeepTierActionOvrCap(4, 45, 'key'), 4);
+
+  // Tiers 1–3 keep classic balance untouched
+  assert.equal(getDeepTierActionOvrCap(1, 77, 'key'), 99);
+  assert.equal(getDeepTierActionOvrCap(2, 68, 'loan'), 99);
+
+  // Incoming loans cannot bypass the league ceiling in GER T11
+  const loanAtCap = applyLeagueCeilingToOvrGain(14, 1, { country: 'GER', tier: 11, stadium: 100, fanBase: 100 });
+  assert.equal(loanAtCap.adjustedGain, 0);
+  assert.equal(loanAtCap.cappedByLeague, true);
+});
+

@@ -371,7 +371,9 @@ test('Full Financial System Audit: Operating Income, Operating Expenses, Loans, 
       fin.academyDividend +
       fin.namingRightsIncome +
       (fin.treasuryYield || 0) +
-      fin.sponsorInc;
+      fin.sponsorInc +
+      (fin.campusSponsorBonusK || 0) +
+      (fin.heritagePlazaIncomeK || 0);
     assert.equal(
       sumIncomeItems,
       fin.estRevenue,
@@ -381,14 +383,20 @@ test('Full Financial System Audit: Operating Income, Operating Expenses, Loans, 
     // 2. Exact sum of every Ledger Operating Expense line item === wages (totalExpenses)
     const sumExpenseItems =
       fin.pureWages +
+      (fin.dynastyWageInflationK || 0) +
       fin.luxuryTax +
       fin.stadiumOp +
+      (fin.stadiumAgingUpkeepK || 0) +
+      (fin.fanCultureCostK || 0) +
       fin.medicalOp +
       fin.academyOp +
+      (fin.cSuiteSalary || 0) +
       fin.severanceOp +
       fin.debtInterest +
       fin.bankLoanDebtService +
-      fin.shareholderDividend;
+      (fin.corporateTax || 0) +
+      fin.shareholderDividend -
+      (fin.campusUpkeepSavingsK || 0);
     assert.equal(
       sumExpenseItems,
       fin.wages,

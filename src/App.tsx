@@ -340,42 +340,42 @@ import type { ClubCustomizationTab } from './components/ClubCustomizationModal';
 import { getOfficialModClubSponsor } from './engine/clubKitEngine';
 import type { ClubKitConfig } from './types';
 import { ClubIntroModal } from './components/ClubIntroModal';
-import { LedgerModal } from './components/LedgerModal';
-import { OvrModal } from './components/OvrModal';
-import { YouthModal } from './components/YouthModal';
-import { SquadRegistrationModal } from './components/SquadRegistrationModal';
-import { ClubImpactModal } from './components/ClubImpactModal';
-import { FacilityModal } from './components/FacilityModal';
-import { CampusUpgradesModal } from './components/CampusUpgradesModal';
-import { MarketingModal } from './components/MarketingModal';
-import { ManagerSkillsModal } from './components/ManagerSkillsModal';
-import { TeamBondingModal } from './components/TeamBondingModal';
-import { FanBondingModal } from './components/FanBondingModal';
-import { WinterCampModal } from './components/WinterCampModal';
-import { JobMarketModal } from './components/JobMarketModal';
-import { NewBuildModal } from './components/NewBuildModal';
+const LedgerModal = lazyNamedWithRetry(() => import('./components/LedgerModal'), 'LedgerModal');
+const OvrModal = lazyNamedWithRetry(() => import('./components/OvrModal'), 'OvrModal');
+const YouthModal = lazyNamedWithRetry(() => import('./components/YouthModal'), 'YouthModal');
+const SquadRegistrationModal = lazyNamedWithRetry(() => import('./components/SquadRegistrationModal'), 'SquadRegistrationModal');
+const ClubImpactModal = lazyNamedWithRetry(() => import('./components/ClubImpactModal'), 'ClubImpactModal');
+const FacilityModal = lazyNamedWithRetry(() => import('./components/FacilityModal'), 'FacilityModal');
+const CampusUpgradesModal = lazyNamedWithRetry(() => import('./components/CampusUpgradesModal'), 'CampusUpgradesModal');
+const MarketingModal = lazyNamedWithRetry(() => import('./components/MarketingModal'), 'MarketingModal');
+const ManagerSkillsModal = lazyNamedWithRetry(() => import('./components/ManagerSkillsModal'), 'ManagerSkillsModal');
+const TeamBondingModal = lazyNamedWithRetry(() => import('./components/TeamBondingModal'), 'TeamBondingModal');
+const FanBondingModal = lazyNamedWithRetry(() => import('./components/FanBondingModal'), 'FanBondingModal');
+const WinterCampModal = lazyNamedWithRetry(() => import('./components/WinterCampModal'), 'WinterCampModal');
+const JobMarketModal = lazyNamedWithRetry(() => import('./components/JobMarketModal'), 'JobMarketModal');
+const NewBuildModal = lazyNamedWithRetry(() => import('./components/NewBuildModal'), 'NewBuildModal');
 import { CoachDossierModal } from './components/CoachDossierModal';
-import { CoachPressReleaseModal } from './components/CoachPressReleaseModal';
-import { PrestigeModal } from './components/PrestigeModal';
-import { GlobalTourModal } from './components/GlobalTourModal';
-import { ConfirmResetModal } from './components/ConfirmResetModal';
+const CoachPressReleaseModal = lazyNamedWithRetry(() => import('./components/CoachPressReleaseModal'), 'CoachPressReleaseModal');
+const PrestigeModal = lazyNamedWithRetry(() => import('./components/PrestigeModal'), 'PrestigeModal');
+const GlobalTourModal = lazyNamedWithRetry(() => import('./components/GlobalTourModal'), 'GlobalTourModal');
+const ConfirmResetModal = lazyNamedWithRetry(() => import('./components/ConfirmResetModal'), 'ConfirmResetModal');
 import { TransferModal } from './components/TransferModal';
 import { LeagueTableModal } from './components/LeagueTableModal';
 import { CupRunModal } from './components/CupRunModal';
 import DecisionDayModal from './components/DecisionDayModal';
 import { CoachMarketModal } from './components/CoachMarketModal';
 import { StadiumModal } from './components/StadiumModal';
-import { InternationalTournamentModal } from './components/InternationalTournamentModal';
+const InternationalTournamentModal = lazyNamedWithRetry(() => import('./components/InternationalTournamentModal'), 'InternationalTournamentModal');
 import { IPOModal } from './components/IPOModal';
-import { ManagerialWorldCupModal } from './components/ManagerialWorldCupModal';
+const ManagerialWorldCupModal = lazyNamedWithRetry(() => import('./components/ManagerialWorldCupModal'), 'ManagerialWorldCupModal');
 import { FeedbackModal } from './components/FeedbackModal';
 import { SeasonFinishModal } from './components/SeasonFinishModal';
-import { MidSeasonModal } from './components/MidSeasonModal';
-import { PressureMomentModal } from './components/PressureMomentModal';
-import { PlayerRevealModal } from './components/PlayerRevealModal';
-import { OffSeasonEventModal } from './components/OffSeasonEventModal';
-import { YouthChampionshipModal } from './components/YouthChampionshipModal';
-import { TransferSagaModal } from './components/TransferSagaModal';
+const MidSeasonModal = lazyNamedWithRetry(() => import('./components/MidSeasonModal'), 'MidSeasonModal');
+const PressureMomentModal = lazyNamedWithRetry(() => import('./components/PressureMomentModal'), 'PressureMomentModal');
+const PlayerRevealModal = lazyNamedWithRetry(() => import('./components/PlayerRevealModal'), 'PlayerRevealModal');
+const OffSeasonEventModal = lazyNamedWithRetry(() => import('./components/OffSeasonEventModal'), 'OffSeasonEventModal');
+const YouthChampionshipModal = lazyNamedWithRetry(() => import('./components/YouthChampionshipModal'), 'YouthChampionshipModal');
+const TransferSagaModal = lazyNamedWithRetry(() => import('./components/TransferSagaModal'), 'TransferSagaModal');
 import { ModModal } from './components/ModModal';
 import { SeasonFinishErrorBoundary } from './components/SeasonFinishErrorBoundary';
 import { safeStorageGet, safeStorageSet, safeStorageRemove } from './utils/safeStoragePolyfill';
@@ -1147,6 +1147,7 @@ export const sanitizeGameState = (state: any): GameState | null => {
       ? state.unlockedStadiumBlueprints.filter((id): id is string => typeof id === 'string')
       : undefined,
     stadiumRoofType: state.stadiumRoofType || 'auto',
+    stadiumRoofMaterial: state.stadiumRoofMaterial || 'auto',
     stadiumFloodlightType: state.stadiumFloodlightType || 'auto',
     stadiumScoreboardType: state.stadiumScoreboardType || 'auto',
     stadiumColor:
@@ -2474,6 +2475,7 @@ export default function App() {
     handleSelectStadiumStyle,
     handleSelectStadiumBlueprint,
     handleSelectStadiumRoof,
+    handleSelectStadiumRoofMaterial,
     handleSelectStadiumFloodlight,
     handleSelectStadiumScoreboard,
     handleSelectStadiumColor,
@@ -3266,10 +3268,14 @@ export default function App() {
     const cSuiteFeeMult = computeCSuiteBonuses(gameState.executiveStaff, tier, country).transferFeeMult;
     const activeTargetProfileId = normalizeTransferTargetProfile(gameState.transferTargetProfile, gameState.tactic);
     const targetFeeMult = getTransferProfileFeeMult(activeTargetProfileId);
+    // Deep amateur & semi-pro transfer fees scale down realistically so Tier 4–11 clubs
+    // can make meaningful signings without paying 5x–12x annual payroll for one player.
+    const deepTierTransferFeeMult =
+      tier >= 10 ? 0.25 : tier >= 8 ? 0.35 : tier >= 6 ? 0.45 : tier === 5 ? 0.65 : tier === 4 ? 0.80 : 1.0;
     return {
       stadium: Math.floor(getLeagueScaledVal(tier, 2500, country) * (1.0)),
-      bidReg: Math.floor(getLeagueScaledVal(tier, 15000, country) * clMult * discountMult * counterMult * eliteMult * heritageMult * talentMagnetMult * channelFeeMult * cSuiteFeeMult * targetFeeMult),
-      bidKey: Math.floor(getLeagueScaledVal(tier, 45000, country) * clMult * discountMult * counterMult * eliteMult * talentMagnetMult * channelFeeMult * cSuiteFeeMult * targetFeeMult),
+      bidReg: Math.max(1, Math.floor(getLeagueScaledVal(tier, 15000, country) * deepTierTransferFeeMult * clMult * discountMult * counterMult * eliteMult * heritageMult * talentMagnetMult * channelFeeMult * cSuiteFeeMult * targetFeeMult)),
+      bidKey: Math.max(1, Math.floor(getLeagueScaledVal(tier, 45000, country) * deepTierTransferFeeMult * clMult * discountMult * counterMult * eliteMult * talentMagnetMult * channelFeeMult * cSuiteFeeMult * targetFeeMult)),
       youth: Math.floor(getLeagueScaledVal(tier, 800, country) * (1.0)),
       sponsor: Math.floor(getLeagueScaledVal(tier, 1500, country)),
       academy: Math.floor(getLeagueScaledVal(tier, 1500, country) * Math.pow(1.5, gameState.club.academyLevel || 1) * (gameState.archetype === 'scout' ? 0.65 : 1.0)),
@@ -7479,6 +7485,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
     state.academyUpgradedThisSeason = 0;
     state.medicalUpgradedThisSeason = 0;
     state.academyCallUpsThisSeason = 0;
+    state.academyOvrGainThisSeason = Math.floor((state.academyOvrGainThisSeason || 0) * 0.5);
     state.youthScoutedThisSeason = 0;
     state.midSeasonPts = undefined;
     state.pendingSeasonState = null;
@@ -13074,6 +13081,7 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
               onSelectStadiumStyle={handleSelectStadiumStyle}
               onSelectStadiumBlueprint={handleSelectStadiumBlueprint}
               onSelectStadiumRoof={handleSelectStadiumRoof}
+              onSelectStadiumRoofMaterial={handleSelectStadiumRoofMaterial}
               onSelectStadiumFloodlight={handleSelectStadiumFloodlight}
               onSelectStadiumScoreboard={handleSelectStadiumScoreboard}
               onSelectStadiumColor={handleSelectStadiumColor}
@@ -13216,15 +13224,17 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             </div>
           }
         >
-          <AnimatePresence>
-            <LedgerModal
-              key={`LedgerModal-${gameState?.year || Date.now()}`}
-              state={gameState}
-              lang={lang}
-              onUpdateScoutingDial={handleUpdateScoutingDial}
-              onClose={() => setShowLedgerModal(false)}
-            />
-          </AnimatePresence>
+          <React.Suspense fallback={null}>
+            <AnimatePresence>
+              <LedgerModal
+                key={`LedgerModal-${gameState?.year || Date.now()}`}
+                state={gameState}
+                lang={lang}
+                onUpdateScoutingDial={handleUpdateScoutingDial}
+                onClose={() => setShowLedgerModal(false)}
+              />
+            </AnimatePresence>
+          </React.Suspense>
         </ChunkErrorBoundary>
       )}
       {showOvrModal && gameState && (
@@ -13265,14 +13275,16 @@ if (state.totals === undefined) state.totals = { matches: 0, wins: 0, draws: 0, 
             </div>
           }
         >
-          <AnimatePresence>
-            <OvrModal
-              key="OvrModal"
-              state={gameState}
-              lang={lang}
-              onClose={() => setShowOvrModal(false)}
-            />
-          </AnimatePresence>
+          <React.Suspense fallback={null}>
+            <AnimatePresence>
+              <OvrModal
+                key="OvrModal"
+                state={gameState}
+                lang={lang}
+                onClose={() => setShowOvrModal(false)}
+              />
+            </AnimatePresence>
+          </React.Suspense>
         </ChunkErrorBoundary>
       )}
       {showTransferModal && gameState && (

@@ -26,6 +26,7 @@ import {
 import { replaceCoreSlotForSigning } from '../engine/squadCoreEngine';
 import { recordOvrHistoryEntry } from '../engine/ovrAndYouthHelpers';
 import { evaluateStarPlayerSaleEligibility } from '../engine/realismAndFlowRules';
+import { applyLeagueCeilingToOvrGain, getDeepTierActionOvrCap } from '../engine/globalLeaguePower';
 import { trackEvent } from '../analytics';
 
 export interface TransferDealSummary {
@@ -153,8 +154,24 @@ export function useTransferHandlers({
       }
     }
 
-    if (!isFlop && latest.club.baseOvr > 92 && ovrGain > 0) {
-      ovrGain = Math.max(1, Math.ceil(ovrGain / 3));
+    if (!isFlop && ovrGain > 0) {
+      ovrGain = Math.min(ovrGain, getDeepTierActionOvrCap(latest.club.tier || 1, latest.club.baseOvr, 'regular'));
+      if (latest.club.baseOvr > 92) {
+        ovrGain = Math.max(1, Math.ceil(ovrGain / 3));
+      }
+    }
+    const regCapCheck = applyLeagueCeilingToOvrGain(latest.club.baseOvr, ovrGain, {
+      country: latest.club.country,
+      tier: latest.club.tier,
+      stadium: latest.club.stadium,
+      fanBase: latest.club.fanBase,
+      academyLevel: latest.club.academyLevel,
+      reputation: latest.reputation,
+      euroStatus: latest.euroStatus,
+      isManaged: true,
+    });
+    if (!isFlop) {
+      ovrGain = regCapCheck.adjustedGain;
     }
 
     const updated: GameState = { ...latest, club: { ...latest.club } };
@@ -206,11 +223,12 @@ export function useTransferHandlers({
       });
     } else {
       const fitSuffix = targetFit.fit === 'aligned' ? ' · System Fit' : targetFit.fit === 'clash' ? ' · System Clash' : '';
+      const capSuffix = regCapCheck.cappedByLeague ? ` · League cap ${regCapCheck.ceiling}` : '';
       let toastMsg = lang === 'de'
-        ? `Stammspieler verpflichtet! (-${formatMoney(cost)}, GES +${ovrGain})`
-        : `${activeTargetSpec.shortLabel} Signed! (-${formatMoney(cost)}, OVR +${ovrGain}${fitSuffix})`;
+        ? `Stammspieler verpflichtet! (-${formatMoney(cost)}, GES +${ovrGain}${capSuffix})`
+        : `${activeTargetSpec.shortLabel} Signed! (-${formatMoney(cost)}, OVR +${ovrGain}${fitSuffix}${capSuffix})`;
       if (hasTalentMagnet) {
-        toastMsg = `Talent Magnet ${activeTargetSpec.shortLabel}! (-${formatMoney(cost)} [20% off], OVR +${ovrGain}${fitSuffix})`;
+        toastMsg = `Talent Magnet ${activeTargetSpec.shortLabel}! (-${formatMoney(cost)} [20% off], OVR +${ovrGain}${fitSuffix}${capSuffix})`;
       } else if (isChaos && ovrGain >= 3) {
         toastMsg = `⚡ Chaos Masterstroke! ${activeTargetSpec.shortLabel} unearthed! (-${formatMoney(cost)}, OVR +${ovrGain})`;
       }
@@ -311,9 +329,25 @@ export function useTransferHandlers({
         }
       }
       ovrGain = latest.club.tier === 1 ? baseGain : Math.min(5, baseGain);
+      if (ovrGain > 0) {
+        ovrGain = Math.min(ovrGain, getDeepTierActionOvrCap(latest.club.tier || 1, latest.club.baseOvr, 'key'));
+      }
       if (latest.club.baseOvr > 92 && ovrGain > 0) {
         ovrGain = latest.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3);
       }
+    }
+    const keyCapCheck = applyLeagueCeilingToOvrGain(latest.club.baseOvr, ovrGain, {
+      country: latest.club.country,
+      tier: latest.club.tier,
+      stadium: latest.club.stadium,
+      fanBase: latest.club.fanBase,
+      academyLevel: latest.club.academyLevel,
+      reputation: latest.reputation,
+      euroStatus: latest.euroStatus,
+      isManaged: true,
+    });
+    if (!isFlop) {
+      ovrGain = keyCapCheck.adjustedGain;
     }
 
     const updated: GameState = { ...latest, club: { ...latest.club } };
@@ -390,10 +424,11 @@ export function useTransferHandlers({
       });
     } else {
       const fitSuffix = targetFit.fit === 'aligned' ? ' · System Fit' : targetFit.fit === 'clash' ? ' · System Clash' : '';
+      const capSuffix = keyCapCheck.cappedByLeague ? ` · League cap ${keyCapCheck.ceiling}` : '';
       const namePrefix = signedCoreName ? `${signedCoreName} signed` : `Star ${activeTargetSpec.shortLabel} Signed`;
-      let toastMsg = `${namePrefix}! (-${formatMoney(cost)}, OVR +${ovrGain}${fitSuffix})`;
+      let toastMsg = `${namePrefix}! (-${formatMoney(cost)}, OVR +${ovrGain}${fitSuffix}${capSuffix})`;
       if (hasTalentMagnet) {
-        toastMsg = `Talent Magnet: ${namePrefix}! (-${formatMoney(cost)}, OVR +${ovrGain}${fitSuffix})`;
+        toastMsg = `Talent Magnet: ${namePrefix}! (-${formatMoney(cost)}, OVR +${ovrGain}${fitSuffix}${capSuffix})`;
       } else if (isChaos && ovrGain >= 3) {
         toastMsg = `⚡ Chaos Masterstroke: ${namePrefix}! (-${formatMoney(cost)}, OVR +${ovrGain})`;
       }
@@ -445,6 +480,17 @@ export function useTransferHandlers({
     if (latest.club.baseOvr > 92) {
       ovrGain = latest.club.baseOvr >= 96 ? 1 : Math.ceil(ovrGain / 3);
     }
+    const galCapCheck = applyLeagueCeilingToOvrGain(latest.club.baseOvr, ovrGain, {
+      country: latest.club.country,
+      tier: latest.club.tier,
+      stadium: latest.club.stadium,
+      fanBase: latest.club.fanBase,
+      academyLevel: latest.club.academyLevel,
+      reputation: latest.reputation,
+      euroStatus: latest.euroStatus,
+      isManaged: true,
+    });
+    ovrGain = galCapCheck.adjustedGain;
 
     const updated: GameState = { ...latest, club: { ...latest.club } };
     updated.budget = adjustBudget(updated.budget, -cost);
@@ -481,8 +527,9 @@ export function useTransferHandlers({
 
     trackEvent('transfer_made', { type: 'galactico', cost });
     if (showTransferModal) {
+      const capSuffix = galCapCheck.cappedByLeague ? ` · League cap ${galCapCheck.ceiling}` : '';
       showToast(
-        `Galactico Signed! (-${formatMoney(cost)}, OVR +${ovrGain}, +${galacticoFanGain.toLocaleString()} Fans)`,
+        `Galactico Signed! (-${formatMoney(cost)}, OVR +${ovrGain}, +${galacticoFanGain.toLocaleString()} Fans${capSuffix})`,
         'success'
       );
     } else {
@@ -535,6 +582,22 @@ export function useTransferHandlers({
     if (!isFlop && latest.currentCoach && ((latest.currentCoach as any).archetype === 'pragmatic_grinder' || latest.currentCoach.strength === 'Relegation Specialist')) {
       ovrGain += 1;
     }
+    if (!isFlop && ovrGain > 0) {
+      ovrGain = Math.min(ovrGain, getDeepTierActionOvrCap(latest.club.tier || 1, latest.club.baseOvr, 'loan'));
+    }
+    const loanCapCheck = applyLeagueCeilingToOvrGain(latest.club.baseOvr, ovrGain, {
+      country: latest.club.country,
+      tier: latest.club.tier,
+      stadium: latest.club.stadium,
+      fanBase: latest.club.fanBase,
+      academyLevel: latest.club.academyLevel,
+      reputation: latest.reputation,
+      euroStatus: latest.euroStatus,
+      isManaged: true,
+    });
+    if (!isFlop) {
+      ovrGain = loanCapCheck.adjustedGain;
+    }
 
     const updated: GameState = { ...latest, club: { ...latest.club } };
     updated.loansThisSeason = (updated.loansThisSeason || 0) + 1;
@@ -572,17 +635,18 @@ export function useTransferHandlers({
       });
     } else {
       const fitSuffix = targetFit.fit === 'aligned' ? ' · System Fit' : targetFit.fit === 'clash' ? ' · System Clash' : '';
+      const capSuffix = loanCapCheck.cappedByLeague ? ` · League cap ${loanCapCheck.ceiling}` : '';
       showToast(
         lang === 'de'
-          ? `Leihspieler (${activeTargetSpec.shortLabel}) integriert. GES +${ovrGain}!`
-          : `${activeTargetSpec.shortLabel} loan integrated! (OVR +${ovrGain}${fitSuffix})`,
+          ? `Leihspieler (${activeTargetSpec.shortLabel}) integriert. GES +${ovrGain}!${capSuffix}`
+          : `${activeTargetSpec.shortLabel} loan integrated! (OVR +${ovrGain}${fitSuffix}${capSuffix})`,
         'success'
       );
       setLastTransferDeal({
         id: Date.now(),
         tone: 'success',
         title: `Loan ${activeTargetSpec.shortLabel} Signed`,
-        detail: `Free loan · OVR +${ovrGain}${fitSuffix} · ${updated.loansThisSeason}/${MAX_LOANS_PER_SEASON} used`,
+        detail: `Free loan · OVR +${ovrGain}${fitSuffix}${capSuffix} · ${updated.loansThisSeason}/${MAX_LOANS_PER_SEASON} used`,
       });
     }
   };

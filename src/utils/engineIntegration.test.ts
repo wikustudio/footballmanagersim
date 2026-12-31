@@ -674,9 +674,9 @@ describe('Game Engine Integration & Data Integrity Tests', () => {
     const tier6 = getLeagueInfo(6, 'GER');
     const tier7 = getLeagueInfo(7, 'GER');
     
-    expect(tier6.avgOvr).toBe(51);
+    expect(tier6.avgOvr).toBe(39);
     expect(tier7.name).toBe('Landesliga');
-    expect(tier7.avgOvr).toBe(49);
+    expect(tier7.avgOvr).toBe(32);
     // Verified: League average is NOT 10!
     expect(tier7.avgOvr).not.toBe(10);
   });

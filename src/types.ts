@@ -4,6 +4,7 @@ export type GameMode = 'standard' | 'realistic';
 export type StadiumPolicy = 'balanced' | 'ultras' | 'commercial' | 'family';
 export type StadiumArchitectureStyle = 'english_box' | 'olympic_track' | 'continental_bowl' | 'open_terrace';
 export type StadiumRoofType = 'auto' | 'open_air' | 'truss_canopy' | 'floating_ring' | 'cable_tension' | 'arch_crown';
+export type StadiumRoofMaterial = 'auto' | 'white_membrane' | 'aluminium' | 'glass';
 export type StadiumFloodlightType = 'auto' | 'classic_pylons' | 'modern_ring' | 'twin_towers' | 'halo_paddles' | 'led_gantries';
 export type StadiumScoreboardType = 'auto' | 'classic_corner' | 'dual_jumbotron' | 'center_halo' | 'retro_clock' | 'ribbon_wall';
 export type StadiumSeatPattern = 'classic' | 'pixelated' | 'confetti';
@@ -89,6 +90,7 @@ export interface Club {
   currency?: string;
   isInsolventGiant?: boolean;
   insolvencyCount?: number;
+  relegationCrisisYears?: number;
   originalStartLeague?: number;
   isReserve?: boolean;
   squadSize?: number;
@@ -376,6 +378,7 @@ export interface GameState {
   academyScoutingDial?: number; // 0 to 50 (%)
   academySpendHistory?: { year: number; spendK: number; graduatesCount: number }[];
   academyCallUpsThisSeason?: number;
+  academyOvrGainThisSeason?: number;
   academyInvestment?: FacilityInvestmentLevel;
   medicalInvestment?: FacilityInvestmentLevel;
   academyIntakeYear?: number;
@@ -671,6 +674,7 @@ export interface GameState {
   pitchDesign?: PitchDesignId;
   stadiumStyle?: StadiumArchitectureStyle;
   stadiumRoofType?: StadiumRoofType;
+  stadiumRoofMaterial?: StadiumRoofMaterial;
   stadiumFloodlightType?: StadiumFloodlightType;
   stadiumScoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
@@ -857,6 +861,7 @@ export interface TableRow {
   isRival?: boolean;
   isReserve?: boolean;
   pointsDeducted?: number;
+  relegationCrisisYears?: number;
   form?: ('W' | 'D' | 'L')[];
   status?: 'C' | 'P' | 'R';
 }

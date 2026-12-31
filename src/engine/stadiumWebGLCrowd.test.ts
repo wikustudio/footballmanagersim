@@ -5,17 +5,24 @@ import {
   buildStadiumSeatLayout,
   computeAwayCurvaProfile,
   computePyroBurstEnvelope,
+  computePyroSmokePuffTransform,
   computeStadiumDimensions3D,
   computeUltraSecurityDeployment,
   computeUltrasSectionTierScale,
   CrowdSection,
   evaluateInstancedFanWave,
   FAN_3D_METRICS,
+  FAN_FLAG_SIZES,
+  classifyHomeFlagKind,
+  classifyHomeFlagKindWithVariation,
+  computeRoofSafeFlagScale,
+  resolveCurvaFlagMainCount,
   isAwayStandingExtraOccupied,
   isFanOnAwaySide,
   isSeatOccupied,
   isStandingExtraOccupied,
   PLAYER_3D_METRICS,
+  RETRO_PLAYER_STYLE,
   PLAYER_TUNNEL_CLEARANCE,
   resolveArenaMediaLevel,
   resolveAwayCurvaCulture,
@@ -542,11 +549,11 @@ test('Heritage Clock Tower uses grounded piers, extruded gable roof, double-side
   assert.ok(clockBlock.includes('for (const sz of [1, -1]'), 'Clock bezel and dial must be double-sided front and back');
   assert.ok(clockBlock.includes('const pierGeo'), 'Heritage Clock Tower must have grounded support piers');
   assert.ok(
-    clockBlock.includes('effectiveHasRoof') &&
-      clockBlock.includes('roofY') &&
-      clockBlock.includes('dims.standHeight') &&
-      clockBlock.includes('northWallOuterZ'),
-    'Heritage Clock Tower must anchor properly on the North outer crown for both roofed and open-air stands'
+    builderSrc.includes('computeScoreboardPlacement(') &&
+      clockBlock.includes('boardPlacement.showDeepSubPiers') &&
+      clockBlock.includes('boardPlacement.y') &&
+      clockBlock.includes('boardPlacement.z'),
+    'Heritage Clock Tower must anchor properly via computeScoreboardPlacement and gate deep piers when roofed'
   );
 });
 
@@ -2324,3 +2331,168 @@ test('oval track bowl lower-league crowds cluster at the center line spreading o
     `Oval lower-league HomeCurva hardcore pocket (${(curvaRate * 100).toFixed(1)}%) should stay dense behind the goal`
   );
 });
+
+test('fan section flag hierarchy cleanly separates main flags, Doppelhalter, and short flags', () => {
+  const { main, homeDoppelhalter, awayDoppelhalter, short } = FAN_FLAG_SIZES;
+
+  // Pole height ordering: main >> home Doppelhalter > away Doppelhalter > short
+  assert.ok(main.poleHeight > homeDoppelhalter.poleHeight * 1.6, 'Main flags must tower over home Doppelhalter');
+  assert.ok(homeDoppelhalter.poleHeight > awayDoppelhalter.poleHeight, 'Home Doppelhalter should edge away Doppelhalter');
+  assert.ok(awayDoppelhalter.poleHeight > short.poleHeight, 'Away Doppelhalter poles must be taller than short flags');
+
+  // Cloth width ordering: main >> home Doppelhalter > away Doppelhalter > short
+  assert.ok(main.clothWidth > homeDoppelhalter.clothWidth * 1.4, 'Main flag cloth must be much wider than Doppelhalter');
+  assert.ok(homeDoppelhalter.clothWidth > awayDoppelhalter.clothWidth, 'Home Doppelhalter cloth should exceed away');
+  assert.ok(awayDoppelhalter.clothWidth > short.clothWidth * 1.3, 'Doppelhalter must be clearly wider than short flags');
+
+  // Cloth area ordering: dramatic visual hierarchy
+  const area = (s: { clothWidth: number; clothHeight: number }) => s.clothWidth * s.clothHeight;
+  assert.ok(area(main) > area(homeDoppelhalter) * 2.2, 'Main flag area must strongly dominate Doppelhalter');
+  assert.ok(area(homeDoppelhalter) > area(awayDoppelhalter));
+  assert.ok(area(awayDoppelhalter) > area(short) * 1.8, 'Away Doppelhalter area must clearly exceed short flags');
+
+  // Cloth stays strictly within pole top clearance for every spec
+  for (const [name, s] of Object.entries(FAN_FLAG_SIZES)) {
+    const poleTop = s.poleCenterY + s.poleHeight * 0.5;
+    const clothTop = s.clothCenterY + s.clothHeight * 0.5;
+    assert.ok(clothTop <= poleTop + 0.01, `${name} cloth top (${clothTop}) must not float above pole top (${poleTop})`);
+    assert.ok(s.poleCenterY - s.poleHeight * 0.5 <= 0.0, `${name} pole must anchor into crowd/deck`);
+  }
+
+  // Home curva slot classification mixes towering main flags with flanking short flags
+  assert.deepEqual([0, 1, 2].map((i) => classifyHomeFlagKind(i, 3)), ['short', 'main', 'short']);
+  assert.deepEqual([0, 1, 2, 3].map((i) => classifyHomeFlagKind(i, 4)), ['short', 'main', 'main', 'short']);
+  assert.deepEqual(
+    [0, 1, 2, 3, 4, 5, 6].map((i) => classifyHomeFlagKind(i, 7)),
+    ['short', 'main', 'short', 'main', 'short', 'main', 'short']
+  );
+});
+
+test('retro pixel-action player style enforces crisp outline, wide blocky hair/head proportions, and readable ball size', () => {
+  assert.match(RETRO_PLAYER_STYLE.outlineColor, /^#[0-9A-Fa-f]{6}$/);
+  assert.ok(
+    RETRO_PLAYER_STYLE.outlineScale > 1.06 && RETRO_PLAYER_STYLE.outlineScale <= 1.2,
+    `Ink outline scale (${RETRO_PLAYER_STYLE.outlineScale}) should read crisply without blobbing`
+  );
+  // Head & hair crown stay wider than tall so players read as cute blocky-chibi sprites, not tall narrow rectangles
+  assert.ok(RETRO_PLAYER_STYLE.headSize[0] > RETRO_PLAYER_STYLE.headSize[1], 'Head width should exceed height');
+  assert.ok(RETRO_PLAYER_STYLE.hairCrownSize[0] >= RETRO_PLAYER_STYLE.headSize[0], 'Hair crown should frame head width');
+  assert.ok(
+    RETRO_PLAYER_STYLE.hairCrownSize[1] < RETRO_PLAYER_STYLE.headSize[1] * 0.5,
+    'Hair crown should stay compact and stepped rather than tall'
+  );
+  // Contrast between navy boots, white sole highlight, and bright white socks
+  assert.notEqual(RETRO_PLAYER_STYLE.bootColor, RETRO_PLAYER_STYLE.bootSoleColor);
+  assert.notEqual(RETRO_PLAYER_STYLE.bootColor, RETRO_PLAYER_STYLE.defaultSockColor);
+  assert.ok(RETRO_PLAYER_STYLE.hairPalette.length >= 4, 'Players should vary across multiple hair shades');
+  assert.ok(RETRO_PLAYER_STYLE.ballRadius >= 0.24 && RETRO_PLAYER_STYLE.ballOutlineScale > 1.08);
+});
+
+test('fan sections vary deterministically between 1, 2, and 3 big flags and never clip through roofs', () => {
+  const counts = [0, 1, 2].map((seed) =>
+    [0, 1, 2, 3, 4, 5, 6].filter((i) => classifyHomeFlagKindWithVariation(i, 7, seed) === 'main').length
+  );
+  assert.deepEqual(counts, [1, 2, 3]);
+  assert.equal(resolveCurvaFlagMainCount(0, 5), 1);
+  assert.equal(resolveCurvaFlagMainCount(2, 5), 3);
+
+  const mainPoleTop = FAN_FLAG_SIZES.main.poleCenterY + FAN_FLAG_SIZES.main.poleHeight * 0.5;
+  const safeScale = computeRoofSafeFlagScale(2.5, 5.2, mainPoleTop, 0.32);
+  assert.ok(2.5 + mainPoleTop * safeScale <= 5.2 - 0.30, 'Scaled flag top must remain strictly under roof soffit');
+  assert.ok(computeRoofSafeFlagScale(2.5, null, mainPoleTop) >= 1.2, 'Open-air venues allow full flag scale');
+});
+
+test('pyro smoke deflects beneath roof soffit, rolls past inner lip, and curls upward only in open air', () => {
+  const roofCeilingY = 5.4;
+  const distToRoofLip = 3.2;
+  const baseRadius = 0.58;
+  const emX = -20;
+  const emY = 2.0;
+  const emZ = 0;
+
+  let sawFlattenedUnderRoof = false;
+  let sawCurledAboveRoofAfterLip = false;
+  let sawOpenAirAboveRoof = false;
+
+  for (let step = 1; step <= 40; step++) {
+    const life = step / 41;
+    const input = {
+      emX,
+      emY,
+      emZ,
+      life,
+      tSec: 3.5,
+      puffIndex: 4,
+      isAway: false,
+      isCelebrating: true,
+      isUltras: true,
+      smokeIntensity: 1,
+      underRoof: true,
+      roofCeilingY,
+      inwardX: 1,
+      inwardZ: 0,
+      distToRoofLip,
+      baseRadius,
+    };
+
+    const puff = computePyroSmokePuffTransform(input);
+    const scratch = { x: 0, y: 0, z: 0, scaleXZ: 0, scaleY: 0 };
+    computePyroSmokePuffTransform(input, scratch);
+    assert.deepEqual(scratch, puff, 'Zero-allocation scratch overload must match allocating result exactly');
+
+    assert.ok(Number.isFinite(puff.x) && Number.isFinite(puff.y) && Number.isFinite(puff.z));
+
+    const inwardDist = puff.x - emX;
+    const edgeStillUnderCanopy = inwardDist < distToRoofLip + baseRadius * puff.scaleXZ * 0.65;
+    if (edgeStillUnderCanopy) {
+      const topY = puff.y + baseRadius * puff.scaleY;
+      assert.ok(
+        topY <= roofCeilingY - 0.07,
+        `Smoke puff top (${topY.toFixed(3)}) must stay below roof soffit (${roofCeilingY}) while under canopy at life=${life.toFixed(2)}`
+      );
+      if (life > 0.35 && puff.scaleXZ > puff.scaleY * 1.9) {
+        sawFlattenedUnderRoof = true;
+      }
+    } else if (puff.y > roofCeilingY + 0.15) {
+      sawCurledAboveRoofAfterLip = true;
+    }
+
+    const openPuff = computePyroSmokePuffTransform({
+      ...input,
+      underRoof: false,
+    });
+    if (openPuff.y > roofCeilingY + 0.5) {
+      sawOpenAirAboveRoof = true;
+    }
+  }
+
+  assert.ok(sawFlattenedUnderRoof, 'Smoke trapped under the roof must flatten and widen while rolling outward');
+  assert.ok(sawCurledAboveRoofAfterLip, 'Smoke must curl upward past the roof edge once clearing the inner lip');
+  assert.ok(sawOpenAirAboveRoof, 'Open-air pyro smoke must rise freely above roof height');
+
+  // Tight low-ceiling amateur ground edge case (zero NaN, strict soffit clamp)
+  const lowRoofPuff = computePyroSmokePuffTransform({
+    emX: 18,
+    emY: 2.2,
+    emZ: 0,
+    life: 0.45,
+    tSec: 1.2,
+    puffIndex: 1,
+    isAway: true,
+    isCelebrating: false,
+    isUltras: true,
+    smokeIntensity: 0.9,
+    underRoof: true,
+    roofCeilingY: 3.1,
+    inwardX: -1,
+    inwardZ: 0,
+    distToRoofLip: 3.8,
+    baseRadius,
+  });
+  assert.ok(lowRoofPuff.x < 18, 'East away smoke must drift inward (-X) toward the pitch');
+  assert.ok(
+    lowRoofPuff.y + baseRadius * lowRoofPuff.scaleY <= 3.1 - 0.07,
+    'Low-roof smoke must remain strictly clamped beneath the soffit'
+  );
+});
+

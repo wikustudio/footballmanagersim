@@ -753,6 +753,7 @@ export function useCareerJobHandlers({
       updated.unlockedStadiumBlueprints = [];
       updated.pitchDesign = 'emerald_stripe';
       updated.stadiumRoofType = 'auto';
+      updated.stadiumRoofMaterial = 'auto';
       updated.stadiumFloodlightType = 'auto';
       updated.stadiumScoreboardType = 'auto';
       updated.stadiumColor = undefined;
@@ -816,6 +817,7 @@ export function useCareerJobHandlers({
       updated.academyUpgradedThisSeason = 0;
       updated.medicalUpgradedThisSeason = 0;
       updated.academyCallUpsThisSeason = 0;
+      updated.academyOvrGainThisSeason = 0;
       updated.regTransfersThisSeason = 0;
       updated.keyTransfersThisSeason = 0;
       updated.galacticosThisSeason = 0;

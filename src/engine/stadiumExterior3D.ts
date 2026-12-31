@@ -16,6 +16,13 @@ import {
   StadiumExteriorPlan,
   evaluateExteriorWalkerPose,
 } from './stadiumExteriorAmenities';
+import {
+  USM98_PALETTE,
+  createUsm98AwningCanvas,
+  createUsm98BrickCanvas,
+  createUsm98ShingleRoofCanvas,
+  weatherUsm98Pigment,
+} from './usm98DesignSystem';
 
 export interface Exterior3DBuilderContext {
   scene: THREE.Scene;
@@ -63,28 +70,63 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
   const group = new THREE.Group();
   group.name = 'StadiumExteriorAmenities';
 
-  const clubPrimaryMat = makeToon(primaryHex);
-  const clubSecondaryMat = makeToon(secondaryHex);
-  const awayPrimaryMat = makeToon(awayPrimaryHex);
-  const concreteLightMat = makeToon('#E2E8F0');
-  const concreteMidMat = makeToon('#CBD5E1');
-  const stonePlinthMat = makeToon('#94A3B8');
-  const asphaltMat = makeToon('#334155');
-  const darkMetalMat = makeToon('#1E293B');
-  const steelMat = makeToon('#94A3B8');
-  const timberMat = makeToon('#8B5E3C');
-  const timberDarkMat = makeToon('#5C3D28');
-  const roofTerracottaMat = makeToon('#9A3412');
-  const creamMat = makeToon('#F8FAFC');
-  const waterMat = makeToon('#38BDF8');
-  const goldAccentMat = makeToon('#F59E0B');
-  const safetyYellowMat = makeToon('#FACC15');
-  const glassDarkMat = makeToon('#1E3A5F');
-  const portalRecessMat = makeToon('#0F172A');
+  const weatheredPrimary = weatherUsm98Pigment(primaryHex, 0.34, 0.08);
+  const weatheredSecondary = weatherUsm98Pigment(secondaryHex, 0.3, 0.08);
+  const weatheredAway = weatherUsm98Pigment(awayPrimaryHex, 0.34, 0.08);
 
-  const warmGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF3C7' }));
-  const lampGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF9C3' }));
-  const signGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: primaryHex }));
+  const clubPrimaryMat = makeToon(weatheredPrimary);
+  const clubSecondaryMat = makeToon(weatheredSecondary);
+  const awayPrimaryMat = makeToon(weatheredAway);
+  const concreteLightMat = makeToon('#CFCBC0');
+  const concreteMidMat = makeToon('#B5B0A3');
+  const stonePlinthMat = makeToon('#8C887E');
+  const asphaltMat = makeToon('#52504A');
+  const darkMetalMat = makeToon('#323438');
+  const steelMat = makeToon('#8F8D85');
+  const timberMat = makeToon('#8A603E');
+  const timberDarkMat = makeToon('#573B26');
+  const roofTerracottaMat = makeToon(USM98_PALETTE.terracottaRoof);
+  const roofSlateBlueMat = makeToon('#4E6782');
+  const creamMat = makeToon('#ECE7DA');
+  const waterMat = makeToon('#4B7D92');
+  const goldAccentMat = makeToon('#C89B42');
+  const safetyYellowMat = makeToon('#C9A43D');
+  const glassDarkMat = makeToon('#304152');
+  const portalRecessMat = makeToon('#1E2228');
+
+  // Procedural USM98 brick, terracotta roof tile & red/cream awning textures
+  const bindCanvasTex = (
+    canvas: HTMLCanvasElement | null,
+    repeatX = 1,
+    repeatY = 1
+  ): THREE.CanvasTexture | undefined => {
+    if (!canvas) return undefined;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    if (trackTex) trackTex(tex);
+    return tex;
+  };
+  const brickWallTex = bindCanvasTex(createUsm98BrickCanvas(USM98_PALETTE.brickRed, 11), 2, 1);
+  const shingleRoofTex = bindCanvasTex(createUsm98ShingleRoofCanvas(USM98_PALETTE.terracottaRoof, 13), 2, 1);
+  const redAwningTex = bindCanvasTex(createUsm98AwningCanvas(USM98_PALETTE.awningRed, USM98_PALETTE.awningCream), 1, 1);
+  const clubBrickMat = makeToon('#FFFFFF');
+  if (brickWallTex) clubBrickMat.map = brickWallTex;
+  else clubBrickMat.color.set(USM98_PALETTE.brickRed);
+  const tiledRoofMat = makeToon('#FFFFFF');
+  if (shingleRoofTex) tiledRoofMat.map = shingleRoofTex;
+  else tiledRoofMat.color.set(USM98_PALETTE.terracottaRoof);
+  const stripedAwningMat = makeToon('#FFFFFF');
+  if (redAwningTex) stripedAwningMat.map = redAwningTex;
+  else stripedAwningMat.color.set(USM98_PALETTE.awningRed);
+  const vintageRedMat = makeToon('#9C443B');
+  const vintageGreenMat = makeToon('#446C4B');
+
+  const warmGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F5E4B8' }));
+  const lampGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F7EBC0' }));
+  const signGlowMat = trackMat(new THREE.MeshBasicMaterial({ color: weatheredPrimary }));
   nightGlowMaterials.push(warmGlowMat, lampGlowMat, signGlowMat);
 
   // Soft radial warm ground light pool under plaza lamp posts (toggled by time-of-day)
@@ -300,104 +342,123 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
 
     switch (item.kind) {
       case 'clubhouse': {
-        const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.18, 3.0)), stonePlinthMat);
+        // Classic USM98 brick pub/clubhouse with terracotta pitched roof, striped awning & timber benches
+        const plinth = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.55, 0.18, 3.15)), stonePlinthMat);
         plinth.position.y = 0.09;
-        const walls = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.9, 1.55, 2.35)), timberMat);
-        walls.position.set(0, 0.94, -0.1);
-        const roofL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.25, 0.16, 1.6)), roofTerracottaMat);
-        roofL.position.set(0, 1.98, -0.68);
-        roofL.rotation.x = -0.36;
-        const roofR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.25, 0.16, 1.6)), roofTerracottaMat);
-        roofR.position.set(0, 1.98, 0.48);
-        roofR.rotation.x = 0.36;
+        const walls = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.0, 1.58, 2.4)), clubBrickMat);
+        walls.position.set(0, 0.96, -0.1);
+        const roofL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.38, 0.18, 1.68)), tiledRoofMat);
+        roofL.position.set(0, 2.02, -0.7);
+        roofL.rotation.x = -0.4;
+        const roofR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.38, 0.18, 1.68)), tiledRoofMat);
+        roofR.position.set(0, 2.02, 0.5);
+        roofR.rotation.x = 0.4;
+        const ridgeCap = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.42, 0.12, 0.18)), stonePlinthMat);
+        ridgeCap.position.set(0, 2.34, -0.1);
+        const chimney = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.72, 0.42)), clubBrickMat);
+        chimney.position.set(-1.3, 2.32, -0.48);
         const win1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.62, 0.08)), warmGlowMat);
-        win1.position.set(-0.95, 1.02, 1.09);
+        win1.position.set(-0.98, 1.02, 1.12);
         const win2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.62, 0.08)), warmGlowMat);
-        win2.position.set(0.95, 1.02, 1.09);
+        win2.position.set(0.98, 1.02, 1.12);
         const door = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 1.15, 0.1)), timberDarkMat);
-        door.position.set(0, 0.74, 1.09);
-        const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.8, 0.1, 0.85)), clubPrimaryMat);
-        awning.position.set(0, 1.48, 1.42);
-        awning.rotation.x = 0.22;
-        g.add(plinth, walls, roofL, roofR, win1, win2, door, awning);
-        addUmbrellaTable(g, -1.25, 2.15, clubPrimaryMat);
-        addUmbrellaTable(g, 1.25, 2.15, clubSecondaryMat);
+        door.position.set(0, 0.74, 1.12);
+        const awning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.96, 0.1, 0.92)), stripedAwningMat);
+        awning.position.set(0, 1.48, 1.46);
+        awning.rotation.x = 0.25;
+        // Two wooden pub picnic benches flanking entrance
+        for (const bx of [-1.2, 1.2]) {
+          const benchTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.07, 0.5)), timberMat);
+          benchTop.position.set(bx, 0.42, 2.25);
+          const benchSeatL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.06, 0.18)), timberDarkMat);
+          benchSeatL.position.set(bx, 0.24, 1.9);
+          const benchSeatR = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.06, 0.18)), timberDarkMat);
+          benchSeatR.position.set(bx, 0.24, 2.6);
+          g.add(benchTop, benchSeatL, benchSeatR);
+        }
+        g.add(plinth, walls, roofL, roofR, ridgeCap, chimney, win1, win2, door, awning);
+        addUmbrellaTable(g, -1.65, 2.02, vintageRedMat);
+        addUmbrellaTable(g, 1.65, 2.02, clubPrimaryMat);
         break;
       }
 
       case 'megastore': {
+        // Two-tone cream & brick USM98 megastore with pitched slate-blue roof & crisp shopfront
         const isTwoStory = plan.tier === 'professional' || plan.tier === 'colossus';
-        const h = isTwoStory ? 2.85 : 1.95;
-        const w = isTwoStory ? 5.6 : 4.4;
-        const d = isTwoStory ? 3.2 : 2.6;
+        const h = isTwoStory ? 2.85 : 2.05;
+        const w = isTwoStory ? 5.6 : 4.5;
+        const d = isTwoStory ? 3.2 : 2.65;
 
-        const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.5, 0.16, d + 0.7)), stonePlinthMat);
-        base.position.y = 0.08;
-        const shell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), concreteLightMat);
-        shell.position.y = 0.16 + h * 0.5;
+        const base = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.5, 0.18, d + 0.72)), stonePlinthMat);
+        base.position.y = 0.09;
+        const lowerBrick = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.04, h * 0.36, d + 0.04)), clubBrickMat);
+        lowerBrick.position.y = 0.18 + h * 0.18;
+        const shell = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w, h, d)), creamMat);
+        shell.position.y = 0.18 + h * 0.5;
         const glassFront = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(w * 0.84, h * 0.62, 0.12)),
+          trackGeo(new THREE.BoxGeometry(w * 0.84, h * 0.56, 0.12)),
           warmGlowMat
         );
-        glassFront.position.set(0, 0.16 + h * 0.42, d * 0.5 + 0.02);
+        glassFront.position.set(0, 0.18 + h * 0.4, d * 0.5 + 0.03);
         for (const mx of [-0.3, 0, 0.3]) {
-          const mull = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, h * 0.65, 0.16)), darkMetalMat);
-          mull.position.set(mx * w, 0.16 + h * 0.42, d * 0.5 + 0.04);
+          const mull = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, h * 0.58, 0.16)), darkMetalMat);
+          mull.position.set(mx * w, 0.18 + h * 0.4, d * 0.5 + 0.05);
           g.add(mull);
         }
-        const canopy = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.6, 0.22, d + 1.05)), clubPrimaryMat);
-        canopy.position.set(0, 0.16 + h + 0.1, 0.24);
-        const roofTrim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.68, 0.12, 0.14)), clubSecondaryMat);
-        roofTrim.position.set(0, 0.16 + h + 0.26, d * 0.5 + 0.72);
-        const signBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w * 0.62, 0.34, 0.16)), signGlowMat);
-        signBar.position.set(0, 0.16 + h + 0.44, d * 0.5 + 0.48);
+        // Pitched slate-blue corrugated megastore roof (echoes the USM98 foreground blue-roofed shop)
+        const pitchRoofF = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.45, 0.16, d * 0.62)), roofSlateBlueMat);
+        pitchRoofF.position.set(0, 0.18 + h + 0.28, d * 0.24);
+        pitchRoofF.rotation.x = 0.32;
+        const pitchRoofB = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.45, 0.16, d * 0.62)), roofSlateBlueMat);
+        pitchRoofB.position.set(0, 0.18 + h + 0.28, -d * 0.24);
+        pitchRoofB.rotation.x = -0.32;
+        const canopyAwning = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w + 0.28, 0.1, 0.78)), clubPrimaryMat);
+        canopyAwning.position.set(0, 0.18 + h * 0.72, d * 0.5 + 0.34);
+        canopyAwning.rotation.x = 0.22;
+        const signBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(w * 0.66, 0.34, 0.16)), signGlowMat);
+        signBar.position.set(0, 0.18 + h * 0.86, d * 0.5 + 0.14);
         for (const sx of [-1, 1]) {
           const pil = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, h, 0.34)), clubPrimaryMat);
-          pil.position.set(sx * (w * 0.5 - 0.12), 0.16 + h * 0.5, d * 0.5 + 0.06);
+          pil.position.set(sx * (w * 0.5 - 0.12), 0.18 + h * 0.5, d * 0.5 + 0.06);
           g.add(pil);
         }
-        g.add(base, shell, glassFront, canopy, roofTrim, signBar);
+        g.add(base, shell, lowerBrick, glassFront, pitchRoofF, pitchRoofB, canopyAwning, signBar);
         break;
       }
 
       case 'food_kiosk': {
-        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.5, 0.1, 2.55)), concreteMidMat);
-        pad.position.y = 0.05;
-        const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.74, 0.88, 1.62)), creamMat);
-        counter.position.set(0, 0.54, -0.1);
-        const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.78, 0.28, 1.66)), clubPrimaryMat);
+        // Vintage USM98 fast-food kiosk with yellow/red/green marquee fascia & striped awning
+        const pad = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.55, 0.12, 2.6)), stonePlinthMat);
+        pad.position.y = 0.06;
+        const kioskAccentMat = idx % 3 === 0 ? safetyYellowMat : idx % 3 === 1 ? vintageRedMat : vintageGreenMat;
+        const counter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.78, 0.88, 1.62)), creamMat);
+        counter.position.set(0, 0.56, -0.1);
+        const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.82, 0.3, 1.66)), kioskAccentMat);
         stripe.position.set(0, 0.38, -0.1);
-        const hatchBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.54, 0.76, 1.28)), darkMetalMat);
-        hatchBack.position.set(0, 1.34, -0.2);
+        const hatchBack = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.58, 0.76, 1.28)), darkMetalMat);
+        hatchBack.position.set(0, 1.36, -0.2);
         const menuGlow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.96, 0.28, 0.08)), warmGlowMat);
-        menuGlow.position.set(0, 1.44, 0.46);
+        menuGlow.position.set(0, 1.46, 0.46);
         for (const px of [-1.25, 1.25]) {
           for (const pz of [-0.82, 0.62]) {
             const p = new THREE.Mesh(postSlimGeo, darkMetalMat);
-            p.position.set(px, 1.1, pz);
+            p.position.set(px, 1.12, pz);
             g.add(p);
           }
         }
-        // Slanted striped club-color & cream awning
-        for (let s = 0; s < 5; s++) {
-          const aw = new THREE.Mesh(
-            trackGeo(new THREE.BoxGeometry(0.62, 0.12, 2.2)),
-            s % 2 === 0 ? clubPrimaryMat : creamMat
-          );
-          aw.position.set(-1.24 + s * 0.62, 1.84, 0.04);
-          aw.rotation.x = 0.16;
-          g.add(aw);
-        }
-        // Crisp overhead dark marquee signboard header with illuminated sign strip
-        const marqueeBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.44, 0.24)), darkMetalMat);
-        marqueeBox.position.set(0, 2.16, 0.48);
-        const marqueeRim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.66, 0.07, 0.28)), clubPrimaryMat);
-        marqueeRim.position.set(0, 2.38, 0.48);
-        const marqueeTextBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.1, 0.14, 0.06)), warmGlowMat);
-        marqueeTextBar.position.set(0, 2.17, 0.61);
-        g.add(pad, counter, stripe, hatchBack, menuGlow, marqueeBox, marqueeRim, marqueeTextBar);
-        addUmbrellaTable(g, -1.5, 1.42, clubPrimaryMat);
-        addUmbrellaTable(g, 1.5, 1.42, clubSecondaryMat);
+        const aw = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(3.16, 0.12, 2.24)), stripedAwningMat);
+        aw.position.set(0, 1.86, 0.04);
+        aw.rotation.x = 0.18;
+        // Bold USM98 marquee header band (yellow/red/green contrasting signboard)
+        const marqueeBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.72, 0.46, 0.24)), kioskAccentMat);
+        marqueeBox.position.set(0, 2.18, 0.5);
+        const marqueeRim = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.78, 0.08, 0.28)), darkMetalMat);
+        marqueeRim.position.set(0, 2.42, 0.5);
+        const marqueeTextBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.14, 0.16, 0.06)), warmGlowMat);
+        marqueeTextBar.position.set(0, 2.18, 0.63);
+        g.add(pad, counter, stripe, hatchBack, menuGlow, aw, marqueeBox, marqueeRim, marqueeTextBar);
+        addUmbrellaTable(g, -1.52, 1.42, kioskAccentMat);
+        addUmbrellaTable(g, 1.52, 1.42, clubPrimaryMat);
         break;
       }
 
@@ -939,17 +1000,20 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
   };
 
   const updateClubColors = (newPrimaryHex: string, newSecondaryHex: string) => {
-    clubPrimaryMat.color.set(newPrimaryHex);
-    clubSecondaryMat.color.set(newSecondaryHex);
-    signGlowMat.color.set(newPrimaryHex);
-    homePriCol.set(newPrimaryHex);
-    homeSecCol.set(newSecondaryHex);
+    const wp = weatherUsm98Pigment(newPrimaryHex, 0.34, 0.08);
+    const ws = weatherUsm98Pigment(newSecondaryHex, 0.3, 0.08);
+    clubPrimaryMat.color.set(wp);
+    clubSecondaryMat.color.set(ws);
+    signGlowMat.color.set(wp);
+    homePriCol.set(wp);
+    homeSecCol.set(ws);
     paintWalkerColors();
   };
 
   const updateAwayColor = (newAwayHex: string) => {
-    awayPrimaryMat.color.set(newAwayHex);
-    awayPriCol.set(newAwayHex);
+    const wa = weatherUsm98Pigment(newAwayHex, 0.34, 0.08);
+    awayPrimaryMat.color.set(wa);
+    awayPriCol.set(wa);
     paintWalkerColors();
   };
 

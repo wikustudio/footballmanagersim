@@ -672,13 +672,23 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           </h1>
 
           <p className="text-[11.5px] sm:text-[13px] font-medium text-[#6B6A64] tracking-tight mb-6 sm:mb-8 max-w-[460px] mx-auto">
-            {t(
-              '21 Countries · 1954–2026 Eras · 3D Stadiums · World Cup',
-              '21 Länder · Ären 1954–2026 · 3D-Stadien · WM'
+            {isModActive
+              ? t(
+                  `36 Countries · ${(clubsDb.length || 1782).toLocaleString('en-US')} Clubs · 1954–2026 Eras · 3D Stadiums · World Cup`,
+                  `36 Länder · ${(clubsDb.length || 1782).toLocaleString('de-DE')} Vereine · Ären 1954–2026 · 3D-Stadien · WM`
+                )
+              : t(
+                  '21 Countries · 1,206 Clubs · 1954–2026 Eras · 3D Stadiums · World Cup',
+                  '21 Länder · 1.206 Vereine · Ären 1954–2026 · 3D-Stadien · WM'
+                )}
+            {!isModActive && (
+              <span className="block text-[10.5px] text-[#9CA3AF] mt-1">
+                {t(
+                  '(+15 extra nations & 576 clubs with Real-Name Mod — 1,782 total)',
+                  '(+15 weitere Länder & 576 Vereine mit Real-Name-Mod — 1.782 gesamt)'
+                )}
+              </span>
             )}
-            <span className="block text-[10.5px] text-[#9CA3AF] mt-1">
-              {t('(+15 extra nations available with Real-Name Mod)', '(+15 weitere Länder mit Real-Name-Mod)')}
-            </span>
           </p>
 
           <div className="grid grid-cols-2 gap-3 sm:gap-5 w-full max-w-[500px] mx-auto fade-in-delay-1">
@@ -713,7 +723,10 @@ export const Onboarding: React.FC<OnboardingProps> = ({
                 {t('Pick Any Club', 'Freie Auswahl')}
               </div>
               <div className="text-[11.5px] sm:text-[13px] text-[#6B6A64] leading-snug">
-                {t('1,206 clubs worldwide', '1.206 Vereine weltweit')}
+                {t(
+                  `${(clubsDb.length || 1206).toLocaleString('en-US')} clubs worldwide`,
+                  `${(clubsDb.length || 1206).toLocaleString('de-DE')} Vereine weltweit`
+                )}
               </div>
             </button>
 
@@ -2202,7 +2215,16 @@ export const Onboarding: React.FC<OnboardingProps> = ({
           })()}
 
           {/* Sticky Action Bar */}
-          <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-sm border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 mt-6 flex gap-2.5 sm:gap-3">
+          <div className="sticky bottom-0 z-40 bg-[#F5F3EE]/95 backdrop-blur-sm border-t border-[#E6E3DC] px-4 py-3 -mx-2 sm:mx-0 mt-6 space-y-2">
+            {!selectedCoach && (
+              <p
+                data-testid="onboarding-coach-required-hint"
+                className="text-center text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5"
+              >
+                {t('Select a head coach above to continue', 'Wähle oben einen Cheftrainer, um fortzufahren')}
+              </p>
+            )}
+            <div className="flex gap-2.5 sm:gap-3">
             <button 
               type="button" 
               onClick={() => setStep(3)} 
@@ -2234,6 +2256,7 @@ export const Onboarding: React.FC<OnboardingProps> = ({
             >
               {t('Start Career', 'Karriere Starten')}
             </button>
+            </div>
           </div>
         </div>
       )}

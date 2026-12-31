@@ -461,12 +461,20 @@ test('Iconic derbies and club contexts never misassign arch-rival identities (e.
   assert.equal(betisDerby?.derbyName, 'El Gran Derbi');
   assert.equal(betisDerby?.rival.id, sevilla.id);
 
-  const evertonBio = getClubHistoricContext(everton.name, everton.tier, false, everton.country);
-  assert.ok(evertonBio.includes('Goodison Park'));
-  assert.ok(!evertonBio.includes('Anfield'));
+  const evertonBioBase = getClubHistoricContext(everton.name, everton.tier, false, everton.country);
+  assert.ok(evertonBioBase.includes('Merseyside'));
+  assert.ok(!evertonBioBase.includes('Anfield'));
 
-  const liverpoolBio = getClubHistoricContext(liverpool.name, liverpool.tier, false, liverpool.country);
-  assert.ok(liverpoolBio.includes('Anfield'));
+  const evertonBioMod = getClubHistoricContext('Everton', everton.tier, false, everton.country);
+  assert.ok(evertonBioMod.includes('Goodison Park'));
+  assert.ok(!evertonBioMod.includes('Anfield'));
+
+  const liverpoolBioBase = getClubHistoricContext(liverpool.name, liverpool.tier, false, liverpool.country);
+  assert.ok(liverpoolBioBase.includes('Merseyside'));
+  assert.ok(!liverpoolBioBase.includes('Anfield'));
+
+  const liverpoolBioMod = getClubHistoricContext('Liverpool FC', liverpool.tier, false, liverpool.country);
+  assert.ok(liverpoolBioMod.includes('Anfield'));
 });
 
 test('getClubHistoricContext, findIconicDerbyMatch, isTopOvrClub, and getClubCampusColors have zero cross-club substring collisions across all clubs', async () => {

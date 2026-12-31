@@ -17,9 +17,11 @@ import {
   resolveClubStadiumStyle,
   STADIUM_STYLE_OPTIONS,
   STADIUM_ROOF_OPTIONS,
+  STADIUM_ROOF_MATERIAL_OPTIONS,
   STADIUM_FLOODLIGHT_OPTIONS,
   STADIUM_SCOREBOARD_OPTIONS,
   getStadiumRoofMeta,
+  getStadiumRoofMaterialMeta,
   getStadiumFloodlightMeta,
   getStadiumScoreboardMeta,
   TACTICAL_SYSTEMS,
@@ -646,10 +648,12 @@ describe('liveSimVisualEngine', () => {
 
   it('exposes complete Roof, Floodlight, and Scoreboard customization catalogs with safe metadata lookups', () => {
     expect(STADIUM_ROOF_OPTIONS.length).toBe(6);
+    expect(STADIUM_ROOF_MATERIAL_OPTIONS.length).toBe(4);
     expect(STADIUM_FLOODLIGHT_OPTIONS.length).toBe(6);
     expect(STADIUM_SCOREBOARD_OPTIONS.length).toBe(6);
 
     expect(new Set(STADIUM_ROOF_OPTIONS.map((o) => o.id)).size).toBe(6);
+    expect(new Set(STADIUM_ROOF_MATERIAL_OPTIONS.map((o) => o.id)).size).toBe(4);
     expect(new Set(STADIUM_FLOODLIGHT_OPTIONS.map((o) => o.id)).size).toBe(6);
     expect(new Set(STADIUM_SCOREBOARD_OPTIONS.map((o) => o.id)).size).toBe(6);
 
@@ -657,8 +661,13 @@ describe('liveSimVisualEngine', () => {
     expect(getStadiumRoofMeta('arch_crown').shortName).toBe('Sky Arch');
     expect(getStadiumRoofMeta(undefined).id).toBe('auto');
 
-    expect(getStadiumFloodlightMeta('twin_towers').name).toBe('Glowing Glass Towers');
-    expect(getStadiumFloodlightMeta('twin_towers').shortName).toBe('Glass Towers');
+    expect(getStadiumRoofMaterialMeta('white_membrane').name).toBe('White Membrane');
+    expect(getStadiumRoofMaterialMeta('aluminium').shortName).toBe('Aluminium');
+    expect(getStadiumRoofMaterialMeta('glass').shortName).toBe('Glass');
+    expect(getStadiumRoofMaterialMeta(undefined).id).toBe('auto');
+
+    expect(getStadiumFloodlightMeta('twin_towers').name).toBe('Twin-Mast H-Towers');
+    expect(getStadiumFloodlightMeta('twin_towers').shortName).toBe('H-Towers');
     expect(getStadiumFloodlightMeta(undefined).id).toBe('auto');
 
     expect(getStadiumScoreboardMeta('center_halo').name).toBe('360° Suspended Cube');

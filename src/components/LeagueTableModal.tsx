@@ -44,6 +44,7 @@ interface TableRow {
   isRival?: boolean;
   isReserve?: boolean;
   pointsDeducted?: number;
+  relegationCrisisYears?: number;
   form: ('W' | 'D' | 'L')[];
   status?: 'C' | 'P' | 'R';
 }
@@ -1348,6 +1349,18 @@ export const LeagueTableModal: React.FC<LeagueTableModalProps> = ({
                               title={`Financial penalty: -${r.pointsDeducted} points deducted by league association due to licensing or financial deficit`}
                             >
                               (-{r.pointsDeducted} Pts)
+                            </span>
+                          )}
+
+                          {/* Post-Relegation Collapse / Turmoil */}
+                          {r.relegationCrisisYears && r.relegationCrisisYears > 0 && (
+                            <span
+                              data-testid="table-relegation-crisis-badge"
+                              className="inline-flex items-center gap-0.5 px-1 sm:px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] leading-none font-bold text-amber-800 bg-amber-50 border border-amber-200 shrink-0"
+                              title={`Post-relegation turmoil & financial pressure (${r.relegationCrisisYears} season${r.relegationCrisisYears === 1 ? '' : 's'} remaining)`}
+                            >
+                              <i className="fa-solid fa-triangle-exclamation text-[8px]" aria-hidden="true" />
+                              <span className="hidden sm:inline">Turmoil</span>
                             </span>
                           )}
 

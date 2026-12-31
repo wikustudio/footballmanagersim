@@ -9,6 +9,7 @@ import {
   StadiumArchitectureStyle,
   StadiumFloodlightType,
   StadiumPolicy,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
@@ -41,6 +42,7 @@ import { calculateSponsorDealOffers } from '../engine/commercialEngine';
 import { getLoanProgress } from '../engine/creditFacilityEngine';
 import {
   evaluateClubFinancialHealth,
+  estimateClubEnterpriseValuationK,
   getCapitalVentureOffers,
   CapitalVentureId,
 } from '../engine/financialHealthEngine';
@@ -195,6 +197,7 @@ interface WorkspaceTabsProps {
   onSelectStadiumStyle?: (style: StadiumArchitectureStyle | 'auto', costK?: number) => void;
   onSelectStadiumBlueprint?: (blueprintId: string | 'auto', costK?: number) => void;
   onSelectStadiumRoof?: (roof: StadiumRoofType) => void;
+  onSelectStadiumRoofMaterial?: (material: StadiumRoofMaterial) => void;
   onSelectStadiumFloodlight?: (lights: StadiumFloodlightType) => void;
   onSelectStadiumScoreboard?: (board: StadiumScoreboardType) => void;
   onSelectStadiumColor?: (primary: string | null, secondary?: string | null) => void;
@@ -280,6 +283,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   onSelectStadiumStyle,
   onSelectStadiumBlueprint,
   onSelectStadiumRoof,
+  onSelectStadiumRoofMaterial,
   onSelectStadiumFloodlight,
   onSelectStadiumScoreboard,
   onSelectStadiumColor,
@@ -681,7 +685,19 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
   const maxLoanAmount = getClubMaxBankLoan(state.club, state.budget, state.reputation);
   const loanProgress = state.bankLoan ? getLoanProgress(state.bankLoan) : null;
   const youthCap = getIncubatorCapacity(state.club.academyLevel || 1);
-  const valuationK = Math.max(5000, Math.round((state.club.baseOvr || 65) * 420 + state.budget + (state.club.stadium || 10000) * 0.6));
+  const valuationK = estimateClubEnterpriseValuationK({
+    estRevenueK: financials.estRevenue,
+    budgetK: state.budget,
+    bankLoanPrincipalK: state.bankLoan?.principal || 0,
+    stadiumCapacity: state.club.stadium || 10000,
+    tier: state.club.tier || 1,
+    countryMult: getCountryMult(state.club.country || 'GER'),
+    reputation: state.reputation ?? 50,
+    baseOvr: state.club.baseOvr || 65,
+    isPublic: Boolean(state.isPublic),
+    stockPrice: state.stockPrice,
+    sharesOutstanding: state.sharesOutstanding,
+  });
   const stadiumOptions = useMemo(() => getStadiumOptions(state.club), [state.club]);
   const baseExpandCost = actionCosts.stadium || stadiumOptions[0]?.cost || 2500;
   const progressPct = Math.round((playedMatchdays / Math.max(1, totalMds)) * 100);
@@ -1361,6 +1377,18 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                           />
                           <span className="truncate text-[11px] font-bold">{row.name}</span>
                           {!standingsCardData.isHistorical &&
+                            row.relegationCrisisYears &&
+                            row.relegationCrisisYears > 0 && (
+                              <span
+                                data-testid="standings-relegation-crisis-tag"
+                                aria-label={`Post-relegation turmoil (${row.relegationCrisisYears} season${row.relegationCrisisYears === 1 ? '' : 's'} remaining)`}
+                                title={`Post-relegation turmoil & financial pressure (${row.relegationCrisisYears} season${row.relegationCrisisYears === 1 ? '' : 's'} remaining)`}
+                                className="inline-flex items-center justify-center w-4 h-4 rounded-full bg-amber-50 border border-amber-200 text-amber-700 shrink-0"
+                              >
+                                <i className="fa-solid fa-triangle-exclamation text-[8px]" aria-hidden="true"></i>
+                              </span>
+                            )}
+                          {!standingsCardData.isHistorical &&
                             dynastyPulse.activeSurge &&
                             (standingsCardData.country === dynastyPulse.activeSurge.country || !dynastyPulse.activeSurge.country) &&
                             standingsCardData.tier === dynastyPulse.activeSurge.tier &&
@@ -1548,6 +1576,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       stadiumStyle={state.stadiumStyle}
                       stadiumBlueprintId={state.stadiumBlueprintId}
                       roofType={state.stadiumRoofType}
+                      roofMaterial={state.stadiumRoofMaterial}
                       floodlightType={state.stadiumFloodlightType}
                       scoreboardType={state.stadiumScoreboardType}
                       stadiumColor={state.stadiumColor}
@@ -2412,12 +2441,15 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             : 'hover:border-[#18191F] cursor-pointer'
                         }`}
                       >
-                        <div className="text-[11px] font-bold text-[#6B7280]">Standard Partner</div>
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="text-[11px] font-bold text-[#6B7280] truncate">Standard Partner</div>
+                          <span className="text-[9px] font-bold text-[#6B7280] uppercase tracking-tight shrink-0">Upfront</span>
+                        </div>
                         <div className="text-sm font-black text-[#18191F] tabular-nums mt-0.5">
                           +{formatMoney(sponsorOffers.standardVal)}
                         </div>
                         <div className="text-[10px] font-semibold text-[#6B7280] mt-0.5">
-                          {quotaExhausted ? 'Quota filled' : 'Guaranteed upfront'}
+                          {quotaExhausted ? 'Quota filled' : '1-yr lump sum · Guaranteed'}
                         </div>
                       </button>
 
@@ -2432,14 +2464,17 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             : 'hover:border-[#18191F] cursor-pointer'
                         }`}
                       >
-                        <div className="text-[11px] font-bold text-[#6B7280]">Corporate Megadeal</div>
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="text-[11px] font-bold text-[#6B7280] truncate">Corporate Megadeal</div>
+                          <span className="text-[9px] font-bold text-amber-700 uppercase tracking-tight shrink-0">Upfront</span>
+                        </div>
                         <div className="text-sm font-black text-emerald-700 tabular-nums mt-0.5">
                           +{formatMoney(sponsorOffers.megaVal)}
                         </div>
                         <div className="text-[10px] font-semibold text-[#6B7280] mt-0.5">
                           {quotaExhausted
                             ? 'Quota filled'
-                            : `${Math.round(sponsorOffers.megaChance * 100)}% approval chance`}
+                            : `1-yr lump sum · ${Math.round(sponsorOffers.megaChance * 100)}% chance`}
                         </div>
                       </button>
 
@@ -2456,7 +2491,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             : 'bg-[#F6F5F1] border-[#E6E3DC] hover:border-[#18191F] cursor-pointer'
                         }`}
                       >
-                        <div className="text-[11px] font-bold text-[#6B7280]">Performance Bonus</div>
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="text-[11px] font-bold text-[#6B7280] truncate">Performance Bonus</div>
+                          <span className="text-[9px] font-bold text-emerald-700 uppercase tracking-tight shrink-0">Total</span>
+                        </div>
                         <div className="text-sm font-black text-emerald-700 tabular-nums mt-0.5">
                           +{formatMoney(sponsorOffers.perfTotalVal)}
                         </div>
@@ -2467,7 +2505,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             ? 'Blocked this season'
                             : quotaExhausted
                             ? 'Quota filled'
-                            : `+${formatMoney(sponsorOffers.perfUpfrontVal)} upfront · Top 4`}
+                            : `1-yr · +${formatMoney(sponsorOffers.perfUpfrontVal)} now + Top 4`}
                         </div>
                       </button>
 
@@ -2484,7 +2522,10 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             : 'bg-[#F6F5F1] border-[#E6E3DC] hover:border-[#18191F] cursor-pointer'
                         }`}
                       >
-                        <div className="text-[11px] font-bold text-[#6B7280]">Stadium Naming</div>
+                        <div className="flex items-center justify-between gap-1">
+                          <div className="text-[11px] font-bold text-[#6B7280] truncate">Stadium Naming</div>
+                          <span className="text-[9px] font-bold text-[#6B7280] uppercase tracking-tight shrink-0">Annual</span>
+                        </div>
                         <div className="text-sm font-black text-emerald-700 tabular-nums mt-0.5">
                           {isReserveGround
                             ? 'Unavailable'
@@ -2496,8 +2537,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                           {isReserveGround
                             ? 'Parent club venue'
                             : state.stadiumNamingRights
-                            ? `${state.stadiumNamingRights.partnerName} (${state.stadiumNamingRights.yearsLeft}y)`
-                            : 'Name the stadium'}
+                            ? `Multi-yr · ${state.stadiumNamingRights.partnerName} (${state.stadiumNamingRights.yearsLeft}y)`
+                            : 'Multi-yr annual · Name ground'}
                         </div>
                       </button>
                     </div>
@@ -2772,9 +2813,16 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
               </div>
               <div className="grid grid-cols-2 gap-2 mt-3">
                 <div className="editorial-well p-2.5">
-                  <div className="text-[10px] text-[#6B7280]">Live share price</div>
+                  <div className="text-[10px] text-[#6B7280]">
+                    {state.isPublic ? 'Live share price' : 'Est. share value'}
+                  </div>
                   <div className="text-xs font-extrabold text-[#18191F] tabular-nums mt-0.5">
-                    {getCountryCurrency(state.club.country)}{(state.stockPrice || 14.5).toFixed(2)}
+                    {getCountryCurrency(state.club.country)}
+                    {(
+                      state.isPublic && state.stockPrice
+                        ? state.stockPrice
+                        : Math.max(0.1, (valuationK * 1000) / Math.max(1000000, state.sharesOutstanding || 10000000))
+                    ).toFixed(2)}
                   </div>
                 </div>
                 <div className="editorial-well p-2.5">
@@ -4294,6 +4342,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 stadiumStyle={pendingRemodelStyle ?? state.stadiumStyle}
                 stadiumBlueprintId={pendingRemodelBlueprintId ?? state.stadiumBlueprintId}
                 roofType={state.stadiumRoofType}
+                roofMaterial={state.stadiumRoofMaterial}
                 floodlightType={state.stadiumFloodlightType}
                 scoreboardType={state.stadiumScoreboardType}
                 stadiumColor={state.stadiumColor}
@@ -4340,6 +4389,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 unlockedStadiumStyles={state.unlockedStadiumStyles}
                 unlockedStadiumBlueprints={state.unlockedStadiumBlueprints}
                 roofType={state.stadiumRoofType}
+                roofMaterial={state.stadiumRoofMaterial}
                 floodlightType={state.stadiumFloodlightType}
                 scoreboardType={state.stadiumScoreboardType}
                 stadiumColor={state.stadiumColor}
@@ -4355,6 +4405,7 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                 onSelectStadiumStyle={onSelectStadiumStyle}
                 onSelectStadiumBlueprint={onSelectStadiumBlueprint}
                 onSelectStadiumRoof={onSelectStadiumRoof}
+                onSelectStadiumRoofMaterial={onSelectStadiumRoofMaterial}
                 onSelectStadiumFloodlight={onSelectStadiumFloodlight}
                 onSelectStadiumScoreboard={onSelectStadiumScoreboard}
                 onSelectStadiumColor={onSelectStadiumColor}

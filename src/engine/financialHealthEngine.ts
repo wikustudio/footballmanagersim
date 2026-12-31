@@ -815,3 +815,69 @@ export const evaluateShareBuyback = (params: {
   };
 };
 
+export interface ClubValuationInput {
+  estRevenueK: number;
+  budgetK: number;
+  bankLoanPrincipalK?: number;
+  stadiumCapacity: number;
+  tier: number;
+  countryMult: number;
+  reputation?: number;
+  baseOvr?: number;
+  isPublic?: boolean;
+  stockPrice?: number;
+  sharesOutstanding?: number;
+}
+
+/**
+ * Estimates realistic club enterprise equity valuation in thousands (€K / $K / £K).
+ * Scales smoothly from semi-pro/amateur lower tiers (<€1M) through mid-market Tier 2
+ * (~€6M–€12M) up to global Tier 1 giants (€1B–€4B+), or returns live market cap when listed.
+ */
+export const estimateClubEnterpriseValuationK = (params: ClubValuationInput): number => {
+  if (
+    params.isPublic &&
+    typeof params.stockPrice === 'number' &&
+    params.stockPrice > 0 &&
+    typeof params.sharesOutstanding === 'number' &&
+    params.sharesOutstanding > 0
+  ) {
+    return Math.max(50, Math.round((params.sharesOutstanding * params.stockPrice) / 1000));
+  }
+
+  const tier = Math.max(1, Math.min(12, Math.round(params.tier || 1)));
+  const cMult = Math.max(0.015, Math.min(1.8, Number(params.countryMult) || 0.25));
+  const revK = Math.max(0, Number(params.estRevenueK) || 0);
+  const netCashK = (Number(params.budgetK) || 0) - Math.max(0, Number(params.bankLoanPrincipalK) || 0);
+  const rep = Math.max(10, Math.min(100, Number(params.reputation ?? 50)));
+  const ovr = Math.max(5, Math.min(99, Number(params.baseOvr ?? 60)));
+  const stadium = Math.max(500, Number(params.stadiumCapacity) || 5000);
+
+  // Real football club revenue multiples:
+  // - Elite top-flight clubs (Big-5 / high rep) command ~3.4x–4.6x annual revenue
+  // - Mid-market / Tier 2 clubs trade around ~1.9x–2.6x annual revenue
+  // - Lower-league / amateur clubs trade around ~1.0x–1.6x annual revenue
+  const tierFactor = tier === 1 ? 1.0 : tier === 2 ? 0.72 : tier === 3 ? 0.56 : 0.44;
+  const repFactor = 0.72 + (rep / 100) * 0.68;
+  const marketFactor = 0.78 + Math.min(1.0, Math.sqrt(cMult)) * 0.34;
+  const revMultiple = Math.max(0.95, Math.min(4.8, 2.35 * tierFactor * repFactor * marketFactor));
+
+  const revenueComponentK = revK * revMultiple;
+
+  // Stadium equity scaled by country land/asset economics (avoiding €10K/seat flat inflation in small markets)
+  const seatUnitValueK = Math.max(0.04, Math.min(2.2, 0.75 * Math.pow(cMult, 0.75) * (tier === 1 ? 1.0 : tier === 2 ? 0.58 : 0.32)));
+  const stadiumEquityK = Math.min(stadium, 95000) * seatUnitValueK;
+
+  // Modest squad / brand goodwill anchor (prevents flat €27M distortion for mid-OVR small-market clubs)
+  const brandGoodwillK =
+    Math.pow(ovr / 70, 2.2) *
+    2800 *
+    Math.pow(cMult, 0.85) *
+    (tier === 1 ? 1.0 : tier === 2 ? 0.42 : tier === 3 ? 0.2 : 0.09);
+
+  // Floor avoids negative equity while keeping GER T11 amateur clubs realistically well under €1M
+  const minFloorK = Math.max(120, Math.round(revK * 0.4 + stadium * 0.025));
+  const rawValuationK = revenueComponentK + stadiumEquityK + brandGoodwillK + netCashK;
+
+  return Math.max(minFloorK, Math.round(rawValuationK));
+};

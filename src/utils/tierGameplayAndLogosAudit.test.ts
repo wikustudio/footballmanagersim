@@ -41,8 +41,8 @@ describe('Club Logo Integrity (All 34 Countries, All Tiers 1-11, Strict Mod Gate
   });
 
   it('gives every single club in TEAMS and getBaseModClubs() a valid, non-legacy, non-TIFF crest when mod is ON', () => {
-    assert.equal(TEAMS.length, 1692);
-    assert.equal(modClubs.length, 1692);
+    assert.equal(TEAMS.length, 1782);
+    assert.equal(modClubs.length, 1782);
 
     const modOnlyCountries = ['BEL', 'BOL', 'CHI', 'CRO', 'DEN', 'GRE', 'IDN', 'IND', 'KOR', 'NED', 'NOR', 'PAR', 'PER', 'SVK', 'SWE'];
     for (const country of modOnlyCountries) {

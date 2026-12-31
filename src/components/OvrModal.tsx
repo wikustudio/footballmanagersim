@@ -4,6 +4,7 @@ import { GameState, Language } from '../types';
 import { t as tr } from '../data/translations';
 import { getLeagueInfo, TACTICS } from '../data/gameConstants';
 import { buildSeasonOvrBreakdown, computeMatchdayOvrBreakdown } from '../engine/ovrAndYouthHelpers';
+import { getEffectiveClubOvrCeiling } from '../engine/globalLeaguePower';
 
 export type OvrTierId = 'championship' | 'mid_table' | 'low_table_risk' | 'relegation_risk';
 
@@ -127,6 +128,16 @@ export const OvrModal: React.FC<OvrModalProps> = ({ state, lang, onClose }) => {
   } = matchday;
 
   const leagueInfo = getLeagueInfo(state.club.tier, state.club.country || 'GER');
+  const leagueCeiling = getEffectiveClubOvrCeiling({
+    country: state.club.country,
+    tier: state.club.tier,
+    stadium: state.club.stadium,
+    fanBase: state.club.fanBase,
+    academyLevel: state.club.academyLevel,
+    reputation: state.reputation,
+    euroStatus: state.euroStatus,
+    isManaged: true,
+  });
   const tierConfig = getOvrTierConfig(baseOvr, avgOvr);
   const tacticKey = state.tactic || 'Total Football';
   const tacticInfo = (TACTICS as Record<string, any>)[tacticKey] || (TACTICS as Record<string, any>)['Total Football'];
@@ -303,12 +314,38 @@ export const OvrModal: React.FC<OvrModalProps> = ({ state, lang, onClose }) => {
                       backgroundColor: tierDisplay.bar,
                     }}
                   ></div>
+                  {!leagueCeiling.isBigFive && (
+                    <div
+                      className="absolute top-0 bottom-0 w-0.5 bg-[#18191F]/70"
+                      style={{ left: `${Math.min(100, leagueCeiling.ceiling)}%` }}
+                      title={`League strength ceiling: ${leagueCeiling.ceiling} OVR`}
+                    />
+                  )}
                 </div>
                 <div className="text-[10px] font-medium text-[#6B7280] mt-2 flex justify-between tabular-nums">
                   <span>0</span>
                   <span className="text-[#18191F] font-semibold">{t('Avg', 'Schnitt')} ({avgOvr})</span>
-                  <span>100</span>
+                  {!leagueCeiling.isBigFive ? (
+                    <span className="text-[#18191F] font-semibold" data-testid="ovr-league-ceiling">
+                      {t('Max', 'Max')} {leagueCeiling.ceiling}
+                    </span>
+                  ) : (
+                    <span>100</span>
+                  )}
                 </div>
+                {!leagueCeiling.isBigFive && baseOvr >= leagueCeiling.ceiling - 3 && (
+                  <p className="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-2 leading-snug">
+                    {baseOvr >= leagueCeiling.ceiling
+                      ? t(
+                          `League ceiling reached (${leagueCeiling.ceiling} OVR). Elite stars hesitate to join ${leagueInfo?.name}; step up via the Job Market to chase global powerhouses.`,
+                          `Liga-Limit erreicht (${leagueCeiling.ceiling} GES). Topstars zögern bei einem Wechsel in diese Liga.`
+                        )
+                      : t(
+                          `Approaching ${leagueInfo?.name} ceiling (${leagueCeiling.ceiling} OVR). Gains narrow near the domestic limit${leagueCeiling.continentalBonus > 0 ? ' (continental bonus active)' : ''}.`,
+                          `Nahe am Liga-Limit (${leagueCeiling.ceiling} GES).`
+                        )}
+                  </p>
+                )}
               </div>
             </div>
 

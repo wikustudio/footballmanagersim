@@ -137,6 +137,12 @@ export const REAL_TIER1_LEAGUE_URLS: Record<string, string> = {
   BEL: 'https://commons.wikimedia.org/wiki/Special:FilePath/Belgian_Pro_League_logo_(2020,_boxed).svg?width=240',
 };
 
+export const REAL_TIER2_LEAGUE_URLS: Record<string, string> = {
+  AUT: 'https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/austria/2._Liga.svg',
+  SUI: 'https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/switzerland/Swiss_Challenge_League.svg',
+  GRE: 'https://cdn.jsdelivr.net/gh/JoseArroyave/football-logos@main/logos/greece/Super_League_2.svg',
+};
+
 export const REAL_DOMESTIC_CUP_URLS: Record<string, string> = {
   GER: 'https://thumb.wikimedia.org/wikipedia/en/thumb/7/76/DFB-Pokal_Logo_2026.svg/250px-DFB-Pokal_Logo_2026.svg.png',
   ENG: 'https://thumb.wikimedia.org/wikipedia/en/thumb/d/d5/FA_Cup_logo_%282020%29.svg/250px-FA_Cup_logo_%282020%29.svg.png',
@@ -607,6 +613,9 @@ export const getCompetitionLogoSourcePair = (query: CompetitionLogoQuery): Compe
   const svgFallback = getOfficialSvgFallback({ kind, competitionId, country, tier });
 
   if (kind === 'league') {
+    if (tier === 2 && REAL_TIER2_LEAGUE_URLS[c]) {
+      return { primary: REAL_TIER2_LEAGUE_URLS[c], fallback: svgFallback, isReal: true };
+    }
     if (tier !== 1) return { primary: '', fallback: '', isReal: false };
     const real = REAL_TIER1_LEAGUE_URLS[c] || svgFallback;
     return { primary: real, fallback: svgFallback, isReal: Boolean(REAL_TIER1_LEAGUE_URLS[c]) };

@@ -3924,7 +3924,7 @@ export const GLOBAL_ICONIC_CLUB_STADIUMS: ReadonlyArray<IconicClubStadiumBluepri
     city: 'Piraeus',
     country: 'GRE',
     clubKeys: ['GRE:3601'],
-    nameAliases: ['olympiacos', 'karaiskakis'],
+    nameAliases: ['olympiacos fc', 'olympiacos piraeus', 'olympiakos piraeus', 'karaiskakis'],
     baseStyle: 'continental_bowl',
     facadeStyle: 'glazed_crimson_oval',
     roofStyle: 'magdeburg_steel_canopy',

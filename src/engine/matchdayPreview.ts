@@ -173,13 +173,15 @@ export function computePreMatchPreview(params: {
     }
   }
 
-  // Compute rank and points context
+  // Compute rank and points context (suppress arbitrary table positions before MD 1 is played)
   let rankGapText: string | null = null;
   let pointsGapText: string | null = null;
-  if (userRank !== null && oppRank !== null) {
-    rankGapText = `#${userRank} vs #${oppRank}`;
-  } else if (userRank !== null) {
-    rankGapText = `#${userRank}`;
+  if (playedMatchdays > 0) {
+    if (userRank !== null && oppRank !== null) {
+      rankGapText = `#${userRank} vs #${oppRank}`;
+    } else if (userRank !== null) {
+      rankGapText = `#${userRank}`;
+    }
   }
   if (playedMatchdays > 0 && userPts !== null && oppPts !== null) {
     const diff = userPts - oppPts;

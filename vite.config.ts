@@ -67,9 +67,6 @@ function stripSameOriginCrossorigin(): Plugin {
 }
 
 export default defineConfig({
-  esbuild: {
-    sourcemap: false,
-  },
   server: {
     port: 3000,
     host: '0.0.0.0',

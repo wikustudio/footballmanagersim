@@ -10,6 +10,7 @@ import { OFFICIAL_KITS_LOWER_FRA_POR_SCO_TUR } from './officialKitsLowerFraPorSc
 import { OFFICIAL_KITS_LOWER_NORDIC_POL } from './officialKitsLowerNordicPol';
 import { OFFICIAL_KITS_LOWER_AMERICAS_ASIA } from './officialKitsLowerAmericasAsia';
 import { OFFICIAL_KITS_NED_BEL } from './officialKitsNedBel';
+import { OFFICIAL_KITS_TIER2_EXPANSION } from './officialKitsTier2Expansion';
 
 export type { OfficialClubKitSpec, OfficialKitTuple };
 
@@ -48,6 +49,7 @@ export const OFFICIAL_MOD_CLUB_KITS: Record<number, OfficialClubKitSpec> = {
   ...OFFICIAL_KITS_LOWER_NORDIC_POL,
   ...OFFICIAL_KITS_LOWER_AMERICAS_ASIA,
   ...OFFICIAL_KITS_NED_BEL,
+  ...OFFICIAL_KITS_TIER2_EXPANSION,
 };
 
 /**

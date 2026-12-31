@@ -4,6 +4,7 @@ import type {
   PitchDesignId,
   StadiumArchitectureStyle,
   StadiumFloodlightType,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
@@ -18,6 +19,7 @@ import {
   getPitchDesign,
   getStadiumColorMeta,
   getStadiumFloodlightMeta,
+  getStadiumRoofMaterialMeta,
   getStadiumRoofMeta,
   getStadiumScoreboardMeta,
   getStadiumStyleMeta,
@@ -232,6 +234,17 @@ export function useStadiumVenueHandlers({
     });
     const meta = getStadiumRoofMeta(roofType);
     showToast(`Stadium roof updated: ${meta.name}`, 'info');
+  };
+
+  const handleSelectStadiumRoofMaterial = (roofMaterial: StadiumRoofMaterial) => {
+    setGameState((prev) => {
+      if (!prev) return prev;
+      const updated: GameState = { ...prev, stadiumRoofMaterial: roofMaterial };
+      latestGameStateRef.current = updated;
+      return updated;
+    });
+    const meta = getStadiumRoofMaterialMeta(roofMaterial);
+    showToast(`Roof material updated: ${meta.name}`, 'info');
   };
 
   const handleSelectStadiumFloodlight = (floodlightType: StadiumFloodlightType) => {
@@ -512,6 +525,7 @@ export function useStadiumVenueHandlers({
     handleSelectStadiumStyle,
     handleSelectStadiumBlueprint,
     handleSelectStadiumRoof,
+    handleSelectStadiumRoofMaterial,
     handleSelectStadiumFloodlight,
     handleSelectStadiumScoreboard,
     handleSelectStadiumColor,

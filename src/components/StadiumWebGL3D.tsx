@@ -11,6 +11,7 @@ import {
   PitchDesignId,
   StadiumArchitectureStyle,
   StadiumFloodlightType,
+  StadiumRoofMaterial,
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
@@ -128,6 +129,7 @@ export interface StadiumWebGL3DProps {
   pitchDesignId?: PitchDesignId;
   stadiumStyle: StadiumArchitectureStyle;
   roofType?: StadiumRoofType;
+  roofMaterial?: StadiumRoofMaterial;
   floodlightType?: StadiumFloodlightType;
   scoreboardType?: StadiumScoreboardType;
   stadiumColor?: string;
@@ -486,6 +488,7 @@ export const StadiumWebGL3D = React.memo(
       props.stadiumStyle,
       props.arch.hasCorners ? 'corners' : 'open',
       props.roofType || 'auto',
+      props.roofMaterial || 'auto',
       props.floodlightType || 'auto',
       props.scoreboardType || 'auto',
       props.iconicStadium?.id || 'none',
@@ -1799,6 +1802,7 @@ export const StadiumWebGL3D = React.memo(
               pitchDesignId: cur.pitchDesignId,
               stadiumStyle: cur.stadiumStyle,
               roofType: cur.roofType,
+              roofMaterial: cur.roofMaterial,
               floodlightType: cur.floodlightType,
               scoreboardType: cur.scoreboardType,
               stadiumColor: cur.stadiumColor,
@@ -1967,6 +1971,7 @@ export const StadiumWebGL3D = React.memo(
       container.setAttribute('data-vip-suites', cur.vipHospitalityActive ? 'true' : 'false');
       container.setAttribute('data-pitch-design', cur.pitchDesignId || 'emerald_stripe');
       container.setAttribute('data-roof-type', cur.roofType || 'auto');
+      container.setAttribute('data-roof-material', cur.roofMaterial || 'auto');
       container.setAttribute('data-floodlight-type', cur.floodlightType || 'auto');
       container.setAttribute('data-scoreboard-type', cur.scoreboardType || 'auto');
       container.setAttribute('data-stadium-color', cur.stadiumColor || 'club');

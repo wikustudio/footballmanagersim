@@ -3531,6 +3531,171 @@ export function computePyroBurstEnvelope(
   return { flareIntensity, smokeIntensity };
 }
 
+export interface PyroSmokeTransformInput {
+  emX: number;
+  emY: number;
+  emZ: number;
+  life: number;
+  tSec: number;
+  puffIndex: number;
+  isAway: boolean;
+  isCelebrating: boolean;
+  isUltras: boolean;
+  smokeIntensity: number;
+  /** True when this emitter stands beneath an overhead roof canopy. */
+  underRoof?: boolean;
+  /** World Y height of the roof underside/soffit directly above the emitter. */
+  roofCeilingY?: number;
+  /** Unit horizontal vector pointing inward from emitter toward the open pitch. */
+  inwardX?: number;
+  inwardZ?: number;
+  /** Horizontal distance from emitter to clear the inner pitch-facing roof lip. */
+  distToRoofLip?: number;
+  /** Base geometry radius of the instanced smoke puff (default 0.58). */
+  baseRadius?: number;
+}
+
+export interface PyroSmokeTransformOutput {
+  x: number;
+  y: number;
+  z: number;
+  scaleXZ: number;
+  scaleY: number;
+}
+
+/**
+ * Computes physically believable 3D smoke puff trajectory and squash/stretch.
+ * When `underRoof` is true, smoke rises to the underside soffit, flattens and billows
+ * forward horizontally beneath the canopy until clearing the inner pitch-facing lip,
+ * and only then curls upward into the open stadium bowl sky — never piercing the roof.
+ */
+export function computePyroSmokePuffTransform(
+  input: PyroSmokeTransformInput,
+  out?: PyroSmokeTransformOutput
+): PyroSmokeTransformOutput {
+  const {
+    emX,
+    emY,
+    emZ,
+    life,
+    tSec,
+    puffIndex,
+    isAway,
+    isCelebrating,
+    isUltras,
+    smokeIntensity,
+    underRoof = false,
+    roofCeilingY,
+    distToRoofLip = 0,
+    baseRadius = 0.58,
+  } = input;
+
+  const baseScale =
+    Math.sin(life * Math.PI) *
+    (0.66 + life * 1.44) *
+    (isCelebrating ? 1.28 : isUltras ? 1.18 : 0.85) *
+    smokeIntensity;
+
+  const maxRise = isCelebrating ? 6.8 : isUltras ? 5.4 : 4.5;
+  const startY = emY + 0.52;
+
+  const rawInX = typeof input.inwardX === 'number' ? input.inwardX : isAway ? -1 : 1;
+  const rawInZ = typeof input.inwardZ === 'number' ? input.inwardZ : 0;
+  const inLen = Math.hypot(rawInX, rawInZ);
+  const inX = inLen > 1e-4 ? rawInX / inLen : isAway ? -1 : 1;
+  const inZ = inLen > 1e-4 ? rawInZ / inLen : 0;
+  const tanX = -inZ;
+  const tanZ = inX;
+
+  let x = emX;
+  let y = startY;
+  let z = emZ;
+  let scaleXZ = baseScale;
+  let scaleY = baseScale * 0.85;
+
+  if (!underRoof || typeof roofCeilingY !== 'number' || !Number.isFinite(roofCeilingY)) {
+    const rise = life * maxRise;
+    const driftIn = life * 1.9 + Math.sin(tSec * 1.4 + puffIndex) * 0.4 * Math.abs(inX);
+    const driftTan =
+      Math.cos(tSec * 1.1 + puffIndex * 0.7) * 0.58 * life +
+      Math.sin(tSec * 1.4 + puffIndex) * 0.4 * Math.abs(inZ);
+    x = emX + inX * driftIn + tanX * driftTan;
+    y = startY + rise;
+    z = emZ + inZ * driftIn + tanZ * driftTan;
+  } else {
+    const lipDist = Math.max(0, distToRoofLip);
+    const flatHalfY = baseRadius * baseScale * 0.56;
+    const ceilSafeCenterY = roofCeilingY - 0.12 - flatHalfY;
+    const headroom = Math.max(0.05, ceilSafeCenterY - startY);
+    const tHit = Math.min(0.42, Math.max(0.12, headroom / Math.max(1, maxRise)));
+    const startDrift = Math.min(0.85, lipDist * 0.24);
+    const lipClearDist = lipDist + baseRadius * Math.max(0.6, baseScale * 0.9) + 0.32;
+
+    let inwardDist: number;
+    let lateralSpread: number;
+
+    if (life <= tHit) {
+      const riseFrac = life / tHit;
+      // Smooth ease-out approach to the soffit ceiling
+      const easedRise = 1 - (1 - riseFrac) * (1 - riseFrac);
+      y = startY + headroom * easedRise;
+      inwardDist = startDrift * riseFrac;
+      lateralSpread =
+        Math.cos(tSec * 1.1 + puffIndex * 0.7) * 0.38 * riseFrac +
+        Math.sin(tSec * 1.5 + puffIndex) * 0.16;
+      // Begin flattening gently as it approaches the ceiling
+      const nearCeil = Math.max(0, (riseFrac - 0.55) / 0.45);
+      scaleXZ = baseScale * (1 + 0.22 * nearCeil);
+      scaleY = baseScale * (0.85 - 0.29 * nearCeil);
+    } else {
+      const postFrac = (life - tHit) / Math.max(0.01, 1 - tHit);
+      const outflowSpan =
+        Math.max(lipDist + 1.4, lipClearDist) - startDrift + (isCelebrating ? 2.8 : isUltras ? 2.3 : 1.9);
+      inwardDist = startDrift + postFrac * outflowSpan;
+      lateralSpread =
+        Math.cos(tSec * 1.05 + puffIndex * 0.7) * (0.55 + postFrac * 0.95) +
+        Math.sin(tSec * 1.45 + puffIndex) * 0.28;
+
+      const clearance = inwardDist - lipClearDist;
+      if (clearance <= 0) {
+        // Trapped beneath the roof: hug the soffit, roll forward, flatten & widen
+        const ripple = Math.abs(Math.sin(tSec * 2.0 + puffIndex * 0.9)) * 0.14;
+        y = ceilSafeCenterY - ripple;
+        scaleXZ = baseScale * 1.24;
+        scaleY = baseScale * 0.54;
+      } else {
+        // Cleared the inner roof lip: curl gracefully upward into open sky and puff out
+        const curlNorm = Math.min(1.6, clearance / 2.5);
+        const escapeRise = curlNorm * curlNorm * (isCelebrating ? 2.75 : isUltras ? 2.25 : 1.8);
+        y = ceilSafeCenterY + escapeRise;
+        const unflatten = Math.min(1, clearance / 1.7);
+        scaleXZ = baseScale * (1.24 - 0.16 * unflatten);
+        scaleY = baseScale * (0.54 + 0.32 * unflatten);
+      }
+    }
+
+    // Hard roof-clearance guard so no puff top vertex can pierce the soffit while beneath canopy
+    const edgeUnderCanopy = inwardDist < lipDist + baseRadius * scaleXZ * 0.65;
+    if (edgeUnderCanopy) {
+      const maxAllowedY = roofCeilingY - 0.08 - baseRadius * scaleY;
+      if (y > maxAllowedY) y = maxAllowedY;
+    }
+
+    x = emX + inX * inwardDist + tanX * lateralSpread;
+    z = emZ + inZ * inwardDist + tanZ * lateralSpread;
+  }
+
+  if (out) {
+    out.x = x;
+    out.y = y;
+    out.z = z;
+    out.scaleXZ = scaleXZ;
+    out.scaleY = scaleY;
+    return out;
+  }
+  return { x, y, z, scaleXZ, scaleY };
+}
+
 /**
  * Commercialized matchday goal light-show gimmicks (flickering floodlights, strobing
  * goal beams, animated goal-flash LED sweeps) are restricted exclusively to top-flight
@@ -4262,6 +4427,188 @@ export function computeUltraSecuritySlots(
 
   return { homeSlots, awaySlots };
 }
+
+export type FanFlagKind = 'main' | 'short';
+
+export interface FanFlagSpec {
+  poleHeight: number;
+  poleRadiusTop: number;
+  poleRadiusBottom: number;
+  poleCenterY: number;
+  clothWidth: number;
+  clothHeight: number;
+  clothCenterY: number;
+  clothHalfSpanX: number;
+}
+
+/**
+ * Distinct European curva flag hierarchy:
+ * - main: towering centerpiece Schwenkfahnen waving high above the terrace
+ * - homeDoppelhalter / awayDoppelhalter: medium rigid twin-pole banners held mid-height
+ * - short: compact hand-waved flags flanking main banners and along sidelines
+ */
+export const FAN_FLAG_SIZES = {
+  main: {
+    poleHeight: 4.10,
+    poleRadiusTop: 0.048,
+    poleRadiusBottom: 0.062,
+    poleCenterY: 1.96,
+    clothWidth: 2.62,
+    clothHeight: 1.56,
+    clothCenterY: 3.18,
+    clothHalfSpanX: 1.31,
+  },
+  homeDoppelhalter: {
+    poleHeight: 2.30,
+    poleRadiusTop: 0.030,
+    poleRadiusBottom: 0.034,
+    poleCenterY: 1.10,
+    clothWidth: 1.62,
+    clothHeight: 0.96,
+    clothCenterY: 1.68,
+    clothHalfSpanX: 0.78,
+  },
+  awayDoppelhalter: {
+    poleHeight: 2.06,
+    poleRadiusTop: 0.027,
+    poleRadiusBottom: 0.030,
+    poleCenterY: 0.98,
+    clothWidth: 1.38,
+    clothHeight: 0.84,
+    clothCenterY: 1.48,
+    clothHalfSpanX: 0.66,
+  },
+  short: {
+    poleHeight: 1.74,
+    poleRadiusTop: 0.030,
+    poleRadiusBottom: 0.036,
+    poleCenterY: 0.80,
+    clothWidth: 0.96,
+    clothHeight: 0.58,
+    clothCenterY: 1.32,
+    clothHalfSpanX: 0.48,
+  },
+} as const satisfies Record<'main' | 'homeDoppelhalter' | 'awayDoppelhalter' | 'short', FanFlagSpec>;
+
+/** Assigns centerpiece/alternating slots as towering main flags and flanking slots as compact short flags. */
+export function classifyHomeFlagKind(index: number, count: number): FanFlagKind {
+  if (count <= 1) return 'main';
+  if (count === 2) return index === 0 ? 'main' : 'short';
+  if (count === 3) return index === 1 ? 'main' : 'short';
+  if (count === 4) return index === 1 || index === 2 ? 'main' : 'short';
+  if (count === 5) return index === 2 ? 'main' : 'short';
+  if (count === 6) return index === 1 || index === 4 ? 'main' : 'short';
+  if (count === 7) return index === 1 || index === 3 || index === 5 ? 'main' : 'short';
+  const distFromCenter = Math.abs(index - (count - 1) / 2);
+  return distFromCenter < 0.6 || (index > 0 && index < count - 1 && index % 2 === 1) ? 'main' : 'short';
+}
+
+/**
+ * Picks how many big centerpiece main flags a fan section flies for a given club/match seed:
+ * naturally alternates between 1 towering centerpiece flag, 2 twin main flags, or 3 big flags
+ * (bounded by available slots) so curva sections feel alive and varied.
+ */
+export function resolveCurvaFlagMainCount(seed: number, totalFlags: number): number {
+  if (totalFlags <= 1) return Math.max(0, totalFlags);
+  if (totalFlags === 2) return 1;
+  const maxAllowed = totalFlags >= 5 ? 3 : totalFlags >= 3 ? 2 : 1;
+  const bucket = Math.abs(Math.floor(seed)) % 3; // 0 -> 1 big flag, 1 -> 2 big flags, 2 -> 3 big flags
+  const desired = bucket === 0 ? 1 : bucket === 1 ? 2 : 3;
+  return Math.max(1, Math.min(maxAllowed, desired));
+}
+
+/**
+ * Assigns 'main' vs 'short' flags across a curva section with deterministic variation so
+ * some clubs/matches fly 1 giant flag while others fly 2 or 3 alongside short flags.
+ */
+export function classifyHomeFlagKindWithVariation(
+  index: number,
+  count: number,
+  seed: number
+): FanFlagKind {
+  if (count <= 1) return 'main';
+  if (index < 0 || index >= count) return 'short';
+  const mainCount = resolveCurvaFlagMainCount(seed, count);
+  if (mainCount === 1) {
+    const center = Math.floor((count - 1) / 2);
+    return index === center ? 'main' : 'short';
+  }
+  if (mainCount === 2) {
+    if (count === 3) {
+      return Math.abs(Math.floor(seed)) % 2 === 0
+        ? index === 0 || index === 2 ? 'main' : 'short'
+        : index === 0 || index === 1 ? 'main' : 'short';
+    }
+    const left = Math.max(0, Math.floor(count * 0.28));
+    const right = Math.min(count - 1, Math.ceil((count - 1) * 0.72));
+    return index === left || index === right ? 'main' : 'short';
+  }
+  // mainCount === 3
+  const center = Math.floor((count - 1) / 2);
+  const left = Math.max(0, center - Math.max(1, Math.floor((count - 1) / 3)));
+  const right = Math.min(count - 1, center + Math.max(1, Math.floor((count - 1) / 3)));
+  return index === left || index === center || index === right ? 'main' : 'short';
+}
+
+/**
+ * Computes the maximum safe uniform scale for a fan flag so neither its pole tip nor cloth
+ * ever pokes up into or through an overhanging stadium roof soffit/deck.
+ */
+export function computeRoofSafeFlagScale(
+  flagBaseY: number,
+  roofBottomY: number | null | undefined,
+  poleTopLocalY: number,
+  margin = 0.34,
+  minScale = 0.32
+): number {
+  if (roofBottomY == null || !Number.isFinite(roofBottomY) || poleTopLocalY <= 0) {
+    return 1.5;
+  }
+  const clearance = roofBottomY - margin - flagBaseY;
+  if (clearance <= 0.15) return minScale;
+  return Math.max(minScale, Math.min(1.5, clearance / poleTopLocalY));
+}
+
+/**
+ * Pure visual metrics & palette for retro pixel-action 3D football players
+ * (crisp dark-navy ink outlines, blocky-chibi oversized head with wide stepped hair tuft,
+ * flat-faced jersey torso, exposed skin knee gap, white socks with cuff stripe, navy boots
+ * with white sole highlight, and readable checkered black-and-white football).
+ */
+export const RETRO_PLAYER_STYLE = {
+  outlineColor: '#1A2136',
+  outlineScale: 1.12,
+  bootColor: '#1E2C54',
+  bootSoleColor: '#F8FAFC',
+  defaultSockColor: '#F8FAFC',
+  eyeColor: '#111827',
+  hairPalette: ['#1E2438', '#3B2820', '#5C3420', '#C48A28'] as const,
+  ballRadius: 0.25,
+  ballOutlineScale: 1.14,
+  headSize: [0.34, 0.28, 0.30] as const,
+  hairCrownSize: [0.37, 0.10, 0.32] as const,
+  hairBackSize: [0.36, 0.19, 0.10] as const,
+  hairFringeSize: [0.35, 0.06, 0.09] as const,
+  eyeSize: [0.048, 0.062, 0.025] as const,
+  torsoSize: [0.42, 0.42, 0.26] as const,
+  collarSize: [0.22, 0.055, 0.20] as const,
+  neckSize: [0.13, 0.065, 0.13] as const,
+  shortsSize: [0.40, 0.19, 0.25] as const,
+  waistBandSize: [0.41, 0.042, 0.26] as const,
+  thighSize: [0.145, 0.115, 0.145] as const,
+  kneeSize: [0.118, 0.088, 0.118] as const,
+  shinSize: [0.128, 0.16, 0.128] as const,
+  sockCuffSize: [0.138, 0.044, 0.138] as const,
+  bootSize: [0.136, 0.086, 0.215] as const,
+  bootSoleSize: [0.142, 0.028, 0.222] as const,
+  shoulderSize: [0.132, 0.118, 0.132] as const,
+  sleeveUpperSize: [0.128, 0.125, 0.128] as const,
+  sleeveCuffSize: [0.136, 0.036, 0.136] as const,
+  forearmSize: [0.098, 0.145, 0.098] as const,
+  handSize: [0.096, 0.096, 0.092] as const,
+  fullArmSize: [0.118, 0.275, 0.118] as const,
+} as const;
+
 
 
 

@@ -415,13 +415,13 @@ describe('Deep Pyramid & 10,000+ Match / 200+ Season Simulation Audit', () => {
       const immediateRate = (immediateBounceBacks1Yr / totalRelegations) * 100;
       const threeYearRate = (bounceBacks3Yrs / totalRelegations) * 100;
 
-      // Realistic rates:
-      // 1-year bounce-back between 10% and 30%
-      // 3-year bounce-back between 25% and 55%
+      // Realistic rates with authentic inter-tier OVR gaps:
+      // 1-year bounce-back between 10% and 35%
+      // 3-year bounce-back between 25% and 60%
       expect(immediateRate).toBeGreaterThanOrEqual(10);
-      expect(immediateRate).toBeLessThanOrEqual(30);
+      expect(immediateRate).toBeLessThanOrEqual(35);
       expect(threeYearRate).toBeGreaterThanOrEqual(25);
-      expect(threeYearRate).toBeLessThanOrEqual(55);
+      expect(threeYearRate).toBeLessThanOrEqual(60);
     });
   });
 });
