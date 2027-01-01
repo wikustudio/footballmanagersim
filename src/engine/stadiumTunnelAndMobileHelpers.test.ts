@@ -25,7 +25,7 @@ test('Player tunnel scales from flagship Tier 1 down through Tier 2, Tier 3-4, a
   assert.equal(t1.hasGlassCanopy, true);
   assert.equal(t1.hasPressPlinths, true);
   assert.equal(t1.hasIlluminatedBallPlinth, true);
-  assert.equal(t1.stanchionPairs, 4);
+  assert.equal(t1.stanchionPairs, 3);
 
   assert.equal(t2.grade, 'pro');
   assert.equal(t2.hasCrestMarquee, true);
@@ -51,6 +51,14 @@ test('Player tunnel scales from flagship Tier 1 down through Tier 2, Tier 3-4, a
   assert.ok(t5.mouthWidth < t3.mouthWidth);
   assert.ok(t5.mouthHeight < t3.mouthHeight);
   assert.ok(t5.canopyExtendFactor < t3.canopyExtendFactor);
+
+  // Human & football-goal proportion guards (player = 1.24, goal = 3.55w × 1.56h)
+  const playerH = 1.24;
+  const goalW = 3.55;
+  for (const cfg of [t1, t2, t3, t4, t5, amateur]) {
+    assert.ok(cfg.mouthWidth < goalW * 0.72, `${cfg.grade} tunnel width (${cfg.mouthWidth}) should stay narrower than goal (${goalW})`);
+    assert.ok(cfg.mouthHeight >= playerH * 0.98 && cfg.mouthHeight <= playerH * 1.38, `${cfg.grade} tunnel height (${cfg.mouthHeight}) out of human ratio vs player (${playerH})`);
+  }
 });
 
 test('Rising tifo banner uses real club crest loader when Mod is ON and tunnel stays within clearance bounds', () => {

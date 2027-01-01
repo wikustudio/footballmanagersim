@@ -25,6 +25,11 @@ import type { StadiumDimensions3D } from './stadiumWebGLCrowd';
 import type { RegionalBiomeId, RegionalBiomePalette } from './regionalStadiums';
 import { getClubCatchment } from './catchmentEngine';
 import { weatherUsm98Pigment } from './usm98DesignSystem';
+import {
+  createSculptedFanHeadGeometry,
+  createSculptedFanLegsGeometry,
+  createSculptedFanTorsoGeometry,
+} from './fanCharacterGeometry';
 
 export type DistrictScaleTier = 'grassroots' | 'town' | 'urban' | 'metropolis';
 
@@ -2568,6 +2573,8 @@ export function buildStadiumSurroundings3D(
     trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
     trackMat: <T extends THREE.Material>(m: T) => T;
     trackTex: <T extends THREE.Texture>(t: T) => T;
+    torsoTex?: THREE.Texture;
+    headTex?: THREE.Texture;
   }
 ): StadiumSurroundings3DHandle {
   const { dims, toonGrad, trackGeo, trackMat, trackTex } = params;
@@ -3351,8 +3358,10 @@ export function buildStadiumSurroundings3D(
     group.add(vehBodyInst, vehCabinInst, vehHeadlightInst, vehTaillightInst);
   }
 
-  // 9. Animated GPU-Instanced Strolling Neighborhood Sidewalk Pedestrians (2 draw calls, ZERO per-frame allocs!)
+  // 9. Animated GPU-Instanced Strolling Neighborhood Sidewalk Pedestrians (4 sculpted draw calls, ZERO per-frame allocs!)
   const pedCount = plan.pedestrians.length;
+  let pedShadowInst: THREE.InstancedMesh | null = null;
+  let pedLegsInst: THREE.InstancedMesh | null = null;
   let pedTorsoInst: THREE.InstancedMesh | null = null;
   let pedHeadInst: THREE.InstancedMesh | null = null;
   const pedPriCol = new THREE.Color(clubPrimaryHex);
@@ -3380,15 +3389,44 @@ export function buildStadiumSurroundings3D(
   };
 
   if (pedCount > 0) {
-    const pTorsoGeo = trackGeo(new THREE.BoxGeometry(0.32, 0.56, 0.22));
-    const pHeadGeo = trackGeo(new THREE.SphereGeometry(0.135, 6, 5));
-    const pMat = trackMat(new THREE.MeshToonMaterial({ color: '#FFFFFF', gradientMap: toonGrad }));
-    pedTorsoInst = new THREE.InstancedMesh(pTorsoGeo, pMat, pedCount);
-    pedHeadInst = new THREE.InstancedMesh(pHeadGeo, pMat, pedCount);
+    const pShadowGeo = trackGeo(new THREE.CircleGeometry(0.19, 8));
+    pShadowGeo.rotateX(-Math.PI / 2);
+    const pShadowMat = trackMat(
+      new THREE.MeshBasicMaterial({
+        color: '#0F172A',
+        transparent: true,
+        opacity: 0.3,
+        depthWrite: false,
+      })
+    );
+    const pLegsGeo = trackGeo(createSculptedFanLegsGeometry(0.2, 0.32, 0.14, 8));
+    const pTorsoGeo = trackGeo(createSculptedFanTorsoGeometry(0.28, 0.36, 0.18, 12));
+    const pHeadGeo = trackGeo(createSculptedFanHeadGeometry(0.12, 10, 8));
+    const pLegsMat = trackMat(new THREE.MeshToonMaterial({ color: '#1E293B', gradientMap: toonGrad }));
+    const pTorsoMat = trackMat(
+      new THREE.MeshToonMaterial({
+        color: '#FFFFFF',
+        gradientMap: toonGrad,
+        ...(params.torsoTex ? { map: params.torsoTex } : {}),
+      })
+    );
+    const pHeadMat = trackMat(
+      new THREE.MeshToonMaterial({
+        color: '#FFFFFF',
+        gradientMap: toonGrad,
+        ...(params.headTex ? { map: params.headTex } : {}),
+      })
+    );
+    pedShadowInst = new THREE.InstancedMesh(pShadowGeo, pShadowMat, pedCount);
+    pedLegsInst = new THREE.InstancedMesh(pLegsGeo, pLegsMat, pedCount);
+    pedTorsoInst = new THREE.InstancedMesh(pTorsoGeo, pTorsoMat, pedCount);
+    pedHeadInst = new THREE.InstancedMesh(pHeadGeo, pHeadMat, pedCount);
+    pedShadowInst.frustumCulled = false;
+    pedLegsInst.frustumCulled = false;
     pedTorsoInst.frustumCulled = false;
     pedHeadInst.frustumCulled = false;
     paintPedColors();
-    group.add(pedTorsoInst, pedHeadInst);
+    group.add(pedShadowInst, pedLegsInst, pedTorsoInst, pedHeadInst);
   }
 
   scene.add(group);
@@ -3449,28 +3487,45 @@ export function buildStadiumSurroundings3D(
       vehTaillightInst.instanceMatrix.needsUpdate = true;
     }
 
-    if (pedTorsoInst && pedHeadInst) {
+    if (pedShadowInst && pedLegsInst && pedTorsoInst && pedHeadInst) {
       // Show full lively sidewalk foot-traffic on matchdays, and gentle everyday city life in Venue mode
       const activePeds = opts?.emptyBowl ? Math.min(pedCount, Math.ceil(pedCount * 0.45)) : pedCount;
+      pedShadowInst.count = activePeds;
+      pedLegsInst.count = activePeds;
       pedTorsoInst.count = activePeds;
       pedHeadInst.count = activePeds;
       for (let i = 0; i < activePeds; i++) {
         const p = plan.pedestrians[i];
         evaluateSidewalkPedestrianPose(p, plan, tSec, scratchPose);
         const hs = p.heightScale;
+        const stride = Math.sin(tSec * 6.2 + p.phase * 12.566) * 0.18;
 
-        dummy.position.set(scratchPose.x, -0.1 + 0.3 * hs + scratchPose.bobY, scratchPose.z);
-        dummy.rotation.set(0, scratchPose.yaw, 0);
+        dummy.position.set(scratchPose.x, -0.092, scratchPose.z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(hs * 1.05, 1, hs * 1.05);
+        dummy.updateMatrix();
+        pedShadowInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(scratchPose.x, -0.1 + 0.16 * hs + scratchPose.bobY * 0.45, scratchPose.z);
+        dummy.rotation.set(stride, scratchPose.yaw, 0);
+        dummy.scale.set(hs, hs, hs);
+        dummy.updateMatrix();
+        pedLegsInst.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(scratchPose.x, -0.1 + 0.49 * hs + scratchPose.bobY, scratchPose.z);
+        dummy.rotation.set(0.05, scratchPose.yaw, stride * 0.25);
         dummy.scale.set(hs, hs, hs);
         dummy.updateMatrix();
         pedTorsoInst.setMatrixAt(i, dummy.matrix);
 
-        dummy.position.set(scratchPose.x, -0.1 + 0.72 * hs + scratchPose.bobY * 1.15, scratchPose.z);
+        dummy.position.set(scratchPose.x, -0.1 + 0.78 * hs + scratchPose.bobY * 1.15, scratchPose.z);
         dummy.rotation.set(0, scratchPose.yaw, 0);
         dummy.scale.set(hs, hs, hs);
         dummy.updateMatrix();
         pedHeadInst.setMatrixAt(i, dummy.matrix);
       }
+      pedShadowInst.instanceMatrix.needsUpdate = true;
+      pedLegsInst.instanceMatrix.needsUpdate = true;
       pedTorsoInst.instanceMatrix.needsUpdate = true;
       pedHeadInst.instanceMatrix.needsUpdate = true;
     }

@@ -24,6 +24,13 @@ import {
   getUsm98ArchitecturalRampBytes,
   weatherUsm98Pigment,
 } from './usm98DesignSystem';
+import {
+  CAMPUS_SOFT_PALETTE,
+  createDirectorHeadTexture,
+  createUpholsteryTexture,
+  createWoodGrainTexture,
+  createWovenRugTexture,
+} from './campusAndBoardroomTextures';
 
 import {
   resolveBoardroomMood,
@@ -75,82 +82,8 @@ function createToonGradientTexture(): THREE.DataTexture {
 }
 
 function createFloorPlankTexture(style: BoardroomTierStyle): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2.2, 2.2);
-    return tex;
-  }
-
-  if (style === 'simple') {
-    // Humble light pine / vinyl clubhouse floorboards
-    ctx.fillStyle = '#D5BC9B';
-    ctx.fillRect(0, 0, 512, 512);
-    const tones = ['#DEC6A6', '#D1B694', '#C9AE8B', '#DAC1A1'];
-    const rowH = 32;
-    for (let r = 0; r < 16; r++) {
-      ctx.fillStyle = tones[r % tones.length];
-      ctx.fillRect(0, r * rowH, 512, rowH - 2);
-      ctx.strokeStyle = 'rgba(100, 74, 48, 0.22)';
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, r * rowH);
-      ctx.lineTo(512, r * rowH);
-      ctx.stroke();
-      const jointX = ((r * 137) % 380) + 40;
-      ctx.beginPath();
-      ctx.moveTo(jointX, r * rowH);
-      ctx.lineTo(jointX, (r + 1) * rowH);
-      ctx.stroke();
-    }
-  } else if (style === 'modern') {
-    // Cool contemporary pale ash / Scandinavian oak planks
-    ctx.fillStyle = '#CFC7B8';
-    ctx.fillRect(0, 0, 512, 512);
-    const tones = ['#D6CFC2', '#CBC3B4', '#D9D3C7', '#C4BCB0'];
-    const plankW = 96;
-    const plankH = 28;
-    for (let row = 0; row < 20; row++) {
-      for (let col = 0; col < 7; col++) {
-        const x = col * plankW + (row % 2 === 0 ? 0 : -plankW / 2);
-        const y = row * plankH;
-        ctx.fillStyle = tones[(row * 5 + col * 3) % tones.length];
-        ctx.fillRect(x, y, plankW - 1.5, plankH - 1.5);
-      }
-    }
-  } else {
-    // Rich executive herringbone oak parquet
-    ctx.fillStyle = '#B8895A';
-    ctx.fillRect(0, 0, 512, 512);
-    const plankW = 64;
-    const plankH = 24;
-    const tones = ['#C49464', '#B58454', '#A87749', '#BD8E5E', '#CE9F70'];
-    for (let row = 0; row < 24; row++) {
-      for (let col = 0; col < 10; col++) {
-        const x = col * plankW + (row % 2 === 0 ? 0 : -plankW / 2);
-        const y = row * plankH;
-        ctx.fillStyle = tones[(row * 7 + col * 3) % tones.length];
-        ctx.fillRect(x, y, plankW - 2, plankH - 2);
-        ctx.strokeStyle = 'rgba(72, 44, 20, 0.24)';
-        ctx.lineWidth = 1.2;
-        ctx.strokeRect(x, y, plankW - 2, plankH - 2);
-      }
-    }
-  }
-
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.RepeatWrapping;
-  tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(style === 'simple' ? 1.8 : 2.2, style === 'simple' ? 1.8 : 2.2);
-  tex.needsUpdate = true;
-  return tex;
+  const rep = style === 'simple' ? 2.4 : style === 'modern' ? 2.8 : 3.0;
+  return createWoodGrainTexture(style, rep, rep);
 }
 
 function createWindowPanoramaTexture(
@@ -171,82 +104,131 @@ function createWindowPanoramaTexture(
 
   const grad = ctx.createLinearGradient(0, 0, 0, 384);
   if (!isDaytime) {
-    grad.addColorStop(0, mood === 'tense' ? '#1E1122' : '#091124');
-    grad.addColorStop(0.62, mood === 'tense' ? '#3B1826' : '#162544');
-    grad.addColorStop(1, '#1E293B');
+    grad.addColorStop(0, mood === 'tense' ? '#1E1322' : '#0E1729');
+    grad.addColorStop(0.62, mood === 'tense' ? '#381C28' : '#1A2944');
+    grad.addColorStop(1, '#263346');
   } else if (mood === 'tense') {
-    grad.addColorStop(0, '#475569');
-    grad.addColorStop(0.55, '#94A3B8');
-    grad.addColorStop(1, '#CBD5E1');
+    grad.addColorStop(0, '#5B6A7D');
+    grad.addColorStop(0.55, '#8F9EAD');
+    grad.addColorStop(1, '#C5CCD4');
   } else {
-    grad.addColorStop(0, '#60A5FA');
-    grad.addColorStop(0.58, '#BAE6FD');
-    grad.addColorStop(1, '#FEF3C7');
+    grad.addColorStop(0, '#78A7CE');
+    grad.addColorStop(0.56, '#C4DAEA');
+    grad.addColorStop(1, '#EFE5CC');
   }
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 1024, 384);
 
-  if (style === 'simple') {
-    // Humble local park / training pitch & trees outside the clubhouse window
-    ctx.fillStyle = isDaytime ? '#4D7C0F' : '#14532D';
-    ctx.fillRect(0, 270, 1024, 114);
-    ctx.fillStyle = isDaytime ? '#65A30D' : '#166534';
-    ctx.fillRect(0, 294, 1024, 90);
-    // Simple tree line silhouettes
-    ctx.fillStyle = isDaytime ? '#166534' : '#052E16';
-    for (let i = 0; i < 9; i++) {
+  // Layered soft atmospheric clouds in daylight
+  if (isDaytime) {
+    ctx.fillStyle = mood === 'tense' ? 'rgba(218, 224, 232, 0.26)' : 'rgba(248, 244, 236, 0.44)';
+    [
+      [140, 88, 120, 22],
+      [215, 78, 86, 20],
+      [485, 64, 150, 24],
+      [560, 56, 95, 18],
+      [820, 96, 130, 22],
+    ].forEach(([cx, cy, rx, ry]) => {
       ctx.beginPath();
-      ctx.arc(80 + i * 115, 250 + (i % 2) * 14, 52 + (i % 3) * 12, 0, Math.PI * 2);
+      ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    });
+  } else {
+    // Subtle calm stars on clear night
+    ctx.fillStyle = 'rgba(235, 232, 222, 0.45)';
+    for (let s = 0; s < 36; s++) {
+      const sx = ((s * 179 + 41) % 980) + 22;
+      const sy = ((s * 83 + 19) % 140) + 18;
+      ctx.fillRect(sx, sy, s % 3 === 0 ? 2.5 : 1.5, s % 3 === 0 ? 2.5 : 1.5);
+    }
+  }
+
+  const drawTowerWindows = (x: number, y: number, w: number, h: number, seedBase: number) => {
+    const cols = Math.max(2, Math.floor((w - 10) / 10));
+    const rows = Math.max(3, Math.floor((h - 24) / 14));
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const lit = ((r * 13 + c * 7 + seedBase) % 5) > (isDaytime ? 5 : 1);
+        if (!isDaytime && lit) {
+          ctx.fillStyle = (r + c) % 4 === 0 ? 'rgba(182, 214, 236, 0.55)' : 'rgba(244, 216, 146, 0.62)';
+          ctx.fillRect(x + 6 + c * 10, y + 10 + r * 14, 5, 6);
+        } else if (isDaytime) {
+          ctx.fillStyle = 'rgba(238, 242, 246, 0.16)';
+          ctx.fillRect(x + 6 + c * 10, y + 10 + r * 14, 5, 8);
+        }
+      }
+    }
+  };
+
+  if (style === 'simple') {
+    // Humble local park / training pitch & layered trees outside the clubhouse window
+    ctx.fillStyle = isDaytime ? '#5B7C40' : '#1E3A24';
+    ctx.fillRect(0, 268, 1024, 116);
+    ctx.fillStyle = isDaytime ? '#6B8B49' : '#25442A';
+    ctx.fillRect(0, 294, 1024, 90);
+    // Layered softer canopy tree silhouettes
+    for (let i = 0; i < 11; i++) {
+      const tx = 54 + i * 96;
+      const ty = 250 + (i % 2) * 12;
+      const tr = 44 + (i % 3) * 12;
+      ctx.fillStyle = isDaytime ? '#3C5A34' : '#152A1B';
+      ctx.beginPath();
+      ctx.arc(tx, ty, tr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = isDaytime ? '#4D7040' : '#1B3422';
+      ctx.beginPath();
+      ctx.arc(tx - tr * 0.18, ty - tr * 0.16, tr * 0.68, 0, Math.PI * 2);
       ctx.fill();
     }
     // Simple low wooden grandstand roof + single pitch goalpost
-    ctx.fillStyle = isDaytime ? '#475569' : '#1E293B';
+    ctx.fillStyle = isDaytime ? '#4A5568' : '#222E3E';
     ctx.fillRect(340, 232, 344, 48);
     ctx.fillStyle = primaryHex;
-    ctx.fillRect(340, 232, 344, 10);
-    ctx.strokeStyle = isDaytime ? '#F8FAFC' : '#94A3B8';
+    ctx.fillRect(340, 232, 344, 9);
+    ctx.strokeStyle = isDaytime ? CAMPUS_SOFT_PALETTE.offWhite : '#8E9BAA';
     ctx.lineWidth = 4;
     ctx.strokeRect(476, 286, 72, 34);
   } else if (style === 'modern') {
-    // Mid-tier stadium stand + residential skyline + twin floodlights
-    ctx.fillStyle = isDaytime ? 'rgba(71, 85, 105, 0.25)' : 'rgba(15, 23, 42, 0.65)';
-    [
+    const towers: Array<[number, number, number, number]> = [
       [50, 224, 70, 160],
       [140, 240, 62, 144],
       [820, 218, 72, 166],
       [908, 236, 68, 148],
-    ].forEach(([x, y, w, h]) => ctx.fillRect(x, y, w, h));
+    ];
+    towers.forEach(([x, y, w, h], idx) => {
+      ctx.fillStyle = isDaytime ? 'rgba(72, 86, 106, 0.28)' : 'rgba(18, 28, 44, 0.78)';
+      ctx.fillRect(x, y, w, h);
+      drawTowerWindows(x, y, w, h, idx * 3 + 1);
+    });
 
-    ctx.fillStyle = isDaytime ? '#334155' : '#0F172A';
+    ctx.fillStyle = isDaytime ? '#3C4859' : '#162132';
     ctx.fillRect(240, 250, 544, 134);
     ctx.fillStyle = primaryHex;
     ctx.fillRect(240, 266, 544, 14);
-    ctx.fillStyle = isDaytime ? 'rgba(34, 197, 94, 0.28)' : 'rgba(52, 211, 153, 0.2)';
+    ctx.fillStyle = isDaytime ? 'rgba(84, 148, 86, 0.34)' : 'rgba(64, 132, 92, 0.24)';
     ctx.fillRect(280, 326, 464, 58);
 
     [300, 724].forEach((mx) => {
-      ctx.strokeStyle = isDaytime ? '#475569' : '#64748B';
+      ctx.strokeStyle = isDaytime ? '#4E5D70' : '#6F7F92';
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(mx, 250);
       ctx.lineTo(mx, 186);
       ctx.stroke();
-      ctx.fillStyle = isDaytime ? '#F8FAFC' : '#FEF08A';
+      ctx.fillStyle = isDaytime ? CAMPUS_SOFT_PALETTE.offWhite : '#F4DF96';
       ctx.fillRect(mx - 12, 178, 24, 10);
       if (!isDaytime) {
-        const glow = ctx.createRadialGradient(mx, 183, 4, mx, 183, 64);
-        glow.addColorStop(0, 'rgba(254, 240, 138, 0.5)');
-        glow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        const glow = ctx.createRadialGradient(mx, 183, 4, mx, 183, 68);
+        glow.addColorStop(0, 'rgba(244, 223, 150, 0.45)');
+        glow.addColorStop(1, 'rgba(244, 223, 150, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(mx, 183, 64, 0, Math.PI * 2);
+        ctx.arc(mx, 183, 68, 0, Math.PI * 2);
         ctx.fill();
       }
     });
   } else {
-    // Tier 1 Executive panoramic skyline + grand illuminated stadium bowl
-    ctx.fillStyle = isDaytime ? 'rgba(51, 65, 85, 0.22)' : 'rgba(15, 23, 42, 0.72)';
-    const towers = [
+    const towers: Array<[number, number, number, number]> = [
       [40, 210, 56, 174],
       [110, 180, 48, 204],
       [172, 230, 62, 154],
@@ -254,12 +236,14 @@ function createWindowPanoramaTexture(
       [858, 168, 60, 216],
       [930, 215, 58, 169],
     ];
-    for (const [x, y, w, h] of towers) {
+    towers.forEach(([x, y, w, h], idx) => {
+      ctx.fillStyle = isDaytime ? 'rgba(60, 74, 94, 0.25)' : 'rgba(16, 26, 42, 0.82)';
       ctx.fillRect(x, y, w, h);
-    }
+      drawTowerWindows(x, y, w, h, idx * 5 + 2);
+    });
 
     const bowlY = 236;
-    ctx.fillStyle = isDaytime ? '#334155' : '#0F172A';
+    ctx.fillStyle = isDaytime ? '#3C4859' : '#142032';
     ctx.beginPath();
     ctx.moveTo(235, 384);
     ctx.lineTo(265, bowlY + 12);
@@ -267,6 +251,16 @@ function createWindowPanoramaTexture(
     ctx.lineTo(789, 384);
     ctx.closePath();
     ctx.fill();
+
+    // Subtle arched roof ribs
+    ctx.strokeStyle = isDaytime ? 'rgba(234, 230, 221, 0.2)' : 'rgba(255, 255, 255, 0.1)';
+    ctx.lineWidth = 2;
+    for (let rx = 290; rx <= 734; rx += 56) {
+      ctx.beginPath();
+      ctx.moveTo(rx, bowlY + 18);
+      ctx.lineTo(rx, 384);
+      ctx.stroke();
+    }
 
     ctx.strokeStyle = primaryHex;
     ctx.lineWidth = 7;
@@ -277,30 +271,37 @@ function createWindowPanoramaTexture(
 
     const masts = [285, 420, 604, 739];
     for (const mx of masts) {
-      ctx.strokeStyle = isDaytime ? '#475569' : '#64748B';
+      ctx.strokeStyle = isDaytime ? '#4E5D70' : '#6F7F92';
       ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(mx, bowlY + 10);
       ctx.lineTo(mx, bowlY - 68);
       ctx.stroke();
 
-      ctx.fillStyle = isDaytime ? '#F8FAFC' : '#FEF08A';
+      ctx.fillStyle = isDaytime ? CAMPUS_SOFT_PALETTE.offWhite : '#F4DF96';
       ctx.fillRect(mx - 14, bowlY - 76, 28, 11);
 
       if (!isDaytime) {
-        const glow = ctx.createRadialGradient(mx, bowlY - 70, 4, mx, bowlY - 70, 72);
-        glow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
-        glow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        const glow = ctx.createRadialGradient(mx, bowlY - 70, 4, mx, bowlY - 70, 74);
+        glow.addColorStop(0, 'rgba(244, 223, 150, 0.48)');
+        glow.addColorStop(1, 'rgba(244, 223, 150, 0)');
         ctx.fillStyle = glow;
         ctx.beginPath();
-        ctx.arc(mx, bowlY - 70, 72, 0, Math.PI * 2);
+        ctx.arc(mx, bowlY - 70, 74, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    ctx.fillStyle = isDaytime ? 'rgba(34, 197, 94, 0.25)' : 'rgba(52, 211, 153, 0.22)';
+    ctx.fillStyle = isDaytime ? 'rgba(84, 148, 86, 0.3)' : 'rgba(64, 132, 92, 0.24)';
     ctx.fillRect(280, 326, 464, 58);
   }
+
+  // Soft horizon atmospheric haze strip
+  const haze = ctx.createLinearGradient(0, 310, 0, 384);
+  haze.addColorStop(0, 'rgba(235, 232, 222, 0)');
+  haze.addColorStop(1, isDaytime ? 'rgba(235, 232, 222, 0.22)' : 'rgba(18, 28, 44, 0.32)');
+  ctx.fillStyle = haze;
+  ctx.fillRect(0, 310, 1024, 74);
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -373,31 +374,31 @@ function createBoardroomScreenTexture(
     ctx.fillStyle = mood === 'tense' ? '#DC2626' : mood === 'confident' ? '#16A34A' : '#D97706';
     ctx.fillRect(160, 188, fillW, 20);
   } else {
-    ctx.fillStyle = '#0B1220';
+    ctx.fillStyle = '#111A28';
     ctx.fillRect(0, 0, 512, 256);
 
-    ctx.fillStyle = mood === 'tense' ? '#991B1B' : primaryHex;
+    ctx.fillStyle = mood === 'tense' ? '#8B2626' : primaryHex;
     ctx.fillRect(0, 0, 512, 46);
 
-    ctx.fillStyle = '#FFFFFF';
+    ctx.fillStyle = CAMPUS_SOFT_PALETTE.offWhite;
     ctx.font = '800 20px Inter, system-ui, sans-serif';
     const suffix = style === 'modern' ? 'CLUB BRIEF' : 'EXECUTIVE BRIEF';
     ctx.fillText(`${clubName.toUpperCase().slice(0, 22)} · ${suffix}`, 18, 30);
 
     const tiles = [
-      { label: 'BOARD CONFIDENCE', val: `${Math.round(confidence)}%`, color: mood === 'tense' ? '#F87171' : '#34D399' },
-      { label: 'CLUB IMPACT', val: `${Math.round(impactScore)}/100`, color: '#38BDF8' },
-      { label: 'ROADMAP', val: `${roadmapDone}/${roadmapTotal}`, color: '#FACC15' },
+      { label: 'BOARD CONFIDENCE', val: `${Math.round(confidence)}%`, color: mood === 'tense' ? '#E47B7B' : '#5EC29A' },
+      { label: 'CLUB IMPACT', val: `${Math.round(impactScore)}/100`, color: '#78B2D4' },
+      { label: 'ROADMAP', val: `${roadmapDone}/${roadmapTotal}`, color: '#E2C05C' },
     ];
     tiles.forEach((t, i) => {
       const x = 18 + i * 162;
-      ctx.fillStyle = '#151F32';
+      ctx.fillStyle = '#1A2436';
       ctx.fillRect(x, 66, 150, 92);
-      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.strokeStyle = 'rgba(234,230,221,0.14)';
       ctx.lineWidth = 2;
       ctx.strokeRect(x, 66, 150, 92);
 
-      ctx.fillStyle = '#94A3B8';
+      ctx.fillStyle = '#9BA6B4';
       ctx.font = '700 12px Inter, system-ui, sans-serif';
       ctx.fillText(t.label, x + 12, 92);
 
@@ -406,14 +407,22 @@ function createBoardroomScreenTexture(
       ctx.fillText(t.val, x + 12, 138);
     });
 
-    ctx.fillStyle = '#1E293B';
-    ctx.fillRect(18, 184, 476, 20);
-    const fillW = Math.max(24, Math.min(476, (confidence / 100) * 476));
-    ctx.fillStyle = mood === 'tense' ? '#EF4444' : mood === 'confident' ? '#10B981' : '#F59E0B';
-    ctx.fillRect(18, 184, fillW, 20);
+    ctx.fillStyle = '#1F2B3D';
+    ctx.fillRect(18, 182, 368, 18);
+    const fillW = Math.max(24, Math.min(368, (confidence / 100) * 368));
+    ctx.fillStyle = mood === 'tense' ? '#CC4B4B' : mood === 'confident' ? '#3CA87B' : '#D49A3A';
+    ctx.fillRect(18, 182, fillW, 18);
 
-    ctx.fillStyle = '#CBD5E1';
-    ctx.font = '700 14px Inter, system-ui, sans-serif';
+    // Mini confidence sparkline bar chart
+    const bars = [0.48, 0.56, 0.52, 0.68, 0.74, Math.max(0.22, Math.min(1, confidence / 100))];
+    bars.forEach((bv, bi) => {
+      const bh = Math.round(bv * 30);
+      ctx.fillStyle = bi === bars.length - 1 ? '#E2C05C' : 'rgba(120, 178, 212, 0.6)';
+      ctx.fillRect(404 + bi * 14, 210 - bh, 10, bh);
+    });
+
+    ctx.fillStyle = '#C6CFD8';
+    ctx.font = '700 13px Inter, system-ui, sans-serif';
     const statusCopy =
       mood === 'tense'
         ? 'BOARD ALERT · EMERGENCY MANDATE REVIEW'
@@ -431,7 +440,8 @@ function createBoardroomScreenTexture(
   return tex;
 }
 
-const DIRECTOR_SKINS = ['#FDE68A', '#F3C998', '#D99B66', '#B87344', '#7C4B2C'];
+const DIRECTOR_SKINS = CAMPUS_SOFT_PALETTE.skinTones;
+const DIRECTOR_HAIRS = ['#3D2C22', '#5A4434', '#262930', '#7D6A58', '#4B3A2C'];
 
 export function buildBoardroomWebGLScene(
   scene: THREE.Scene,
@@ -509,31 +519,23 @@ export function buildBoardroomWebGLScene(
   floor.position.y = 0.01;
   scene.add(floor);
 
-  // Rug: none in simple office; minimalist slate rug in modern room; woven executive carpet in Tier 1
+  // Woven textured rug scaled per tier (none in simple office)
   if (tierStyle === 'modern') {
+    const rugTex = trackTex(createWovenRugTexture('modern', primaryHex));
     const rug = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(8.8, 0.03, 5.4)),
-      makeToon('#334155')
+      trackGeo(new THREE.BoxGeometry(9.0, 0.032, 5.6)),
+      makeToon('#FFFFFF', { map: rugTex })
     );
     rug.position.set(0.5, 0.02, 0.35);
-    const rugTrim = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(9.05, 0.025, 5.65)),
-      makeToon(primaryHex)
-    );
-    rugTrim.position.set(0.5, 0.017, 0.35);
-    scene.add(rugTrim, rug);
+    scene.add(rug);
   } else if (tierStyle === 'executive') {
-    const rugOuter = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(10.8, 0.04, 6.8)),
-      makeToon(primaryHex)
+    const rugTex = trackTex(createWovenRugTexture('executive', primaryHex));
+    const rug = new THREE.Mesh(
+      trackGeo(new THREE.BoxGeometry(10.8, 0.042, 6.8)),
+      makeToon('#FFFFFF', { map: rugTex })
     );
-    rugOuter.position.set(0.6, 0.025, 0.4);
-    const rugInner = new THREE.Mesh(
-      trackGeo(new THREE.BoxGeometry(10.2, 0.05, 6.2)),
-      makeToon('#1E293B')
-    );
-    rugInner.position.set(0.6, 0.03, 0.4);
-    scene.add(rugOuter, rugInner);
+    rug.position.set(0.6, 0.026, 0.4);
+    scene.add(rug);
   }
 
   // Materials tuned per tier in cohesive USM98 warm architectural palette
@@ -576,18 +578,20 @@ export function buildBoardroomWebGLScene(
       metalness: tierStyle === 'simple' ? 0.25 : tierStyle === 'modern' ? 0.65 : 0.55,
     })
   );
+  const walnutTex = trackTex(createWoodGrainTexture('table_walnut', 2.0, 1.2));
   const walnutMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: tierStyle === 'simple' ? '#9A6F46' : tierStyle === 'modern' ? '#B9936C' : '#5C3A21',
-      roughness: tierStyle === 'simple' ? 0.66 : 0.36,
-      metalness: 0.06,
+      map: walnutTex,
+      color: tierStyle === 'simple' ? '#D6BC9B' : tierStyle === 'modern' ? '#E4CEB2' : '#B59173',
+      roughness: tierStyle === 'simple' ? 0.62 : 0.38,
+      metalness: 0.05,
     })
   );
   const brassMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#EAB308', roughness: 0.25, metalness: 0.75 })
+    new THREE.MeshStandardMaterial({ color: CAMPUS_SOFT_PALETTE.brass, roughness: 0.28, metalness: 0.68 })
   );
   const whiteTableMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#F8FAFC', roughness: 0.28, metalness: 0.08 })
+    new THREE.MeshStandardMaterial({ color: CAMPUS_SOFT_PALETTE.offWhite, roughness: 0.32, metalness: 0.06 })
   );
 
   // 3. Back Wall & Window (-Z)
@@ -747,12 +751,12 @@ export function buildBoardroomWebGLScene(
 
   // Trophies scaled by tier (Simple wall shelf max 2 | Modern floating shelves max 6 | Executive lit cabinet max 8)
   const trophyGoldMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#FACC15', roughness: 0.22, metalness: 0.82 })
+    new THREE.MeshStandardMaterial({ color: CAMPUS_SOFT_PALETTE.goldTrophy, roughness: 0.26, metalness: 0.76 })
   );
   const trophySilverMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: '#E2E8F0', roughness: 0.2, metalness: 0.85 })
+    new THREE.MeshStandardMaterial({ color: CAMPUS_SOFT_PALETTE.silverTrophy, roughness: 0.24, metalness: 0.78 })
   );
-  const trophyPlinthMat = makeToon('#0F172A');
+  const trophyPlinthMat = makeToon(CAMPUS_SOFT_PALETTE.charcoal);
   const trophiesList: THREE.Group[] = [];
 
   const spawnTrophyCup = (parent: THREE.Object3D, y: number, z: number, isGold: boolean, scale = 1) => {
@@ -898,7 +902,7 @@ export function buildBoardroomWebGLScene(
 
   // 5. Centerpiece Table scaled per Tier
   const tableGroup = new THREE.Group();
-  const paperMat = makeToon('#F8FAFC');
+  const paperMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
   const laptopMat = makeToon('#0F172A');
   const laptopScreenMat = trackMat(
     new THREE.MeshBasicMaterial({ color: mood === 'tense' ? '#FCA5A5' : '#BAE6FD' })
@@ -951,7 +955,7 @@ export function buildBoardroomWebGLScene(
       tableGroup.add(trestle, foot);
     });
     tableGroup.add(top, rim, strip);
-    // Modern laptops
+    // Modern laptops + glass water carafe & tumblers centerpiece
     [
       [-1.85, -0.82, 0],
       [0.3, -0.82, 0],
@@ -971,6 +975,16 @@ export function buildBoardroomWebGLScene(
       lap.rotation.y = rot;
       tableGroup.add(lap);
     });
+    const carafeMat = trackMat(new THREE.MeshStandardMaterial({ color: '#B7D8E8', transparent: true, opacity: 0.72, roughness: 0.14 }));
+    const carafe = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.11, 0.34, 10)), carafeMat);
+    carafe.position.set(0.2, 1.67, 0);
+    const tumblerGeo = trackGeo(new THREE.CylinderGeometry(0.05, 0.045, 0.12, 8));
+    [-0.18, 0.56].forEach((gx) => {
+      const gl = new THREE.Mesh(tumblerGeo, carafeMat);
+      gl.position.set(gx, 1.56, 0.06);
+      tableGroup.add(gl);
+    });
+    tableGroup.add(carafe);
   } else {
     tableGroup.position.set(0.9, 0, 0.4);
     // Grand beveled walnut & brass-inlay executive table on twin bronze pedestals
@@ -1006,7 +1020,12 @@ export function buildBoardroomWebGLScene(
       scr.rotation.x = -0.18;
       const dossier = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.42, 0.03, 0.56)), paperMat);
       dossier.position.set(0.65, 0, 0.05);
-      lap.add(base, lid, scr, dossier);
+      // Stitched leather desk blotter mat & brass nameplate in executive suite
+      const blotter = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.18, 0.015, 0.68)), makeToon('#252C38'));
+      blotter.position.set(0.22, -0.01, 0.02);
+      const nameplate = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.08, 0.06)), brassMat);
+      nameplate.position.set(-0.28, 0.04, -0.34);
+      lap.add(blotter, base, lid, scr, dossier, nameplate);
       lap.position.set(lx, 1.62, lz);
       lap.rotation.y = rot;
       tableGroup.add(lap);
@@ -1014,21 +1033,22 @@ export function buildBoardroomWebGLScene(
   }
   scene.add(tableGroup);
 
-  // 6. Chairs & Animated Seated Directors scaled per Tier
-  const chairMat = makeToon(
-    tierStyle === 'simple' ? '#475569' : tierStyle === 'modern' ? '#334155' : '#1E293B'
-  );
+  // 6. Chairs (stitched leather/fabric texture) & Detailed Seated Directors scaled per Tier
+  const chairBaseHex =
+    tierStyle === 'simple' ? '#4B5768' : tierStyle === 'modern' ? '#384354' : '#262E3B';
+  const chairTex = trackTex(createUpholsteryTexture(chairBaseHex));
+  const chairMat = makeToon('#FFFFFF', { map: chairTex });
   const chairChromeMat = trackMat(
     new THREE.MeshStandardMaterial({
-      color: tierStyle === 'simple' ? '#64748B' : '#CBD5E1',
-      roughness: tierStyle === 'simple' ? 0.55 : 0.22,
-      metalness: tierStyle === 'simple' ? 0.3 : 0.72,
+      color: tierStyle === 'simple' ? '#6D7A8A' : '#C6CFD9',
+      roughness: tierStyle === 'simple' ? 0.52 : 0.25,
+      metalness: tierStyle === 'simple' ? 0.28 : 0.68,
     })
   );
-  const suitMat = makeToon(tierStyle === 'simple' ? '#334155' : '#0F172A');
-  const chairmanSuitMat = makeToon(tierStyle === 'simple' ? '#1E293B' : '#1E293B');
+  const suitMat = makeToon(tierStyle === 'simple' ? '#3A4656' : '#222A37');
+  const chairmanSuitMat = makeToon('#2B3342');
   const tieMat = makeToon(primaryHex);
-  const shirtMat = makeToon(secondaryHex === '#18191F' ? '#F8FAFC' : '#FFFFFF');
+  const shirtMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
 
   const directors: Array<{
     torsoPivot: THREE.Group;
@@ -1118,42 +1138,71 @@ export function buildBoardroomWebGLScene(
     }
 
     if (idx < seatedCount) {
+      const skinHex = DIRECTOR_SKINS[idx % DIRECTOR_SKINS.length];
+      const hairHex = DIRECTOR_HAIRS[idx % DIRECTOR_HAIRS.length];
+      const activeSuitMat = sc.isChairman ? chairmanSuitMat : suitMat;
+
       const torsoPivot = new THREE.Group();
       torsoPivot.position.set(0, tierStyle === 'simple' ? 0.88 : 0.94, -0.02);
 
       const torso = new THREE.Mesh(
         trackGeo(new THREE.BoxGeometry(0.62, 0.82, 0.34)),
-        sc.isChairman ? chairmanSuitMat : suitMat
+        activeSuitMat
       );
       torso.position.y = 0.41;
       const shirtV = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.22, 0.34, 0.36)), shirtMat);
       shirtV.position.set(0, 0.62, 0.01);
-      torsoPivot.add(torso, shirtV);
+      // Tailored jacket lapels & Chairman pocket square
+      const lapelGeo = trackGeo(new THREE.BoxGeometry(0.08, 0.36, 0.37));
+      const lapelL = new THREE.Mesh(lapelGeo, activeSuitMat);
+      lapelL.position.set(-0.12, 0.62, 0.015);
+      lapelL.rotation.z = -0.22;
+      const lapelR = new THREE.Mesh(lapelGeo, activeSuitMat);
+      lapelR.position.set(0.12, 0.62, 0.015);
+      lapelR.rotation.z = 0.22;
+      torsoPivot.add(torso, shirtV, lapelL, lapelR);
+      if (sc.isChairman) {
+        const pocketSq = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.06, 0.37)), tieMat);
+        pocketSq.position.set(0.17, 0.56, 0.018);
+        torsoPivot.add(pocketSq);
+      }
       if (tierStyle !== 'simple' || sc.isChairman) {
-        const tie = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.44, 0.37)), tieMat);
+        const tie = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.075, 0.44, 0.37)), tieMat);
         tie.position.set(0, 0.54, 0.02);
         torsoPivot.add(tie);
       }
 
-      const head = new THREE.Mesh(
-        trackGeo(new THREE.SphereGeometry(0.23, 10, 10)),
-        makeToon(DIRECTOR_SKINS[idx % DIRECTOR_SKINS.length])
+      const neck = new THREE.Mesh(
+        trackGeo(new THREE.CylinderGeometry(0.095, 0.11, 0.12, 8)),
+        makeToon(skinHex)
       );
-      head.position.y = 1.06;
+      neck.position.y = 0.86;
+      const headTex = trackTex(createDirectorHeadTexture(hairHex, skinHex));
+      const head = new THREE.Mesh(
+        trackGeo(new THREE.SphereGeometry(0.23, 14, 12)),
+        makeToon('#FFFFFF', { map: headTex })
+      );
+      head.position.y = 1.08;
 
-      const armGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.56, 0.18));
-      armGeo.translate(0, -0.24, 0);
+      const armGeo = trackGeo(new THREE.BoxGeometry(0.175, 0.54, 0.175));
+      armGeo.translate(0, -0.23, 0);
+      const handGeo = trackGeo(new THREE.SphereGeometry(0.08, 8, 8));
+      const skinHandMat = makeToon(skinHex);
       const leftArm = new THREE.Group();
-      leftArm.position.set(-0.4, 0.72, 0.04);
-      leftArm.add(new THREE.Mesh(armGeo, sc.isChairman ? chairmanSuitMat : suitMat));
+      leftArm.position.set(-0.39, 0.72, 0.04);
+      const lHand = new THREE.Mesh(handGeo, skinHandMat);
+      lHand.position.y = -0.51;
+      leftArm.add(new THREE.Mesh(armGeo, activeSuitMat), lHand);
       leftArm.rotation.x = -0.82;
 
       const rightArm = new THREE.Group();
-      rightArm.position.set(0.4, 0.72, 0.04);
-      rightArm.add(new THREE.Mesh(armGeo, sc.isChairman ? chairmanSuitMat : suitMat));
+      rightArm.position.set(0.39, 0.72, 0.04);
+      const rHand = new THREE.Mesh(handGeo, skinHandMat);
+      rHand.position.y = -0.51;
+      rightArm.add(new THREE.Mesh(armGeo, activeSuitMat), rHand);
       rightArm.rotation.x = -0.82;
 
-      torsoPivot.add(head, leftArm, rightArm);
+      torsoPivot.add(neck, head, leftArm, rightArm);
       seatGroup.add(torsoPivot);
 
       directors.push({
@@ -1172,7 +1221,7 @@ export function buildBoardroomWebGLScene(
   });
 
   // 7. Ceiling Fixture scaled per Tier
-  const diffuserMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF9C3' }));
+  const diffuserMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F6EAC4' }));
   if (tierStyle === 'simple') {
     const shade = new THREE.Mesh(
       trackGeo(new THREE.ConeGeometry(0.75, 0.45, 10)),
@@ -1214,19 +1263,51 @@ export function buildBoardroomWebGLScene(
     scene.add(chandelier);
   }
 
-  // Corner Planter
-  const potScale = tierStyle === 'simple' ? 0.72 : tierStyle === 'modern' ? 0.9 : 1.0;
+  // Multi-cluster Indoor Ficus Planter (ceramic pot, dark soil, trunk stem & varied matte leaf clusters)
+  const potScale = tierStyle === 'simple' ? 0.74 : tierStyle === 'modern' ? 0.92 : 1.02;
+  const plantX = roomW / 2 - 1.15;
+  const plantZ = -roomD / 2 + 1.15;
+  const planterGroup = new THREE.Group();
   const pot = new THREE.Mesh(
-    trackGeo(new THREE.CylinderGeometry(0.5 * potScale, 0.36 * potScale, 0.95 * potScale, 10)),
-    makeToon(tierStyle === 'simple' ? '#A16207' : '#334155')
+    trackGeo(new THREE.CylinderGeometry(0.5 * potScale, 0.36 * potScale, 0.92 * potScale, 12)),
+    makeToon(tierStyle === 'simple' ? '#9B653A' : '#3C4655')
   );
-  pot.position.set(roomW / 2 - 1.15, 0.48 * potScale, -roomD / 2 + 1.15);
-  const foliage = new THREE.Mesh(
-    trackGeo(new THREE.DodecahedronGeometry(0.85 * potScale, 0)),
-    makeToon('#15803D')
+  pot.position.y = 0.46 * potScale;
+  const rim = new THREE.Mesh(
+    trackGeo(new THREE.TorusGeometry(0.49 * potScale, 0.045 * potScale, 6, 16)),
+    makeToon(tierStyle === 'simple' ? '#B0784A' : '#4C5868')
   );
-  foliage.position.set(roomW / 2 - 1.15, 1.55 * potScale, -roomD / 2 + 1.15);
-  scene.add(pot, foliage);
+  rim.rotation.x = Math.PI / 2;
+  rim.position.y = 0.91 * potScale;
+  const soil = new THREE.Mesh(
+    trackGeo(new THREE.CircleGeometry(0.44 * potScale, 12)),
+    makeToon('#3E3026')
+  );
+  soil.rotation.x = -Math.PI / 2;
+  soil.position.y = 0.89 * potScale;
+  const stem = new THREE.Mesh(
+    trackGeo(new THREE.CylinderGeometry(0.055 * potScale, 0.085 * potScale, 0.95 * potScale, 7)),
+    makeToon('#644834')
+  );
+  stem.position.y = 1.24 * potScale;
+  const leafDark = makeToon('#2D5A36');
+  const leafMid = makeToon('#3B7244');
+  const leafGeo = trackGeo(new THREE.IcosahedronGeometry(0.42 * potScale, 1));
+  [
+    [0, 1.88, 0, 1.05, leafMid],
+    [-0.32, 1.62, 0.16, 0.82, leafDark],
+    [0.3, 1.66, -0.14, 0.84, leafMid],
+    [0.12, 1.98, 0.24, 0.72, leafDark],
+    [-0.18, 1.92, -0.24, 0.74, leafMid],
+  ].forEach(([lx, ly, lz, sc, mat]) => {
+    const puff = new THREE.Mesh(leafGeo, mat as THREE.Material);
+    puff.position.set((lx as number) * potScale, (ly as number) * potScale, (lz as number) * potScale);
+    puff.scale.setScalar(sc as number);
+    planterGroup.add(puff);
+  });
+  planterGroup.add(pot, rim, soil, stem);
+  planterGroup.position.set(plantX, 0.01, plantZ);
+  scene.add(planterGroup);
 
   // Day / Night Switcher
   const dayBg = new THREE.Color(mood === 'tense' ? '#94A3B8' : '#E8E3D9');
@@ -1250,7 +1331,7 @@ export function buildBoardroomWebGLScene(
       : 1.65;
     panoMat.map = isDaytime ? dayPanoTex : nightPanoTex;
     panoMat.needsUpdate = true;
-    diffuserMat.color.set(isDaytime ? '#FEF9C3' : '#FDE047');
+    diffuserMat.color.set(isDaytime ? '#F6EAC4' : '#EFDA88');
   };
 
   const animateFrame = (tSec: number) => {

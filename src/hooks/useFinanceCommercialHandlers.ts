@@ -19,6 +19,7 @@ import {
   getNonMatchdayArenaEvents,
   type ArenaNonMatchdayEventOffer,
 } from '../engine/macroRealismEngine';
+import { drawShowcaseMatchup } from '../engine/arenaEvent3DBuilder';
 import {
   evaluateBankLoanGuard,
   evaluateIpoGuard,
@@ -76,90 +77,65 @@ export function useFinanceCommercialHandlers({
       showToast(`Principal partner ${latest.multiYearSponsor.partnerName} is already locked in.`, 'info');
       return;
     }
-    let signedOffer: ReturnType<typeof buildMultiYearSponsorOffer> | null = null;
-    setGameState((prev) => {
-      if (!prev || prev.isCareerOver || prev.multiYearSponsor || isReserveClub(prev.club.name)) return prev;
-      const offer = buildMultiYearSponsorOffer({
-        tier: prev.club.tier || 1,
-        country: prev.club.country || 'GER',
-        reputation: prev.reputation ?? 50,
-        year: prev.year || 2026,
-        ccoLevel: prev.executiveStaff?.ccoLevel || 0,
-      });
-      signedOffer = offer;
-      const next: GameState = {
-        ...prev,
-        budget: adjustBudget(prev.budget, offer.signingBonusK),
-        multiYearSponsor: {
-          partnerName: offer.partnerName,
-          annualK: offer.annualK,
-          totalYears: offer.totalYears,
-          yearsLeft: offer.yearsLeft,
-          signedYear: offer.signedYear,
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
+    const offer = buildMultiYearSponsorOffer({
+      tier: latest.club.tier || 1,
+      country: latest.club.country || 'GER',
+      reputation: latest.reputation ?? 50,
+      year: latest.year || 2026,
+      ccoLevel: latest.executiveStaff?.ccoLevel || 0,
     });
-    if (signedOffer) {
-      const confirmed = signedOffer as ReturnType<typeof buildMultiYearSponsorOffer>;
-      showToast(
-        `3-Year Principal Partner Signed: ${confirmed.partnerName} (+${formatMoney(confirmed.signingBonusK)} upfront · +${formatMoney(confirmed.annualK)}/yr for 3 seasons).`,
-        'success'
-      );
-    }
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, offer.signingBonusK),
+      multiYearSponsor: {
+        partnerName: offer.partnerName,
+        annualK: offer.annualK,
+        totalYears: offer.totalYears,
+        yearsLeft: offer.yearsLeft,
+        signedYear: offer.signedYear,
+      },
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+    showToast(
+      `3-Year Principal Partner Signed: ${offer.partnerName} (+${formatMoney(offer.signingBonusK)} upfront · +${formatMoney(offer.annualK)}/yr for 3 seasons).`,
+      'success'
+    );
   };
 
   const handleHireCSuite = (roleId: ExecutiveRoleId) => {
     const latest = latestGameStateRef.current || gameState;
     if (!latest || latest.isCareerOver) return;
-    const preOffers = getCSuiteOffers(latest.executiveStaff, latest.club.tier || 1, latest.club.country || 'GER');
-    const preRole = preOffers.find((o) => o.id === roleId);
-    if (!preRole) return;
-    if (preRole.currentLevel >= preRole.maxLevel) {
-      showToast(`${preRole.title} is already at Elite Level 3.`, 'info');
+    const liveOffers = getCSuiteOffers(latest.executiveStaff, latest.club.tier || 1, latest.club.country || 'GER');
+    const liveRole = liveOffers.find((o) => o.id === roleId);
+    if (!liveRole) return;
+    if (liveRole.currentLevel >= liveRole.maxLevel) {
+      showToast(`${liveRole.title} is already at Elite Level 3.`, 'info');
       return;
     }
-    if (latest.budget < preRole.upgradeCostK) {
-      showToast(`Insufficient budget to appoint ${preRole.title} (${formatMoney(preRole.upgradeCostK)} required).`, 'error');
+    if (latest.budget < liveRole.upgradeCostK) {
+      showToast(`Insufficient budget to appoint ${liveRole.title} (${formatMoney(liveRole.upgradeCostK)} required).`, 'error');
       return;
     }
-    let appliedUpgrade: { title: string; nextLevel: number; benefit: string } | null = null;
-    setGameState((prev) => {
-      if (!prev || prev.isCareerOver) return prev;
-      const liveOffers = getCSuiteOffers(prev.executiveStaff, prev.club.tier || 1, prev.club.country || 'GER');
-      const liveRole = liveOffers.find((o) => o.id === roleId);
-      if (!liveRole || liveRole.currentLevel >= liveRole.maxLevel || prev.budget < liveRole.upgradeCostK) {
-        return prev;
-      }
-      const nextLevel = liveRole.currentLevel + 1;
-      const prevStaff = prev.executiveStaff || { ccoLevel: 0, recruitmentLevel: 0, cmoLevel: 0 };
-      const nextStaff = {
-        ...prevStaff,
-        ccoLevel: roleId === 'cco' ? Math.min(3, (prevStaff.ccoLevel || 0) + 1) : (prevStaff.ccoLevel || 0),
-        recruitmentLevel: roleId === 'recruitment' ? Math.min(3, (prevStaff.recruitmentLevel || 0) + 1) : (prevStaff.recruitmentLevel || 0),
-        cmoLevel: roleId === 'cmo' ? Math.min(3, (prevStaff.cmoLevel || 0) + 1) : (prevStaff.cmoLevel || 0),
-      };
-      appliedUpgrade = {
-        title: liveRole.title,
-        nextLevel,
-        benefit: liveRole.levelBenefits[nextLevel - 1] || '',
-      };
-      const next: GameState = {
-        ...prev,
-        budget: adjustBudget(prev.budget, -liveRole.upgradeCostK),
-        executiveStaff: nextStaff,
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (appliedUpgrade) {
-      const done = appliedUpgrade as { title: string; nextLevel: number; benefit: string };
-      showToast(
-        `${done.title} upgraded to Level ${done.nextLevel}/3 (${done.benefit}).`,
-        'success'
-      );
-    }
+    const nextLevel = liveRole.currentLevel + 1;
+    const prevStaff = latest.executiveStaff || { ccoLevel: 0, recruitmentLevel: 0, cmoLevel: 0 };
+    const nextStaff = {
+      ...prevStaff,
+      ccoLevel: roleId === 'cco' ? Math.min(3, (prevStaff.ccoLevel || 0) + 1) : (prevStaff.ccoLevel || 0),
+      recruitmentLevel: roleId === 'recruitment' ? Math.min(3, (prevStaff.recruitmentLevel || 0) + 1) : (prevStaff.recruitmentLevel || 0),
+      cmoLevel: roleId === 'cmo' ? Math.min(3, (prevStaff.cmoLevel || 0) + 1) : (prevStaff.cmoLevel || 0),
+    };
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, -liveRole.upgradeCostK),
+      executiveStaff: nextStaff,
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+    showToast(
+      `${liveRole.title} upgraded to Level ${nextLevel}/3 (${liveRole.levelBenefits[nextLevel - 1] || ''}).`,
+      'success'
+    );
   };
 
   const handleBookArenaEvent = (eventId: string) => {
@@ -173,56 +149,43 @@ export function useFinanceCommercialHandlers({
       showToast('You have already hosted a non-matchday arena event this season.', 'warning');
       return;
     }
-    const preEvents = getNonMatchdayArenaEvents({
+    const liveEvents = getNonMatchdayArenaEvents({
       stadiumCap: latest.club.stadium || 10000,
       country: latest.club.country || 'GER',
       tier: latest.club.tier || 1,
       isReserve: Boolean(latest.club.isReserve) || isReserveClub(latest.club.name),
       clubName: latest.club.name,
     });
-    const preOffer = preEvents.find((e) => e.id === eventId);
-    if (!preOffer || !preOffer.unlocked) {
+    const liveOffer = liveEvents.find((e) => e.id === eventId);
+    if (!liveOffer || !liveOffer.unlocked) {
       showToast('Stadium capacity is too small to host this arena event.', 'warning');
       return;
     }
-    let bookedOffer: ArenaNonMatchdayEventOffer | null = null;
-    setGameState((prev) => {
-      if (!prev || prev.isCareerOver || isReserveClub(prev.club.name) || prev.arenaEventBookedYear === prev.year) {
-        return prev;
-      }
-      const liveEvents = getNonMatchdayArenaEvents({
-        stadiumCap: prev.club.stadium || 10000,
-        country: prev.club.country || 'GER',
-        tier: prev.club.tier || 1,
-        isReserve: Boolean(prev.club.isReserve) || isReserveClub(prev.club.name),
-        clubName: prev.club.name,
-      });
-      const liveOffer = liveEvents.find((e) => e.id === eventId);
-      if (!liveOffer || !liveOffer.unlocked) return prev;
-      bookedOffer = liveOffer;
-      const next: GameState = {
-        ...prev,
-        budget: adjustBudget(prev.budget, liveOffer.revenueK),
-        arenaEventBookedYear: prev.year,
-        lastArenaEventName: liveOffer.title,
-        lastArenaEventId: liveOffer.id,
-        club: {
-          ...prev.club,
-          fanBase: adjustFans(prev.club.fanBase, liveOffer.fanBonus),
-          morale: Math.max(0, Math.min(100, (prev.club.morale ?? 80) + liveOffer.moraleDelta)),
-        },
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (bookedOffer) {
-      const confirmed = bookedOffer as ArenaNonMatchdayEventOffer;
-      setArenaEvent3DPreview(confirmed);
-      showToast(
-        `${confirmed.title} booked! +${formatMoney(confirmed.revenueK)} non-matchday revenue & +${confirmed.fanBonus.toLocaleString()} fans.`,
-        'success'
-      );
-    }
+    const drawnShowcase =
+      liveOffer.id === 'international_showcase' ? drawShowcaseMatchup() : null;
+    const bookedTitle = drawnShowcase ? drawnShowcase.headline : liveOffer.title;
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, liveOffer.revenueK),
+      arenaEventBookedYear: latest.year,
+      lastArenaEventName: bookedTitle,
+      lastArenaEventId: liveOffer.id,
+      lastArenaEventMatchupId: drawnShowcase ? drawnShowcase.id : undefined,
+      club: {
+        ...latest.club,
+        fanBase: adjustFans(latest.club.fanBase, liveOffer.fanBonus),
+        morale: Math.max(0, Math.min(100, (latest.club.morale ?? 80) + liveOffer.moraleDelta)),
+      },
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+    setArenaEvent3DPreview(liveOffer);
+    showToast(
+      drawnShowcase
+        ? `Lucky Draw: ${drawnShowcase.headline}! +${formatMoney(liveOffer.revenueK)} revenue & +${liveOffer.fanBonus.toLocaleString()} fans.`
+        : `${liveOffer.title} booked! +${formatMoney(liveOffer.revenueK)} non-matchday revenue & +${liveOffer.fanBonus.toLocaleString()} fans.`,
+      'success'
+    );
   };
 
   const handleViewArenaEvent3D = (eventId: string) => {
@@ -267,7 +230,7 @@ export function useFinanceCommercialHandlers({
 
     const nextLoanState: GameState = {
       ...latest,
-      budget: latest.budget + principal,
+      budget: adjustBudget(latest.budget, principal),
       seasonsInDebt: getNextSeasonsInDebtAfterBankLoan(latest.seasonsInDebt || 0),
       bankLoan: {
         principal,
@@ -294,25 +257,32 @@ export function useFinanceCommercialHandlers({
     const progress = getLoanProgress(latest.bankLoan);
     const earlyPayoffCost = progress
       ? progress.earlyPayoffCost
-      : Math.round(latest.bankLoan.principal * 0.92);
+      : Math.round(latest.bankLoan.principal * 1.05);
     if (latest.budget < earlyPayoffCost) {
       showToast('Insufficient treasury funds for early debt buyout!', 'error');
       return;
     }
+    const wasServiced = Boolean(
+      (progress && progress.percentPaidOff >= 10) ||
+      (latest.bankLoan.totalPaidK || 0) > 0 ||
+      latest.bankLoan.yearsLeft < latest.bankLoan.totalYears
+    );
     const nextPayoffState: GameState = {
       ...latest,
-      budget: latest.budget - earlyPayoffCost,
+      budget: adjustBudget(latest.budget, -earlyPayoffCost),
       bankLoan: undefined,
-      reputation: Math.min(100, (latest.reputation || 50) + 2),
+      reputation: wasServiced ? Math.min(100, (latest.reputation || 50) + 2) : (latest.reputation || 50),
       club: {
         ...latest.club,
-        morale: Math.min(100, (latest.club.morale ?? 80) + 5),
+        morale: wasServiced ? Math.min(100, (latest.club.morale ?? 80) + 5) : (latest.club.morale ?? 80),
       },
     };
     latestGameStateRef.current = nextPayoffState;
     setGameState(nextPayoffState);
     showToast(
-      `Bank loan settled early (-${formatMoney(earlyPayoffCost)})! Debt-free reward: +2 Reputation & +5 Morale.`,
+      wasServiced
+        ? `Bank loan settled early (-${formatMoney(earlyPayoffCost)})! Debt-free reward: +2 Reputation & +5 Morale.`
+        : `Bank loan settled (-${formatMoney(earlyPayoffCost)}). Debt facility closed.`,
       'success'
     );
   };

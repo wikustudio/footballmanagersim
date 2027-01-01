@@ -34,6 +34,29 @@ import {
   getUsm98ArchitecturalRampBytes,
   weatherUsm98Pigment,
 } from './usm98DesignSystem';
+import {
+  PixelPlayerPalette,
+  PixelPlayerTextureCache,
+  PixelSpritePose,
+  PixelSpriteRole,
+  resolvePixelSpriteAmbientTint,
+  selectPixelSpriteState,
+} from './pixelPlayerSprite';
+import {
+  CAMPUS_SOFT_PALETTE,
+  createClubFlagTexture,
+  createLimestonePlazaTexture,
+  createSolarPanelTexture,
+  createWaterRippleTexture,
+  createWovenNetTexture,
+} from './campusAndBoardroomTextures';
+
+export interface CampusCameraBillboardInfo {
+  yawRad: number;
+  tiltXRad: number;
+  dirX: number;
+  dirZ: number;
+}
 
 export interface CampusTrainingWebGLConfig {
   club: Club;
@@ -62,17 +85,25 @@ export interface CampusHQWebGLConfig {
 export interface CampusWebGLSceneRig {
   sceneKind: 'training' | 'hq' | 'boardroom';
   updateLightingForTimeOfDay: (scene: THREE.Scene, isDaytime: boolean) => void;
-  animateFrame: (tSec: number, dt: number, isDaytime: boolean) => void;
+  animateFrame: (
+    tSec: number,
+    dt: number,
+    isDaytime: boolean,
+    camInfo?: CampusCameraBillboardInfo
+  ) => void;
   dispose: () => void;
 }
 
-interface ArticulatedPerson {
+interface PixelSpriteActor {
   group: THREE.Group;
-  leftLeg: THREE.Group;
-  rightLeg: THREE.Group;
-  leftArm: THREE.Group;
-  rightArm: THREE.Group;
-  bodyPivot: THREE.Group;
+  spriteMesh: THREE.Mesh;
+  spriteMat: THREE.MeshBasicMaterial;
+  shadowMesh: THREE.Mesh;
+  palette: PixelPlayerPalette;
+  baseScale: number;
+  facingRad: number;
+  lastKey: string;
+  propGroup?: THREE.Group;
 }
 
 interface WavingClothFlag {
@@ -82,7 +113,7 @@ interface WavingClothFlag {
   phase: number;
 }
 
-const SKIN_TONES = ['#FDE68A', '#F3C998', '#D99B66', '#B87344', '#7C4B2C'];
+const SKIN_TONES = CAMPUS_SOFT_PALETTE.skinTones;
 
 function safeHex(raw?: string | null, fallback = '#1D4ED8'): string {
   if (!raw || typeof raw !== 'string') return fallback;
@@ -165,20 +196,68 @@ function createTrainingPitchTexture(
     ctx.globalAlpha = 1;
   }
 
-  // Subtle turf grain
-  ctx.globalAlpha = 0.06;
-  ctx.fillStyle = '#064E3B';
-  for (let i = 0; i < 420; i++) {
+  // Subtle multi-tone mowed-blade turf micro-grain & organic blade flecks
+  ctx.fillStyle = '#1D331E';
+  ctx.globalAlpha = 0.065;
+  for (let i = 0; i < 1200; i++) {
     const gx = padX - turfPad + hashDeterministic(i * 19.3) * (pw + turfPad * 2);
     const gy = padY - turfPad + hashDeterministic(i * 37.1) * (ph + turfPad * 2);
-    ctx.fillRect(gx, gy, 4, 2);
+    ctx.fillRect(gx, gy, 3 + (i % 3), 1.6);
   }
+  ctx.fillStyle = '#D9E8BE';
+  ctx.globalAlpha = 0.045;
+  for (let i = 0; i < 650; i++) {
+    const gx = padX - turfPad + hashDeterministic(i * 53.7 + 7) * (pw + turfPad * 2);
+    const gy = padY - turfPad + hashDeterministic(i * 29.9 + 13) * (ph + turfPad * 2);
+    ctx.fillRect(gx, gy, 2.5, 1.5);
+  }
+
+  // Subtle worn soil/scuff patches in both goalmouths, penalty spots & rondo circle
+  const drawWearPatch = (wx: number, wy: number, rx: number, ry: number, alpha: number) => {
+    ctx.save();
+    ctx.translate(wx, wy);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, rx * 0.12, 0, 0, rx);
+    g.addColorStop(0, `rgba(128, 106, 72, ${alpha})`);
+    g.addColorStop(1, 'rgba(128, 106, 72, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+  drawWearPatch(padX + 26, h / 2, 34, 48, 0.24);
+  drawWearPatch(w - padX - 26, h / 2, 34, 48, 0.26);
+  drawWearPatch(padX + 102, h / 2, 22, 16, 0.14);
+  drawWearPatch(w - padX - 102, h / 2, 22, 16, 0.16);
+  drawWearPatch(w * 0.36, h * 0.5, 62, 54, 0.12);
   ctx.globalAlpha = 1;
 
-  // Crisp white chalk pitch markings
-  ctx.strokeStyle = design.lineColor || 'rgba(255,255,255,0.94)';
-  ctx.lineWidth = 4.5;
+  // Softened touchline drainage / warm chalk rim
+  ctx.strokeStyle = 'rgba(42, 56, 38, 0.22)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(padX - 14, padY - 14, pw + 28, ph + 28);
+
+  // Softened off-white chalk pitch markings (blended to stadium pixel aesthetic)
+  const chalkMain = design.lineColor ? design.lineColor.replace('255,255,255', '236,232,222') : CAMPUS_SOFT_PALETTE.chalkLine;
+  ctx.strokeStyle = chalkMain;
+  ctx.lineWidth = 4.2;
   ctx.strokeRect(padX, padY, pw, ph);
+
+  // Corner quadrant arcs
+  const cornerR = 16;
+  ctx.beginPath();
+  ctx.arc(padX, padY, cornerR, 0, Math.PI / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(w - padX, padY, cornerR, Math.PI / 2, Math.PI);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(w - padX, h - padY, cornerR, Math.PI, Math.PI * 1.5);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(padX, h - padY, cornerR, Math.PI * 1.5, Math.PI * 2);
+  ctx.stroke();
 
   // Halfway line + center circle + spot
   ctx.beginPath();
@@ -190,9 +269,9 @@ function createTrainingPitchTexture(
   ctx.arc(w / 2, h / 2, 76, 0, Math.PI * 2);
   ctx.stroke();
 
-  ctx.fillStyle = '#FFFFFF';
+  ctx.fillStyle = CAMPUS_SOFT_PALETTE.offWhite;
   ctx.beginPath();
-  ctx.arc(w / 2, h / 2, 6, 0, Math.PI * 2);
+  ctx.arc(w / 2, h / 2, 5.5, 0, Math.PI * 2);
   ctx.fill();
 
   // Penalty boxes & 6-yard boxes (both ends)
@@ -207,8 +286,8 @@ function createTrainingPitchTexture(
 
   // Penalty spots & D arcs
   ctx.beginPath();
-  ctx.arc(padX + 102, h / 2, 5, 0, Math.PI * 2);
-  ctx.arc(w - padX - 102, h / 2, 5, 0, Math.PI * 2);
+  ctx.arc(padX + 102, h / 2, 4.8, 0, Math.PI * 2);
+  ctx.arc(w - padX - 102, h / 2, 4.8, 0, Math.PI * 2);
   ctx.fill();
 
   ctx.beginPath();
@@ -221,7 +300,7 @@ function createTrainingPitchTexture(
   // Training rondo tactical chalk ring near center-left
   ctx.save();
   ctx.setLineDash([10, 8]);
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.strokeStyle = CAMPUS_SOFT_PALETTE.chalkSoft;
   ctx.lineWidth = 3;
   ctx.beginPath();
   ctx.arc(w * 0.36, h * 0.5, 62, 0, Math.PI * 2);
@@ -230,8 +309,8 @@ function createTrainingPitchTexture(
 
   // Subtle painted club emblem touchline accent strip along North edge
   ctx.fillStyle = clubColors.primary;
-  ctx.globalAlpha = 0.16;
-  ctx.fillRect(padX + 20, padY - 18, pw - 40, 12);
+  ctx.globalAlpha = 0.14;
+  ctx.fillRect(padX + 20, padY - 18, pw - 40, 11);
   ctx.globalAlpha = 1;
 
   const tex = new THREE.CanvasTexture(canvas);
@@ -308,61 +387,80 @@ function createFacadeWindowTexture(
     return tex;
   }
 
-  // Base architectural cladding frame & dark mullions
-  ctx.fillStyle = isNight ? '#0B1220' : '#E2E8F0';
+  // Softened architectural anodized cladding frame & mullions
+  ctx.fillStyle = isNight ? '#111926' : '#CBD3DC';
   ctx.fillRect(0, 0, 512, 512);
 
   const safeCols = Math.max(2, Math.floor(Number.isFinite(cols) ? cols : 6));
   const safeRows = Math.max(2, Math.floor(Number.isFinite(rows) ? rows : 4));
   const cellW = 512 / safeCols;
   const cellH = 512 / safeRows;
-  const padX = Math.max(6, cellW * 0.16);
-  const padY = Math.max(8, cellH * 0.22);
+  const padX = Math.max(6, cellW * 0.15);
+  const padY = Math.max(8, cellH * 0.21);
 
   for (let r = 0; r < safeRows; r++) {
-    // Horizontal architectural spandrel slab band
-    ctx.fillStyle = isNight ? '#070D19' : '#64748B';
+    // Horizontal architectural spandrel slab band + subtle cornice lip
+    ctx.fillStyle = isNight ? '#0B111C' : '#6F7D8C';
     ctx.fillRect(0, r * cellH, 512, padY * 0.78);
+    ctx.fillStyle = isNight ? 'rgba(255,255,255,0.04)' : 'rgba(244,240,232,0.45)';
+    ctx.fillRect(0, r * cellH + padY * 0.72, 512, 2);
+
     for (let c = 0; c < safeCols; c++) {
       const seed = hashDeterministic(r * 41.7 + c * 17.3 + 5.1);
       const wx = c * cellW + padX * 0.5;
       const wy = r * cellH + padY * 0.92;
       const ww = cellW - padX;
-      const wh = cellH - padY * 1.38;
+      const wh = cellH - padY * 1.36;
 
       if (isNight) {
         const lit = seed > 0.34;
         if (lit) {
           const grad = ctx.createLinearGradient(wx, wy, wx, wy + wh);
           if (seed > 0.84) {
-            // Executive conference room cool glow
-            grad.addColorStop(0, '#E0F2FE');
-            grad.addColorStop(1, '#38BDF8');
-          } else {
+            // Soft executive conference cool glow
+            grad.addColorStop(0, '#D4E6F2');
+            grad.addColorStop(1, '#6BA3C7');
+          } else if (seed > 0.58) {
             // Warm architectural interior office glow
-            grad.addColorStop(0, '#FEF9C3');
-            grad.addColorStop(1, '#F59E0B');
+            grad.addColorStop(0, '#F6ECC9');
+            grad.addColorStop(1, '#D49E48');
+          } else {
+            // Dim warm occupied room
+            grad.addColorStop(0, '#C8B48A');
+            grad.addColorStop(1, '#7D633A');
           }
           ctx.fillStyle = grad;
         } else {
-          ctx.fillStyle = '#0F1B30';
+          ctx.fillStyle = '#142032';
         }
       } else {
-        const grad = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
-        grad.addColorStop(0, seed > 0.48 ? '#E0F2FE' : '#BAE6FD');
-        grad.addColorStop(0.5, '#38BDF8');
-        grad.addColorStop(1, '#1D4ED8');
+        // Cohesive softened slate-sky architectural glass (no neon cyan glare)
+        const grad = ctx.createLinearGradient(wx, wy, wx + ww * 0.4, wy + wh);
+        grad.addColorStop(0, seed > 0.5 ? '#C4D7E6' : '#B2C9DC');
+        grad.addColorStop(0.52, '#7196B5');
+        grad.addColorStop(1, '#486884');
         ctx.fillStyle = grad;
       }
       ctx.fillRect(wx, wy, ww, wh);
 
-      // Crisp diagonal sky reflection streak in daylight
+      // Subtle interior blind / floor-plate shadow band
+      if (!isNight && seed > 0.45) {
+        ctx.fillStyle = 'rgba(34, 48, 64, 0.14)';
+        ctx.fillRect(wx, wy, ww, wh * (0.18 + (seed - 0.45) * 0.36));
+      } else if (isNight && seed > 0.42) {
+        ctx.fillStyle = 'rgba(20, 26, 36, 0.24)';
+        ctx.fillRect(wx, wy + wh * 0.68, ww, wh * 0.32);
+      }
+
+      // Soft vertical mullion split & gentle sky reflection streak in daylight
+      ctx.fillStyle = isNight ? 'rgba(10,16,26,0.38)' : 'rgba(60,76,94,0.28)';
+      ctx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
       if (!isNight) {
-        ctx.fillStyle = 'rgba(255,255,255,0.34)';
+        ctx.fillStyle = 'rgba(242, 240, 234, 0.22)';
         ctx.beginPath();
         ctx.moveTo(wx + ww * 0.14, wy);
-        ctx.lineTo(wx + ww * 0.44, wy);
-        ctx.lineTo(wx + ww * 0.16, wy + wh);
+        ctx.lineTo(wx + ww * 0.4, wy);
+        ctx.lineTo(wx + ww * 0.15, wy + wh);
         ctx.lineTo(wx, wy + wh);
         ctx.closePath();
         ctx.fill();
@@ -465,7 +563,7 @@ function createHqTickerTexture(
   const text = `${clubName.toUpperCase()} HQ  ◆  VALUATION ${valuationLabel}  ◆  EST. REV ${revenueLabel}  ◆  ${
     isPublic ? 'PUBLIC PLC LISTED' : 'COMMERCIAL CAMPUS'
   }  ◆  `;
-  ctx.fillStyle = '#FACC15';
+  ctx.fillStyle = '#E5C15C';
   ctx.font = '800 26px ui-monospace, SFMono-Regular, Menlo, monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -490,7 +588,7 @@ function createRetroFootballTexture(): THREE.CanvasTexture | null {
   canvas.height = size;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.fillStyle = '#F8FAFC';
+  ctx.fillStyle = CAMPUS_SOFT_PALETTE.offWhite;
   ctx.fillRect(0, 0, size, size);
   ctx.fillStyle = RETRO_PLAYER_STYLE.outlineColor;
   const cell = 16;
@@ -508,222 +606,126 @@ function createRetroFootballTexture(): THREE.CanvasTexture | null {
   return tex;
 }
 
-function buildArticulatedPerson(
+function createPixelSpriteActor(
+  pixelCache: PixelPlayerTextureCache,
+  planeGeo: THREE.PlaneGeometry,
+  shadowGeo: THREE.CircleGeometry,
+  shadowMat: THREE.MeshBasicMaterial,
+  role: PixelSpriteRole,
   jerseyHex: string,
   shortsHex: string,
   skinHex: string,
   scale: number,
-  gradientMap: THREE.DataTexture,
-  trackGeo: <T extends THREE.BufferGeometry>(g: T) => T,
   trackMat: <T extends THREE.Material>(m: T) => T,
   opts?: {
-    isGoalkeeper?: boolean;
-    isCoach?: boolean;
-    isCasual?: boolean;
+    jerseySecondaryHex?: string;
     sockHex?: string;
     hairHex?: string;
+    trimHex?: string;
+    bibHex?: string;
+    gloveHex?: string;
+    propRaised?: boolean;
+    ambientHex?: string;
   }
-): ArticulatedPerson {
+): PixelSpriteActor {
   const group = new THREE.Group();
-  const bodyPivot = new THREE.Group();
-  group.add(bodyPivot);
-
-  const isGk = Boolean(opts?.isGoalkeeper);
-  const isCoach = Boolean(opts?.isCoach);
-  const isCasual = Boolean(opts?.isCasual);
-  const isFullLength = isCoach || isCasual;
-
-  const jerseyMat = trackMat(new THREE.MeshToonMaterial({ color: jerseyHex, gradientMap }));
-  const shortsMat = trackMat(new THREE.MeshToonMaterial({ color: shortsHex, gradientMap }));
-  const skinMat = trackMat(new THREE.MeshToonMaterial({ color: skinHex, gradientMap }));
-  const hairCol = opts?.hairHex ?? PERSON_HAIR_PALETTE[Math.abs(Math.round((jerseyHex.charCodeAt(1) + skinHex.charCodeAt(2)) % PERSON_HAIR_PALETTE.length))];
-  const hairMat = trackMat(new THREE.MeshToonMaterial({ color: hairCol, gradientMap }));
-  const bootMat = trackMat(new THREE.MeshToonMaterial({ color: RETRO_PLAYER_STYLE.bootColor, gradientMap }));
-  const bootSoleMat = trackMat(new THREE.MeshToonMaterial({ color: RETRO_PLAYER_STYLE.bootSoleColor, gradientMap }));
-  const inkOutlineMat = trackMat(new THREE.MeshBasicMaterial({ color: RETRO_PLAYER_STYLE.outlineColor, side: THREE.BackSide }));
-  const eyeMat = trackMat(new THREE.MeshBasicMaterial({ color: RETRO_PLAYER_STYLE.eyeColor }));
-  const trimHex = isCoach
-    ? '#475569'
-    : shortsHex.toLowerCase() === jerseyHex.toLowerCase()
-    ? '#F4F1EA'
-    : shortsHex;
-  const trimMat = trackMat(new THREE.MeshToonMaterial({ color: trimHex, gradientMap }));
-  const sockMat = isFullLength
-    ? shortsMat
-    : trackMat(new THREE.MeshToonMaterial({ color: opts?.sockHex ?? RETRO_PLAYER_STYLE.defaultSockColor, gradientMap }));
-  const gloveMat = isGk
-    ? trackMat(new THREE.MeshToonMaterial({ color: '#F8FAFC', gradientMap }))
-    : skinMat;
-
-  const addOutlinedBox = (
-    size: readonly [number, number, number],
-    mat: THREE.Material,
-    outlineScale: number = RETRO_PLAYER_STYLE.outlineScale
-  ) => {
-    const geo = trackGeo(new THREE.BoxGeometry(size[0] * scale, size[1] * scale, size[2] * scale));
-    const mesh = new THREE.Mesh(geo, mat);
-    const hull = new THREE.Mesh(geo, inkOutlineMat);
-    hull.scale.setScalar(outlineScale);
-    mesh.add(hull);
-    return mesh;
+  const palette: PixelPlayerPalette = {
+    role,
+    jerseyHex,
+    jerseySecondaryHex: opts?.jerseySecondaryHex,
+    shortsHex,
+    sockHex: opts?.sockHex ?? CAMPUS_SOFT_PALETTE.offWhite,
+    skinHex,
+    hairHex:
+      opts?.hairHex ??
+      PERSON_HAIR_PALETTE[
+        Math.abs(Math.round((jerseyHex.charCodeAt(1) + skinHex.charCodeAt(2)) % PERSON_HAIR_PALETTE.length))
+      ],
+    trimHex: opts?.trimHex,
+    bibHex: opts?.bibHex,
+    gloveHex: opts?.gloveHex,
+    propRaised: opts?.propRaised,
   };
 
-  // Ground contact shadow disc
-  const shadow = new THREE.Mesh(
-    trackGeo(new THREE.CircleGeometry(0.36 * scale, 14)),
-    trackMat(new THREE.MeshBasicMaterial({ color: '#0F172A', transparent: true, opacity: 0.28, depthWrite: false }))
+  const initialTex = pixelCache.getTexture('front', 'idle', palette);
+  const spriteMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      map: initialTex,
+      color: new THREE.Color(opts?.ambientHex ?? '#FFFFFF'),
+      transparent: true,
+      alphaTest: 0.18,
+      side: THREE.DoubleSide,
+      depthWrite: true,
+    })
   );
-  shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.02;
-  group.add(shadow);
+  const spriteMesh = new THREE.Mesh(planeGeo, spriteMat);
+  spriteMesh.rotation.order = 'YXZ';
+  spriteMesh.scale.set(scale, scale, 1);
+  spriteMesh.position.y = 0.88 * scale;
+  spriteMesh.renderOrder = 2;
 
-  // Legs (boxy shorts thigh -> exposed skin knee gap -> bright white sock + cuff stripe -> chunky navy boot + sole)
-  const makeLeg = (xOff: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(xOff * scale, 0.43 * scale, 0);
-    const thigh = addOutlinedBox(RETRO_PLAYER_STYLE.thighSize, shortsMat, 1.12);
-    thigh.position.y = -0.055 * scale;
-    const knee = addOutlinedBox(RETRO_PLAYER_STYLE.kneeSize, isFullLength ? shortsMat : skinMat, 1.10);
-    knee.position.y = -0.145 * scale;
-    const shin = addOutlinedBox(RETRO_PLAYER_STYLE.shinSize, sockMat, 1.12);
-    shin.position.y = -0.268 * scale;
-    const boot = addOutlinedBox(RETRO_PLAYER_STYLE.bootSize, bootMat, 1.11);
-    boot.position.set(0, -0.375 * scale, 0.044 * scale);
-    const sole = new THREE.Mesh(
-      trackGeo(
-        new THREE.BoxGeometry(
-          RETRO_PLAYER_STYLE.bootSoleSize[0] * scale,
-          RETRO_PLAYER_STYLE.bootSoleSize[1] * scale,
-          RETRO_PLAYER_STYLE.bootSoleSize[2] * scale
-        )
-      ),
-      bootSoleMat
-    );
-    sole.position.set(0, -0.422 * scale, 0.044 * scale);
-    pivot.add(thigh, knee, shin, boot, sole);
-    if (!isFullLength) {
-      const cuff = new THREE.Mesh(
-        trackGeo(
-          new THREE.BoxGeometry(
-            RETRO_PLAYER_STYLE.sockCuffSize[0] * scale,
-            RETRO_PLAYER_STYLE.sockCuffSize[1] * scale,
-            RETRO_PLAYER_STYLE.sockCuffSize[2] * scale
-          )
-        ),
-        trimMat
-      );
-      cuff.position.y = -0.195 * scale;
-      pivot.add(cuff);
+  const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+  shadowMesh.rotation.x = -Math.PI / 2;
+  shadowMesh.position.y = 0.025;
+  shadowMesh.scale.set(scale * 0.92, scale * 0.72, 1);
+
+  group.add(shadowMesh, spriteMesh);
+  return {
+    group,
+    spriteMesh,
+    spriteMat,
+    shadowMesh,
+    palette,
+    baseScale: scale,
+    facingRad: 0,
+    lastKey: `front|idle|${role}|${jerseyHex}`,
+  };
+}
+
+function updatePixelSpriteActor(
+  actor: PixelSpriteActor,
+  pixelCache: PixelPlayerTextureCache,
+  camInfo: CampusCameraBillboardInfo,
+  state: {
+    speed: number;
+    stridePhase: number;
+    kickTimer?: number;
+    diveBlend?: number;
+    armsUp?: number;
+    bobY?: number;
+    tiltZ?: number;
+    scaleMult?: number;
+  }
+): void {
+  const sel = selectPixelSpriteState({
+    facingRad: actor.facingRad,
+    camDirX: camInfo.dirX,
+    camDirZ: camInfo.dirZ,
+    speed: state.speed,
+    stridePhase: state.stridePhase,
+    kickTimer: state.kickTimer ?? 0,
+    diveBlend: state.diveBlend ?? 0,
+    armsUp: state.armsUp ?? 0,
+    role: actor.palette.role,
+  });
+
+  const s = actor.baseScale * (state.scaleMult ?? 1);
+  actor.spriteMesh.position.y = 0.88 * s + (state.bobY ?? 0);
+  actor.spriteMesh.rotation.set(camInfo.tiltXRad, camInfo.yawRad, state.tiltZ ?? 0);
+  actor.spriteMesh.scale.set(sel.flipX ? -s : s, s, 1);
+
+  const shadowFactor = Math.max(0.55, 1 - (state.bobY ?? 0) * 0.65);
+  actor.shadowMesh.scale.set(s * 0.92 * shadowFactor, s * 0.72 * shadowFactor, 1);
+
+  const key = `${sel.view}|${sel.pose}|${actor.palette.role}|${actor.palette.jerseyHex}`;
+  if (actor.lastKey !== key) {
+    actor.lastKey = key;
+    const tex = pixelCache.getTexture(sel.view, sel.pose as PixelSpritePose, actor.palette);
+    if (actor.spriteMat.map !== tex) {
+      actor.spriteMat.map = tex;
+      actor.spriteMat.needsUpdate = true;
     }
-    bodyPivot.add(pivot);
-    return pivot;
-  };
-  const leftLeg = makeLeg(-0.112);
-  const rightLeg = makeLeg(0.112);
-
-  // Boxy Retro Shorts + Waistband + Flat-Faced Jersey Torso + Contrast Collar + Neck
-  const shorts = addOutlinedBox(RETRO_PLAYER_STYLE.shortsSize, shortsMat, 1.09);
-  shorts.position.y = 0.50 * scale;
-
-  const waist = new THREE.Mesh(
-    trackGeo(
-      new THREE.BoxGeometry(
-        RETRO_PLAYER_STYLE.waistBandSize[0] * scale,
-        RETRO_PLAYER_STYLE.waistBandSize[1] * scale,
-        RETRO_PLAYER_STYLE.waistBandSize[2] * scale
-      )
-    ),
-    trimMat
-  );
-  waist.position.y = 0.605 * scale;
-
-  const torso = addOutlinedBox(RETRO_PLAYER_STYLE.torsoSize, jerseyMat, 1.09);
-  torso.position.y = 0.815 * scale;
-
-  const collar = new THREE.Mesh(
-    trackGeo(
-      new THREE.BoxGeometry(
-        RETRO_PLAYER_STYLE.collarSize[0] * scale,
-        RETRO_PLAYER_STYLE.collarSize[1] * scale,
-        RETRO_PLAYER_STYLE.collarSize[2] * scale
-      )
-    ),
-    trimMat
-  );
-  collar.position.set(0, 1.022 * scale, 0.015 * scale);
-
-  const neck = addOutlinedBox(RETRO_PLAYER_STYLE.neckSize, skinMat, 1.08);
-  neck.position.y = 1.055 * scale;
-
-  // Articulated Blocky Arms (short sleeve + contrast cuff + skin forearm + square hand / oversized GK glove)
-  const makeArm = (xOff: number) => {
-    const pivot = new THREE.Group();
-    pivot.position.set(xOff * scale, 0.985 * scale, 0);
-    const shoulder = addOutlinedBox(RETRO_PLAYER_STYLE.shoulderSize, jerseyMat, 1.11);
-    const upper = addOutlinedBox(RETRO_PLAYER_STYLE.sleeveUpperSize, jerseyMat, 1.11);
-    upper.position.y = -0.068 * scale;
-    const cuff = new THREE.Mesh(
-      trackGeo(
-        new THREE.BoxGeometry(
-          RETRO_PLAYER_STYLE.sleeveCuffSize[0] * scale,
-          RETRO_PLAYER_STYLE.sleeveCuffSize[1] * scale,
-          RETRO_PLAYER_STYLE.sleeveCuffSize[2] * scale
-        )
-      ),
-      trimMat
-    );
-    cuff.position.y = -0.125 * scale;
-    const forearm = addOutlinedBox(RETRO_PLAYER_STYLE.forearmSize, isGk || isFullLength ? jerseyMat : skinMat, 1.11);
-    forearm.position.y = -0.205 * scale;
-    const hand = addOutlinedBox(RETRO_PLAYER_STYLE.handSize, gloveMat, 1.12);
-    hand.position.y = -0.305 * scale;
-    if (isGk) {
-      hand.scale.set(1.42, 1.48, 1.12);
-    }
-    pivot.add(shoulder, upper, cuff, forearm, hand);
-    bodyPivot.add(pivot);
-    return pivot;
-  };
-  const leftArm = makeArm(-0.278);
-  const rightArm = makeArm(0.278);
-
-  // Oversized Blocky Head + Wide Stepped Curly Hair Crown + Back Nape + Brow Fringe + Pixel Eyes
-  const head = addOutlinedBox(RETRO_PLAYER_STYLE.headSize, skinMat, 1.09);
-  head.position.y = 1.215 * scale;
-
-  const hairCrown = addOutlinedBox(RETRO_PLAYER_STYLE.hairCrownSize, hairMat, 1.09);
-  hairCrown.position.set(0, 1.375 * scale, -0.015 * scale);
-
-  const hairBack = addOutlinedBox(RETRO_PLAYER_STYLE.hairBackSize, hairMat, 1.09);
-  hairBack.position.set(0, 1.245 * scale, -0.122 * scale);
-
-  const hairFringe = new THREE.Mesh(
-    trackGeo(
-      new THREE.BoxGeometry(
-        RETRO_PLAYER_STYLE.hairFringeSize[0] * scale,
-        RETRO_PLAYER_STYLE.hairFringeSize[1] * scale,
-        RETRO_PLAYER_STYLE.hairFringeSize[2] * scale
-      )
-    ),
-    hairMat
-  );
-  hairFringe.position.set(0, 1.33 * scale, 0.132 * scale);
-
-  const eyeGeo = trackGeo(
-    new THREE.BoxGeometry(
-      RETRO_PLAYER_STYLE.eyeSize[0] * scale,
-      RETRO_PLAYER_STYLE.eyeSize[1] * scale,
-      RETRO_PLAYER_STYLE.eyeSize[2] * scale
-    )
-  );
-  const leftEye = new THREE.Mesh(eyeGeo, eyeMat);
-  leftEye.position.set(-0.072 * scale, 1.215 * scale, 0.156 * scale);
-  const rightEye = new THREE.Mesh(eyeGeo, eyeMat);
-  rightEye.position.set(0.072 * scale, 1.215 * scale, 0.156 * scale);
-
-  bodyPivot.add(shorts, waist, torso, collar, neck, head, hairCrown, hairBack, hairFringe, leftEye, rightEye);
-
-  return { group, leftLeg, rightLeg, leftArm, rightArm, bodyPivot };
+  }
 }
 
 function addInstancedTreeGrove(
@@ -887,14 +889,17 @@ export function buildTrainingPitchWebGLScene(
   northBoard.position.set(0, 0.36, -(pitchD / 2 + 0.55));
   scene.add(northBoard);
 
-  // 5. 3D White Goalposts & Translucent Nets (West & East ends)
-  const postMat = makeToon('#F8FAFC');
+  // 5. 3D Soft-White Goalposts, Diagonal Stanchions & Woven Mesh Nets (West & East ends)
+  const postMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
+  const postSleeveMat = makeToon(primaryHex);
+  const goalNetTex = trackTex(createWovenNetTexture('goal', 6, 3));
   const netMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: '#FFFFFF',
+      map: goalNetTex,
       transparent: true,
-      opacity: 0.26,
-      wireframe: true,
+      opacity: 0.72,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     })
   );
   const addGoal = (signX: number) => {
@@ -903,37 +908,63 @@ export function buildTrainingPitchWebGLScene(
     const goalH = 1.62;
     const goalW = 4.2;
     const goalD = 1.25;
-    const postGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.065, goalH, 8));
-    const barGeo = trackGeo(new THREE.CylinderGeometry(0.065, 0.065, goalW, 8));
+    const postGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.062, goalH, 8));
+    const sleeveGeo = trackGeo(new THREE.CylinderGeometry(0.082, 0.082, 0.24, 8));
+    const barGeo = trackGeo(new THREE.CylinderGeometry(0.062, 0.062, goalW, 8));
+    const stanGeo = trackGeo(new THREE.CylinderGeometry(0.036, 0.042, goalD * 1.15, 6));
     const p1 = new THREE.Mesh(postGeo, postMat);
     p1.position.set(0, goalH / 2, -goalW / 2);
     const p2 = new THREE.Mesh(postGeo, postMat);
     p2.position.set(0, goalH / 2, goalW / 2);
+    const s1 = new THREE.Mesh(sleeveGeo, postSleeveMat);
+    s1.position.set(0, 0.12, -goalW / 2);
+    const s2 = new THREE.Mesh(sleeveGeo, postSleeveMat);
+    s2.position.set(0, 0.12, goalW / 2);
     const bar = new THREE.Mesh(barGeo, postMat);
     bar.rotation.x = Math.PI / 2;
     bar.position.set(0, goalH, 0);
-    const netBox = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(goalD, goalH, goalW)), netMat);
-    netBox.position.set(signX * (goalD / 2), goalH / 2, 0);
-    g.add(p1, p2, bar, netBox);
+    // Back stanchion support frames
+    [-goalW / 2, goalW / 2].forEach((sz) => {
+      const groundBar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(goalD, 0.05, 0.05)), postMat);
+      groundBar.position.set(signX * (goalD / 2), 0.03, sz);
+      const backBar = new THREE.Mesh(stanGeo, postMat);
+      backBar.rotation.z = signX * 0.56;
+      backBar.position.set(signX * (goalD * 0.72), goalH * 0.52, sz);
+      g.add(groundBar, backBar);
+    });
+    // Crisp woven mesh net faces (back, roof, 2 sides — open facing pitch!)
+    const backNet = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(goalW, goalH)), netMat);
+    backNet.rotation.y = Math.PI / 2;
+    backNet.position.set(signX * goalD, goalH / 2, 0);
+    const topNet = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(goalD, goalW)), netMat);
+    topNet.rotation.x = Math.PI / 2;
+    topNet.position.set(signX * (goalD / 2), goalH, 0);
+    const sideNetL = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(goalD, goalH)), netMat);
+    sideNetL.position.set(signX * (goalD / 2), goalH / 2, -goalW / 2);
+    const sideNetR = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(goalD, goalH)), netMat);
+    sideNetR.position.set(signX * (goalD / 2), goalH / 2, goalW / 2);
+    g.add(p1, p2, s1, s2, bar, backNet, topNet, sideNetL, sideNetR);
     g.position.set(gx, 0.02, 0);
     scene.add(g);
   };
   addGoal(-1);
   addGoal(1);
 
-  // Ball-stop netting fences behind both goals
-  const fencePostMat = makeToon('#475569');
+  // Ball-stop netting fences behind both goals (woven chain-link texture)
+  const fencePostMat = makeToon('#4A5568');
+  const fenceNetTex = trackTex(createWovenNetTexture('fence', 18, 5));
   const fenceMeshMat = trackMat(
     new THREE.MeshBasicMaterial({
-      color: '#334155',
+      map: fenceNetTex,
       transparent: true,
-      opacity: 0.2,
-      wireframe: true,
+      opacity: 0.62,
+      side: THREE.DoubleSide,
+      depthWrite: false,
     })
   );
   [-1, 1].forEach((sx) => {
     const fx = sx * (pitchW / 2 + 1.45);
-    const netPanel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(14, 3.6, 14, 4)), fenceMeshMat);
+    const netPanel = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(14, 3.6)), fenceMeshMat);
     netPanel.rotation.y = Math.PI / 2;
     netPanel.position.set(fx, 1.85, 0);
     scene.add(netPanel);
@@ -943,6 +974,66 @@ export function buildTrainingPitchWebGLScene(
       scene.add(pole);
     }
   });
+
+  // Corner flags + touchline coach props (tactics board & water crate)
+  const cornerFlagPoleMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
+  const cornerFlagClothMat = makeToon(primaryHex, { side: THREE.DoubleSide });
+  const cornerFlags: THREE.Mesh[] = [];
+  const cfPoleGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.028, 1.05, 6));
+  const cfClothGeo = trackGeo(new THREE.PlaneGeometry(0.36, 0.24));
+  cfClothGeo.translate(0.18, 0, 0);
+  [
+    [-pitchW / 2 + 1.48, -pitchD / 2 + 1.18],
+    [pitchW / 2 - 1.48, -pitchD / 2 + 1.18],
+    [-pitchW / 2 + 1.48, pitchD / 2 - 1.18],
+    [pitchW / 2 - 1.48, pitchD / 2 - 1.18],
+  ].forEach(([cx, cz]) => {
+    const pole = new THREE.Mesh(cfPoleGeo, cornerFlagPoleMat);
+    pole.position.set(cx, 0.54, cz);
+    const cloth = new THREE.Mesh(cfClothGeo, cornerFlagClothMat);
+    cloth.position.set(cx, 0.94, cz);
+    scene.add(pole, cloth);
+    cornerFlags.push(cloth);
+  });
+
+  // Coach folding tactics whiteboard on tripod + water bottle crate beside dugout
+  const easelGroup = new THREE.Group();
+  const easelBoard = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.15, 0.78, 0.06)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
+  easelBoard.position.y = 1.25;
+  const easelPitch = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.98, 0.62, 0.07)), makeToon('#4E6E47'));
+  easelPitch.position.y = 1.25;
+  const easelLegGeo = trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.32, 6));
+  const easelLegMat = makeToon('#475569');
+  [
+    [-0.36, 0.14, 0.12],
+    [0.36, 0.14, -0.12],
+    [0, -0.26, 0],
+  ].forEach(([lx, lz, rz]) => {
+    const leg = new THREE.Mesh(easelLegGeo, easelLegMat);
+    leg.position.set(lx, 0.62, lz);
+    leg.rotation.z = rz;
+    easelGroup.add(leg);
+  });
+  easelGroup.add(easelBoard, easelPitch);
+  easelGroup.position.set(4.1, 0.02, -5.0);
+  easelGroup.rotation.y = 0.25;
+  scene.add(easelGroup);
+
+  const crateGroup = new THREE.Group();
+  const crateBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.68, 0.26, 0.44)), makeToon(primaryHex));
+  crateBody.position.y = 0.14;
+  const bottleGeo = trackGeo(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 6));
+  const bottleMat = makeToon(CAMPUS_SOFT_PALETTE.bibCyan);
+  [-0.2, 0, 0.2].forEach((bx) => {
+    [-0.09, 0.09].forEach((bz) => {
+      const b = new THREE.Mesh(bottleGeo, bottleMat);
+      b.position.set(bx, 0.3, bz);
+      crateGroup.add(b);
+    });
+  });
+  crateGroup.add(crateBody);
+  crateGroup.position.set(-2.6, 0.02, -(pitchD / 2 + 0.1));
+  scene.add(crateGroup);
 
   // 6. USM98 Architectural Clubhouse Training Pavilion (brick walls + North-Star standing-seam metal roof!)
   const pavilionGroup = new THREE.Group();
@@ -1165,7 +1256,7 @@ export function buildTrainingPitchWebGLScene(
 
   // 9. Agility Cones (South-West Sprint Lane)
   const coneGeo = trackGeo(new THREE.ConeGeometry(0.18, 0.36, 7));
-  const coneMat = makeToon('#F97316');
+  const coneMat = makeToon(CAMPUS_SOFT_PALETTE.coneOrange);
   for (let i = 0; i < 6; i++) {
     const cone = new THREE.Mesh(coneGeo, coneMat);
     cone.position.set(-10.5 + i * 2.1, 0.18, 5.6 + (i % 2 === 0 ? -0.45 : 0.45));
@@ -1242,17 +1333,71 @@ export function buildTrainingPitchWebGLScene(
     });
   }
 
-  // Group A: 6 Passing/Positional Drill Players (Club Kit) + 1..3 Pressers (Neon Yellow Bibs)
-  const rondoRing: ArticulatedPerson[] = [];
+  // Shared softened pixel-art sprite texture cache, geometry & ground shadow disc
+  const pixelSpriteCache = new PixelPlayerTextureCache(trackTex, 320);
+  const spritePlaneGeo = trackGeo(new THREE.PlaneGeometry(1.78, 1.78));
+  const spriteShadowGeo = trackGeo(new THREE.CircleGeometry(0.46, 14));
+  const spriteShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#1A241E',
+      transparent: true,
+      opacity: 0.28,
+      depthWrite: false,
+    })
+  );
+  const trainingActors: PixelSpriteActor[] = [];
+  const defaultCamInfo: CampusCameraBillboardInfo = {
+    yawRad: 0,
+    tiltXRad: -0.45,
+    dirX: 0,
+    dirZ: -1,
+  };
+  let lastCamInfo: CampusCameraBillboardInfo = defaultCamInfo;
+  const initAmbientHex = resolvePixelSpriteAmbientTint('day', 'clear');
+
+  const spawnTrainingActor = (
+    role: PixelSpriteRole,
+    jerseyHex: string,
+    shortsHex: string,
+    skinHex: string,
+    scale: number,
+    opts?: {
+      jerseySecondaryHex?: string;
+      sockHex?: string;
+      hairHex?: string;
+      trimHex?: string;
+      bibHex?: string;
+      gloveHex?: string;
+      propRaised?: boolean;
+    }
+  ) => {
+    const a = createPixelSpriteActor(
+      pixelSpriteCache,
+      spritePlaneGeo,
+      spriteShadowGeo,
+      spriteShadowMat,
+      role,
+      jerseyHex,
+      shortsHex,
+      skinHex,
+      scale,
+      trackMat,
+      { ...opts, ambientHex: initAmbientHex }
+    );
+    trainingActors.push(a);
+    return a;
+  };
+
+  // Group A: 6 Passing/Positional Drill Players (Club Kit) + 1..3 Pressers (Softened Lime Bibs)
+  const rondoRing: PixelSpriteActor[] = [];
   for (let i = 0; i < 6; i++) {
-    const p = buildArticulatedPerson(
+    const p = spawnTrainingActor(
+      'outfield',
       primaryHex,
       secondaryHex,
       SKIN_TONES[i % SKIN_TONES.length],
       playerScale,
-      gradientMap,
-      trackGeo,
-      trackMat
+      { sockHex: secondaryHex }
     );
     const ang = (i / 6) * Math.PI * 2;
     p.group.position.set(
@@ -1260,85 +1405,98 @@ export function buildTrainingPitchWebGLScene(
       0.02,
       rondoCenter.z + Math.sin(ang) * rondoRadius
     );
-    p.group.rotation.y = Math.atan2(rondoCenter.x - p.group.position.x, rondoCenter.z - p.group.position.z);
+    p.facingRad = Math.atan2(rondoCenter.x - p.group.position.x, rondoCenter.z - p.group.position.z);
     scene.add(p.group);
     rondoRing.push(p);
   }
   const presserCount = tacticProfile.pressersCount;
-  const rondoPressers: ArticulatedPerson[] = [];
+  const rondoPressers: PixelSpriteActor[] = [];
   for (let i = 0; i < presserCount; i++) {
-    const p = buildArticulatedPerson(
-      '#BEF264',
-      '#0F172A',
+    const p = spawnTrainingActor(
+      'sub',
+      CAMPUS_SOFT_PALETTE.bibLime,
+      CAMPUS_SOFT_PALETTE.charcoal,
       SKIN_TONES[(i + 2) % SKIN_TONES.length],
       playerScale,
-      gradientMap,
-      trackGeo,
-      trackMat
+      { bibHex: CAMPUS_SOFT_PALETTE.bibLime, sockHex: CAMPUS_SOFT_PALETTE.charcoal }
     );
     scene.add(p.group);
     rondoPressers.push(p);
   }
 
   // Group B: 3 Touchline Shuttle Sprinters
-  const sprinters: ArticulatedPerson[] = [];
+  const sprinters: PixelSpriteActor[] = [];
   for (let i = 0; i < 3; i++) {
-    const p = buildArticulatedPerson(
-      i === 1 ? '#38BDF8' : primaryHex,
-      '#0F172A',
+    const p = spawnTrainingActor(
+      i === 1 ? 'sub' : 'outfield',
+      i === 1 ? CAMPUS_SOFT_PALETTE.bibCyan : primaryHex,
+      CAMPUS_SOFT_PALETTE.charcoal,
       SKIN_TONES[(i + 1) % SKIN_TONES.length],
       playerScale,
-      gradientMap,
-      trackGeo,
-      trackMat
+      { bibHex: i === 1 ? CAMPUS_SOFT_PALETTE.bibCyan : undefined, sockHex: CAMPUS_SOFT_PALETTE.offWhite }
     );
     scene.add(p.group);
     sprinters.push(p);
   }
 
   // Group C: East Penalty Box Finishing Drill (Striker + Coach + Diving Goalkeeper!)
-  const striker = buildArticulatedPerson(primaryHex, secondaryHex, SKIN_TONES[0], playerScale, gradientMap, trackGeo, trackMat, { hairHex: '#4A3121' });
-  const coach = buildArticulatedPerson('#18191F', '#18191F', SKIN_TONES[1], playerScale, gradientMap, trackGeo, trackMat, { isCoach: true, hairHex: '#334155' });
-  const goalkeeper = buildArticulatedPerson('#FACC15', '#111827', SKIN_TONES[3], playerScale, gradientMap, trackGeo, trackMat, { isGoalkeeper: true, sockHex: '#111827', hairHex: '#1E293B' });
+  const striker = spawnTrainingActor('outfield', primaryHex, secondaryHex, SKIN_TONES[0], playerScale, {
+    hairHex: '#4A3426',
+    sockHex: secondaryHex,
+  });
+  const coach = spawnTrainingActor(
+    'coach',
+    CAMPUS_SOFT_PALETTE.charcoal,
+    CAMPUS_SOFT_PALETTE.slateDark,
+    SKIN_TONES[1],
+    playerScale,
+    { hairHex: '#4A5568', propRaised: true }
+  );
+  const goalkeeper = spawnTrainingActor(
+    'gk',
+    CAMPUS_SOFT_PALETTE.gkGold,
+    CAMPUS_SOFT_PALETTE.charcoal,
+    SKIN_TONES[3],
+    playerScale,
+    { sockHex: CAMPUS_SOFT_PALETTE.charcoal, hairHex: '#2B313B', gloveHex: CAMPUS_SOFT_PALETTE.offWhite }
+  );
   coach.group.position.set(5.4, 0.02, -4.4);
-  coach.group.rotation.y = Math.PI * 0.25;
+  coach.facingRad = Math.PI * 0.25;
   scene.add(striker.group, coach.group, goalkeeper.group);
 
-  // Group D: Youth Academy Incubator Prospects (distinct Cyan Academy Bibs, scaling with youthCount!)
+  // Group D: Youth Academy Incubator Prospects (Softened Cyan Academy Bibs)
   const youthTotal = Math.min(5, Math.max(0, Math.round(config.youthCount ?? 0)));
-  const youthPlayers: Array<{ person: ArticulatedPerson; baseX: number; baseZ: number; phase: number }> = [];
+  const youthPlayers: Array<{ actor: PixelSpriteActor; baseX: number; baseZ: number; phase: number }> = [];
   for (let i = 0; i < youthTotal; i++) {
-    const yp = buildArticulatedPerson(
-      '#38BDF8',
-      '#0F172A',
+    const yp = spawnTrainingActor(
+      'sub',
+      CAMPUS_SOFT_PALETTE.bibCyan,
+      CAMPUS_SOFT_PALETTE.charcoal,
       SKIN_TONES[(i + 1) % SKIN_TONES.length],
       0.82,
-      gradientMap,
-      trackGeo,
-      trackMat
+      { bibHex: CAMPUS_SOFT_PALETTE.bibCyan, sockHex: CAMPUS_SOFT_PALETTE.offWhite }
     );
     const bx = -10.8 + (i % 3) * 1.9;
     const bz = -6.2 + Math.floor(i / 3) * 1.65;
     yp.group.position.set(bx, 0.02, bz);
     scene.add(yp.group);
-    youthPlayers.push({ person: yp, baseX: bx, baseZ: bz, phase: i * 1.3 });
+    youthPlayers.push({ actor: yp, baseX: bx, baseZ: bz, phase: i * 1.3 });
   }
 
-  // Group E: Medical Wing Rehab Joggers (distinct Orange Medical Recovery Vests when active injuries exist)
+  // Group E: Medical Wing Rehab Joggers (Softened Orange Medical Recovery Vests)
   const rehabTotal = Math.min(3, Math.max(0, Math.round(config.activeInjuryCount ?? 0)));
-  const rehabJoggers: Array<{ person: ArticulatedPerson; laneZ: number; phase: number }> = [];
+  const rehabJoggers: Array<{ actor: PixelSpriteActor; laneZ: number; phase: number }> = [];
   for (let i = 0; i < rehabTotal; i++) {
-    const rp = buildArticulatedPerson(
-      '#FB923C',
-      '#1E293B',
+    const rp = spawnTrainingActor(
+      'sub',
+      CAMPUS_SOFT_PALETTE.bibOrange,
+      CAMPUS_SOFT_PALETTE.slateDark,
       SKIN_TONES[(i + 3) % SKIN_TONES.length],
-      0.92,
-      gradientMap,
-      trackGeo,
-      trackMat
+      0.9,
+      { bibHex: CAMPUS_SOFT_PALETTE.bibOrange, sockHex: CAMPUS_SOFT_PALETTE.offWhite }
     );
     scene.add(rp.group);
-    rehabJoggers.push({ person: rp, laneZ: -9.8 + i * 0.65, phase: i * 1.9 });
+    rehabJoggers.push({ actor: rp, laneZ: -9.8 + i * 0.65, phase: i * 1.9 });
   }
 
   // Group F: Tier 1 Open-Session Fans + Optional Training Complex L1/L2 Expansions
@@ -1350,9 +1508,9 @@ export function buildTrainingPitchWebGLScene(
     const miniGroup = new THREE.Group();
     const miniTurf = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(8.6, 0.08, 12.6)),
-      makeToon('#16A34A')
+      makeToon('#497343', tpTurfTex ? { map: tpTurfTex } : undefined)
     );
-    const miniLineMat = makeToon('#F8FAFC');
+    const miniLineMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
     const borderN = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.0, 0.09, 0.14)), miniLineMat);
     borderN.position.set(0, 0.01, -5.8);
     const borderS = borderN.clone();
@@ -1364,7 +1522,7 @@ export function buildTrainingPitchWebGLScene(
     const midLine = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(8.0, 0.09, 0.12)), miniLineMat);
     midLine.position.set(0, 0.01, 0);
     // Miniature goals at both ends
-    const miniGoalMat = makeToon('#F8FAFC');
+    const miniGoalMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
     [-5.9, 5.9].forEach((gz) => {
       const barTop = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.1, 0.1)), miniGoalMat);
       barTop.position.set(0, 1.0, gz);
@@ -1397,7 +1555,7 @@ export function buildTrainingPitchWebGLScene(
     domeBase.position.y = 0.27;
     const domeShell = new THREE.Mesh(
       trackGeo(new THREE.SphereGeometry(4.25, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2)),
-      makeToon('#F8FAFC')
+      makeToon(CAMPUS_SOFT_PALETTE.offWhite)
     );
     domeShell.position.y = 0.52;
     const domeBand = new THREE.Mesh(
@@ -1441,18 +1599,16 @@ export function buildTrainingPitchWebGLScene(
 
   const fanCount = resolvePracticeFieldFanCount(config.club.tier, config.academyLevel, tcLevel);
   const trainingFans: Array<{
-    person: ArticulatedPerson;
+    actor: PixelSpriteActor;
     baseY: number;
     phase: number;
     holdsScarf: boolean;
     holdsFlag: boolean;
-    lookTargetX: number;
-    lookTargetZ: number;
     facingYaw: number;
     cheerBias: number;
   }> = [];
   if (fanCount > 0) {
-    const railMat = makeToon('#334155');
+    const railMat = makeToon('#3A4656');
     const curbMat = makeToon('#E2E8F0');
     const postGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.06, 0.72, 6));
     const barGeo = trackGeo(new THREE.BoxGeometry(7.2, 0.08, 0.08));
@@ -1510,88 +1666,67 @@ export function buildTrainingPitchWebGLScene(
     ];
 
     const scarfPrimaryMat = makeToon(primaryHex);
-    const scarfSecondaryMat = makeToon(secondaryHex === primaryHex ? '#FACC15' : secondaryHex);
-    const capMat = makeToon(primaryHex);
-    const pennantMat = makeToon(primaryHex);
-    const poleMat = makeToon('#E2E8F0');
+    const scarfSecondaryMat = makeToon(secondaryHex === primaryHex ? CAMPUS_SOFT_PALETTE.gkGold : secondaryHex);
+    const poleMat = makeToon(CAMPUS_SOFT_PALETTE.slateLight);
 
     const countToSpawn = Math.min(fanSlots.length, fanCount);
     for (let i = 0; i < countToSpawn; i++) {
       const slot = fanSlots[i];
       const topColor = casualTops[i % casualTops.length];
       const pantColor = casualTrousers[i % casualTrousers.length];
-      const scale = 0.88 + (i % 3) * 0.05;
-      const fan = buildArticulatedPerson(
+      const scale = 0.88 + (i % 3) * 0.04;
+      const fan = spawnTrainingActor(
+        i % 4 === 0 ? 'steward' : 'presenter',
         topColor,
         pantColor,
         SKIN_TONES[(i + 1) % SKIN_TONES.length],
         scale,
-        gradientMap,
-        trackGeo,
-        trackMat,
-        { isCasual: true, hairHex: PERSON_HAIR_PALETTE[i % PERSON_HAIR_PALETTE.length] }
+        {
+          hairHex: PERSON_HAIR_PALETTE[i % PERSON_HAIR_PALETTE.length],
+          sockHex: pantColor,
+          trimHex: i % 2 === 0 ? primaryHex : secondaryHex,
+        }
       );
 
-      // Add supporter scarf draped around the neck for half the fans
-      if (i % 2 === 0) {
-        const scarf = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.46 * scale, 0.09 * scale, 0.28 * scale)),
-          i % 4 === 0 ? scarfPrimaryMat : scarfSecondaryMat
-        );
-        scarf.position.y = 1.03 * scale;
-        fan.bodyPivot.add(scarf);
-      }
-
-      // Add club cap on every third fan
-      if (i % 3 === 0) {
-        const capBrim = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.32 * scale, 0.05 * scale, 0.36 * scale)),
-          capMat
-        );
-        capBrim.position.set(0, 1.25 * scale, 0.08 * scale);
-        fan.bodyPivot.add(capBrim);
-      }
-
-      // 4 fans raise a club scarf or mini pennant overhead to clearly read as open-training supporters
+      // Add subtle raised club scarf banner or pennant for open-training atmosphere
       const holdsScarf = i === 1 || i === 5 || i === 9 || i === 12;
       const holdsFlag = !holdsScarf && (i === 2 || i === 6);
       if (holdsScarf) {
         const banner = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.95 * scale, 0.22 * scale, 0.04 * scale)),
+          trackGeo(new THREE.BoxGeometry(0.92 * scale, 0.2 * scale, 0.04 * scale)),
           i % 2 === 1 ? scarfPrimaryMat : scarfSecondaryMat
         );
-        banner.position.set(0, 1.52 * scale, 0.04 * scale);
-        fan.bodyPivot.add(banner);
-        fan.leftArm.rotation.x = -2.4;
-        fan.rightArm.rotation.x = -2.4;
+        banner.position.set(0, 1.72 * scale, 0.06 * scale);
+        fan.propGroup = new THREE.Group();
+        fan.propGroup.add(banner);
+        fan.group.add(fan.propGroup);
       } else if (holdsFlag) {
+        const pg = new THREE.Group();
         const staff = new THREE.Mesh(
-          trackGeo(new THREE.CylinderGeometry(0.025, 0.025, 1.05 * scale, 5)),
+          trackGeo(new THREE.CylinderGeometry(0.022, 0.022, 1.05 * scale, 5)),
           poleMat
         );
-        // Arm points along local -Y; raising rotation.x near -PI points this straight overhead
-        staff.position.set(0, -0.78 * scale, 0);
+        staff.position.set(0.32 * scale, 1.48 * scale, 0.04 * scale);
         const flag = new THREE.Mesh(
-          trackGeo(new THREE.BoxGeometry(0.46 * scale, 0.28 * scale, 0.03 * scale)),
-          pennantMat
+          trackGeo(new THREE.BoxGeometry(0.46 * scale, 0.26 * scale, 0.03 * scale)),
+          scarfPrimaryMat
         );
-        flag.position.set(0.24 * scale, -1.16 * scale, 0);
-        fan.rightArm.add(staff, flag);
-        fan.rightArm.rotation.x = -2.85;
+        flag.position.set(0.55 * scale, 1.84 * scale, 0.04 * scale);
+        pg.add(staff, flag);
+        fan.propGroup = pg;
+        fan.group.add(pg);
       }
 
       fan.group.position.set(slot.x, 0.06, slot.z);
-      fan.group.rotation.y = slot.yaw;
+      fan.facingRad = slot.yaw;
       scene.add(fan.group);
 
       trainingFans.push({
-        person: fan,
+        actor: fan,
         baseY: 0.06,
         phase: i * 1.15,
         holdsScarf,
         holdsFlag,
-        lookTargetX: slot.lookX,
-        lookTargetZ: slot.lookZ,
         facingYaw: slot.yaw,
         cheerBias: i >= 4 ? 1 : 0.45,
       });
@@ -1646,18 +1781,26 @@ export function buildTrainingPitchWebGLScene(
     for (const m of floodGlowMats) {
       m.color.set(isDaytime ? '#E2E8F0' : '#FEF08A');
     }
+    const tintHex = resolvePixelSpriteAmbientTint(isDaytime ? 'day' : 'night', 'clear');
+    for (let i = 0; i < trainingActors.length; i++) {
+      trainingActors[i].spriteMat.color.set(tintHex);
+    }
   };
 
-  const animateStride = (p: ArticulatedPerson, phase: number, amp: number) => {
-    const s = Math.sin(phase) * amp;
-    p.leftLeg.rotation.x = s;
-    p.rightLeg.rotation.x = -s;
-    p.leftArm.rotation.x = -s * 0.85;
-    p.rightArm.rotation.x = s * 0.85;
-  };
-
-  const animateFrame = (tSec: number, dt: number) => {
+  const animateFrame = (
+    tSec: number,
+    dt: number,
+    _isDaytime: boolean,
+    camInfo?: CampusCameraBillboardInfo
+  ) => {
+    const cam = camInfo ?? lastCamInfo;
+    lastCamInfo = cam;
     boardTex.offset.x = (boardTex.offset.x + dt * 0.04) % 1;
+
+    // Gentle breeze on corner flags
+    for (let i = 0; i < cornerFlags.length; i++) {
+      cornerFlags[i].rotation.y = Math.sin(tSec * 2.6 + i * 1.3) * 0.25 + 0.35;
+    }
 
     // 1. Passing Rondo / Tactical Philosophy Drill
     const passDuration = Math.max(0.62, 1.12 * tacticProfile.passTempoMult);
@@ -1666,7 +1809,6 @@ export function buildTrainingPitchWebGLScene(
     const fromIdx = (passIdx * 2) % 6;
     const toIdx = ((passIdx + 1) * 2 + (passIdx % 3 === 0 ? 1 : 0)) % 6;
 
-    // Total Football rotates ring positions smoothly; Tiki-Taka plays rapid flat ground passes
     const ringRotOffset = tacticProfile.key === 'total_football' ? tSec * 0.22 : 0;
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2 + ringRotOffset;
@@ -1676,7 +1818,7 @@ export function buildTrainingPitchWebGLScene(
         0.02,
         rondoCenter.z + Math.sin(ang) * rondoRadius
       );
-      p.group.rotation.y = Math.atan2(rondoCenter.x - p.group.position.x, rondoCenter.z - p.group.position.z);
+      p.facingRad = Math.atan2(rondoCenter.x - p.group.position.x, rondoCenter.z - p.group.position.z);
     }
 
     const fromP = rondoRing[fromIdx].group.position;
@@ -1688,11 +1830,15 @@ export function buildTrainingPitchWebGLScene(
     rondoBall.position.set(bx, by, bz);
 
     rondoRing.forEach((p, idx) => {
-      animateStride(p, tSec * 4.5 + idx * 1.1, idx === fromIdx && passFrac < 0.25 ? 0.65 : 0.14);
-      p.bodyPivot.position.y = Math.abs(Math.sin(tSec * 3.8 + idx)) * 0.06;
+      updatePixelSpriteActor(p, pixelSpriteCache, cam, {
+        speed: idx === fromIdx ? 0.3 : 0.2,
+        stridePhase: tSec * 4.5 + idx * 1.1,
+        kickTimer: idx === fromIdx && passFrac < 0.24 ? 0.24 - passFrac : 0,
+        bobY: Math.abs(Math.sin(tSec * 3.8 + idx)) * 0.04,
+      });
     });
 
-    // 1..3 neon-bib pressers chasing the Rondo ball (3-man swarm for Gegenpress!)
+    // 1..3 softened lime-bib pressers chasing the Rondo ball
     rondoPressers.forEach((p, idx) => {
       const spread = idx === 0 ? 0.56 : idx === 1 ? -0.35 : 0.22;
       const speedMult = tacticProfile.sprintMult;
@@ -1705,30 +1851,42 @@ export function buildTrainingPitchWebGLScene(
         (bz - rondoCenter.z) * spread +
         Math.sin(tSec * 1.65 * speedMult + idx * 2.1) * 0.68;
       p.group.position.set(targetX, 0.02, targetZ);
-      p.group.rotation.y = Math.atan2(bx - targetX, bz - targetZ);
-      animateStride(p, tSec * 9.5 * speedMult + idx * 2, 0.58);
+      p.facingRad = Math.atan2(bx - targetX, bz - targetZ);
+      updatePixelSpriteActor(p, pixelSpriteCache, cam, {
+        speed: 1.8 * speedMult,
+        stridePhase: tSec * 9.5 * speedMult + idx * 2,
+        bobY: Math.abs(Math.sin(tSec * 9.5 * speedMult + idx * 2)) * 0.05,
+      });
     });
 
-    // 2. Touchline Cone Slalom & Shuttle Sprints (faster explosive bursts in Direct Counter / Gegenpress!)
+    // 2. Touchline Cone Slalom & Shuttle Sprints
     const sprintSpeed = 0.34 * tacticProfile.sprintMult;
     sprinters.forEach((p, idx) => {
-      const cycle = ((tSec * sprintSpeed + idx * 0.33) % 1);
+      const cycle = (tSec * sprintSpeed + idx * 0.33) % 1;
       const forward = cycle < 0.5;
       const u = forward ? cycle * 2 : (1 - cycle) * 2;
       const sx = -11.2 + u * 12.2;
       const sz = 5.6 + Math.sin(u * Math.PI * 5) * 0.72 + (idx - 1) * 0.95;
       p.group.position.set(sx, 0.02, sz);
-      p.group.rotation.y = forward ? Math.PI / 2 : -Math.PI / 2;
-      animateStride(p, tSec * 12.0 * tacticProfile.sprintMult + idx * 1.7, 0.72);
+      p.facingRad = forward ? Math.PI / 2 : -Math.PI / 2;
+      updatePixelSpriteActor(p, pixelSpriteCache, cam, {
+        speed: 2.2 * tacticProfile.sprintMult,
+        stridePhase: tSec * 12.0 * tacticProfile.sprintMult + idx * 1.7,
+        bobY: Math.abs(Math.sin(tSec * 12.0 * tacticProfile.sprintMult + idx * 1.7)) * 0.06,
+      });
     });
 
     // 2B. Youth Academy Prospects quick footwork drills near Academy Wing
     for (let i = 0; i < youthPlayers.length; i++) {
       const yp = youthPlayers[i];
       const step = Math.sin(tSec * 2.2 + yp.phase) * 0.65;
-      yp.person.group.position.set(yp.baseX + step, 0.02, yp.baseZ + Math.cos(tSec * 1.8 + yp.phase) * 0.35);
-      yp.person.group.rotation.y = Math.cos(tSec * 2.2 + yp.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
-      animateStride(yp.person, tSec * 8.2 + yp.phase, 0.44);
+      yp.actor.group.position.set(yp.baseX + step, 0.02, yp.baseZ + Math.cos(tSec * 1.8 + yp.phase) * 0.35);
+      yp.actor.facingRad = Math.cos(tSec * 2.2 + yp.phase) >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      updatePixelSpriteActor(yp.actor, pixelSpriteCache, cam, {
+        speed: 1.2,
+        stridePhase: tSec * 8.2 + yp.phase,
+        bobY: Math.abs(Math.sin(tSec * 8.2 + yp.phase)) * 0.04,
+      });
     }
 
     // 2C. Medical Rehab Joggers doing steady recovery laps outside Medical Wing
@@ -1736,29 +1894,44 @@ export function buildTrainingPitchWebGLScene(
       const rj = rehabJoggers[i];
       const wave = Math.sin(tSec * 0.42 + rj.phase);
       const dir = Math.cos(tSec * 0.42 + rj.phase);
-      rj.person.group.position.set(10.2 + wave * 3.1, 0.02, rj.laneZ);
-      rj.person.group.rotation.y = dir >= 0 ? Math.PI / 2 : -Math.PI / 2;
-      animateStride(rj.person, tSec * 5.2 + rj.phase, 0.32);
+      rj.actor.group.position.set(10.2 + wave * 3.1, 0.02, rj.laneZ);
+      rj.actor.facingRad = dir >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      updatePixelSpriteActor(rj.actor, pixelSpriteCache, cam, {
+        speed: 0.9,
+        stridePhase: tSec * 5.2 + rj.phase,
+        bobY: Math.abs(Math.sin(tSec * 5.2 + rj.phase)) * 0.035,
+      });
     }
+
+    // Coach standing attentively holding clipboard near finishing drill
+    updatePixelSpriteActor(coach, pixelSpriteCache, cam, {
+      speed: 0,
+      stridePhase: 0,
+      bobY: Math.sin(tSec * 2.4) * 0.015,
+    });
 
     // 3. East Penalty Box Shooting & Goalkeeper Diving Drill
     const shotCycle = (tSec % 3.6) / 3.6;
     const goalX = pitchW / 2 - 1.55;
     if (shotCycle < 0.42) {
-      // Striker run-up
       const f = shotCycle / 0.42;
       const sx = 5.0 + f * 3.4;
       const sz = 1.4 - f * 1.1;
       striker.group.position.set(sx, 0.02, sz);
-      striker.group.rotation.y = Math.PI / 2;
-      animateStride(striker, tSec * 10, 0.65);
+      striker.facingRad = Math.PI / 2;
+      updatePixelSpriteActor(striker, pixelSpriteCache, cam, {
+        speed: 1.8,
+        stridePhase: tSec * 10,
+        bobY: Math.abs(Math.sin(tSec * 10)) * 0.05,
+      });
       shotBall.position.set(8.6, 0.24, 0.2);
       goalkeeper.group.position.set(goalX - 0.55, 0.02, Math.sin(tSec * 3.5) * 0.45);
-      goalkeeper.group.rotation.y = -Math.PI / 2;
-      goalkeeper.bodyPivot.rotation.z = 0;
-      animateStride(goalkeeper, tSec * 5, 0.16);
+      goalkeeper.facingRad = -Math.PI / 2;
+      updatePixelSpriteActor(goalkeeper, pixelSpriteCache, cam, {
+        speed: 0.7,
+        stridePhase: tSec * 5,
+      });
     } else if (shotCycle < 0.76) {
-      // Ball rockets into corner + GK full-stretch dive!
       const f = (shotCycle - 0.42) / 0.34;
       const aimZ = Math.floor(tSec / 3.6) % 2 === 0 ? 1.35 : -1.35;
       const bx2 = 8.6 + f * (goalX - 8.2);
@@ -1766,20 +1939,38 @@ export function buildTrainingPitchWebGLScene(
       const by2 = 0.24 + Math.sin(f * Math.PI) * 1.22;
       shotBall.position.set(bx2, by2, bz2);
       striker.group.position.set(8.4 + f * 0.8, 0.02, 0.3);
-      animateStride(striker, f * 4, 0.35);
+      striker.facingRad = Math.PI / 2;
+      updatePixelSpriteActor(striker, pixelSpriteCache, cam, {
+        speed: 0.2,
+        stridePhase: f * 4,
+        kickTimer: f < 0.45 ? 0.3 : 0,
+      });
 
       const diveSign = aimZ > 0 ? 1 : -1;
       const divePeak = Math.sin(Math.min(1, f * 1.25) * Math.PI);
-      goalkeeper.group.position.set(goalX - 0.55, 0.02 + divePeak * 0.45, diveSign * f * 1.25);
-      goalkeeper.bodyPivot.rotation.z = diveSign * divePeak * 1.15;
+      goalkeeper.group.position.set(goalX - 0.55, 0.02, diveSign * f * 1.25);
+      goalkeeper.facingRad = -Math.PI / 2;
+      updatePixelSpriteActor(goalkeeper, pixelSpriteCache, cam, {
+        speed: 1.5,
+        stridePhase: f * 6,
+        diveBlend: divePeak,
+        bobY: divePeak * 0.36,
+      });
     } else {
-      // Reset & jog back
       const f = (shotCycle - 0.76) / 0.24;
       striker.group.position.set(9.2 - f * 4.2, 0.02, 0.3 + f * 1.1);
-      striker.group.rotation.y = -Math.PI / 2;
-      animateStride(striker, tSec * 7.5, 0.45);
+      striker.facingRad = -Math.PI / 2;
+      updatePixelSpriteActor(striker, pixelSpriteCache, cam, {
+        speed: 1.1,
+        stridePhase: tSec * 7.5,
+        bobY: Math.abs(Math.sin(tSec * 7.5)) * 0.04,
+      });
       goalkeeper.group.position.set(goalX - 0.55, 0.02, 0);
-      goalkeeper.bodyPivot.rotation.z = 0;
+      goalkeeper.facingRad = -Math.PI / 2;
+      updatePixelSpriteActor(goalkeeper, pixelSpriteCache, cam, {
+        speed: 0,
+        stridePhase: 0,
+      });
       shotBall.position.set(8.6, 0.24, 0.2);
     }
 
@@ -1789,25 +1980,19 @@ export function buildTrainingPitchWebGLScene(
       const f = trainingFans[i];
       const sway = Math.sin(tSec * 2.1 + f.phase);
       const cheerBounce = isCheeringShot
-        ? Math.abs(Math.sin(tSec * 8.5 + f.phase)) * 0.16 * f.cheerBias
-        : Math.abs(sway) * 0.03;
-      f.person.group.position.y = f.baseY + cheerBounce;
-      f.person.group.rotation.y = f.facingYaw + sway * 0.09;
-      if (f.holdsScarf) {
-        f.person.bodyPivot.rotation.z = sway * (isCheeringShot ? 0.12 : 0.05);
-        f.person.leftArm.rotation.x = -2.45 + Math.sin(tSec * 5.2 + f.phase) * 0.16;
-        f.person.rightArm.rotation.x = -2.45 - Math.sin(tSec * 5.2 + f.phase) * 0.16;
-      } else if (f.holdsFlag) {
-        f.person.bodyPivot.rotation.z = sway * (isCheeringShot ? 0.09 : 0.04);
-        f.person.leftArm.rotation.x = isCheeringShot ? -1.8 - Math.abs(sway) * 0.3 : Math.sin(tSec * 2.4 + f.phase) * 0.1;
-        f.person.rightArm.rotation.x = -2.85 + Math.sin(tSec * (isCheeringShot ? 6.8 : 3.2) + f.phase) * (isCheeringShot ? 0.24 : 0.14);
-        f.person.rightArm.rotation.z = Math.sin(tSec * (isCheeringShot ? 5.2 : 2.6) + f.phase) * 0.18;
-      } else if (isCheeringShot && i % 2 === 0) {
-        f.person.leftArm.rotation.x = -1.9 - Math.abs(sway) * 0.35;
-        f.person.rightArm.rotation.x = -1.9 - Math.abs(sway) * 0.35;
-      } else {
-        f.person.leftArm.rotation.x = Math.sin(tSec * 2.6 + f.phase) * 0.12;
-        f.person.rightArm.rotation.x = -Math.sin(tSec * 2.6 + f.phase) * 0.12;
+        ? Math.abs(Math.sin(tSec * 8.5 + f.phase)) * 0.14 * f.cheerBias
+        : Math.abs(sway) * 0.025;
+      f.actor.group.position.y = f.baseY;
+      f.actor.facingRad = f.facingYaw;
+      updatePixelSpriteActor(f.actor, pixelSpriteCache, cam, {
+        speed: 0,
+        stridePhase: 0,
+        armsUp: isCheeringShot && (f.holdsScarf || i % 2 === 0) ? 0.8 : 0,
+        bobY: cheerBounce,
+      });
+      if (f.actor.propGroup) {
+        f.actor.propGroup.rotation.y = cam.yawRad;
+        f.actor.propGroup.position.y = cheerBounce + (f.holdsFlag ? Math.sin(tSec * 4.5 + f.phase) * 0.04 : 0);
       }
     }
   };
@@ -1945,13 +2130,11 @@ export function buildCommercialHQWebGLScene(
     scene.add(wallBody, wallCap, pier, pierCap);
   }
 
-  // Travertine / Limestone Architectural Plaza Plinth with paving texture
+  // Travertine / Limestone Architectural Plaza Plinth with proper paver texture (not road tarmac!)
   const plazaW = 19 + lvl * 2.4;
   const plazaD = 15.5 + lvl * 0.9;
-  const plinthMat = makeToon(
-    USM98_PALETTE.limestonePlaza,
-    hqRoadTex ? { map: hqRoadTex } : undefined
-  );
+  const plazaPaverTex = trackTex(createLimestonePlazaTexture(Math.round(plazaW / 3.6), Math.round(plazaD / 3.6)));
+  const plinthMat = makeToon('#FFFFFF', { map: plazaPaverTex });
   const plinthEdgeMat = makeToon(USM98_PALETTE.curbStone);
   const plaza = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(plazaW, 0.38, plazaD)), plinthMat);
   plaza.position.set(0, 0.19, -0.4);
@@ -2167,10 +2350,15 @@ export function buildCommercialHQWebGLScene(
     eastGlass.position.set(ex, 0.38 + eh / 2, -1.8 + ed / 2 + 0.04);
     const eastRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ew + 0.3, 0.24, ed + 0.3)), clubAccentMat);
     eastRoof.position.set(ex, 0.38 + eh + 0.12, -1.8);
+    // Rooftop HVAC & skylight trim for architectural realism
+    const eHvac = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.1, 0.36, 0.85)), makeToon(CAMPUS_SOFT_PALETTE.slateLight));
+    eHvac.position.set(ex - ew * 0.22, 0.38 + eh + 0.4, -2.5);
+    const eSkylight = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.8, 0.16, 1.1)), towerGlassMat);
+    eSkylight.position.set(ex + ew * 0.18, 0.38 + eh + 0.3, -1.4);
     // Glazed Skybridge connecting Main Tower to East Wing
     const bridge = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 1.1, 1.6)), towerGlassMat);
     bridge.position.set(mainW / 2 + 0.65, 0.38 + Math.min(eh - 0.9, 2.6), -2.0);
-    scene.add(eastWing, eastGlass, eastRoof, bridge);
+    scene.add(eastWing, eastGlass, eastRoof, eHvac, eSkylight, bridge);
   }
 
   // 6. L3+ West Hospitality & Sponsor Pavilion + Live Scrolling LED Valuation Ticker!
@@ -2186,9 +2374,11 @@ export function buildCommercialHQWebGLScene(
     westGlass.position.set(wx, 0.38 + wh / 2, -1.8 + wd / 2 + 0.04);
     const westRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(ww + 0.3, 0.24, wd + 0.3)), clubAccentMat);
     westRoof.position.set(wx, 0.38 + wh + 0.12, -1.8);
+    const wHvac = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.05, 0.34, 0.8)), makeToon(CAMPUS_SOFT_PALETTE.slateLight));
+    wHvac.position.set(wx + ww * 0.2, 0.38 + wh + 0.39, -2.45);
     const bridgeW = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.7, 1.1, 1.6)), towerGlassMat);
     bridgeW.position.set(-(mainW / 2 + 0.65), 0.38 + Math.min(wh - 0.9, 2.6), -2.0);
-    scene.add(westWing, westGlass, westRoof, bridgeW);
+    scene.add(westWing, westGlass, westRoof, wHvac, bridgeW);
   }
 
   if (spec.hasTicker || lvl >= 3) {
@@ -2201,16 +2391,19 @@ export function buildCommercialHQWebGLScene(
     scene.add(tickerMesh);
   }
 
-  // 7. L4+ Executive Reflecting Pool & Waving 3D Cloth Club Flags
+  // 7. L4+ Executive Reflecting Pool (animated caustic shimmer) & Woven Cloth Club Flags
   let waterMat: THREE.MeshStandardMaterial | null = null;
+  let waterTex: THREE.CanvasTexture | null = null;
   if (spec.hasReflectionPool || lvl >= 4) {
     const basin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(7.6, 0.24, 3.2)), stoneMat);
     basin.position.set(0, 0.44, 4.4);
+    waterTex = trackTex(createWaterRippleTexture());
     waterMat = trackMat(
       new THREE.MeshStandardMaterial({
-        color: '#0EA5E9',
-        roughness: 0.12,
-        metalness: 0.55,
+        map: waterTex,
+        color: '#88C8E6',
+        roughness: 0.18,
+        metalness: 0.35,
       })
     );
     const water = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(7.0, 2.65)), waterMat);
@@ -2222,7 +2415,11 @@ export function buildCommercialHQWebGLScene(
   const flags: WavingClothFlag[] = [];
   const flagCount = lvl >= 4 ? 4 : lvl >= 2 ? 2 : 1;
   const flagPoleGeo = trackGeo(new THREE.CylinderGeometry(0.055, 0.07, 4.4, 6));
-  const flagPoleMat = makeToon('#E2E8F0');
+  const flagPoleMat = makeToon(CAMPUS_SOFT_PALETTE.slateLight);
+  const flagTexA = trackTex(createClubFlagTexture(primaryHex, secondaryHex));
+  const flagTexB = trackTex(
+    createClubFlagTexture(secondaryHex === '#18191F' ? CAMPUS_SOFT_PALETTE.brass : secondaryHex, primaryHex)
+  );
   const flagXPositions =
     flagCount === 1
       ? [-5.8]
@@ -2233,14 +2430,17 @@ export function buildCommercialHQWebGLScene(
     const g = new THREE.Group();
     const pole = new THREE.Mesh(flagPoleGeo, flagPoleMat);
     pole.position.y = 2.2;
+    const finial = new THREE.Mesh(trackGeo(new THREE.SphereGeometry(0.085, 8, 8)), goldAccentMat);
+    finial.position.y = 4.45;
     const clothGeo = trackGeo(new THREE.PlaneGeometry(1.85, 1.05, 5, 1));
     clothGeo.translate(0.925, 0, 0);
-    const clothMat = makeToon(idx % 2 === 0 ? primaryHex : secondaryHex === '#18191F' ? '#FACC15' : secondaryHex, {
+    const clothMat = makeToon('#FFFFFF', {
+      map: idx % 2 === 0 ? flagTexA : flagTexB,
       side: THREE.DoubleSide,
     });
     const cloth = new THREE.Mesh(clothGeo, clothMat);
     cloth.position.set(0, 3.7, 0);
-    g.add(pole, cloth);
+    g.add(pole, finial, cloth);
     g.position.set(fx, 0.38, 4.8);
     scene.add(g);
     const posAttr = clothGeo.attributes.position as THREE.BufferAttribute;
@@ -2252,16 +2452,17 @@ export function buildCommercialHQWebGLScene(
     });
   });
 
-  // 7B. Late-Game Visible Campus Upgrades (Solar Microgrid L1/L2 & Heritage Museum Plaza L1/L2)
+  // 7B. Late-Game Visible Campus Upgrades (Photovoltaic Solar Microgrid L1/L2)
   const hqUpgrades = normalizeCampusUpgrades(config.campusUpgrades);
   let windTurbineRotor: THREE.Group | null = null;
 
   if (hqUpgrades.greenSolarCampus >= 1) {
-    // L1: Photovoltaic Solar Arrays + EV Charging Bays
+    // L1: Photovoltaic Solar Arrays with crisp cell-grid & busbar texture
+    const solarTex = trackTex(createSolarPanelTexture());
     const solarPanelMat = trackMat(
-      new THREE.MeshStandardMaterial({ color: '#1E3A8A', roughness: 0.25, metalness: 0.65 })
+      new THREE.MeshStandardMaterial({ map: solarTex, color: '#DCE6F2', roughness: 0.28, metalness: 0.45 })
     );
-    const solarFrameMat = makeToon('#CBD5E1');
+    const solarFrameMat = makeToon(CAMPUS_SOFT_PALETTE.slateLight);
     const mountSolarBank = (sx: number, sy: number, sz: number, cols: number, rows: number) => {
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
@@ -2292,7 +2493,7 @@ export function buildCommercialHQWebGLScene(
     // 3 EV Charging Bays on front-east roadside edge
     const evGreenMat = trackMat(new THREE.MeshBasicMaterial({ color: '#10B981' }));
     [0, 1.25, 2.5].forEach((off) => {
-      const charger = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 1.15, 0.28)), makeToon('#F8FAFC'));
+      const charger = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 1.15, 0.28)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
       charger.position.set(plazaW / 2 - 4.6 + off, 0.95, plazaD / 2 - 0.85);
       const glow = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.24, 0.14, 0.3)), evGreenMat);
       glow.position.set(plazaW / 2 - 4.6 + off, 1.35, plazaD / 2 - 0.85);
@@ -2304,17 +2505,17 @@ export function buildCommercialHQWebGLScene(
     // L2: Rotating Zero-Carbon Wind Turbine Mast on back-east lawn + extra solar bank
     const turbineX = plazaW / 2 + 2.8;
     const turbineZ = -5.8;
-    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.36, 13.5, 10)), makeToon('#F8FAFC'));
+    const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.18, 0.36, 13.5, 10)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
     mast.position.set(turbineX, 6.75, turbineZ);
     const hubGroup = new THREE.Group();
     hubGroup.position.set(turbineX, 13.5, turbineZ + 0.35);
-    const nose = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.32, 0.72, 10)), makeToon('#10B981'));
+    const nose = new THREE.Mesh(trackGeo(new THREE.ConeGeometry(0.32, 0.72, 10)), makeToon('#2D9A72'));
     nose.rotation.x = Math.PI / 2;
     hubGroup.add(nose);
     for (let b = 0; b < 3; b++) {
       const bladeWrap = new THREE.Group();
       bladeWrap.rotation.z = (b * Math.PI * 2) / 3;
-      const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 3.6, 0.08)), makeToon('#F8FAFC'));
+      const blade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.28, 3.6, 0.08)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
       blade.position.y = 1.85;
       bladeWrap.add(blade);
       hubGroup.add(bladeWrap);
@@ -2405,19 +2606,40 @@ export function buildCommercialHQWebGLScene(
   }
   addInstancedTreeGrove(scene, hqTrees, gradientMap, trackGeo, trackMat);
 
-  // 9. Living 3D Club-Livery Team Coach Bus & Executive Sedans on Boulevard
+  // 9. Living Detailed Club-Livery Team Coach Bus & Executive Sedan with Ground Shadows
+  const vehicleShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#171E28',
+      transparent: true,
+      opacity: 0.26,
+      depthWrite: false,
+    })
+  );
   const busGroup = new THREE.Group();
-  const busBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.8, 1.65, 1.78)), clubAccentMat);
-  busBody.position.y = 1.05;
-  const busRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.16, 1.68)), makeToon('#F8FAFC'));
-  busRoof.position.y = 1.94;
-  const busGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.62, 1.82)), makeToon('#0F172A'));
-  busGlass.position.y = 1.32;
-  const busFrontGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.92, 1.56)), makeToon('#0F172A'));
-  busFrontGlass.position.set(2.91, 1.28, 0);
-  const wheelGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 10));
+  const busShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(6.3, 2.1)), vehicleShadowMat);
+  busShadow.rotation.x = -Math.PI / 2;
+  busShadow.position.y = 0.04;
+  const busBody = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.8, 1.58, 1.78)), clubAccentMat);
+  busBody.position.y = 1.04;
+  const busStripe = new THREE.Mesh(
+    trackGeo(new THREE.BoxGeometry(5.86, 0.22, 1.82)),
+    makeToon(secondaryHex === '#18191F' ? CAMPUS_SOFT_PALETTE.brass : secondaryHex)
+  );
+  busStripe.position.y = 0.78;
+  const busRoof = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.6, 0.16, 1.68)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
+  busRoof.position.y = 1.9;
+  const busAcPod = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.6, 0.18, 0.95)), makeToon(CAMPUS_SOFT_PALETTE.slateLight));
+  busAcPod.position.set(-0.6, 2.04, 0);
+  const busGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(5.2, 0.56, 1.83)), makeToon('#243347'));
+  busGlass.position.y = 1.36;
+  const busFrontGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.88, 1.56)), makeToon('#243347'));
+  busFrontGlass.position.set(2.91, 1.3, 0);
+  const wheelGeo = trackGeo(new THREE.CylinderGeometry(0.36, 0.36, 0.24, 12));
   wheelGeo.rotateX(Math.PI / 2);
-  const wheelMat = makeToon('#0F172A');
+  const hubGeo = trackGeo(new THREE.CylinderGeometry(0.18, 0.18, 0.27, 8));
+  hubGeo.rotateX(Math.PI / 2);
+  const wheelMat = makeToon('#252C36');
+  const hubMat = makeToon(CAMPUS_SOFT_PALETTE.slateLight);
   [
     [-1.95, 0.9],
     [-1.95, -0.9],
@@ -2426,36 +2648,86 @@ export function buildCommercialHQWebGLScene(
   ].forEach(([wx, wz]) => {
     const wMesh = new THREE.Mesh(wheelGeo, wheelMat);
     wMesh.position.set(wx, 0.36, wz);
-    busGroup.add(wMesh);
+    const hub = new THREE.Mesh(hubGeo, hubMat);
+    hub.position.set(wx, 0.36, wz);
+    busGroup.add(wMesh, hub);
   });
-  const headlightMat = trackMat(new THREE.MeshBasicMaterial({ color: '#FEF08A' }));
+  const headlightMat = trackMat(new THREE.MeshBasicMaterial({ color: '#F6E8A6' }));
+  const taillightMat = trackMat(new THREE.MeshBasicMaterial({ color: '#C84B4B' }));
   [-0.56, 0.56].forEach((hz) => {
-    const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.18, 0.26)), headlightMat);
-    hl.position.set(2.92, 0.65, hz);
-    busGroup.add(hl);
+    const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.16, 0.24)), headlightMat);
+    hl.position.set(2.92, 0.62, hz);
+    const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.1, 0.16, 0.22)), taillightMat);
+    tl.position.set(-2.92, 0.62, hz);
+    busGroup.add(hl, tl);
   });
-  busGroup.add(busBody, busRoof, busGlass, busFrontGlass);
+  busGroup.add(busShadow, busBody, busStripe, busRoof, busAcPod, busGlass, busFrontGlass);
   busGroup.position.set(-14, 0.03, 10.15);
   scene.add(busGroup);
 
-  // Executive Sedan gliding in opposite lane
+  // Executive Sedan gliding in opposite lane (with wheels, alloy hubs, glass & lights)
   const carGroup = new THREE.Group();
-  const carBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.56, 1.24)), makeToon('#1E293B'));
+  const carShadow = new THREE.Mesh(trackGeo(new THREE.PlaneGeometry(3.0, 1.55)), vehicleShadowMat);
+  carShadow.rotation.x = -Math.PI / 2;
+  carShadow.position.y = 0.04;
+  const carBase = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.7, 0.5, 1.24)), makeToon('#2E3A4B'));
   carBase.position.y = 0.48;
-  const carCabin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.4, 0.44, 1.12)), makeToon('#38BDF8'));
-  carCabin.position.set(0.1, 0.92, 0);
-  carGroup.add(carBase, carCabin);
+  const carCabin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.42, 0.42, 1.1)), makeToon('#3B4B5F'));
+  carCabin.position.set(0.12, 0.9, 0);
+  const carGlass = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(1.46, 0.28, 1.14)), makeToon('#6E8FA8'));
+  carGlass.position.set(0.12, 0.88, 0);
+  const carWheelGeo = trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.18, 10));
+  carWheelGeo.rotateX(Math.PI / 2);
+  [
+    [-0.86, 0.62],
+    [-0.86, -0.62],
+    [0.86, 0.62],
+    [0.86, -0.62],
+  ].forEach(([cx, cz]) => {
+    const cw = new THREE.Mesh(carWheelGeo, wheelMat);
+    cw.position.set(cx, 0.24, cz);
+    carGroup.add(cw);
+  });
+  [-0.38, 0.38].forEach((hz) => {
+    const hl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.12, 0.2)), headlightMat);
+    hl.position.set(-1.36, 0.48, hz);
+    const tl = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.08, 0.12, 0.2)), taillightMat);
+    tl.position.set(1.36, 0.48, hz);
+    carGroup.add(hl, tl);
+  });
+  carGroup.add(carShadow, carBase, carCabin, carGlass);
   carGroup.position.set(16, 0.03, 12.65);
   scene.add(carGroup);
 
-  // 10. Strolling 3D Supporters & Club Executives on the Plaza (Reacts to Club Health, VIP Gala & Ultra Strike!)
+  // 10. Softened Pixel-Art Strolling Supporters & Club Executives on the Plaza
+  const hqPixelCache = new PixelPlayerTextureCache(trackTex, 180);
+  const hqSpritePlaneGeo = trackGeo(new THREE.PlaneGeometry(1.78, 1.78));
+  const hqShadowGeo = trackGeo(new THREE.CircleGeometry(0.46, 12));
+  const hqShadowMat = trackMat(
+    new THREE.MeshBasicMaterial({
+      color: '#20262E',
+      transparent: true,
+      opacity: 0.22,
+      depthWrite: false,
+    })
+  );
+  const hqActors: PixelSpriteActor[] = [];
+  const defaultHqCam: CampusCameraBillboardInfo = {
+    yawRad: 0,
+    tiltXRad: -0.45,
+    dirX: 0,
+    dirZ: -1,
+  };
+  let lastHqCam: CampusCameraBillboardInfo = defaultHqCam;
+  const hqInitAmbient = resolvePixelSpriteAmbientTint('day', 'clear');
+
   const isUltraStrikeHQ = config.activeRareStadiumEvent?.type === 'ultra_strike';
   const isVipGalaHQ =
     config.activeRareStadiumEvent?.type === 'corporate_sponsor_summit' ||
     Boolean(config.isProsperous && config.isPublic && !config.financialDistress && !isUltraStrikeHQ);
   const isAusterityHQ = Boolean(config.financialDistress) && !isVipGalaHQ;
 
-  const walkers: Array<{ person: ArticulatedPerson; pathX: number; pathZ: number; spanX: number; speed: number; phase: number }> = [];
+  const walkers: Array<{ actor: PixelSpriteActor; pathX: number; pathZ: number; spanX: number; speed: number; phase: number }> = [];
   const walkerCount = isAusterityHQ
     ? Math.max(2, 2 + Math.floor(lvl / 2))
     : isVipGalaHQ
@@ -2463,19 +2735,28 @@ export function buildCommercialHQWebGLScene(
     : 4 + lvl;
   for (let i = 0; i < walkerCount; i++) {
     const isFan = isVipGalaHQ ? i % 3 === 0 : i % 2 === 0;
-    const p = buildArticulatedPerson(
-      isFan ? primaryHex : isVipGalaHQ ? '#0F172A' : '#1E293B',
-      isFan ? secondaryHex : isVipGalaHQ ? '#F59E0B' : '#0F172A',
+    const actor = createPixelSpriteActor(
+      hqPixelCache,
+      hqSpritePlaneGeo,
+      hqShadowGeo,
+      hqShadowMat,
+      isFan ? 'outfield' : 'presenter',
+      isFan ? primaryHex : isVipGalaHQ ? CAMPUS_SOFT_PALETTE.charcoal : CAMPUS_SOFT_PALETTE.slateDark,
+      isFan ? secondaryHex : CAMPUS_SOFT_PALETTE.charcoal,
       SKIN_TONES[i % SKIN_TONES.length],
-      0.78,
-      gradientMap,
-      trackGeo,
+      0.84,
       trackMat,
-      { isCasual: !isFan, hairHex: PERSON_HAIR_PALETTE[(i + 1) % PERSON_HAIR_PALETTE.length] }
+      {
+        hairHex: PERSON_HAIR_PALETTE[(i + 1) % PERSON_HAIR_PALETTE.length],
+        trimHex: isVipGalaHQ ? CAMPUS_SOFT_PALETTE.brass : primaryHex,
+        sockHex: CAMPUS_SOFT_PALETTE.charcoal,
+        ambientHex: hqInitAmbient,
+      }
     );
-    scene.add(p.group);
+    hqActors.push(actor);
+    scene.add(actor.group);
     walkers.push({
-      person: p,
+      actor,
       pathX: (i - walkerCount / 2) * 2.2,
       pathZ: 2.3 + (i % 3) * 1.75,
       spanX: 3.2 + (i % 3) * 1.3,
@@ -2484,51 +2765,59 @@ export function buildCommercialHQWebGLScene(
     });
   }
 
-  // 10B. Ultra Strike Supporter Protest Pickets Outside HQ Entrance!
-  const protesters: Array<{ person: ArticulatedPerson; baseX: number; baseZ: number; phase: number }> = [];
+  // 10B. Ultra Strike Supporter Protest Pickets Outside HQ Entrance
+  const protesters: Array<{ actor: PixelSpriteActor; baseX: number; baseZ: number; phase: number }> = [];
   if (isUltraStrikeHQ) {
-    const signBoardMat = makeToon('#F8FAFC');
-    const signBarMat = makeToon('#DC2626');
-    const stickMat = makeToon('#78350F');
+    const signBoardMat = makeToon(CAMPUS_SOFT_PALETTE.offWhite);
+    const signBarMat = makeToon('#B84040');
+    const stickMat = makeToon('#6D4C32');
     for (let i = 0; i < 6; i++) {
-      const pr = buildArticulatedPerson(
-        '#0F172A',
-        '#DC2626',
+      const pr = createPixelSpriteActor(
+        hqPixelCache,
+        hqSpritePlaneGeo,
+        hqShadowGeo,
+        hqShadowMat,
+        'presenter',
+        CAMPUS_SOFT_PALETTE.charcoal,
+        '#303846',
         SKIN_TONES[i % SKIN_TONES.length],
-        0.82,
-        gradientMap,
-        trackGeo,
+        0.86,
         trackMat,
-        { isCasual: true, hairHex: PERSON_HAIR_PALETTE[(i + 2) % PERSON_HAIR_PALETTE.length] }
+        {
+          hairHex: PERSON_HAIR_PALETTE[(i + 2) % PERSON_HAIR_PALETTE.length],
+          trimHex: '#B84040',
+          ambientHex: hqInitAmbient,
+        }
       );
-      // Raised protest placard held in right hand
       const placardGroup = new THREE.Group();
-      const stick = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 1.35, 5)), stickMat);
+      const stick = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.028, 0.028, 1.35, 5)), stickMat);
       stick.position.y = 0.65;
-      const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.95, 0.52, 0.06)), signBoardMat);
-      board.position.y = 1.25;
-      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.86, 0.12, 0.08)), signBarMat);
-      bar.position.y = 1.25;
+      const board = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.92, 0.5, 0.06)), signBoardMat);
+      board.position.y = 1.28;
+      const bar = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.84, 0.12, 0.08)), signBarMat);
+      bar.position.y = 1.28;
       placardGroup.add(stick, board, bar);
-      placardGroup.position.set(0.32, 0.9, 0.14);
+      placardGroup.position.set(0.32, 0.86, 0.1);
+      pr.propGroup = placardGroup;
       pr.group.add(placardGroup);
 
       const px = -4.2 + i * 1.68;
       const pz = plazaD / 2 + 1.55 + (i % 2) * 0.45;
       pr.group.position.set(px, 0.02, pz);
-      pr.group.rotation.y = Math.PI; // Facing the HQ building!
+      pr.facingRad = Math.PI;
+      hqActors.push(pr);
       scene.add(pr.group);
-      protesters.push({ person: pr, baseX: px, baseZ: pz, phase: i * 1.1 });
+      protesters.push({ actor: pr, baseX: px, baseZ: pz, phase: i * 1.1 });
     }
   }
 
   // 10C. VIP Sponsor Summit / Prosperity Gala Red Carpet + Animated Executive Helicopter!
   let vipHeliGroup: THREE.Group | null = null;
   let vipHeliRotor: THREE.Group | null = null;
+  let vipTailRotor: THREE.Group | null = null;
   const heliHoverY = mainH + (lvl >= 5 ? 5.6 : 4.2);
   if (isVipGalaHQ) {
-    // Crimson & Gold VIP Carpet up the HQ entrance steps
-    const carpetMat = makeToon('#B91C1C');
+    const carpetMat = makeToon('#9E2A2B');
     const carpet = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.06, 6.2)), carpetMat);
     carpet.position.set(0, 0.41, plazaD / 2 - 2.3);
     const goldEdgeL = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.14, 0.08, 6.2)), goldAccentMat);
@@ -2537,12 +2826,11 @@ export function buildCommercialHQWebGLScene(
     goldEdgeR.position.set(1.32, 0.41, plazaD / 2 - 2.3);
     scene.add(carpet, goldEdgeL, goldEdgeR);
 
-    // Composite Executive VIP Helicopter hovering smoothly above HQ skyline
     vipHeliGroup = new THREE.Group();
     const fuselage = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.6, 0.95, 1.15)), slateMat);
     const cockpit = new THREE.Mesh(
       trackGeo(new THREE.BoxGeometry(1.05, 0.7, 1.06)),
-      makeToon('#38BDF8')
+      makeToon('#5B82A1')
     );
     cockpit.position.set(0.95, 0.06, 0);
     const stripe = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(2.66, 0.16, 1.2)), goldAccentMat);
@@ -2550,6 +2838,11 @@ export function buildCommercialHQWebGLScene(
     tailBoom.position.set(-2.1, 0.12, 0);
     const tailFin = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.32, 0.85, 0.12)), goldAccentMat);
     tailFin.position.set(-3.05, 0.38, 0);
+    vipTailRotor = new THREE.Group();
+    vipTailRotor.position.set(-3.05, 0.42, 0.18);
+    const tBlade = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.85, 0.08, 0.04)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
+    vipTailRotor.add(tBlade);
+
     const skidGeo = trackGeo(new THREE.BoxGeometry(2.2, 0.08, 0.08));
     [-0.56, 0.56].forEach((sz) => {
       const skid = new THREE.Mesh(skidGeo, goldAccentMat);
@@ -2559,13 +2852,13 @@ export function buildCommercialHQWebGLScene(
     vipHeliRotor = new THREE.Group();
     vipHeliRotor.position.set(0, 0.62, 0);
     const mast = new THREE.Mesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.26, 6)), slateMat);
-    const blade1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.05, 0.16)), makeToon('#E2E8F0'));
+    const blade1 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(4.4, 0.05, 0.16)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
     blade1.position.y = 0.12;
-    const blade2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.05, 4.4)), makeToon('#E2E8F0'));
+    const blade2 = new THREE.Mesh(trackGeo(new THREE.BoxGeometry(0.16, 0.05, 4.4)), makeToon(CAMPUS_SOFT_PALETTE.offWhite));
     blade2.position.y = 0.12;
     vipHeliRotor.add(mast, blade1, blade2);
 
-    vipHeliGroup.add(fuselage, cockpit, stripe, tailBoom, tailFin, vipHeliRotor);
+    vipHeliGroup.add(fuselage, cockpit, stripe, tailBoom, tailFin, vipTailRotor, vipHeliRotor);
     vipHeliGroup.position.set(4.5, heliHoverY, -1.5);
     scene.add(vipHeliGroup);
   }
@@ -2596,19 +2889,37 @@ export function buildCommercialHQWebGLScene(
     signMat.map = isDaytime ? daySignTex : nightSignTex;
     signMat.needsUpdate = true;
     if (waterMat) {
-      waterMat.color.set(isDaytime ? '#0EA5E9' : '#0369A1');
-      waterMat.emissive.set(isDaytime ? '#000000' : isVipGalaHQ ? '#FACC15' : '#38BDF8');
+      waterMat.color.set(isDaytime ? '#9AD1EB' : '#2C6A94');
+      waterMat.emissive.set(isDaytime ? '#000000' : isVipGalaHQ ? '#C9A242' : '#4C8EB4');
       waterMat.emissiveIntensity = isDaytime ? 0 : 0.28;
     }
     for (const m of bollardGlowMats) {
-      m.color.set(isDaytime ? (isVipGalaHQ ? '#FDE047' : '#E2E8F0') : isAusterityHQ ? '#94A3B8' : '#FDE047');
+      m.color.set(isDaytime ? (isVipGalaHQ ? '#EFE098' : CAMPUS_SOFT_PALETTE.offWhite) : isAusterityHQ ? '#8896A6' : '#F4DF86');
+    }
+    const hqTint = resolvePixelSpriteAmbientTint(isDaytime ? 'day' : 'night', 'clear');
+    for (let i = 0; i < hqActors.length; i++) {
+      hqActors[i].spriteMat.color.set(hqTint);
     }
   };
 
-  const animateFrame = (tSec: number, dt: number) => {
+  const animateFrame = (
+    tSec: number,
+    dt: number,
+    _isDaytime: boolean,
+    camInfo?: CampusCameraBillboardInfo
+  ) => {
+    const cam = camInfo ?? lastHqCam;
+    lastHqCam = cam;
+
     // Scroll LED Valuation Ticker
     if (tickerTex) {
       tickerTex.offset.x = (tickerTex.offset.x + dt * (isVipGalaHQ ? 0.2 : 0.14)) % 1;
+    }
+
+    // Subtle animated water shimmer in executive reflecting pool
+    if (waterTex) {
+      waterTex.offset.x = (waterTex.offset.x + dt * 0.032) % 1;
+      waterTex.offset.y = (waterTex.offset.y + dt * 0.018) % 1;
     }
 
     // Waving 3D Cloth Club Flags
@@ -2628,40 +2939,49 @@ export function buildCommercialHQWebGLScene(
     // L5 Aviation Beacon Pulse
     if (beaconMat) {
       const on = Math.sin(tSec * 4.5) > 0;
-      beaconMat.color.set(on ? '#EF4444' : '#7F1D1D');
+      beaconMat.color.set(on ? '#DC4A4A' : '#6F2626');
     }
 
     // Team Coach Bus & Executive Sedan gliding along front boulevard
-    const busCycle = ((tSec * 0.085) % 1);
+    const busCycle = (tSec * 0.085) % 1;
     busGroup.position.x = -34 + busCycle * 68;
-    const carCycle = ((tSec * 0.14 + 0.4) % 1);
+    const carCycle = (tSec * 0.14 + 0.4) % 1;
     carGroup.position.x = 34 - carCycle * 68;
 
-    // Strolling supporters & staff on plaza
-    walkers.forEach((w) => {
+    // Strolling pixel-art supporters & executives on travertine plaza
+    for (let i = 0; i < walkers.length; i++) {
+      const w = walkers[i];
       const wave = Math.sin(tSec * w.speed + w.phase);
       const deriv = Math.cos(tSec * w.speed + w.phase);
-      w.person.group.position.set(w.pathX + wave * w.spanX, 0.38, w.pathZ);
-      w.person.group.rotation.y = deriv >= 0 ? Math.PI / 2 : -Math.PI / 2;
-      const stride = Math.sin(tSec * 6.8 + w.phase) * 0.42;
-      w.person.leftLeg.rotation.x = stride;
-      w.person.rightLeg.rotation.x = -stride;
-      w.person.leftArm.rotation.x = -stride * 0.8;
-      w.person.rightArm.rotation.x = stride * 0.8;
-    });
+      w.actor.group.position.set(w.pathX + wave * w.spanX, 0.38, w.pathZ);
+      w.actor.facingRad = deriv >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      updatePixelSpriteActor(w.actor, hqPixelCache, cam, {
+        speed: 0.9,
+        stridePhase: tSec * 6.8 + w.phase,
+        bobY: Math.abs(Math.sin(tSec * 6.8 + w.phase)) * 0.03,
+      });
+    }
 
     // Ultra Strike HQ Protest Pickets bobbing placards
     for (let i = 0; i < protesters.length; i++) {
       const pr = protesters[i];
       const chant = Math.abs(Math.sin(tSec * 4.8 + pr.phase));
-      pr.person.bodyPivot.position.y = chant * 0.14;
-      pr.person.leftArm.rotation.x = -2.2 - chant * 0.35;
-      pr.person.rightArm.rotation.x = -2.4 - chant * 0.3;
+      updatePixelSpriteActor(pr.actor, hqPixelCache, cam, {
+        speed: 0,
+        stridePhase: 0,
+        armsUp: chant > 0.4 ? 0.7 : 0,
+        bobY: chant * 0.08,
+      });
+      if (pr.actor.propGroup) {
+        pr.actor.propGroup.rotation.y = cam.yawRad;
+        pr.actor.propGroup.position.y = 0.86 + chant * 0.16;
+      }
     }
 
-    // Executive VIP Helicopter gentle arrival hover + spinning rotor blades
+    // Executive VIP Helicopter gentle arrival hover + spinning main & tail rotors
     if (vipHeliGroup && vipHeliRotor) {
       vipHeliRotor.rotation.y += dt * 18;
+      if (vipTailRotor) vipTailRotor.rotation.z += dt * 26;
       const angle = tSec * 0.35;
       vipHeliGroup.position.x = Math.cos(angle) * 4.8;
       vipHeliGroup.position.z = -1.8 + Math.sin(angle) * 2.4;

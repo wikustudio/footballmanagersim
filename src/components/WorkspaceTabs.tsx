@@ -1610,6 +1610,8 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                       userRecord={userRec}
                       oppRecord={oppRec}
                       tacticLabel={state.tactic || 'Total Football'}
+                      tacticalTempo={state.tacticalTempo}
+                      tacticalPressing={state.tacticalPressing}
                       supercupEligibility={supercupEligibility}
                       seasonPhase={state.seasonPhase}
                       hasPendingSeasonWrapup={Boolean(state.pendingSeasonFinishData)}
@@ -1866,10 +1868,19 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
             subTick={inlineSim.subTick}
             schedule={activeSchedule}
             upToIdx={Math.max(-1, playedMatchdays - 1)}
-            clubOvr={state.club.baseOvr || 70}
+            clubOvr={state.club.ovr ?? state.club.baseOvr ?? 70}
             divisionAvgOvr={divisionAvgOvr}
             playedMatchdays={playedMatchdays}
             clubColor={state.club.color}
+            opponentName={previewOpponent?.name}
+            opponentOvr={previewOpponent?.baseOvr}
+            isHome={currentOutcome ? currentOutcome.isHome : (activeSchedule[playedMatchdays]?.isHome ?? true)}
+            isLive={inlineSim.active}
+            liveGoalDiff={
+              inlineSim.active && currentOutcome
+                ? (currentOutcome.userGoals ?? 0) - (currentOutcome.oppGoals ?? 0)
+                : 0
+            }
             onChangeTactic={onOpenPhilosophy}
           />
         </div>
@@ -4548,7 +4559,11 @@ export const WorkspaceTabs: React.FC<WorkspaceTabsProps> = ({
                             +{formatMoney(ev.revenueK)}
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#6B7280] mt-1 leading-snug">{ev.description}</p>
+                        <p className="text-[11px] text-[#6B7280] mt-1 leading-snug">
+                          {isBookedEvent && ev.id === 'international_showcase' && state.lastArenaEventName
+                            ? `Drawn fixture: ${state.lastArenaEventName}`
+                            : ev.description}
+                        </p>
                       </div>
                       <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#E6E3DC]">
                         <span className="text-[10px] font-semibold text-[#6B7280] tabular-nums">

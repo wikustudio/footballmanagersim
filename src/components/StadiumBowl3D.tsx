@@ -14,6 +14,8 @@ import {
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
+  TacticalPressing,
+  TacticalTempo,
 } from '../types';
 import {
   MatchTimeOfDay,
@@ -208,6 +210,8 @@ interface StadiumBowl3DProps {
   userRecord?: string;
   oppRecord?: string;
   tacticLabel?: string;
+  tacticalTempo?: TacticalTempo;
+  tacticalPressing?: TacticalPressing;
   userSideOnPitch?: 'home' | 'away';
   onOpenTactic?: () => void;
   onSelectTactic?: (tactic: string) => void;
@@ -297,6 +301,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
   userRecord = '0–0–0',
   oppRecord = '0–0–0',
   tacticLabel = 'Balanced',
+  tacticalTempo,
+  tacticalPressing,
   userSideOnPitch,
   supercupEligibility,
   seasonPhase,
@@ -4122,6 +4128,8 @@ export const StadiumBowl3D: React.FC<StadiumBowl3DProps> = React.memo(({
               forcedGoalSide={displayForcedGoalSide}
               shootoutState={shootoutState}
               tacticLabel={tacticLabel}
+              tacticalTempo={tacticalTempo}
+              tacticalPressing={tacticalPressing}
               homeStrength={
                 isViewingAwayStadium
                   ? (opponentClub?.baseOvr ?? Math.max(60, (userOvr ?? club.baseOvr ?? 76) - 4))

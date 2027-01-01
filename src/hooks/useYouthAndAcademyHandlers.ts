@@ -468,34 +468,25 @@ export function useYouthAndAcademyHandlers({
     const safePrize = Number.isFinite(prizeMoney) ? Math.max(0, Math.min(25000, Math.round(prizeMoney))) : 0;
     const safeBoost = Number.isFinite(cohortBoost) ? Math.max(1, Math.min(3, Math.round(cohortBoost))) : 2;
 
-    let awarded = false;
-    setGameState((prev) => {
-      if (!prev || prev.isCareerOver || !evaluateYouthVictoryClaimGuard(prev).allowed) return prev;
-      awarded = true;
-      const updatedPipeline = (prev.youthPipeline || []).map((p) => ({
-        ...p,
-        boost: Math.min(6, p.boost + safeBoost),
-        currentOvr: Math.min(88, (p.currentOvr || 50) + safeBoost),
-      }));
-      const next: GameState = {
-        ...prev,
-        budget: adjustBudget(prev.budget, safePrize),
-        youthTrophies: (prev.youthTrophies || 0) + 1,
-        youthChampionshipPlayedYear: prev.year,
-        youthPipeline: updatedPipeline,
-        lastYouthChampionshipResult: { year: prev.year, won: true, stage: 'final' }
-      };
-      latestGameStateRef.current = next;
-      return next;
-    });
-    if (awarded) {
-      showToast(
-        lang === 'de'
-          ? `U19-Meister! +${formatMoney(safePrize)} Prämie & +${safeBoost} GES für alle Akademie-Talente!`
-          : `National U19 Champions! +${formatMoney(safePrize)} prize & +${safeBoost} OVR for all talents!`,
-        'success'
-      );
-    }
+    const updatedPipeline = (latest.youthPipeline || []).map((p) => ({
+      ...p,
+      boost: Math.min(6, p.boost + safeBoost),
+      currentOvr: Math.min(88, (p.currentOvr || 50) + safeBoost),
+    }));
+    const next: GameState = {
+      ...latest,
+      budget: adjustBudget(latest.budget, safePrize),
+      youthTrophies: (latest.youthTrophies || 0) + 1,
+      youthChampionshipPlayedYear: latest.year,
+      youthPipeline: updatedPipeline,
+      lastYouthChampionshipResult: { year: latest.year, won: true, stage: 'final' }
+    };
+    latestGameStateRef.current = next;
+    setGameState(next);
+    showToast(
+      `National U19 Champions! +${formatMoney(safePrize)} prize & +${safeBoost} OVR for all talents!`,
+      'success'
+    );
   };
 
   const handlePullYouthEarly = () => {

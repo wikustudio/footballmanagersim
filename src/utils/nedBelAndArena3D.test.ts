@@ -29,7 +29,10 @@ import { getCountryCurrency } from './currencyHelpers';
 import { safeStorageRemove, safeStorageSet } from './safeStoragePolyfill';
 import fs from 'fs';
 import {
+  drawShowcaseMatchup,
   getArenaEvent3DConfig,
+  getShowcaseMatchupSpec,
+  SHOWCASE_MATCHUPS,
   CONCERT_STAGE_OFFSET_FROM_WEST_EDGE,
   computeConcertBehindStageCutoffX,
 } from '../engine/arenaEvent3DBuilder';
@@ -157,6 +160,28 @@ describe('Netherlands & Belgium Mod-Only Tier 1–3 Expansion + 3D Arena Event S
     expect(nfl.isDaytime).toBe(true);
     expect(nfl.cameraPresets).toHaveLength(4);
     expect(nfl.subtitle.toLowerCase()).toContain('nfl');
+
+    // Lucky draw covers exact 3 fixtures: Dallas vs. Houston (NFL), New England vs. Denver (NFL), Ireland vs. New Zealand (Rugby)
+    expect(SHOWCASE_MATCHUPS).toHaveLength(3);
+    const draw1 = drawShowcaseMatchup(() => 0.1);
+    const draw2 = drawShowcaseMatchup(() => 0.5);
+    const draw3 = drawShowcaseMatchup(() => 0.9);
+    expect(draw1.id).toBe('dallas_houston');
+    expect(draw1.sport).toBe('nfl');
+    expect(draw1.label).toBe('Dallas vs. Houston');
+    expect(draw2.id).toBe('new_england_denver');
+    expect(draw2.sport).toBe('nfl');
+    expect(draw2.label).toBe('New England vs. Denver');
+    expect(draw3.id).toBe('ireland_new_zealand');
+    expect(draw3.sport).toBe('rugby');
+    expect(draw3.label).toBe('Ireland vs. New Zealand');
+    expect(getShowcaseMatchupSpec('ireland_new_zealand').home.short).toBe('IRE');
+    expect(getShowcaseMatchupSpec('ireland_new_zealand').away.short).toBe('NZL');
+
+    const rugbyCfg = getArenaEvent3DConfig('international_showcase', 'ireland_new_zealand');
+    expect(rugbyCfg.badgeLabel).toBe('RUGBY SHOWCASE');
+    expect(rugbyCfg.headline).toContain('Ireland vs. New Zealand');
+    expect(rugbyCfg.subtitle.toLowerCase()).toContain('rugby');
 
     const esports = getArenaEvent3DConfig('esports_festival');
     expect(esports.isDaytime).toBe(false);

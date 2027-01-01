@@ -67,6 +67,13 @@ import {
   resolveStadiumSizeBand,
 } from '../engine/regionalStadiums';
 import { resolveIconicClubStadium } from '../engine/iconicClubStadiums';
+import {
+  evaluateFloodlightOptionConstraint,
+  evaluateRoofMaterialConstraint,
+  evaluateRoofOptionConstraint,
+  evaluateScoreboardOptionConstraint,
+  resolveEffectiveRoofPresence,
+} from '../engine/stadiumHardwareConstraints';
 
 export type StudioSectionId = 'architecture' | 'color' | 'roof' | 'lights' | 'scoreboard' | 'scale';
 
@@ -260,6 +267,20 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
   );
   const effectiveBowlArch = computeStadiumArchitecture(effectiveCapForCurated, explicitStyle || resolvedAuto);
   const effectiveBowlDims = computeStadiumDimensions3D(effectiveBowlArch, false);
+  const actualBowlArch = computeStadiumArchitecture(maxAtt, explicitStyle || resolvedAuto);
+  const actualBowlDims = computeStadiumDimensions3D(actualBowlArch, false);
+  const actualEffectiveHasRoof = resolveEffectiveRoofPresence(roofType, actualBowlDims.hasRoofCanopy);
+  const actualHasAllFourStands = Boolean(
+    actualBowlDims.hasTopStand &&
+      actualBowlDims.hasBottomStand &&
+      actualBowlDims.hasHomeEndStand &&
+      actualBowlDims.hasAwayEndStand
+  );
+  const hardwareConstraintCtx = {
+    capacity: maxAtt,
+    hasRoof: actualEffectiveHasRoof,
+    hasAllFourStands: actualHasAllFourStands,
+  };
   const availableStandSections = getAvailableStandSections(effectiveBowlDims);
   const seatingSummary = summarizeStandingSections(resolvedSeatingMap, availableStandSections);
   const countryMult = getCountryMult(club.country || 'GER');
@@ -393,7 +414,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                 aria-selected={isSelected}
                 data-testid={`infra-studio-tab-${tab.id}`}
                 onClick={() => setActiveSection(tab.id)}
-                className={`min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-lg text-center sm:text-left transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] ${
+                className={`min-w-0 px-1.5 sm:px-2.5 py-1.5 rounded-lg text-center sm:text-left transition-colors duration-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#18191F] ${
                   isSelected
                     ? 'bg-white text-[#18191F] shadow-2xs'
                     : 'text-[#6B7280] hover:text-[#18191F]'
@@ -474,7 +495,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                   onSelectStadiumStyle?.('auto', 0);
                 }
               }}
-              className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[70px] ${
+              className={`text-left p-2.5 rounded-xl border transition-colors duration-100 cursor-pointer flex flex-col justify-between min-h-[70px] ${
                 !explicitBlueprintId && !explicitStyle
                   ? 'bg-[#18191F] border-[#18191F] text-white'
                   : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
@@ -537,7 +558,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                       onChangePendingBlueprint?.(isPending ? null : bp.id);
                     }
                   }}
-                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[70px] ${
+                  className={`text-left p-2.5 rounded-xl border transition-colors duration-100 cursor-pointer flex flex-col justify-between min-h-[70px] ${
                     isActive
                       ? 'bg-[#18191F] border-[#18191F] text-white'
                       : isPending
@@ -920,7 +941,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
               data-testid="infra-color-btn-default"
               data-active={!normalizedActiveHex ? 'true' : 'false'}
               onClick={() => onSelectStadiumColor?.(null, null)}
-              className={`text-left px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-2 min-h-[44px] ${
+              className={`text-left px-2.5 py-2 rounded-xl border transition-colors duration-100 cursor-pointer flex items-center gap-2 min-h-[44px] ${
                 !normalizedActiveHex
                   ? 'bg-[#18191F] border-[#18191F] text-white'
                   : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
@@ -959,7 +980,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                   data-testid={`infra-color-btn-${preset.id}`}
                   data-active={isActive ? 'true' : 'false'}
                   onClick={() => onSelectStadiumColor?.(preset.primary, preset.secondary)}
-                  className={`text-left px-2.5 py-2 rounded-xl border transition-all cursor-pointer flex items-center gap-2 min-h-[44px] ${
+                  className={`text-left px-2.5 py-2 rounded-xl border transition-colors duration-100 cursor-pointer flex items-center gap-2 min-h-[44px] ${
                     isActive
                       ? 'bg-[#18191F] border-[#18191F] text-white'
                       : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
@@ -1023,28 +1044,40 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {STADIUM_ROOF_OPTIONS.map((opt) => {
               const isActive = roofType === opt.id;
+              const check = evaluateRoofOptionConstraint(opt.id, maxAtt);
+              const isLocked = !check.allowed;
               return (
                 <button
                   key={opt.id}
                   type="button"
+                  disabled={isLocked}
+                  title={check.reason}
                   data-testid={`infra-roof-btn-${opt.id}`}
                   onClick={() => onSelectStadiumRoof?.(opt.id)}
-                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
-                    isActive
-                      ? 'bg-[#18191F] border-[#18191F] text-white'
-                      : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                  className={`text-left p-2.5 rounded-xl border transition-colors duration-100 flex flex-col justify-between min-h-[68px] ${
+                    isLocked
+                      ? 'opacity-50 cursor-not-allowed bg-[#F5F4F0] border-[#E6E3DC] text-[#6B7280]'
+                      : isActive
+                      ? 'cursor-pointer bg-[#18191F] border-[#18191F] text-white'
+                      : 'cursor-pointer bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-1.5">
                     <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
-                    {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                    {isLocked && check.shortBadge ? (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#E6E3DC] text-[#4B5563] shrink-0">
+                        {check.shortBadge}
+                      </span>
+                    ) : (
+                      isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />
+                    )}
                   </div>
                   <span
                     className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
-                      isActive ? 'text-white/75' : 'text-[#6B7280]'
+                      isActive && !isLocked ? 'text-white/75' : 'text-[#6B7280]'
                     }`}
                   >
-                    {opt.desc}
+                    {isLocked && check.reason ? check.reason : opt.desc}
                   </span>
                 </button>
               );
@@ -1056,16 +1089,17 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
               <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6B7280]">
                 Roof Material
               </span>
-              {roofType === 'open_air' && (
+              {!actualEffectiveHasRoof && (
                 <span className="text-[10px] font-semibold text-[#9CA3AF]">
-                  Select a roof style above to customize finish
+                  Select a covered roof style above to customize finish
                 </span>
               )}
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {STADIUM_ROOF_MATERIAL_OPTIONS.map((opt) => {
                 const isActive = roofMaterial === opt.id;
-                const isDisabled = roofType === 'open_air';
+                const matCheck = evaluateRoofMaterialConstraint(opt.id, actualEffectiveHasRoof);
+                const isDisabled = !matCheck.allowed || !actualEffectiveHasRoof;
                 const swatch =
                   opt.id === 'white_membrane'
                     ? '#F4F1EA'
@@ -1079,9 +1113,10 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                     key={opt.id}
                     type="button"
                     disabled={isDisabled}
+                    title={matCheck.reason}
                     data-testid={`infra-roof-mat-btn-${opt.id}`}
                     onClick={() => onSelectStadiumRoofMaterial?.(opt.id)}
-                    className={`text-left px-2.5 py-2 rounded-xl border transition-all flex items-center gap-2 ${
+                    className={`text-left px-2.5 py-2 rounded-xl border transition-colors duration-100 flex items-center gap-2 ${
                       isDisabled
                         ? 'opacity-45 cursor-not-allowed bg-[#F5F4F0] border-[#E6E3DC] text-[#6B7280]'
                         : isActive
@@ -1107,7 +1142,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                         {opt.name}
                       </span>
                     </span>
-                    {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                    {isActive && !isDisabled && <i className="fa-solid fa-check text-[9px] shrink-0" />}
                   </button>
                 );
               })}
@@ -1120,28 +1155,40 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {STADIUM_FLOODLIGHT_OPTIONS.map((opt) => {
             const isActive = floodlightType === opt.id;
+            const check = evaluateFloodlightOptionConstraint(opt.id, hardwareConstraintCtx);
+            const isLocked = !check.allowed;
             return (
               <button
                 key={opt.id}
                 type="button"
+                disabled={isLocked}
+                title={check.reason}
                 data-testid={`infra-lights-btn-${opt.id}`}
                 onClick={() => onSelectStadiumFloodlight?.(opt.id)}
-                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
-                  isActive
-                    ? 'bg-[#18191F] border-[#18191F] text-white'
-                    : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                className={`text-left p-2.5 rounded-xl border transition-colors duration-100 flex flex-col justify-between min-h-[68px] ${
+                  isLocked
+                    ? 'opacity-50 cursor-not-allowed bg-[#F5F4F0] border-[#E6E3DC] text-[#6B7280]'
+                    : isActive
+                    ? 'cursor-pointer bg-[#18191F] border-[#18191F] text-white'
+                    : 'cursor-pointer bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
-                  {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                  {isLocked && check.shortBadge ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#E6E3DC] text-[#4B5563] shrink-0">
+                      {check.shortBadge}
+                    </span>
+                  ) : (
+                    isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />
+                  )}
                 </div>
                 <span
                   className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
-                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+                    isActive && !isLocked ? 'text-white/75' : 'text-[#6B7280]'
                   }`}
                 >
-                  {opt.desc}
+                  {isLocked && check.reason ? check.reason : opt.desc}
                 </span>
               </button>
             );
@@ -1153,28 +1200,40 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           {STADIUM_SCOREBOARD_OPTIONS.map((opt) => {
             const isActive = scoreboardType === opt.id;
+            const check = evaluateScoreboardOptionConstraint(opt.id, hardwareConstraintCtx);
+            const isLocked = !check.allowed;
             return (
               <button
                 key={opt.id}
                 type="button"
+                disabled={isLocked}
+                title={check.reason}
                 data-testid={`infra-board-btn-${opt.id}`}
                 onClick={() => onSelectStadiumScoreboard?.(opt.id)}
-                className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[68px] ${
-                  isActive
-                    ? 'bg-[#18191F] border-[#18191F] text-white'
-                    : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
+                className={`text-left p-2.5 rounded-xl border transition-colors duration-100 flex flex-col justify-between min-h-[68px] ${
+                  isLocked
+                    ? 'opacity-50 cursor-not-allowed bg-[#F5F4F0] border-[#E6E3DC] text-[#6B7280]'
+                    : isActive
+                    ? 'cursor-pointer bg-[#18191F] border-[#18191F] text-white'
+                    : 'cursor-pointer bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'
                 }`}
               >
                 <div className="flex items-center justify-between gap-1.5">
                   <span className="text-[11px] font-extrabold leading-tight">{opt.name}</span>
-                  {isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />}
+                  {isLocked && check.shortBadge ? (
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-[#E6E3DC] text-[#4B5563] shrink-0">
+                      {check.shortBadge}
+                    </span>
+                  ) : (
+                    isActive && <i className="fa-solid fa-check text-[9px] shrink-0" />
+                  )}
                 </div>
                 <span
                   className={`text-[10px] leading-snug mt-1 line-clamp-2 ${
-                    isActive ? 'text-white/75' : 'text-[#6B7280]'
+                    isActive && !isLocked ? 'text-white/75' : 'text-[#6B7280]'
                   }`}
                 >
-                  {opt.desc}
+                  {isLocked && check.reason ? check.reason : opt.desc}
                 </span>
               </button>
             );
@@ -1194,7 +1253,7 @@ export const StadiumConfiguratorDock: React.FC<StadiumConfiguratorDockProps> = (
                   type="button"
                   data-testid={`infra-scale-btn-${preset.cap ?? 'actual'}`}
                   onClick={() => onChangePreviewCap(preset.cap)}
-                  className={`text-left p-2.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between min-h-[62px] ${
+                  className={`text-left p-2.5 rounded-xl border transition-colors duration-100 cursor-pointer flex flex-col justify-between min-h-[62px] ${
                     isActive
                       ? 'bg-[#18191F] border-[#18191F] text-white'
                       : 'bg-[#FAF9F6] hover:bg-[#F1EFEA] border-[#E6E3DC] text-[#18191F]'

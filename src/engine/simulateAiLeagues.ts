@@ -415,8 +415,8 @@ function* simulateAiLeaguesGen(
     const tierAvg = getCurrentTierAvg(c.country, c.tier, c.baseOvr || 65);
     const diffFromTierAvg = (c.baseOvr || 65) - tierAvg;
     const t1Dom = c.tier === 1 && !isReserve ? tier1DominanceByCountry.get(c.country || 'GER') : undefined;
-    const isRunawayLeader = Boolean(t1Dom && t1Dom.leaderId === c.id && t1Dom.leadGap >= 6 && c.baseOvr >= 90);
-    const isParityChaser = Boolean(t1Dom && t1Dom.chaserIds.has(c.id) && t1Dom.leaderOvr - c.baseOvr >= 5 && c.baseOvr >= 78);
+    const isRunawayLeader = Boolean(t1Dom && t1Dom.leaderId === c.id && t1Dom.leadGap >= 5 && c.baseOvr >= 86);
+    const isParityChaser = Boolean(t1Dom && t1Dom.chaserIds.has(c.id) && t1Dom.leaderOvr - c.baseOvr >= 4 && c.baseOvr >= 76);
     let newOvr = c.baseOvr;
 
     if (isProtectedTier1Giant) {
@@ -432,7 +432,7 @@ function* simulateAiLeaguesGen(
       } else if (Math.random() < 0.24) {
         ovrShift = Math.random() < 0.5 ? -2 : 2;
       }
-      if (isParityChaser && Math.random() < 0.26) {
+      if (isParityChaser && Math.random() < 0.34) {
         ovrShift += 1;
       }
       const giantMaxAiOvr = getAiClubOvrCeiling(c.country, c.tier, { isProtectedGiant: true });
@@ -447,12 +447,12 @@ function* simulateAiLeaguesGen(
         ovrShift -= rand(1, 2); // Aging core / transition slump / financial pinch
       }
 
-      if (isParityChaser && Math.random() < 0.28) {
+      if (isParityChaser && Math.random() < 0.34) {
         ovrShift += 1; // Ambition push by top-4 contenders chasing a runaway Tier 1 leader
       }
 
       // Gentle elastic pull keeps long-career pyramids separated while allowing genuine multi-season outliers
-      if (diffFromTierAvg >= 5 && Math.random() < (isParityChaser ? 0.18 : 0.35)) {
+      if (diffFromTierAvg >= 5 && !isParityChaser && Math.random() < 0.35) {
         ovrShift -= 1;
       } else if (diffFromTierAvg <= -5 && Math.random() < 0.35) {
         ovrShift += 1;

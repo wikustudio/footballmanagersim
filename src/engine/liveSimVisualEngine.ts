@@ -1850,20 +1850,41 @@ export const computeSeatOccupancyProfile = (
   // 4. Away End fluctuates independently per fixture via awayTurnoutFactor (packed Tier 1 & big-city away trips vs quiet lower-tier trips).
   const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
   const isWorldCup = Boolean(options?.isWorldCup);
+
+  // Above 80% attendance, wings, corners, and upper tiers smoothly pack in so a 95% matchday
+  // renders with almost no available seats (only sparse ~2-4% vacancies), while <=80% remains unchanged.
+  const highOccT = isMatchday && totalRatio > 0.80 ? clamp01((totalRatio - 0.80) / 0.16) : 0;
+  const highOccCurve = highOccT * highOccT * (3 - 2 * highOccT);
+  const highOccTarget = clamp01(totalRatio + 0.015);
+  const surgeHighOcc = (baseFill: number, weight: number = 1) =>
+    highOccCurve > 0
+      ? clamp01(baseFill + Math.max(0, highOccTarget - baseFill) * highOccCurve * weight)
+      : clamp01(baseFill);
+
   const homeEndFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.90 + totalRatio * 0.10 : 0.06 + Math.pow(totalRatio, 0.85) * 0.94)
+    ? isWorldCup
+      ? clamp01(0.90 + totalRatio * 0.10)
+      : surgeHighOcc(0.06 + Math.pow(totalRatio, 0.85) * 0.94, 1.0)
     : 0;
   const mainMidfieldFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.05 + Math.pow(totalRatio, 0.96) * 0.95)
+    ? isWorldCup
+      ? clamp01(0.88 + totalRatio * 0.12)
+      : surgeHighOcc(0.05 + Math.pow(totalRatio, 0.96) * 0.95, 1.0)
     : 0;
   const oppositeMidfieldFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.88 + totalRatio * 0.12 : 0.04 + Math.pow(totalRatio, 1.00) * 0.96)
+    ? isWorldCup
+      ? clamp01(0.88 + totalRatio * 0.12)
+      : surgeHighOcc(0.04 + Math.pow(totalRatio, 1.00) * 0.96, 1.0)
     : 0;
   const mainWingFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.44, Math.pow(Math.max(0, (totalRatio - 0.16) / 0.84), 1.32)))
+    ? isWorldCup
+      ? clamp01(0.86 + totalRatio * 0.14)
+      : surgeHighOcc(Math.max(totalRatio * 0.44, Math.pow(Math.max(0, (totalRatio - 0.16) / 0.84), 1.32)), 0.96)
     : 0;
   const oppositeWingFill = isMatchday && totalRatio > 0
-    ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.max(totalRatio * 0.42, Math.pow(Math.max(0, (totalRatio - 0.18) / 0.82), 1.35)))
+    ? isWorldCup
+      ? clamp01(0.86 + totalRatio * 0.14)
+      : surgeHighOcc(Math.max(totalRatio * 0.42, Math.pow(Math.max(0, (totalRatio - 0.18) / 0.82), 1.35)), 0.96)
     : 0;
 
   let awayEndFill = 0;
@@ -1880,17 +1901,24 @@ export const computeSeatOccupancyProfile = (
         awayEndFill = clamp01(f * (0.58 + totalRatio * 0.46) + (totalRatio > 0.95 ? (totalRatio - 0.95) * 1.4 : 0));
       }
     } else {
-      awayEndFill = clamp01(0.05 + Math.pow(totalRatio, 1.08) * 0.91 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0));
+      awayEndFill = surgeHighOcc(
+        0.05 + Math.pow(totalRatio, 1.08) * 0.91 + (totalRatio > 0.90 ? (totalRatio - 0.90) * 0.40 : 0),
+        0.92
+      );
     }
   }
 
   const cornerFill =
     isMatchday && totalRatio > 0
-      ? clamp01(isWorldCup ? 0.84 + totalRatio * 0.16 : Math.max(totalRatio * 0.34, Math.pow(Math.max(0, (totalRatio - 0.20) / 0.80), 1.40)))
+      ? isWorldCup
+        ? clamp01(0.84 + totalRatio * 0.16)
+        : surgeHighOcc(Math.max(totalRatio * 0.34, Math.pow(Math.max(0, (totalRatio - 0.20) / 0.80), 1.40)), 0.94)
       : 0;
   const upperTierFill =
     isMatchday && totalRatio > 0
-      ? clamp01(isWorldCup ? 0.86 + totalRatio * 0.14 : Math.pow(Math.max(0, (totalRatio - 0.24) / 0.76), 1.16))
+      ? isWorldCup
+        ? clamp01(0.86 + totalRatio * 0.14)
+        : surgeHighOcc(Math.pow(Math.max(0, (totalRatio - 0.24) / 0.76), 1.16), 0.94)
       : 0;
 
   const tierCount: 1 | 2 | 3 = safeCap >= 45000 ? 3 : safeCap >= 15000 ? 2 : 1;
@@ -2269,7 +2297,8 @@ export const getMatchPhaseForOutcome = (
     const step = subTick % 4;
     return step === 0 ? 'buildup' : step === 1 ? 'counter' : step === 2 ? 'shot' : 'goal';
   }
-  if (outcome.userGoals > 0) {
+  const totalGoals = Math.max(0, outcome.userGoals ?? 0) + Math.max(0, outcome.oppGoals ?? 0);
+  if (totalGoals > 0) {
     const step = subTick % 4;
     if (step === 0) return 'buildup';
     if (step === 1) return 'counter';
@@ -3555,6 +3584,15 @@ export interface TacticalHeatmapZone {
   zoneType: 'defensive' | 'midfield' | 'attack';
 }
 
+export interface TacticalMatchupContext {
+  opponentName?: string;
+  opponentOvr?: number;
+  opponentTactic?: string;
+  isHome?: boolean;
+  isLive?: boolean;
+  liveGoalDiff?: number;
+}
+
 export interface TacticalOutcomeSummary {
   tacticKey: string;
   displayName: string;
@@ -3570,39 +3608,51 @@ export interface TacticalOutcomeSummary {
   drawProb: number;
   lossProb: number;
   expectedGoalDiff: string;
+  formationLabel: string;
+  defensiveLinePct: number;
+  defensiveLineLabel: string;
+  primaryChannelLabel: string;
+  thirdShares: {
+    defPct: number;
+    midPct: number;
+    attPct: number;
+  };
+  matchupNote: string;
+  opponentName?: string;
+  isHome?: boolean;
 }
 
 const TACTIC_BASE_GRIDS: Record<string, number[][]> = {
   // 4 rows (Left Flank, Left Half-Space/Center, Right Half-Space/Center, Right Flank) x 6 cols (Def Third -> Mid Third -> Final Third)
   Gegenpressing: [
-    [0.14, 0.24, 0.56, 0.84, 0.90, 0.72],
-    [0.18, 0.32, 0.68, 0.92, 0.96, 0.86],
-    [0.18, 0.32, 0.68, 0.90, 0.95, 0.86],
-    [0.14, 0.24, 0.54, 0.82, 0.88, 0.70],
+    [0.10, 0.20, 0.54, 0.84, 0.92, 0.74],
+    [0.14, 0.28, 0.68, 0.94, 0.98, 0.88],
+    [0.14, 0.28, 0.68, 0.92, 0.96, 0.88],
+    [0.10, 0.20, 0.52, 0.82, 0.90, 0.72],
   ],
   'Tiki-Taka': [
-    [0.24, 0.42, 0.68, 0.68, 0.44, 0.26],
-    [0.34, 0.68, 0.94, 0.94, 0.72, 0.46],
-    [0.34, 0.68, 0.95, 0.93, 0.72, 0.46],
-    [0.24, 0.42, 0.66, 0.66, 0.44, 0.26],
+    [0.20, 0.36, 0.62, 0.64, 0.42, 0.24],
+    [0.32, 0.66, 0.95, 0.96, 0.76, 0.48],
+    [0.32, 0.66, 0.96, 0.94, 0.76, 0.48],
+    [0.20, 0.36, 0.60, 0.62, 0.42, 0.24],
   ],
   'Direct Counter': [
-    [0.46, 0.62, 0.58, 0.82, 0.92, 0.78],
-    [0.64, 0.72, 0.38, 0.36, 0.54, 0.68],
-    [0.64, 0.72, 0.38, 0.36, 0.54, 0.68],
-    [0.46, 0.62, 0.58, 0.82, 0.92, 0.78],
+    [0.44, 0.58, 0.56, 0.84, 0.95, 0.82],
+    [0.64, 0.70, 0.32, 0.30, 0.52, 0.70],
+    [0.64, 0.70, 0.32, 0.30, 0.52, 0.70],
+    [0.44, 0.58, 0.56, 0.84, 0.95, 0.82],
   ],
   Defensive: [
-    [0.52, 0.48, 0.28, 0.16, 0.10, 0.08],
-    [0.74, 0.68, 0.42, 0.22, 0.12, 0.09],
-    [0.74, 0.68, 0.42, 0.22, 0.12, 0.09],
-    [0.52, 0.48, 0.28, 0.16, 0.10, 0.08],
+    [0.56, 0.50, 0.26, 0.14, 0.09, 0.08],
+    [0.82, 0.74, 0.40, 0.18, 0.10, 0.08],
+    [0.82, 0.74, 0.40, 0.18, 0.10, 0.08],
+    [0.56, 0.50, 0.26, 0.14, 0.09, 0.08],
   ],
   'Total Football': [
-    [0.28, 0.46, 0.72, 0.84, 0.86, 0.74],
-    [0.36, 0.58, 0.82, 0.88, 0.84, 0.78],
-    [0.36, 0.58, 0.82, 0.88, 0.84, 0.78],
-    [0.28, 0.46, 0.72, 0.84, 0.86, 0.74],
+    [0.24, 0.46, 0.76, 0.88, 0.90, 0.76],
+    [0.34, 0.56, 0.82, 0.88, 0.84, 0.78],
+    [0.34, 0.56, 0.82, 0.88, 0.84, 0.78],
+    [0.24, 0.46, 0.76, 0.88, 0.90, 0.76],
   ],
 };
 
@@ -3616,8 +3666,8 @@ const normalizeHeatmapTactic = (raw?: string): keyof typeof TACTIC_BASE_GRIDS =>
 };
 
 /**
- * Computes a tactic-sensitive, match-fluctuating spatial pitch heatmap & outcome projection.
- * Distinct spatial signatures update both when tactical philosophy changes and as match ticks/results unfold.
+ * Computes a tactic-sensitive, fixture-aware, match-fluctuating spatial pitch heatmap & outcome projection.
+ * Distinct spatial signatures update when tactical philosophy, opponent matchup, or match ticks/results change.
  */
 export const buildTacticalOutcomeHeatmap = (
   tactic: string = 'Total Football',
@@ -3625,7 +3675,8 @@ export const buildTacticalOutcomeHeatmap = (
   schedule: MatchdayOutcome[] = [],
   upToIdx: number = -1,
   subTick: number = 0,
-  divisionAvgOvr?: number
+  divisionAvgOvr?: number,
+  matchup?: TacticalMatchupContext
 ): TacticalOutcomeSummary => {
   const key = normalizeHeatmapTactic(tactic);
   const grid = TACTIC_BASE_GRIDS[key] || TACTIC_BASE_GRIDS['Total Football'];
@@ -3635,8 +3686,10 @@ export const buildTacticalOutcomeHeatmap = (
   const recent = safeSlice.slice(-5);
   const recentPts = recent.reduce((sum, m) => sum + (m.result === 'W' ? 3 : m.result === 'D' ? 1 : 0), 0);
   const formDelta = recent.length > 0 ? (recentPts / (recent.length * 3) - 0.5) * 0.16 : 0;
+  const liveDiff = matchup?.isLive && typeof matchup.liveGoalDiff === 'number' ? matchup.liveGoalDiff : 0;
+  const livePush = liveDiff < 0 ? 0.08 : liveDiff > 0 ? -0.06 : 0;
   const phaseWave = subTick * 0.45;
-  const waveAmp = key === 'Defensive' ? 0.045 : 0.08;
+  const waveAmp = key === 'Defensive' ? 0.04 : 0.075;
 
   const zones: TacticalHeatmapZone[] = [];
   let defSum = 0;
@@ -3652,11 +3705,11 @@ export const buildTacticalOutcomeHeatmap = (
       const momentumShift =
         key === 'Defensive'
           ? c <= 1
-            ? Math.abs(formDelta) * 0.25
-            : -Math.abs(formDelta) * 0.2
+            ? Math.abs(formDelta) * 0.25 - livePush * 0.5
+            : -Math.abs(formDelta) * 0.2 + livePush * 0.65
           : c >= 3
-          ? formDelta
-          : -formDelta * 0.35;
+          ? formDelta + livePush
+          : -formDelta * 0.35 - livePush * 0.45;
       const intensity = Math.max(0.08, Math.min(1, Number((base + wave + momentumShift).toFixed(3))));
       const zoneType = c <= 1 ? 'defensive' : c <= 3 ? 'midfield' : 'attack';
       if (zoneType === 'defensive') defSum += intensity;
@@ -3675,24 +3728,66 @@ export const buildTacticalOutcomeHeatmap = (
     }
   }
 
-  const benchmarkOvr =
+  const totalZoneSum = Math.max(0.001, defSum + midSum + attSum);
+  const defPct = Math.round((defSum / totalZoneSum) * 100);
+  const attPct = Math.round((attSum / totalZoneSum) * 100);
+  const midPct = Math.max(0, 100 - defPct - attPct);
+
+  const divBenchmark =
     typeof divisionAvgOvr === 'number' && Number.isFinite(divisionAvgOvr) && divisionAvgOvr > 0
       ? divisionAvgOvr
       : 68;
-  const ovrEdge = Math.max(-15, Math.min(18, (clubOvr - benchmarkOvr) * 0.85));
+  const hasOppOvr =
+    typeof matchup?.opponentOvr === 'number' &&
+    Number.isFinite(matchup.opponentOvr) &&
+    matchup.opponentOvr > 0;
+  // Blend actual fixture opponent strength (75%) with division baseline (25%) when opponent context is provided
+  const effectiveBenchmark = hasOppOvr
+    ? matchup!.opponentOvr! * 0.75 + divBenchmark * 0.25
+    : divBenchmark;
+  const venueOvrBonus =
+    matchup?.isHome === true ? 2.8 : matchup?.isHome === false ? -2.2 : 0;
+
+  let tacticMatchupBonus = 0;
+  if (matchup?.opponentTactic) {
+    const oppKey = normalizeHeatmapTactic(matchup.opponentTactic);
+    if (
+      (key === 'Gegenpressing' && oppKey === 'Tiki-Taka') ||
+      (key === 'Direct Counter' && oppKey === 'Gegenpressing') ||
+      (key === 'Tiki-Taka' && oppKey === 'Defensive') ||
+      (key === 'Defensive' && oppKey === 'Direct Counter')
+    ) {
+      tacticMatchupBonus = 3;
+    } else if (
+      (oppKey === 'Gegenpressing' && key === 'Tiki-Taka') ||
+      (oppKey === 'Direct Counter' && key === 'Gegenpressing') ||
+      (oppKey === 'Tiki-Taka' && key === 'Defensive') ||
+      (oppKey === 'Defensive' && key === 'Direct Counter')
+    ) {
+      tacticMatchupBonus = -3;
+    }
+  }
+
+  const ovrEdge = Math.max(-16, Math.min(18, (clubOvr - effectiveBenchmark + venueOvrBonus) * 0.88));
   const lastMatch = safeSlice.length > 0 ? safeSlice[safeSlice.length - 1] : undefined;
   const tickJitter = Math.round(Math.sin(phaseWave * 0.85) * 2);
 
-  let baseWin = 42 + Math.round(ovrEdge * 1.1) + Math.round(formDelta * 45) + tickJitter;
-  let baseDraw = key === 'Defensive' ? 34 : key === 'Tiki-Taka' ? 27 : 23;
+  let baseWin =
+    42 +
+    Math.round(ovrEdge * 1.1) +
+    Math.round(formDelta * 45) +
+    tacticMatchupBonus +
+    Math.max(-12, Math.min(14, liveDiff * 9)) +
+    tickJitter;
+  const baseDraw = key === 'Defensive' ? 34 : key === 'Tiki-Taka' ? 27 : 23;
   if (key === 'Gegenpressing') baseWin += 3;
   if (key === 'Total Football') baseWin += 2;
   if (lastMatch?.result === 'W') baseWin += 3;
   if (lastMatch?.result === 'L') baseWin -= 3;
 
   const drawProb = Math.max(14, Math.min(38, baseDraw));
-  const maxWinProb = Math.min(76, 100 - drawProb - 8);
-  const winProb = Math.max(18, Math.min(maxWinProb, baseWin));
+  const maxWinProb = Math.min(78, 100 - drawProb - 8);
+  const winProb = Math.max(16, Math.min(maxWinProb, baseWin));
   const lossProb = 100 - winProb - drawProb;
 
   const attackBase =
@@ -3722,40 +3817,81 @@ export const buildTacticalOutcomeHeatmap = (
   if (lossProb > winProb && adjXg > -0.02) adjXg = -0.02;
   const expectedGoalDiff = `${adjXg >= 0 ? '+' : ''}${adjXg.toFixed(2)}`;
 
-  const meta: Record<string, { styleTag: string; summary: string; heatTint: string; heatGlow: string }> = {
+  const meta: Record<
+    string,
+    {
+      styleTag: string;
+      summary: string;
+      heatTint: string;
+      heatGlow: string;
+      formationLabel: string;
+      defensiveLinePct: number;
+      defensiveLineLabel: string;
+      primaryChannelLabel: string;
+    }
+  > = {
     Gegenpressing: {
       styleTag: 'High-Press Counter-Traps',
       summary: '6-second counter-pressing traps swarm the high half-spaces & final third.',
       heatTint: '#EF4444',
       heatGlow: '#F97316',
+      formationLabel: '4-2-3-1',
+      defensiveLinePct: 48,
+      defensiveLineLabel: 'High Line',
+      primaryChannelLabel: 'Half-Spaces',
     },
     'Tiki-Taka': {
       styleTag: 'Positional Rest-Defense',
       summary: 'Tight central diamond triangles overload Zone 14 & control tempo.',
       heatTint: '#0EA5E9',
       heatGlow: '#10B981',
+      formationLabel: '4-3-3 DM',
+      defensiveLinePct: 42,
+      defensiveLineLabel: 'High-Mid',
+      primaryChannelLabel: 'Zone 14 Core',
     },
     'Direct Counter': {
       styleTag: 'Vertical Touchline Breaks',
       summary: 'Compact midfield block springs rapid vertical transitions down both flanks.',
       heatTint: '#06B6D4',
       heatGlow: '#F59E0B',
+      formationLabel: '4-4-2',
+      defensiveLinePct: 30,
+      defensiveLineLabel: 'Mid Block',
+      primaryChannelLabel: 'Wide Flanks',
     },
     Defensive: {
       styleTag: 'Relaxed Low-Block Shell',
       summary: 'Calm, disciplined low block relaxes high-press intensity & shields the penalty box.',
       heatTint: '#38BDF8',
       heatGlow: '#10B981',
+      formationLabel: '5-3-2',
+      defensiveLinePct: 23,
+      defensiveLineLabel: 'Low Block',
+      primaryChannelLabel: 'Box Shield',
     },
     'Total Football': {
       styleTag: 'Fluid Positional Rotations',
       summary: 'Synchronized full-pitch rotations create balanced overloads across all 5 lanes.',
       heatTint: '#F97316',
       heatGlow: '#FACC15',
+      formationLabel: '4-3-3',
+      defensiveLinePct: 44,
+      defensiveLineLabel: 'High-Mid',
+      primaryChannelLabel: 'All 5 Lanes',
     },
   };
 
   const info = meta[key];
+  const dynamicLinePct = Math.max(
+    18,
+    Math.min(58, Math.round(info.defensiveLinePct + livePush * 65 + formDelta * 18))
+  );
+  const venuePrefix = matchup?.isHome === true ? 'Home' : matchup?.isHome === false ? 'Away' : '';
+  const matchupNote = matchup?.opponentName
+    ? `${venuePrefix ? `${venuePrefix} · ` : ''}vs ${matchup.opponentName}`
+    : `${info.defensiveLineLabel} · ${info.primaryChannelLabel}`;
+
   return {
     tacticKey: key,
     displayName: tactic || key,
@@ -3771,6 +3907,18 @@ export const buildTacticalOutcomeHeatmap = (
     drawProb,
     lossProb,
     expectedGoalDiff,
+    formationLabel: info.formationLabel,
+    defensiveLinePct: dynamicLinePct,
+    defensiveLineLabel: info.defensiveLineLabel,
+    primaryChannelLabel: info.primaryChannelLabel,
+    thirdShares: {
+      defPct,
+      midPct,
+      attPct,
+    },
+    matchupNote,
+    opponentName: matchup?.opponentName,
+    isHome: matchup?.isHome,
   };
 };
 

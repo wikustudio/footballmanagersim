@@ -1185,7 +1185,7 @@ export const getNonMatchdayArenaEvents = (params: {
   const capScale = Math.max(0.6, Math.min(3.8, cap / 25000));
 
   const esportsDesc = 'Zero pitch wear, strong Gen-Z fanbase expansion, and steady hospitality yield.';
-  const showcaseDesc = 'High-profile international stadium fixture elevating global venue prestige & fans.';
+  const showcaseDesc = 'Lucky draw: Dallas vs. Houston (NFL), New England vs. Denver (NFL), or Ireland vs. New Zealand (Rugby).';
   const concertDesc = 'Sold-out summer stadium concert tour. Top venue cash with minor turf re-lay wear.';
 
   return [

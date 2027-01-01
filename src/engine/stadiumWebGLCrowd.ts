@@ -78,7 +78,7 @@ export const FAN_3D_METRICS = {
   scarfWidth: 0.42,
   scarfHeight: 0.11,
   scarfDepth: 0.04,
-  seatOffsetY: -0.02,
+  seatOffsetY: 0.03,
   torsoOffsetY: 0.16,
   headOffsetY: 0.38,
   scarfOffsetY: 0.50,
@@ -2497,31 +2497,57 @@ export function isSeatOccupied(
     stadiumPolicy === 'family' ? 0.08 : stadiumPolicy === 'commercial' ? 0.06 : 0;
   const isLowerLeague = !isWorldCup && !isNeutralFinal && (layout.clubTier ?? 1) >= 3;
   const isNorthAmericaDispersed = !isWorldCup && !isNeutralFinal && Boolean(layout.isDispersedNorthAmerica);
-  const northMidFill = isNorthAmericaDispersed
-    ? Math.min(1, Math.max(0, totalRatio * 1.02) + policySideBoost * 0.4)
-    : isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.oppositeMidfieldFill + 0.05, totalRatio * 1.08 + 0.08) + (stadiumPolicy === 'commercial' ? 0.04 : 0))
-    : Math.min(1, seatProfile.oppositeMidfieldFill + (stadiumPolicy === 'commercial' ? 0.04 : 0.02));
-  const southMidFill = isNorthAmericaDispersed
-    ? Math.min(1, Math.max(0, totalRatio * 1.02) + policySideBoost * 0.4)
-    : isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.mainMidfieldFill + 0.06, totalRatio * 1.10 + 0.09) + (stadiumPolicy === 'commercial' ? 0.04 : 0))
-    : Math.min(1, seatProfile.mainMidfieldFill + (stadiumPolicy === 'commercial' ? 0.04 : 0.03));
-  const northWingFill = isNorthAmericaDispersed
-    ? Math.min(1, Math.max(0, totalRatio * 0.96) + policySideBoost * 0.4)
-    : isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.oppositeWingFill * 0.72, totalRatio * 0.56) + policySideBoost * 0.5)
-    : Math.min(1, Math.max(seatProfile.oppositeWingFill, totalRatio * 0.62) + policySideBoost * 0.6);
-  const southWingFill = isNorthAmericaDispersed
-    ? Math.min(1, Math.max(0, totalRatio * 0.96) + policySideBoost * 0.4)
-    : isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.mainWingFill * 0.74, totalRatio * 0.58) + policySideBoost * 0.5)
-    : Math.min(1, Math.max(seatProfile.mainWingFill, totalRatio * 0.64) + policySideBoost * 0.6);
-  const cornerSpreadFill = isNorthAmericaDispersed
-    ? Math.min(1, Math.max(0, totalRatio * 0.90) + (stadiumPolicy === 'family' ? 0.04 : 0))
-    : isLowerLeague
-    ? Math.min(1, Math.max(seatProfile.cornerFill * 0.68, totalRatio * 0.48) + (stadiumPolicy === 'family' ? 0.04 : 0))
-    : Math.min(1, Math.max(seatProfile.cornerFill, totalRatio * 0.54) + (stadiumPolicy === 'family' ? 0.04 : 0));
+
+  // Above 82% attendance, smoothly lift lower-league, North-America, and commercial section discounts
+  // so a 95%-full stadium packs wings, corners, and Home Curva with only sparse ~2-4% vacancies.
+  const highOccBlend = totalRatio > 0.82 ? Math.min(1, (totalRatio - 0.82) / 0.13) : 0;
+  const highOccSmooth = highOccBlend * highOccBlend * (3 - 2 * highOccBlend);
+  const packedSectionFloor = Math.min(1, totalRatio + 0.022);
+  const liftForHighOcc = (fill: number, weight: number = 1) =>
+    highOccSmooth > 0
+      ? Math.min(1, fill + Math.max(0, packedSectionFloor - fill) * highOccSmooth * weight)
+      : fill;
+
+  const northMidFill = liftForHighOcc(
+    isNorthAmericaDispersed
+      ? Math.min(1, Math.max(0, totalRatio * 1.02) + policySideBoost * 0.4)
+      : isLowerLeague
+      ? Math.min(1, Math.max(seatProfile.oppositeMidfieldFill + 0.05, totalRatio * 1.08 + 0.08) + (stadiumPolicy === 'commercial' ? 0.04 : 0))
+      : Math.min(1, seatProfile.oppositeMidfieldFill + (stadiumPolicy === 'commercial' ? 0.04 : 0.02)),
+    1.0
+  );
+  const southMidFill = liftForHighOcc(
+    isNorthAmericaDispersed
+      ? Math.min(1, Math.max(0, totalRatio * 1.02) + policySideBoost * 0.4)
+      : isLowerLeague
+      ? Math.min(1, Math.max(seatProfile.mainMidfieldFill + 0.06, totalRatio * 1.10 + 0.09) + (stadiumPolicy === 'commercial' ? 0.04 : 0))
+      : Math.min(1, seatProfile.mainMidfieldFill + (stadiumPolicy === 'commercial' ? 0.04 : 0.03)),
+    1.0
+  );
+  const northWingFill = liftForHighOcc(
+    isNorthAmericaDispersed
+      ? Math.min(1, Math.max(0, totalRatio * 0.96) + policySideBoost * 0.4)
+      : isLowerLeague
+      ? Math.min(1, Math.max(seatProfile.oppositeWingFill * 0.72, totalRatio * 0.56) + policySideBoost * 0.5)
+      : Math.min(1, Math.max(seatProfile.oppositeWingFill, totalRatio * 0.62) + policySideBoost * 0.6),
+    0.98
+  );
+  const southWingFill = liftForHighOcc(
+    isNorthAmericaDispersed
+      ? Math.min(1, Math.max(0, totalRatio * 0.96) + policySideBoost * 0.4)
+      : isLowerLeague
+      ? Math.min(1, Math.max(seatProfile.mainWingFill * 0.74, totalRatio * 0.58) + policySideBoost * 0.5)
+      : Math.min(1, Math.max(seatProfile.mainWingFill, totalRatio * 0.64) + policySideBoost * 0.6),
+    0.98
+  );
+  const cornerSpreadFill = liftForHighOcc(
+    isNorthAmericaDispersed
+      ? Math.min(1, Math.max(0, totalRatio * 0.90) + (stadiumPolicy === 'family' ? 0.04 : 0))
+      : isLowerLeague
+      ? Math.min(1, Math.max(seatProfile.cornerFill * 0.68, totalRatio * 0.48) + (stadiumPolicy === 'family' ? 0.04 : 0))
+      : Math.min(1, Math.max(seatProfile.cornerFill, totalRatio * 0.54) + (stadiumPolicy === 'family' ? 0.04 : 0)),
+    0.96
+  );
 
   let sectionFill = southMidFill;
   let awayEnvelopePenalty = 0;
@@ -2535,7 +2561,7 @@ export function isSeatOccupied(
         : stadiumPolicy === 'ultras'
         ? Math.min(1, baseHomeCurva * 1.14 + 0.06)
         : stadiumPolicy === 'commercial'
-        ? Math.max(0.22, baseHomeCurva * 0.76)
+        ? liftForHighOcc(Math.max(0.22, baseHomeCurva * 0.76), 0.96)
         : baseHomeCurva;
   } else if (sec === CrowdSection.AwayEnd) {
     // Honor dynamic per-matchday away turnout + country/tier/club away-curva footprint!
@@ -2583,10 +2609,10 @@ export function isSeatOccupied(
 
   // Per-matchday organic pocket & ring dispersion:
   // Prevents crowds from turning on/off as a rigid front-to-back sheet when attendance fluctuates slightly.
-  // Fades cleanly to 0 at >=96% sellouts so sold-out matches pack every seat!
+  // Fades cleanly to 0 at >=94% section fill so 95%+ matches pack tightly with no artificial empty pockets!
   let adjustedThreshold = Math.min(0.995, layout.fillThreshold[index] + awayEnvelopePenalty);
-  if (matchdaySpreadSeed !== 0 && sectionFill > 0.04 && sectionFill < 0.96) {
-    const selloutFade = Math.min(1, (0.96 - sectionFill) / 0.24);
+  if (matchdaySpreadSeed !== 0 && sectionFill > 0.04 && sectionFill < 0.94) {
+    const selloutFade = Math.min(1, (0.94 - sectionFill) / 0.18);
     const secSpreadWeight =
       sec === CrowdSection.HomeCurva
         ? 0.35

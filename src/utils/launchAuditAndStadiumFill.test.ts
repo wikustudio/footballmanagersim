@@ -8,9 +8,16 @@ import {
   auditBowlSeatOccupancy,
   computeLiveMatchChoreography,
   computeSeatOccupancyProfile,
+  computeStadiumArchitecture,
   getEffectiveStadiumName,
   getNamingRightsOffers,
 } from '../engine/liveSimVisualEngine';
+import {
+  CrowdSection,
+  buildStadiumSeatLayout,
+  computeStadiumDimensions3D,
+  isSeatOccupied,
+} from '../engine/stadiumWebGLCrowd';
 import {
   getBaseModClubs,
   REAL_CLUB_ALIASES,
@@ -198,6 +205,79 @@ test('3D Stadium Bowl occupancy at 31,087 / 41,575 (~74.8%) is NOT sold out and 
   const emptyProfile = computeSeatOccupancyProfile(0, cap, false);
   assert.equal(emptyProfile.totalRatio, 0);
   assert.equal(emptyProfile.homeEndFill, 0);
+});
+
+test('3D Stadium Bowl at 95% occupancy has almost no available seats across Tier 1, commercial, and lower-league clubs', () => {
+  const cap = 48000;
+  const occ90 = auditBowlSeatOccupancy(Math.round(cap * 0.90), cap, 'balanced');
+  const occ95 = auditBowlSeatOccupancy(Math.round(cap * 0.95), cap, 'balanced');
+  const occ100 = auditBowlSeatOccupancy(cap, cap, 'balanced');
+
+  assert.ok(occ90.overallFill < occ95.overallFill, `90% (${occ90.overallFill.toFixed(3)}) must stay below 95% (${occ95.overallFill.toFixed(3)})`);
+  assert.ok(occ95.overallFill < occ100.overallFill, `95% (${occ95.overallFill.toFixed(3)}) must stay below 100% (${occ100.overallFill.toFixed(3)})`);
+  assert.ok(
+    occ95.overallFill >= 0.945,
+    `95% bowl audit must render >=94.5% full (got ${(occ95.overallFill * 100).toFixed(1)}%)`
+  );
+
+  // Verify the live 3D WebGL isSeatOccupied() function directly across Tier 1 balanced, Tier 1 commercial, and Tier 3 lower-league
+  const measure3DFill = (capacity: number, clubTier: number, policy: 'balanced' | 'commercial', ratio: number) => {
+    const arch = computeStadiumArchitecture(capacity, 'continental_bowl');
+    const dims = computeStadiumDimensions3D(arch, false);
+    const layout = buildStadiumSeatLayout(dims, clubTier, false, policy);
+    const profile = computeSeatOccupancyProfile(Math.round(capacity * ratio), capacity, true, { tier: clubTier });
+    let total = 0;
+    let occ = 0;
+    let wingTotal = 0;
+    let wingOcc = 0;
+    let cornerTotal = 0;
+    let cornerOcc = 0;
+    for (let i = 0; i < layout.count; i++) {
+      total++;
+      const filled = isSeatOccupied(layout, i, profile, policy, false, 17);
+      if (filled) occ++;
+      const sec = layout.section[i] as CrowdSection;
+      if (layout.isWing[i] === 1 && (sec === CrowdSection.NorthMain || sec === CrowdSection.SouthMain)) {
+        wingTotal++;
+        if (filled) wingOcc++;
+      }
+      if (sec === CrowdSection.CornerHome || sec === CrowdSection.CornerAway) {
+        cornerTotal++;
+        if (filled) cornerOcc++;
+      }
+    }
+    return {
+      overall: occ / Math.max(1, total),
+      wings: wingOcc / Math.max(1, wingTotal),
+      corners: cornerOcc / Math.max(1, cornerTotal),
+    };
+  };
+
+  for (const [label, capacity, tier, policy] of [
+    ['Tier 1 Balanced', 55000, 1, 'balanced'],
+    ['Tier 1 Commercial', 55000, 1, 'commercial'],
+    ['Tier 3 Lower-League', 18000, 3, 'balanced'],
+  ] as const) {
+    const f90 = measure3DFill(capacity, tier, policy, 0.90);
+    const f95 = measure3DFill(capacity, tier, policy, 0.95);
+    const f100 = measure3DFill(capacity, tier, policy, 1.0);
+    assert.ok(
+      f95.overall >= 0.945,
+      `[${label}] 95% 3D occupancy must be >=94.5% (got ${(f95.overall * 100).toFixed(1)}%)`
+    );
+    assert.ok(
+      f95.wings >= 0.93,
+      `[${label}] 95% 3D wings must be >=93% full (got ${(f95.wings * 100).toFixed(1)}%)`
+    );
+    assert.ok(
+      f95.corners >= 0.92,
+      `[${label}] 95% 3D corners must be >=92% full (got ${(f95.corners * 100).toFixed(1)}%)`
+    );
+    assert.ok(
+      f90.overall < f95.overall && f95.overall < f100.overall,
+      `[${label}] 90% (${(f90.overall * 100).toFixed(1)}%) < 95% (${(f95.overall * 100).toFixed(1)}%) < 100% (${(f100.overall * 100).toFixed(1)}%)`
+    );
+  }
 });
 
 test('SD Aucas (id: 857) logo and C.F. Os Belenenses (id: 236) / Sporting CP B (id: 237) club colors & stadiums are accurate', () => {

@@ -14,6 +14,11 @@ import {
   type StairWalkerPose,
   evaluateStairWalkerPose,
 } from './stadiumStairWalkers';
+import {
+  createSculptedFanHeadGeometry,
+  createSculptedFanLegsGeometry,
+  createSculptedFanTorsoGeometry,
+} from './fanCharacterGeometry';
 
 export interface StadiumStairWalkers3DRig {
   group: THREE.Group;
@@ -37,9 +42,11 @@ export interface BuildStadiumStairWalkers3DParams {
   awayPrimaryHex: string;
   makeToon: (hex: string, opts?: THREE.MeshToonMaterialParameters) => THREE.MeshToonMaterial;
   trackGeo: <T extends THREE.BufferGeometry>(g: T) => T;
+  torsoTex?: THREE.Texture;
+  headTex?: THREE.Texture;
 }
 
-const STAIR_SKIN_TONES = ['#FDE68A', '#F3C998', '#D99B66', '#B87344', '#7C4B2C'];
+const STAIR_SKIN_TONES = ['#E6CEA0', '#DFBA90', '#CCA074', '#AD7750', '#7D5438'];
 
 export function buildStadiumStairWalkers3D(
   params: BuildStadiumStairWalkers3DParams
@@ -63,14 +70,14 @@ export function buildStadiumStairWalkers3D(
     };
   }
 
-  // Standing spectator scale calibrated directly against FAN_3D_METRICS (seated = 0.48, standing = ~0.71)
-  const legsGeo = trackGeo(new THREE.BoxGeometry(0.18, 0.24, 0.13));
-  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.31, 0.16));
-  const headGeo = trackGeo(new THREE.SphereGeometry(0.102, 7, 6));
+  // Standing spectator scale calibrated directly against FAN_3D_METRICS (sculpted organic silhouette)
+  const legsGeo = trackGeo(createSculptedFanLegsGeometry(0.18, 0.24, 0.13, 8));
+  const torsoGeo = trackGeo(createSculptedFanTorsoGeometry(0.24, 0.31, 0.16, 12));
+  const headGeo = trackGeo(createSculptedFanHeadGeometry(0.102, 12, 10));
 
-  const legsMat = makeToon('#1E293B');
-  const torsoInstMat = makeToon('#FFFFFF');
-  const headInstMat = makeToon('#FFFFFF');
+  const legsMat = makeToon('#293342');
+  const torsoInstMat = makeToon('#F6F4EF', params.torsoTex ? { map: params.torsoTex } : undefined);
+  const headInstMat = makeToon('#F6F4EF', params.headTex ? { map: params.headTex } : undefined);
 
   const legsInst = new THREE.InstancedMesh(legsGeo, legsMat, maxWalkers);
   const torsoInst = new THREE.InstancedMesh(torsoGeo, torsoInstMat, maxWalkers);
@@ -84,8 +91,8 @@ export function buildStadiumStairWalkers3D(
   const homePriCol = new THREE.Color(primaryHex);
   const homeSecCol = new THREE.Color(secondaryHex);
   const awayPriCol = new THREE.Color(awayPrimaryHex);
-  const casualDarkCol = new THREE.Color('#334155');
-  const casualLightCol = new THREE.Color('#CBD5E1');
+  const casualDarkCol = new THREE.Color('#3D4756');
+  const casualLightCol = new THREE.Color('#C4C7C4');
 
   const paintWalkerColors = () => {
     for (let i = 0; i < maxWalkers; i++) {

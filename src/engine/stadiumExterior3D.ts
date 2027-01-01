@@ -24,6 +24,12 @@ import {
   weatherUsm98Pigment,
 } from './usm98DesignSystem';
 
+import {
+  createSculptedFanHeadGeometry,
+  createSculptedFanLegsGeometry,
+  createSculptedFanTorsoGeometry,
+} from './fanCharacterGeometry';
+
 export interface Exterior3DBuilderContext {
   scene: THREE.Scene;
   plan: StadiumExteriorPlan;
@@ -35,6 +41,8 @@ export interface Exterior3DBuilderContext {
   trackGeo: <T extends THREE.BufferGeometry>(geo: T) => T;
   trackMat: <T extends THREE.Material>(mat: T) => T;
   trackTex?: <T extends THREE.Texture>(tex: T) => T;
+  torsoTex?: THREE.Texture;
+  headTex?: THREE.Texture;
   nightGlowMaterials: THREE.MeshBasicMaterial[];
 }
 
@@ -887,14 +895,22 @@ export function buildStadiumExterior3D(ctx: Exterior3DBuilderContext): StadiumEx
     })
   );
 
-  // Calibrated standing human scale (~0.94 units tall: realistically scaled to kiosks/buses, readable at broadcast zoom)
-  const legsGeo = trackGeo(new THREE.BoxGeometry(0.21, 0.34, 0.15));
-  const torsoGeo = trackGeo(new THREE.BoxGeometry(0.3, 0.38, 0.19));
-  const headGeo = trackGeo(new THREE.SphereGeometry(0.126, 7, 6));
+  // Calibrated standing human scale (~0.94 units tall: sculpted rounded silhouette, zero blocky voxel edges)
+  const legsGeo = trackGeo(createSculptedFanLegsGeometry(0.21, 0.34, 0.15, 8));
+  const torsoGeo = trackGeo(createSculptedFanTorsoGeometry(0.3, 0.38, 0.19, 14));
+  const headGeo = trackGeo(createSculptedFanHeadGeometry(0.126, 12, 10));
 
   const legsMat = makeToon('#1E293B');
   const torsoInstMat = makeToon('#FFFFFF');
+  if (ctx.torsoTex) {
+    torsoInstMat.map = ctx.torsoTex;
+    torsoInstMat.needsUpdate = true;
+  }
   const headInstMat = makeToon('#FFFFFF');
+  if (ctx.headTex) {
+    headInstMat.map = ctx.headTex;
+    headInstMat.needsUpdate = true;
+  }
 
   const shadowInst = new THREE.InstancedMesh(shadowGeo, shadowMat, Math.max(1, maxWalkers));
   const legsInst = new THREE.InstancedMesh(legsGeo, legsMat, Math.max(1, maxWalkers));

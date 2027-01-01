@@ -11,6 +11,7 @@ import {
   attachArenaEvent3DOverlay,
   computeConcertBehindStageCutoffX,
   getArenaEvent3DConfig,
+  getShowcaseMatchupSpec,
   type ArenaEvent3DOverlayHandle,
   type ArenaEventCameraPreset,
 } from '../engine/arenaEvent3DBuilder';
@@ -42,7 +43,14 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
   const [activePreset, setActivePreset] = useState<ArenaEventCameraPreset['id']>('broadcast');
   const [webglFallback, setWebglFallback] = useState(false);
 
-  const eventConfig = useMemo(() => getArenaEvent3DConfig(offer.id), [offer.id]);
+  const showcaseMatchupId =
+    offer.id === 'international_showcase'
+      ? (state.lastArenaEventMatchupId ?? 'dallas_houston')
+      : undefined;
+  const eventConfig = useMemo(
+    () => getArenaEvent3DConfig(offer.id, showcaseMatchupId),
+    [offer.id, showcaseMatchupId]
+  );
   const clubCountry = state.club.country || 'GER';
   const venueSpec = useMemo(
     () => resolveArenaEventStadiumSpec(state, isModActive),
@@ -283,12 +291,52 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       });
 
       const colors = getClubCampusColors(state.club);
+      if (offer.id === 'international_showcase') {
+        const matchup = getShowcaseMatchupSpec(showcaseMatchupId);
+        rig.updateJumbotron({
+          homeShort: matchup.home.short,
+          awayShort: matchup.away.short,
+          userGoals: matchup.score[0],
+          oppGoals: matchup.score[1],
+          homeColor: matchup.home.primaryHex,
+          awayColor: matchup.away.primaryHex,
+          isLive: true,
+          isGoal: false,
+          emptyBowl: false,
+        });
+      } else if (offer.id === 'esports_festival') {
+        rig.updateJumbotron({
+          homeShort: 'ALP',
+          awayShort: 'OMG',
+          userGoals: 2,
+          oppGoals: 1,
+          homeColor: '#06B6D4',
+          awayColor: '#EC4899',
+          isLive: true,
+          isGoal: false,
+          emptyBowl: false,
+        });
+      } else {
+        rig.updateJumbotron({
+          homeShort: 'LIVE',
+          awayShort: 'TOUR',
+          userGoals: 94,
+          oppGoals: 100,
+          homeColor: '#F43F5E',
+          awayColor: '#A855F7',
+          isLive: true,
+          isGoal: false,
+          emptyBowl: false,
+        });
+      }
+
       overlay = attachArenaEvent3DOverlay(scene, rig, offer.id, {
         clubName: state.club.name,
         stadiumName,
         primaryHex: colors.primary,
         secondaryHex: colors.secondary,
         maxAnisotropy: maxAniso,
+        showcaseMatchupId,
       });
 
       let behindStageCount = 0;
@@ -427,6 +475,7 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
     }
   }, [
     offer.id,
+    showcaseMatchupId,
     eventConfig,
     venueSpec,
     state.club,
@@ -458,6 +507,7 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
       aria-label={eventConfig.headline}
       data-testid="arena-event-3d-modal"
       data-event-id={offer.id}
+      data-showcase-matchup={showcaseMatchupId || ''}
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -473,8 +523,13 @@ export const ArenaEvent3DModal: React.FC<ArenaEvent3DModalProps> = ({
               >
                 {eventConfig.badgeLabel}
               </span>
+              {offer.id === 'international_showcase' && (
+                <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/30">
+                  Lucky Draw
+                </span>
+              )}
               <h2 className="text-sm sm:text-base font-extrabold text-white truncate">
-                {offer.title} · {stadiumName}
+                {offer.id === 'international_showcase' ? eventConfig.headline : offer.title} · {stadiumName}
               </h2>
             </div>
             <p className="text-[11px] text-slate-400 truncate mt-0.5">

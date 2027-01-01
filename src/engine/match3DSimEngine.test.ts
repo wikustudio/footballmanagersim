@@ -3,9 +3,12 @@ import assert from 'node:assert/strict';
 import {
   computeMatch3DDominanceProfile,
   createMatch3DSimState,
+  resolveEffectiveTacticalProfile,
+  resolveScorelineGoalSide,
   resolveTacticalPhilosophyProfile,
   stepMatch3DSimulation,
 } from './match3DSimEngine';
+import { getMatchPhaseForOutcome } from './liveSimVisualEngine';
 
 test('continuous 3D match simulation produces fluid passing, player movement, facing rotation, and zero NaNs', () => {
   const sim = createMatch3DSimState();
@@ -738,6 +741,240 @@ test('set pieces (corners and free kicks) spread defending outfield players acro
     worstOwnBoxLine <= 5,
     `Set-piece box marking must not collapse 6+ defenders onto one flat X line (worstOwnBoxLine=${worstOwnBoxLine})`
   );
+});
+
+test('resolveEffectiveTacticalProfile modulates line height, pressing intensity, and tempo from UI dials', () => {
+  const highFast = resolveEffectiveTacticalProfile('Total Football', 'aggressive', 'high');
+  const balanced = resolveEffectiveTacticalProfile('Total Football', 'balanced', 'mid');
+  const lowCautious = resolveEffectiveTacticalProfile('Total Football', 'cautious', 'low');
+
+  assert.equal(highFast.pressersCount, 3, 'High pressing must deploy 3 pressers');
+  assert.equal(lowCautious.pressersCount, 1, 'Low pressing must hold 1 presser');
+  assert.ok(
+    highFast.defensiveLineShift > balanced.defensiveLineShift &&
+      balanced.defensiveLineShift > lowCautious.defensiveLineShift,
+    'High press should push defensive line higher than mid and low blocks'
+  );
+  assert.ok(
+    highFast.passTempoMult < balanced.passTempoMult &&
+      balanced.passTempoMult < lowCautious.passTempoMult,
+    'Aggressive tempo should speed up passing intervals vs balanced and cautious'
+  );
+  assert.ok(
+    highFast.pressLineX > balanced.pressLineX &&
+      balanced.pressLineX > lowCautious.pressLineX,
+    'High press engagement line should sit farther upfield'
+  );
+  assert.ok(
+    highFast.sprintMult > balanced.sprintMult &&
+      balanced.sprintMult > lowCautious.sprintMult,
+    'Aggressive tempo should elevate sprint multiplier'
+  );
+});
+
+test('resolveScorelineGoalSide enforces zero-goal guards and proportional goal distribution', () => {
+  assert.equal(resolveScorelineGoalSide({ homeGoals: 0, awayGoals: 0, goalSequenceIdx: 0 }), null);
+  assert.equal(resolveScorelineGoalSide({ homeGoals: 0, awayGoals: 0, goalSequenceIdx: 5 }), null);
+
+  for (let i = 0; i < 6; i++) {
+    assert.equal(resolveScorelineGoalSide({ homeGoals: 3, awayGoals: 0, goalSequenceIdx: i }), 'home');
+    assert.equal(resolveScorelineGoalSide({ homeGoals: 0, awayGoals: 2, goalSequenceIdx: i }), 'away');
+  }
+
+  const sides41: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    sides41.push(String(resolveScorelineGoalSide({ homeGoals: 4, awayGoals: 1, goalSequenceIdx: i })));
+  }
+  assert.equal(sides41.filter((s) => s === 'home').length, 4, `Expected 4 home goals in 4-1, got ${sides41.join(',')}`);
+  assert.equal(sides41.filter((s) => s === 'away').length, 1, `Expected 1 away goal in 4-1, got ${sides41.join(',')}`);
+
+  const sides13: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    sides13.push(String(resolveScorelineGoalSide({ homeGoals: 1, awayGoals: 3, goalSequenceIdx: i })));
+  }
+  assert.equal(sides13.filter((s) => s === 'home').length, 1, `Expected 1 home goal in 1-3, got ${sides13.join(',')}`);
+  assert.equal(sides13.filter((s) => s === 'away').length, 3, `Expected 3 away goals in 1-3, got ${sides13.join(',')}`);
+
+  assert.equal(
+    resolveScorelineGoalSide({ homeGoals: 0, awayGoals: 3, goalSequenceIdx: 0, forcedGoalSide: 'home' }),
+    'home',
+    'Explicit forcedGoalSide should override scoreline scheduler'
+  );
+});
+
+test('3D simulation strictly matches 0-0 draws, 4-0 wins, and 0-3 losses in goal scorers and game-state momentum', () => {
+  const pitchHalfX = 14.0;
+  const pitchHalfZ = 9.2;
+  const dt = 0.033;
+
+  const runScoreline = (opts: {
+    homeGoals: number;
+    awayGoals: number;
+    isLive: boolean;
+    steps: number;
+    result: 'W' | 'D' | 'L';
+  }) => {
+    const sim = createMatch3DSimState();
+    const goalSides = new Set<'home' | 'away'>();
+    let celebrations = 0;
+    let homePossSteps = 0;
+    let ballXSum = 0;
+    let lastNetRipple = 0;
+
+    for (let step = 0; step < opts.steps; step++) {
+      const subTick = Math.floor(step / 14);
+      const phase = getMatchPhaseForOutcome(
+        {
+          matchday: 6,
+          opponentId: 4,
+          opponentName: 'Test FC',
+          result: opts.result,
+          userGoals: opts.homeGoals,
+          oppGoals: opts.awayGoals,
+          isHome: true,
+        } as Parameters<typeof stepMatch3DSimulation>[1]['outcome'],
+        subTick,
+        opts.isLive
+      );
+      stepMatch3DSimulation(sim, {
+        dt,
+        elapsedSec: step * dt,
+        pitchHalfX,
+        pitchHalfZ,
+        tacticLabel: 'Total Football',
+        tacticalTempo: 'balanced',
+        tacticalPressing: 'mid',
+        matchPhase: phase,
+        subTick,
+        isLive: opts.isLive,
+        homeStrength: 82,
+        awayStrength: 82,
+        homeRank: 6,
+        awayRank: 6,
+        homeGoals: opts.homeGoals,
+        awayGoals: opts.awayGoals,
+        outcome: {
+          matchday: 6,
+          opponentId: 4,
+          opponentName: 'Test FC',
+          result: opts.result,
+          userGoals: opts.homeGoals,
+          oppGoals: opts.awayGoals,
+          isHome: true,
+        } as Parameters<typeof stepMatch3DSimulation>[1]['outcome'],
+      });
+      if (sim.goalNetRippleTimer > 0 && lastNetRipple === 0) {
+        goalSides.add(sim.goalNetRippleSide === 1 ? 'home' : 'away');
+      }
+      lastNetRipple = sim.goalNetRippleTimer;
+      if (sim.celebrationTimer > 0) celebrations++;
+      if (sim.possessionSide === 'home') homePossSteps++;
+      ballXSum += sim.ball.x;
+    }
+
+    return {
+      goalSides,
+      celebrations,
+      homePossRatio: homePossSteps / opts.steps,
+      avgBallX: ballXSum / opts.steps,
+    };
+  };
+
+  // 0-0 live draw: zero goals and zero celebrations
+  const drawLive = runScoreline({ homeGoals: 0, awayGoals: 0, isLive: true, steps: 900, result: 'D' });
+  assert.equal(drawLive.goalSides.size, 0, 'Live 0-0 draw must produce zero goal net ripples');
+  assert.equal(drawLive.celebrations, 0, 'Live 0-0 draw must produce zero goal celebrations');
+
+  // 0-0 post-match replay: zero goals and zero celebrations
+  const drawPost = runScoreline({ homeGoals: 0, awayGoals: 0, isLive: false, steps: 900, result: 'D' });
+  assert.equal(drawPost.goalSides.size, 0, 'Post-match 0-0 draw must produce zero goal net ripples');
+  assert.equal(drawPost.celebrations, 0, 'Post-match 0-0 draw must produce zero goal celebrations');
+
+  // 4-0 win: goals strictly for home
+  const win40 = runScoreline({ homeGoals: 4, awayGoals: 0, isLive: true, steps: 1100, result: 'W' });
+  assert.ok(win40.goalSides.has('home'), '4-0 win must visibly show home goals');
+  assert.ok(!win40.goalSides.has('away'), '4-0 win must NEVER show away goals');
+
+  // 0-3 loss: goals strictly for away
+  const loss03 = runScoreline({ homeGoals: 0, awayGoals: 3, isLive: true, steps: 1100, result: 'L' });
+  assert.ok(loss03.goalSides.has('away'), '0-3 loss must visibly show away goals');
+  assert.ok(!loss03.goalSides.has('home'), '0-3 loss must NEVER show home goals');
+
+  // Momentum/territory reflects scoreline gap (equal OVR/tactic)
+  assert.ok(
+    win40.homePossRatio > loss03.homePossRatio && win40.avgBallX > loss03.avgBallX,
+    `4-0 win should show stronger home possession/territory than 0-3 loss (4-0: ${(win40.homePossRatio * 100).toFixed(1)}% / ${win40.avgBallX.toFixed(2)}m vs 0-3: ${(loss03.homePossRatio * 100).toFixed(1)}% / ${loss03.avgBallX.toFixed(2)}m)`
+  );
+});
+
+test('away-fixture pressing tactic animates the away head coach instead of the home coach', () => {
+  const sim = createMatch3DSimState();
+  let awayCoachSawPressing = false;
+  let homeCoachSawPressing = false;
+
+  for (let step = 0; step < 300; step++) {
+    stepMatch3DSimulation(sim, {
+      dt: 0.033,
+      elapsedSec: step * 0.033,
+      pitchHalfX: 14.0,
+      pitchHalfZ: 9.2,
+      tacticLabel: 'Gegenpressing',
+      tacticalTempo: 'aggressive',
+      tacticalPressing: 'high',
+      matchPhase: 'buildup',
+      subTick: Math.floor(step / 12),
+      isLive: true,
+      userSideOnPitch: 'away',
+      homeGoals: 0,
+      awayGoals: 0,
+    });
+    if (
+      sim.actionKind !== 'shot_on_goal' &&
+      sim.actionKind !== 'counter_attack' &&
+      sim.celebrationTimer <= 0
+    ) {
+      if (sim.coaches[1].mood === 'pressing') awayCoachSawPressing = true;
+      if (sim.coaches[0].mood === 'pressing') homeCoachSawPressing = true;
+    }
+  }
+
+  assert.ok(awayCoachSawPressing, 'Away coach must display pressing mood when user manages the away side with Gegenpressing + high press');
+  assert.ok(!homeCoachSawPressing, 'Home coach must not inherit the away user pressing mood');
+});
+
+test('getMatchPhaseForOutcome omits goal phases on 0-0 draws and emits them on 0-2 losses', () => {
+  const drawOutcome = {
+    matchday: 3,
+    opponentId: 2,
+    opponentName: 'Draw FC',
+    result: 'D' as const,
+    userGoals: 0,
+    oppGoals: 0,
+    isHome: true,
+  };
+  const lossOutcome = {
+    matchday: 4,
+    opponentId: 3,
+    opponentName: 'Strong FC',
+    result: 'L' as const,
+    userGoals: 0,
+    oppGoals: 2,
+    isHome: true,
+  };
+
+  let drawGoals = 0;
+  let lossGoals = 0;
+  for (let subTick = 0; subTick < 24; subTick++) {
+    if (getMatchPhaseForOutcome(drawOutcome as Parameters<typeof getMatchPhaseForOutcome>[0], subTick, true) === 'goal') {
+      drawGoals++;
+    }
+    if (getMatchPhaseForOutcome(lossOutcome as Parameters<typeof getMatchPhaseForOutcome>[0], subTick, true) === 'goal') {
+      lossGoals++;
+    }
+  }
+
+  assert.equal(drawGoals, 0, '0-0 live draw must never emit a goal phase');
+  assert.ok(lossGoals > 0, '0-2 live loss must emit goal phases so the opponent visibly scores');
 });
 
 

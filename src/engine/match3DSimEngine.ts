@@ -12,7 +12,7 @@
  * - Dedicated FIFA penalty shootout choreography and an animated match referee tracking play
  */
 
-import { MatchPhase, MatchdayOutcome } from '../types';
+import { MatchPhase, MatchdayOutcome, TacticalPressing, TacticalTempo } from '../types';
 import {
   ShootoutChoreographyState,
   computeLiveMatchChoreography,
@@ -184,10 +184,17 @@ export interface StepMatch3DParams {
   pitchHalfX: number;
   pitchHalfZ: number;
   tacticLabel: string;
+  /** Optional tactical tempo dial ('cautious' | 'balanced' | 'aggressive') */
+  tacticalTempo?: TacticalTempo;
+  /** Optional tactical pressing dial ('low' | 'mid' | 'high') */
+  tacticalPressing?: TacticalPressing;
   matchPhase: MatchPhase;
   subTick: number;
   isLive: boolean;
   outcome?: MatchdayOutcome;
+  /** Pitch-oriented live/final goals (home = left-to-right team, away = right-to-left team) */
+  homeGoals?: number;
+  awayGoals?: number;
   shootout?: ShootoutChoreographyState | null;
   isOvalTrackBowl?: boolean;
   /** Effective OVR (1..99) of the left-to-right (home) and right-to-left (away) teams on the 3D pitch */
@@ -261,9 +268,9 @@ export function computeMatch3DDominanceProfile(opts: {
   const tacticSign = opts.userSideOnPitch === 'home' ? 1 : -1;
   const tacticTerm = tacticPossBias * tacticSign;
 
-  // 4. Subtle scoreline game-state effect (trailing team pushes a bit more, dominant leader controls tempo)
+  // 4. Scoreline game-state effect so 4-0 wins visibly pin opponents & 0-3 defeats show heavy pressure
   const goalDiff = (opts.homeGoals ?? 0) - (opts.awayGoals ?? 0);
-  const scoreTerm = clampVal(goalDiff * 0.02, -0.05, 0.05);
+  const scoreTerm = clampVal(goalDiff * 0.055, -0.18, 0.18);
 
   const rawStaticBias = ovrTerm + rankTerm + tacticTerm + scoreTerm;
   // Even matches naturally ebb & flow in 20-25s momentum waves; lopsided sieges stay pinned one-way
@@ -737,6 +744,107 @@ export function resolveTacticalPhilosophyProfile(tacticLabel?: string): Tactical
   return TACTICAL_PROFILES.total_football;
 }
 
+const OPPONENT_BALANCED_PROFILE: TacticalPhilosophy3DProfile = {
+  ...TACTICAL_PROFILES.total_football,
+  label: 'Balanced',
+  pressersCount: 2,
+  defensiveLineShift: 0.0,
+  attackPush: 0.16,
+  defendPush: -0.08,
+  fullbackOverlap: 0.28,
+  falseNineDrop: 0.0,
+  wingCutInside: 0.10,
+  passTempoMult: 1.0,
+  oneTwoBias: 0.36,
+  longSwitchBias: 0.34,
+  counterBreakBias: 0.42,
+  possessionWidth: 1.02,
+  defendWidth: 0.80,
+  sprintMult: 1.0,
+  pressLineX: 0.08,
+  tackleTurnoverChance: 0.20,
+};
+
+/**
+ * Applies the player's Tempo and Pressing tactical dials directly onto their active 3D
+ * philosophy profile so switching dials immediately alters player line height, presser pack
+ * size, pass speed, sprint urgency, and defensive compactness on the pitch.
+ */
+export function resolveEffectiveTacticalProfile(
+  tacticLabel?: string,
+  tacticalTempo?: TacticalTempo,
+  tacticalPressing?: TacticalPressing
+): TacticalPhilosophy3DProfile {
+  const base = resolveTacticalPhilosophyProfile(tacticLabel);
+  const tempo = tacticalTempo === 'aggressive' || tacticalTempo === 'cautious' ? tacticalTempo : 'balanced';
+  const pressing = tacticalPressing === 'high' || tacticalPressing === 'low' ? tacticalPressing : 'mid';
+  if (tempo === 'balanced' && pressing === 'mid') return base;
+
+  const tempoPassMult = tempo === 'aggressive' ? 0.84 : tempo === 'cautious' ? 1.18 : 1.0;
+  const tempoSprintMult = tempo === 'aggressive' ? 1.10 : tempo === 'cautious' ? 0.93 : 1.0;
+  const tempoAttackShift = tempo === 'aggressive' ? 0.07 : tempo === 'cautious' ? -0.06 : 0.0;
+  const tempoCounterDelta = tempo === 'aggressive' ? 0.14 : tempo === 'cautious' ? -0.10 : 0.0;
+  const tempoWidthDelta = tempo === 'aggressive' ? 0.05 : tempo === 'cautious' ? -0.04 : 0.0;
+
+  const pressLineShift = pressing === 'high' ? 0.12 : pressing === 'low' ? -0.14 : 0.0;
+  const pressDefPushDelta = pressing === 'high' ? 0.09 : pressing === 'low' ? -0.10 : 0.0;
+  const pressTriggerShift = pressing === 'high' ? 0.18 : pressing === 'low' ? -0.22 : 0.0;
+  const pressTackleDelta = pressing === 'high' ? 0.05 : pressing === 'low' ? -0.02 : 0.0;
+  const pressWidthDelta = pressing === 'high' ? -0.04 : pressing === 'low' ? -0.10 : 0.0;
+
+  const pressersCount: 1 | 2 | 3 =
+    pressing === 'high' ? 3 : pressing === 'low' ? 1 : base.pressersCount;
+
+  return {
+    ...base,
+    defensiveLineShift: clampVal(base.defensiveLineShift + pressLineShift, -0.34, 0.30),
+    attackPush: clampVal(base.attackPush + tempoAttackShift + (pressing === 'high' ? 0.05 : 0), -0.04, 0.34),
+    defendPush: clampVal(base.defendPush + pressDefPushDelta, -0.36, 0.20),
+    pressersCount,
+    passTempoMult: clampVal(base.passTempoMult * tempoPassMult, 0.62, 1.38),
+    counterBreakBias: clampVal(base.counterBreakBias + tempoCounterDelta, 0.12, 0.92),
+    possessionWidth: clampVal(base.possessionWidth + tempoWidthDelta, 0.78, 1.24),
+    defendWidth: clampVal(base.defendWidth + pressWidthDelta, 0.52, 0.96),
+    sprintMult: clampVal(base.sprintMult * tempoSprintMult, 0.84, 1.34),
+    pressLineX: clampVal(base.pressLineX + pressTriggerShift, -0.48, 0.66),
+    tackleTurnoverChance: clampVal(base.tackleTurnoverChance + pressTackleDelta, 0.12, 0.34),
+  };
+}
+
+/**
+ * Deterministically maps a real match scoreline (homeGoals : awayGoals in pitch orientation)
+ * to which side should score the next on-pitch goal celebration.
+ * - Returns `null` for 0–0 draws (so players never fake goals in a goalless draw).
+ * - Never awards a goal to a team with 0 goals on the scoreboard.
+ * - Distributes multi-goal matches proportionally (e.g., 4–1 -> ~4 home goals per 1 away goal).
+ */
+export function resolveScorelineGoalSide(params: {
+  homeGoals?: number;
+  awayGoals?: number;
+  goalSequenceIdx: number;
+  forcedGoalSide?: 'home' | 'away' | null;
+}): 'home' | 'away' | null {
+  if (params.forcedGoalSide === 'home' || params.forcedGoalSide === 'away') {
+    return params.forcedGoalSide;
+  }
+  const hasExplicitScore =
+    typeof params.homeGoals === 'number' || typeof params.awayGoals === 'number';
+  if (!hasExplicitScore) return 'home';
+
+  const hGoals = Math.max(0, Math.floor(params.homeGoals ?? 0));
+  const aGoals = Math.max(0, Math.floor(params.awayGoals ?? 0));
+  const total = hGoals + aGoals;
+  if (total === 0) return null;
+  if (aGoals === 0) return 'home';
+  if (hGoals === 0) return 'away';
+
+  // Deterministic Bresenham-style proportional interleaving across each cycle of `total` goals
+  const idx = ((Math.floor(params.goalSequenceIdx) % total) + total) % total;
+  const prevHomeCount = Math.floor((idx * hGoals) / total);
+  const nextHomeCount = Math.floor(((idx + 1) * hGoals) / total);
+  return nextHomeCount > prevHomeCount ? 'home' : 'away';
+}
+
 const AWAY_ANCHORS: ReadonlyArray<readonly [number, number]> = [
   [0.93, 0.0], // 0 GK
   [0.58, 0.68], // 1 LB
@@ -1112,7 +1220,10 @@ function stepTouchlineActors(
   dt: number,
   isLive: boolean,
   isOvalTrackBowl: boolean,
-  homeTactic: TacticalPhilosophy3DProfile
+  userTactic: TacticalPhilosophy3DProfile,
+  userSide: 'home' | 'away',
+  homeGoals?: number,
+  awayGoals?: number
 ): void {
   // 1. Compute live second-last defender offside lines for Home (defending -X) and Away (defending +X)
   let homeDeep1 = Infinity;
@@ -1245,8 +1356,14 @@ function stepTouchlineActors(
     coach.facing = sim.seeded ? dampAngle(coach.facing, desiredFacing, 6.5, dt) : desiredFacing;
     coach.stridePhase += dt * (coach.speed > 0.15 ? clampVal(coach.speed * 3.2, 3.2, 8.5) : 0.8);
 
-    // Expressive mood & gesture intensity driven by match flow and tactical philosophy
-    const isPressingTactic = isHomeCoach && (homeTactic.key === 'gegenpress' || homeTactic.key === 'total_football');
+    // Expressive mood & gesture intensity driven by match flow, scoreline, and the user's actual side
+    const isUserCoach = (isHomeCoach && userSide === 'home') || (!isHomeCoach && userSide === 'away');
+    const isPressingTactic =
+      isUserCoach && (userTactic.key === 'gegenpress' || userTactic.key === 'total_football' || userTactic.pressersCount >= 3);
+    const coachGoalDiff =
+      typeof homeGoals === 'number' || typeof awayGoals === 'number'
+        ? (isHomeCoach ? (homeGoals ?? 0) - (awayGoals ?? 0) : (awayGoals ?? 0) - (homeGoals ?? 0))
+        : 0;
     let mood: CoachGestureMood = 'calm';
     let targetIntensity = 0.28;
     let wantArmsUp = 0;
@@ -1256,6 +1373,9 @@ function stepTouchlineActors(
       mood = scored ? 'celebrating' : 'frustrated';
       targetIntensity = 1.0;
       wantArmsUp = scored ? 1.0 : 0.15;
+    } else if (coachGoalDiff <= -2 && sim.possessionSide !== (isHomeCoach ? 'home' : 'away')) {
+      mood = 'frustrated';
+      targetIntensity = 0.82;
     } else if (sim.actionKind === 'shot_on_goal' || sim.actionKind === 'counter_attack') {
       mood = 'pressing';
       targetIntensity = 0.88;
@@ -1263,8 +1383,8 @@ function stepTouchlineActors(
       mood = isPressingTactic ? 'pressing' : 'directing';
       targetIntensity = isPressingTactic ? 0.72 : 0.56;
     } else {
-      mood = isLive ? 'directing' : 'calm';
-      targetIntensity = isLive ? 0.45 : 0.25;
+      mood = isLive ? 'directing' : coachGoalDiff > 0 ? 'calm' : 'directing';
+      targetIntensity = isLive ? 0.45 : coachGoalDiff < 0 ? 0.62 : 0.25;
     }
 
     coach.mood = mood;
@@ -1373,19 +1493,33 @@ export function stepMatch3DSimulation(
 ): void {
   const dt = clampVal(params.dt, 0.004, 0.05);
   const { pitchHalfX, pitchHalfZ, isLive, matchPhase, shootout } = params;
-  const userTactic = resolveTacticalPhilosophyProfile(params.tacticLabel);
+  const userTactic = resolveEffectiveTacticalProfile(
+    params.tacticLabel,
+    params.tacticalTempo,
+    params.tacticalPressing
+  );
   const userSide: 'home' | 'away' = params.userSideOnPitch ?? 'home';
   // Exact painted white goal line matching createPitchTexture (padX=28 on 1024px canvas)
   const goalLineX = pitchHalfX * (1 - 56 / 1024);
-  const homeTactic = userTactic;
+  // Resolve pitch-oriented goals (prefer explicit homeGoals/awayGoals; fall back to outcome)
+  const hasMatchScoreline =
+    typeof params.homeGoals === 'number' ||
+    typeof params.awayGoals === 'number' ||
+    Boolean(params.outcome);
+  const resolvedHomeGoals = hasMatchScoreline
+    ? Math.max(0, Math.floor(params.homeGoals ?? params.outcome?.userGoals ?? 0))
+    : undefined;
+  const resolvedAwayGoals = hasMatchScoreline
+    ? Math.max(0, Math.floor(params.awayGoals ?? params.outcome?.oppGoals ?? 0))
+    : undefined;
   const dom = computeMatch3DDominanceProfile({
     homeStrength: params.homeStrength,
     awayStrength: params.awayStrength,
     homeRank: params.homeRank,
     awayRank: params.awayRank,
     leagueTeamCount: params.leagueTeamCount,
-    homeGoals: params.outcome?.userGoals,
-    awayGoals: params.outcome?.oppGoals,
+    homeGoals: resolvedHomeGoals,
+    awayGoals: resolvedAwayGoals,
     tactic: userTactic,
     userSideOnPitch: userSide,
     elapsedSec: params.elapsedSec,
@@ -1520,7 +1654,10 @@ export function stepMatch3DSimulation(
       dt,
       isLive,
       Boolean(params.isOvalTrackBowl),
-      homeTactic
+      userTactic,
+      userSide,
+      resolvedHomeGoals,
+      resolvedAwayGoals
     );
     sim.seeded = true;
     return;
@@ -1546,30 +1683,33 @@ export function stepMatch3DSimulation(
   const outcomeKey = params.outcome
     ? `${params.outcome.matchday ?? 0}-${params.outcome.userGoals ?? 0}-${params.outcome.oppGoals ?? 0}`
     : 'exhibition';
+  const canScoreOnPitch = (side: 'home' | 'away'): boolean => {
+    if (params.forcedGoalSide === side) return true;
+    if (!hasMatchScoreline) return true;
+    return side === 'home' ? (resolvedHomeGoals ?? 0) > 0 : (resolvedAwayGoals ?? 0) > 0;
+  };
+  const nextScheduledGoalSide = resolveScorelineGoalSide({
+    homeGoals: resolvedHomeGoals,
+    awayGoals: resolvedAwayGoals,
+    goalSequenceIdx: sim.seqCounter,
+    forcedGoalSide: params.forcedGoalSide ?? null,
+  });
   const liveGoalRequested =
     isLive &&
     matchPhase === 'goal' &&
     sim.celebrationTimer <= 0 &&
     !sim.pendingGoalShot &&
     sim.actionKind !== 'shot_on_goal' &&
+    nextScheduledGoalSide !== null &&
     (outcomeKey !== sim.lastOutcomeKey || params.subTick !== sim.lastSubTick);
 
-  if (liveGoalRequested) {
+  if (liveGoalRequested && nextScheduledGoalSide) {
     sim.lastOutcomeKey = outcomeKey;
     sim.lastSubTick = params.subTick;
     sim.setPieceMode = 'none';
     sim.oneTwoOriginIndex = -1;
     sim.firstTimeShotPending = false;
-    const derivedScoringSide: 'home' | 'away' =
-      params.outcome && params.outcome.userGoals === 0 && params.outcome.oppGoals > 0
-        ? 'away'
-        : params.outcome &&
-          params.outcome.oppGoals > 0 &&
-          (params.outcome.oppGoals > params.outcome.userGoals ||
-            (params.outcome.oppGoals === params.outcome.userGoals && sim.seqCounter % 2 === 1))
-        ? 'away'
-        : 'home';
-    const scoringSide: 'home' | 'away' = params.forcedGoalSide ?? derivedScoringSide;
+    const scoringSide: 'home' | 'away' = nextScheduledGoalSide;
     sim.possessionSide = scoringSide;
     const attackDir = scoringSide === 'home' ? 1 : -1;
     const scoringTeam = scoringSide === 'home' ? sim.home : sim.away;
@@ -1770,7 +1910,8 @@ export function stepMatch3DSimulation(
           const striker = team[sim.carrierIndex];
           const attackDir = sim.possessionSide === 'home' ? 1 : -1;
           const rShot = detRand(sim.seqCounter * 17.9 + 2.3);
-          const isGoalStrike = !isLive && rShot < 0.24;
+          const isGoalStrike =
+            !isLive && canScoreOnPitch(sim.possessionSide) && nextScheduledGoalSide === sim.possessionSide && rShot < 0.24;
           const cornerZ = (rShot > 0.5 ? 1 : -1) * (0.72 + detRand(sim.seqCounter * 8.1) * 0.64);
           sim.scorerIndex = sim.carrierIndex;
           striker.kickTimer = 0.42;
@@ -1806,14 +1947,16 @@ export function stepMatch3DSimulation(
         } else if (sim.counterTimer > 0) {
           const team = sim.possessionSide === 'home' ? sim.home : sim.away;
           const attackDir = sim.possessionSide === 'home' ? 1 : -1;
-          pickDribbleDestination(sim, team[sim.carrierIndex], attackDir, pitchHalfX, pitchHalfZ, userTactic);
+          const activeTactic = sim.possessionSide === userSide ? userTactic : OPPONENT_BALANCED_PROFILE;
+          pickDribbleDestination(sim, team[sim.carrierIndex], attackDir, pitchHalfX, pitchHalfZ, activeTactic);
           sim.actionKind = 'counter_attack';
           sim.actionTimer = 0;
           sim.actionDuration = 0.56 + detRand(sim.seqCounter * 4.3) * 0.34;
         } else {
           const team = sim.possessionSide === 'home' ? sim.home : sim.away;
           const attackDir = sim.possessionSide === 'home' ? 1 : -1;
-          pickDribbleDestination(sim, team[sim.carrierIndex], attackDir, pitchHalfX, pitchHalfZ, userTactic);
+          const activeTactic = sim.possessionSide === userSide ? userTactic : OPPONENT_BALANCED_PROFILE;
+          pickDribbleDestination(sim, team[sim.carrierIndex], attackDir, pitchHalfX, pitchHalfZ, activeTactic);
           sim.actionKind = 'dribble_run';
           sim.actionTimer = 0;
           const tempoMult = sim.possessionSide === userSide ? userTactic.passTempoMult : 1.0;
@@ -1887,7 +2030,8 @@ export function stepMatch3DSimulation(
         );
       } else if (sim.setPieceMode === 'free_kick') {
         // Curl a dipping free kick around the 3-man wall toward the corner!
-        const isGoalStrike = !isLive && r < 0.22;
+        const isGoalStrike =
+          !isLive && canScoreOnPitch(sim.possessionSide) && nextScheduledGoalSide === sim.possessionSide && r < 0.22;
         const targetGoalX = isGoalStrike ? attackDir * (goalLineX + 0.62) : attackDir * (goalLineX - 0.36);
         const cornerZ = -sim.setPieceCornerSign * (0.88 + r2 * 0.48);
         sim.scorerIndex = sim.carrierIndex;
@@ -2001,8 +2145,13 @@ export function stepMatch3DSimulation(
         // Close/mid-box clinical strike on goal (strictly inside painted goalposts & under crossbar!)
         const targetGoalX = attackDir * (goalLineX + 0.62);
         const cornerZ = (r2 > 0.5 ? 1 : -1) * (0.72 + detRand(sim.seqCounter * 4.1) * 0.64);
-        const isExhibitionGoal = !isLive && r < (sideDom >= 0.62 ? 0.28 : 0.20);
-        const isGoalStrike = (isLive && matchPhase === 'goal') || isExhibitionGoal;
+        const isExhibitionGoal =
+          !isLive &&
+          canScoreOnPitch(sim.possessionSide) &&
+          nextScheduledGoalSide === sim.possessionSide &&
+          r < (sideDom >= 0.62 ? 0.28 : 0.20);
+        const isGoalStrike =
+          (isLive && matchPhase === 'goal' && canScoreOnPitch(sim.possessionSide)) || isExhibitionGoal;
 
         sim.scorerIndex = sim.carrierIndex;
         carrier.kickTimer = 0.44;
@@ -2027,7 +2176,8 @@ export function stepMatch3DSimulation(
         r < (sideDom >= 0.64 ? 0.14 : 0.20)
       ) {
         // Dipping curling strike from outside the D!
-        const isGoalStrike = !isLive && r2 < 0.16;
+        const isGoalStrike =
+          !isLive && canScoreOnPitch(sim.possessionSide) && nextScheduledGoalSide === sim.possessionSide && r2 < 0.16;
         const targetGoalX = isGoalStrike ? attackDir * (goalLineX + 0.60) : attackDir * (goalLineX - 0.36);
         const cornerZ = (r3 > 0.5 ? 1 : -1) * (0.82 + r2 * 0.52);
         sim.scorerIndex = sim.carrierIndex;
@@ -2119,8 +2269,15 @@ export function stepMatch3DSimulation(
         sim.oneTwoOriginIndex = -1;
         sim.tackleFlashTimer = 0.28;
         newTeam[closestIdx].kickTimer = 0.28;
-        pickDribbleDestination(sim, newTeam[closestIdx], newAttackDir, pitchHalfX, pitchHalfZ, userTactic);
         const newIsUser = sim.possessionSide === userSide;
+        pickDribbleDestination(
+          sim,
+          newTeam[closestIdx],
+          newAttackDir,
+          pitchHalfX,
+          pitchHalfZ,
+          newIsUser ? userTactic : OPPONENT_BALANCED_PROFILE
+        );
         const breakChance = sim.possessionSide === 'home' ? dom.homeCounterBreakBias : dom.awayCounterBreakBias;
         const newTempo = newIsUser ? userTactic.passTempoMult : 1.0;
         if (r2 < breakChance) {
@@ -3114,7 +3271,10 @@ export function stepMatch3DSimulation(
     dt,
     isLive,
     Boolean(params.isOvalTrackBowl),
-    homeTactic
+    userTactic,
+    userSide,
+    resolvedHomeGoals,
+    resolvedAwayGoals
   );
 
   sim.seeded = true;

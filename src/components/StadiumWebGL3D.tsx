@@ -15,6 +15,8 @@ import {
   StadiumRoofType,
   StadiumScoreboardType,
   StadiumSeatPattern,
+  TacticalPressing,
+  TacticalTempo,
 } from '../types';
 import { resolveEffectiveHomeKitVariant } from '../engine/clubKitEngine';
 import {
@@ -45,6 +47,7 @@ import type { CrestClubLike } from '../engine/clubCrestCanvas';
 import {
   Player3DRuntimeKinematics,
   createMatch3DSimState,
+  resolveEffectiveTacticalProfile,
   resolveTacticalPhilosophyProfile,
   stepMatch3DSimulation,
 } from '../engine/match3DSimEngine';
@@ -54,7 +57,9 @@ import {
   deformGoalNetRipple,
 } from '../engine/match3DVisualRig';
 import type { MatchdayWeatherType } from '../engine/stadiumWeatherEngine';
+import { selectPixelSpriteState } from '../engine/pixelPlayerSprite';
 
+const _camDirVec = new THREE.Vector3();
 const _gaitPose: ArticulatedLegPose = {
   leftHipX: 0,
   leftKneeX: 0,
@@ -162,6 +167,8 @@ export interface StadiumWebGL3DProps {
   forcedGoalSide?: GoalCelebrationSide;
   shootoutState?: ShootoutChoreographyState | null;
   tacticLabel: string;
+  tacticalTempo?: TacticalTempo;
+  tacticalPressing?: TacticalPressing;
   homeStrength?: number;
   awayStrength?: number;
   homeRank?: number;
@@ -1135,10 +1142,14 @@ export const StadiumWebGL3D = React.memo(
             pitchHalfX: rig.dims.pitchHalfX,
             pitchHalfZ: rig.dims.pitchHalfZ,
             tacticLabel: cur.tacticLabel,
+            tacticalTempo: cur.tacticalTempo,
+            tacticalPressing: cur.tacticalPressing,
             matchPhase,
             subTick: cur.subTick,
             isLive: cur.isLive,
             outcome: cur.currentOutcome,
+            homeGoals: cur.currentOutcome?.userGoals ?? cur.userGoals,
+            awayGoals: cur.currentOutcome?.oppGoals ?? cur.oppGoals,
             shootout: cur.shootoutState,
             isOvalTrackBowl: rig.dims.isOvalTrackBowl,
             homeStrength: cur.homeStrength,
@@ -1291,7 +1302,7 @@ export const StadiumWebGL3D = React.memo(
         }
 
         // 3. Pitch Actors: Empty-Bowl Lawn Mower OR Dynamic Autonomous 11v11 3D Football Match + Referee + Touchline Officials
-        applyRigPitchActors(rig);
+        applyRigPitchActors(rig, isGoal);
 
         const activeScene = sceneRef.current ?? scene;
         const renderedOk = safeRenderWebGL(
@@ -1315,9 +1326,33 @@ export const StadiumWebGL3D = React.memo(
         afterDraw(tick);
       };
 
-      const applyRigPitchActors = (targetRig: StadiumWebGLSceneRig) => {
+      const applyRigPitchActors = (targetRig: StadiumWebGLSceneRig, isGoalNow = false) => {
         const cur = liveRef.current;
         const isMatchPitchActive = !cur.emptyBowl && cur.isMatchdayActive;
+        const activeCam = cur.cameraAngle === 'endzone' ? perspCam : orthoCam;
+        activeCam.getWorldDirection(_camDirVec);
+        const camDirX = _camDirVec.x;
+        const camDirY = _camDirVec.y;
+        const camDirZ = _camDirVec.z;
+        const camYawRad = Math.atan2(-camDirX, -camDirZ);
+        const horizLen = Math.hypot(camDirX, camDirZ) || 1;
+        // Gently tilt the upright pixel sprite toward elevated broadcast cameras so athletes stay tall & sharp
+        const rawPitch = Math.atan2(camDirY, horizLen); // negative when looking downward
+        const camTiltXRad = Math.max(-0.52, Math.min(-0.08, rawPitch * 0.62));
+        const PIXEL_BASE_Y = 0.03 + 1.44 * 0.48;
+
+        // Billboard & gently animate stewards, camera crew, photographers, presenters, ball kids & dugout figures (hidden in emptyBowl)
+        targetRig.syncCrewPixelSprites(
+          camYawRad,
+          camTiltXRad,
+          camDirX,
+          camDirZ,
+          elapsedSec,
+          cur.isLive,
+          isGoalNow,
+          cur.emptyBowl
+        );
+
         if (!isMatchPitchActive) {
           targetRig.playersGroup.visible = false;
           targetRig.mowerGroup.visible = cur.emptyBowl;
@@ -1344,10 +1379,14 @@ export const StadiumWebGL3D = React.memo(
             pitchHalfX: targetRig.dims.pitchHalfX,
             pitchHalfZ: targetRig.dims.pitchHalfZ,
             tacticLabel: cur.tacticLabel,
+            tacticalTempo: cur.tacticalTempo,
+            tacticalPressing: cur.tacticalPressing,
             matchPhase: seedPhase,
             subTick: cur.subTick,
             isLive: cur.isLive,
             outcome: cur.currentOutcome,
+            homeGoals: cur.currentOutcome?.userGoals ?? cur.userGoals,
+            awayGoals: cur.currentOutcome?.oppGoals ?? cur.oppGoals,
             shootout: cur.shootoutState,
             isOvalTrackBowl: targetRig.dims.isOvalTrackBowl,
             homeStrength: cur.homeStrength,
@@ -1383,13 +1422,12 @@ export const StadiumWebGL3D = React.memo(
             handle.bodyPivot.rotation.z = kin.diveSign * kin.diveBlend * 1.18;
             handle.torso.rotation.y = pose.torsoTwistY;
 
-            // Two-segment articulated leg stride (hip flexion + natural knee bend + 2-stage kick whip)
+            // Two-segment articulated leg stride (kept synced on hidden rig for compatibility)
             handle.leftLegPivot.rotation.x = pose.leftHipX;
             handle.leftKneePivot.rotation.x = pose.leftKneeX;
             handle.rightLegPivot.rotation.x = pose.rightHipX;
             handle.rightKneePivot.rotation.x = pose.rightKneeX;
 
-            // Articulated arm swing opposite to legs, outstretched during GK dive, or raised high celebrating
             if (kin.diveBlend > 0.25) {
               handle.leftArmPivot.rotation.x = -Math.PI * 0.85 * kin.diveBlend;
               handle.rightArmPivot.rotation.x = -Math.PI * 0.85 * kin.diveBlend;
@@ -1406,6 +1444,29 @@ export const StadiumWebGL3D = React.memo(
               handle.rightArmPivot.rotation.x = pose.rightArmX;
               handle.leftArmPivot.rotation.z = 0.08;
               handle.rightArmPivot.rotation.z = -0.08;
+            }
+
+            if (handle.pixelSpriteMesh) {
+              const px = selectPixelSpriteState({
+                facingRad: kin.facing,
+                camDirX,
+                camDirZ,
+                speed: kin.speed,
+                stridePhase: kin.stridePhase,
+                kickTimer: kin.kickTimer,
+                diveBlend: kin.diveBlend,
+                armsUp: kin.armsUp,
+              });
+              const hopBob = px.pose === 'celebrate' ? Math.abs(Math.sin(elapsedSec * 10 + kin.stridePhase)) * 0.14 : pose.runBob;
+              handle.pixelSpriteMesh.position.y = PIXEL_BASE_Y + kin.y + hopBob;
+              targetRig.syncPixelPlayerSprite(
+                handle,
+                px.view,
+                px.pose,
+                px.flipX,
+                camYawRad,
+                camTiltXRad
+              );
             }
           };
 
@@ -1429,6 +1490,12 @@ export const StadiumWebGL3D = React.memo(
               scorerHandle.rightKneePivot.rotation.x = 1.65;
               scorerHandle.leftArmPivot.rotation.set(-0.6, 0, 1.05);
               scorerHandle.rightArmPivot.rotation.set(-0.6, 0, -1.05);
+              if (scorerHandle.pixelSpriteMesh) {
+                scorerHandle.pixelSpriteMesh.position.y = Math.max(
+                  PIXEL_BASE_Y - 0.18,
+                  scorerHandle.pixelSpriteMesh.position.y - 0.16
+                );
+              }
             }
           }
 
@@ -1436,12 +1503,24 @@ export const StadiumWebGL3D = React.memo(
 
           // Referee yellow / red card flash on tactical fouls
           const showingCard = matchSim.cardFlashTimer > 0 && Boolean(matchSim.cardFlashType);
-          targetRig.refereeCardMesh.visible = showingCard;
+          targetRig.refereeCardMesh.visible = !targetRig.referee.pixelSpriteMesh && showingCard;
           if (showingCard) {
             targetRig.refereeCardMat.color.setHex(
               matchSim.cardFlashType === 'red' ? 0xef4444 : 0xfacc15
             );
             targetRig.referee.rightArmPivot.rotation.set(-2.72, 0, -0.14);
+            if (targetRig.referee.pixelSpriteMesh) {
+              targetRig.syncPixelPlayerSprite(
+                targetRig.referee,
+                'front',
+                'idle',
+                false,
+                camYawRad,
+                camTiltXRad,
+                matchSim.cardFlashType === 'red' ? 'red' : 'yellow',
+                true
+              );
+            }
           }
 
           // Pitchside VAR monitor subtle live status glow (Tier 1-2 only)
@@ -1476,6 +1555,30 @@ export const StadiumWebGL3D = React.memo(
             );
             lmHandle.flagCloth.rotation.z =
               Math.sin(elapsedSec * 9.5 + li * 1.9) * (0.06 + lmRun * 0.10 + lmKin.flagRaise * 0.14);
+            if (lmHandle.pixelSpriteMesh) {
+              const px = selectPixelSpriteState({
+                facingRad: lmKin.facing,
+                camDirX,
+                camDirZ,
+                speed: lmKin.speed,
+                stridePhase: lmKin.stridePhase,
+                kickTimer: 0,
+                diveBlend: 0,
+                armsUp: 0,
+                role: 'linesman',
+              });
+              lmHandle.pixelSpriteMesh.position.y = PIXEL_BASE_Y + lmPose.runBob * 0.85;
+              targetRig.syncPixelPlayerSprite(
+                lmHandle,
+                px.view,
+                px.pose,
+                px.flipX,
+                camYawRad,
+                camTiltXRad,
+                null,
+                lmKin.flagRaise > 0.35
+              );
+            }
           }
 
           for (let ci = 0; ci < 2; ci++) {
@@ -1489,8 +1592,12 @@ export const StadiumWebGL3D = React.memo(
             cHandle.rightLegPivot.rotation.set(cPose.rightHipX * 0.72, 0, 0);
             cHandle.rightKneePivot.rotation.set(cPose.rightKneeX * 0.68, 0, 0);
 
+            let coachBob = cPose.runBob * 0.5;
+            let coachArmsUp = 0;
             if (cKin.mood === 'celebrating' || cKin.armsUp > 0.2) {
               const hop = Math.abs(Math.sin(elapsedSec * 10 + ci)) * 0.14 * Math.max(cKin.armsUp, 0.5);
+              coachBob = hop;
+              coachArmsUp = 1;
               cHandle.bodyPivot.position.y = hop;
               cHandle.bodyPivot.rotation.x = -0.06;
               cHandle.bodyPivot.rotation.z = 0;
@@ -1498,6 +1605,8 @@ export const StadiumWebGL3D = React.memo(
               cHandle.rightArmPivot.rotation.set(-Math.PI * 0.88, 0, -0.32);
             } else if (cKin.mood === 'frustrated') {
               const shake = Math.sin(elapsedSec * 12) * 0.12;
+              coachBob = Math.abs(Math.sin(elapsedSec * 6 + ci)) * 0.035;
+              coachArmsUp = 0.45;
               cHandle.bodyPivot.position.y = 0;
               cHandle.bodyPivot.rotation.set(0.14, cKin.facing + shake, 0);
               cHandle.leftArmPivot.rotation.set(-1.35, 0, 0.42);
@@ -1511,6 +1620,28 @@ export const StadiumWebGL3D = React.memo(
               const pointSweep =
                 Math.sin(cKin.gesturePhase * 0.7) * cKin.gestureIntensity * 0.28;
               cHandle.rightArmPivot.rotation.set(-pointLift, 0, -0.12 - pointSweep);
+            }
+            if (cHandle.pixelSpriteMesh) {
+              const px = selectPixelSpriteState({
+                facingRad: cKin.facing,
+                camDirX,
+                camDirZ,
+                speed: cKin.speed,
+                stridePhase: cKin.stridePhase,
+                kickTimer: 0,
+                diveBlend: 0,
+                armsUp: coachArmsUp,
+                role: 'coach',
+              });
+              cHandle.pixelSpriteMesh.position.y = PIXEL_BASE_Y + coachBob;
+              targetRig.syncPixelPlayerSprite(
+                cHandle,
+                px.view,
+                px.pose,
+                px.flipX,
+                camYawRad,
+                camTiltXRad
+              );
             }
           }
 
@@ -1528,6 +1659,19 @@ export const StadiumWebGL3D = React.memo(
             foHandle.leftArmPivot.rotation.set(-0.55 - raise * 2.02, 0, 0.16);
             foHandle.rightArmPivot.rotation.set(-0.55 - raise * 2.02, 0, -0.16);
             foHandle.boardGroup.position.set(0, 0.68 + raise * 0.64, 0.23 - raise * 0.05);
+            if (foHandle.pixelSpriteMesh) {
+              foHandle.pixelSpriteMesh.position.y = PIXEL_BASE_Y;
+              targetRig.syncPixelPlayerSprite(
+                foHandle,
+                'front',
+                'idle',
+                false,
+                camYawRad,
+                camTiltXRad,
+                null,
+                raise > 0.35
+              );
+            }
           }
 
           for (let wi = 0; wi < targetRig.warmupSubs.length; wi++) {
@@ -1537,11 +1681,15 @@ export const StadiumWebGL3D = React.memo(
             wHandle.group.position.set(wKin.x, 0, wKin.z);
             wHandle.bodyPivot.rotation.y = wKin.facing;
 
+            let subBob = 0;
+            let subSpeed = wKin.speed;
             if (wKin.drill === 'high_knees') {
               const s = Math.sin(wKin.drillPhase);
               const lLift = Math.max(0, s);
               const rLift = Math.max(0, -s);
-              wHandle.bodyPivot.position.y = Math.abs(s) * 0.085;
+              subBob = Math.abs(s) * 0.085;
+              subSpeed = 3.2;
+              wHandle.bodyPivot.position.y = subBob;
               wHandle.bodyPivot.rotation.x = 0.08;
               wHandle.bodyPivot.rotation.z = 0;
               wHandle.leftLegPivot.rotation.set(-lLift * 1.18, 0, 0);
@@ -1552,7 +1700,9 @@ export const StadiumWebGL3D = React.memo(
               wHandle.rightArmPivot.rotation.set(-0.55 - lLift * 0.75, 0, -0.14);
             } else if (wKin.drill === 'shuffle') {
               const s = Math.sin(wKin.drillPhase);
-              wHandle.bodyPivot.position.y = -0.04 + Math.abs(s) * 0.04;
+              subBob = Math.abs(s) * 0.04;
+              subSpeed = 2.4;
+              wHandle.bodyPivot.position.y = -0.04 + subBob;
               wHandle.bodyPivot.rotation.x = 0.20;
               wHandle.bodyPivot.rotation.z = s * 0.08;
               wHandle.leftLegPivot.rotation.set(-0.18, 0, 0.12 + Math.max(0, s) * 0.30);
@@ -1563,6 +1713,8 @@ export const StadiumWebGL3D = React.memo(
               wHandle.rightArmPivot.rotation.set(-0.45, 0, -0.38);
             } else if (wKin.drill === 'stretch') {
               const pulse = 0.5 + 0.5 * Math.sin(wKin.drillPhase);
+              subBob = -0.045 - pulse * 0.055;
+              subSpeed = 0;
               wHandle.bodyPivot.position.y = -0.05 - pulse * 0.065;
               wHandle.bodyPivot.rotation.x = 0.22 + pulse * 0.22;
               wHandle.bodyPivot.rotation.z = 0;
@@ -1574,7 +1726,9 @@ export const StadiumWebGL3D = React.memo(
               wHandle.rightArmPivot.rotation.set(-0.35 - pulse * 0.35, 0, -0.16);
             } else {
               const wPose = computeArticulatedLegGait(wKin.stridePhase, Math.max(2.4, wKin.speed), 0, 0, _gaitPose);
-              wHandle.bodyPivot.position.y = wPose.runBob * 0.88;
+              subBob = wPose.runBob * 0.88;
+              subSpeed = Math.max(2.4, wKin.speed);
+              wHandle.bodyPivot.position.y = subBob;
               wHandle.bodyPivot.rotation.x = wPose.sprintLean * 0.82;
               wHandle.bodyPivot.rotation.z = 0;
               wHandle.leftLegPivot.rotation.set(wPose.leftHipX, 0, 0);
@@ -1583,6 +1737,28 @@ export const StadiumWebGL3D = React.memo(
               wHandle.rightKneePivot.rotation.set(wPose.rightKneeX, 0, 0);
               wHandle.leftArmPivot.rotation.set(wPose.leftArmX, 0, 0.10);
               wHandle.rightArmPivot.rotation.set(wPose.rightArmX, 0, -0.10);
+            }
+            if (wHandle.pixelSpriteMesh) {
+              const px = selectPixelSpriteState({
+                facingRad: wKin.facing,
+                camDirX,
+                camDirZ,
+                speed: subSpeed,
+                stridePhase: wKin.drill === 'high_knees' || wKin.drill === 'shuffle' ? wKin.drillPhase : wKin.stridePhase,
+                kickTimer: 0,
+                diveBlend: 0,
+                armsUp: 0,
+                role: 'sub',
+              });
+              wHandle.pixelSpriteMesh.position.y = PIXEL_BASE_Y + subBob;
+              targetRig.syncPixelPlayerSprite(
+                wHandle,
+                px.view,
+                px.pose,
+                px.flipX,
+                camYawRad,
+                camTiltXRad
+              );
             }
           }
 
@@ -1656,8 +1832,8 @@ export const StadiumWebGL3D = React.memo(
           // 3D Tactical Turf Overlay (formation links, pressing engagement line & zone wash)
           targetRig.updateTacticalOverlay(
             Boolean(cur.showTacticalOverlay && !cur.emptyBowl && cur.isMatchdayActive),
-            resolveTacticalPhilosophyProfile(cur.tacticLabel),
-            matchSim.home
+            resolveEffectiveTacticalProfile(cur.tacticLabel, cur.tacticalTempo, cur.tacticalPressing),
+            cur.userSideOnPitch === 'away' ? matchSim.away : matchSim.home
           );
       };
 
@@ -2004,6 +2180,7 @@ export const StadiumWebGL3D = React.memo(
       );
       container.setAttribute('data-dugout-grade', rig.dugoutGrade);
       container.setAttribute('data-ball-kids', String(rig.ballKidCount));
+      container.setAttribute('data-crew-pixel-actors', String(rig.crewPixelActorCount));
       container.setAttribute('data-var-monitor', rig.varScreenMat ? 'true' : 'false');
       container.setAttribute(
         'data-blimp-active',
@@ -2070,6 +2247,8 @@ export const StadiumWebGL3D = React.memo(
         'data-tactical-philosophy',
         resolveTacticalPhilosophyProfile(cur.tacticLabel).key
       );
+      container.setAttribute('data-tactical-tempo', cur.tacticalTempo || 'balanced');
+      container.setAttribute('data-tactical-pressing', cur.tacticalPressing || 'mid');
       container.setAttribute('data-tactical-overlay', cur.showTacticalOverlay ? 'on' : 'off');
       container.setAttribute('data-stadium-weather', cur.matchdayWeather || 'clear');
       container.setAttribute('data-exterior-tier', rig.exteriorAmenityTier);
@@ -2371,7 +2550,7 @@ export const StadiumWebGL3D = React.memo(
       }
     }, [props.club.id, props.club.name, props.capacity, props.emptyBowl, props.isExpansionShowcase, props.cameraAngle]);
 
-    // 2a. Tactical Philosophy, Overlay & Weather Telemetry Sync
+    // 2a. Tactical Philosophy, Dials, Overlay & Weather Telemetry Sync
     useEffect(() => {
       if (lastStructuralSwapCommitRef.current === commitSeq) return;
       if (mountRef.current) {
@@ -2379,11 +2558,13 @@ export const StadiumWebGL3D = React.memo(
           'data-tactical-philosophy',
           resolveTacticalPhilosophyProfile(props.tacticLabel).key
         );
+        mountRef.current.setAttribute('data-tactical-tempo', props.tacticalTempo || 'balanced');
+        mountRef.current.setAttribute('data-tactical-pressing', props.tacticalPressing || 'mid');
         mountRef.current.setAttribute('data-tactical-overlay', props.showTacticalOverlay ? 'on' : 'off');
         mountRef.current.setAttribute('data-stadium-weather', props.matchdayWeather || 'clear');
       }
       forceRenderRef.current?.();
-    }, [props.tacticLabel, props.showTacticalOverlay, props.matchdayWeather]);
+    }, [props.tacticLabel, props.tacticalTempo, props.tacticalPressing, props.showTacticalOverlay, props.matchdayWeather]);
 
     // 2b. Custom Stadium Paint Colors (Zero-teardown in-place material & seat color update)
     useEffect(() => {

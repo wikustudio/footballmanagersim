@@ -903,6 +903,8 @@ export const ClubLiveMatchArena: React.FC<ClubLiveMatchArenaProps> = ({
                 ? appliedDirective
                 : gameState.tactic || 'Total Football'
             }
+            tacticalTempo={gameState.tacticalTempo}
+            tacticalPressing={gameState.tacticalPressing}
             userSideOnPitch={isAwayHostVenue ? 'away' : 'home'}
             isModActive={isModActive}
             activeSponsorName={

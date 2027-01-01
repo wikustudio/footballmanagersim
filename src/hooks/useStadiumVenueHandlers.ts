@@ -16,6 +16,7 @@ import {
   getCreditLimit as getCreditLimitConst,
 } from '../data/gameConstants';
 import {
+  computeStadiumArchitecture,
   getPitchDesign,
   getStadiumColorMeta,
   getStadiumFloodlightMeta,
@@ -26,6 +27,15 @@ import {
   resolveClubStadiumStyle,
   type NamingRightsOffer,
 } from '../engine/liveSimVisualEngine';
+import { computeStadiumDimensions3D } from '../engine/stadiumWebGLCrowd';
+import {
+  evaluateFloodlightOptionConstraint,
+  evaluateRoofMaterialConstraint,
+  evaluateRoofOptionConstraint,
+  evaluateScoreboardOptionConstraint,
+  reconcileStadiumHardware,
+  resolveEffectiveRoofPresence,
+} from '../engine/stadiumHardwareConstraints';
 import {
   getStadiumArchitectureRemodelCostK,
   isStadiumStyleOwned,
@@ -225,46 +235,122 @@ export function useStadiumVenueHandlers({
     }
   };
 
+  const getVenueHardwareContext = (state: GameState) => {
+    const capacity = Math.max(0, state.club.stadium || 10000);
+    const resolvedStyle =
+      state.stadiumStyle ??
+      state.club.stadiumStyle ??
+      resolveClubStadiumStyle({ ...state.club, stadiumStyle: undefined }, null);
+    const arch = computeStadiumArchitecture(capacity, resolvedStyle);
+    const dims = computeStadiumDimensions3D(arch, false);
+    const autoHasRoof = Boolean(dims.hasRoofCanopy);
+    const hasAllFourStands = Boolean(
+      dims.hasTopStand &&
+        dims.hasBottomStand &&
+        dims.hasHomeEndStand &&
+        dims.hasAwayEndStand
+    );
+    const effectiveHasRoof = resolveEffectiveRoofPresence(state.stadiumRoofType, autoHasRoof);
+    return { capacity, autoHasRoof, effectiveHasRoof, hasAllFourStands };
+  };
+
   const handleSelectStadiumRoof = (roofType: StadiumRoofType) => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const updated: GameState = { ...prev, stadiumRoofType: roofType };
-      latestGameStateRef.current = updated;
-      return updated;
+    const cur = latestGameStateRef.current || gameState;
+    if (!cur) return;
+    const ctx = getVenueHardwareContext(cur);
+    const check = evaluateRoofOptionConstraint(roofType, ctx.capacity);
+    if (!check.allowed) {
+      showToast(check.reason || 'This roof option requires a larger stadium.', 'warning');
+      return;
+    }
+
+    const reconciled = reconcileStadiumHardware({
+      capacity: ctx.capacity,
+      autoHasRoof: ctx.autoHasRoof,
+      hasAllFourStands: ctx.hasAllFourStands,
+      roofType,
+      roofMaterial: cur.stadiumRoofMaterial,
+      floodlightType: cur.stadiumFloodlightType,
+      scoreboardType: cur.stadiumScoreboardType,
     });
-    const meta = getStadiumRoofMeta(roofType);
-    showToast(`Stadium roof updated: ${meta.name}`, 'info');
+
+    const updated: GameState = {
+      ...cur,
+      stadiumRoofType: reconciled.roofType,
+      stadiumRoofMaterial: reconciled.roofMaterial,
+      stadiumFloodlightType: reconciled.floodlightType,
+      stadiumScoreboardType: reconciled.scoreboardType,
+    };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
+
+    const meta = getStadiumRoofMeta(reconciled.roofType);
+    const adjustedParts: string[] = [];
+    if (reconciled.changedKeys.includes('scoreboardType')) adjustedParts.push('scoreboard');
+    if (reconciled.changedKeys.includes('floodlightType')) adjustedParts.push('floodlights');
+    if (reconciled.changedKeys.includes('roofMaterial')) adjustedParts.push('roof material');
+    if (adjustedParts.length > 0) {
+      showToast(
+        `Stadium roof updated: ${meta.name} (incompatible ${adjustedParts.join(', ')} adjusted automatically)`,
+        'info'
+      );
+    } else {
+      showToast(`Stadium roof updated: ${meta.name}`, 'info');
+    }
   };
 
   const handleSelectStadiumRoofMaterial = (roofMaterial: StadiumRoofMaterial) => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const updated: GameState = { ...prev, stadiumRoofMaterial: roofMaterial };
-      latestGameStateRef.current = updated;
-      return updated;
-    });
+    const cur = latestGameStateRef.current || gameState;
+    if (!cur) return;
+    const ctx = getVenueHardwareContext(cur);
+    const check = evaluateRoofMaterialConstraint(roofMaterial, ctx.effectiveHasRoof);
+    if (!check.allowed) {
+      showToast(check.reason || 'Install a roof canopy first to customize roof material.', 'warning');
+      return;
+    }
+    const updated: GameState = { ...cur, stadiumRoofMaterial: roofMaterial };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
     const meta = getStadiumRoofMaterialMeta(roofMaterial);
     showToast(`Roof material updated: ${meta.name}`, 'info');
   };
 
   const handleSelectStadiumFloodlight = (floodlightType: StadiumFloodlightType) => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const updated: GameState = { ...prev, stadiumFloodlightType: floodlightType };
-      latestGameStateRef.current = updated;
-      return updated;
+    const cur = latestGameStateRef.current || gameState;
+    if (!cur) return;
+    const ctx = getVenueHardwareContext(cur);
+    const check = evaluateFloodlightOptionConstraint(floodlightType, {
+      capacity: ctx.capacity,
+      hasRoof: ctx.effectiveHasRoof,
+      hasAllFourStands: ctx.hasAllFourStands,
     });
+    if (!check.allowed) {
+      showToast(check.reason || 'This floodlight setup is incompatible with your stadium.', 'warning');
+      return;
+    }
+    const updated: GameState = { ...cur, stadiumFloodlightType: floodlightType };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
     const meta = getStadiumFloodlightMeta(floodlightType);
     showToast(`Floodlights updated: ${meta.name}`, 'info');
   };
 
   const handleSelectStadiumScoreboard = (scoreboardType: StadiumScoreboardType) => {
-    setGameState((prev) => {
-      if (!prev) return prev;
-      const updated: GameState = { ...prev, stadiumScoreboardType: scoreboardType };
-      latestGameStateRef.current = updated;
-      return updated;
+    const cur = latestGameStateRef.current || gameState;
+    if (!cur) return;
+    const ctx = getVenueHardwareContext(cur);
+    const check = evaluateScoreboardOptionConstraint(scoreboardType, {
+      capacity: ctx.capacity,
+      hasRoof: ctx.effectiveHasRoof,
+      hasAllFourStands: ctx.hasAllFourStands,
     });
+    if (!check.allowed) {
+      showToast(check.reason || 'This scoreboard is incompatible with your stadium.', 'warning');
+      return;
+    }
+    const updated: GameState = { ...cur, stadiumScoreboardType: scoreboardType };
+    latestGameStateRef.current = updated;
+    setGameState(updated);
     const meta = getStadiumScoreboardMeta(scoreboardType);
     showToast(`Scoreboard updated: ${meta.name}`, 'info');
   };

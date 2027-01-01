@@ -452,6 +452,10 @@ export function useTransferHandlers({
     setTimeout(() => isProcessingAction.current = false, 300);
     const latest = latestGameStateRef.current || gameState;
     if (!latest) return;
+    if (latest.transferEmbargoActive) {
+      showToast('Transfer embargo active! Incoming Galactico signings are locked this season.', 'warning');
+      return;
+    }
     if (latest.club.tier !== 1) return;
     if ((latest.galacticosThisSeason || 0) >= 1) {
       showToast(lang === 'de' ? 'Maximal 1 Galactico-Transfer pro Saison erlaubt!' : 'Maximum 1 Galactico transfer allowed per season!', 'warning');
@@ -750,8 +754,15 @@ export function useTransferHandlers({
     const updated: GameState = { ...latest, club: { ...latest.club } };
     updated.budget = adjustBudget(updated.budget, fee);
     updated.transferIncome = (updated.transferIncome || 0) + fee;
+    const preSaleOvr = updated.club.baseOvr;
     updated.club.baseOvr = adjustOvr(updated.club.baseOvr, ovrDrop);
     updated.club.ovr = updated.club.baseOvr;
+    updated.ovrHistory = recordOvrHistoryEntry(
+      updated.ovrHistory,
+      updated.year,
+      updated.club.baseOvr - preSaleOvr,
+      isStarSale ? 'Sold Peak Star' : 'Sold Squad Regular'
+    );
     updated.squadSalesThisSeason = (updated.squadSalesThisSeason || 0) + 1;
     updated.club.squadSize = Math.max(18, (updated.club.squadSize || 24) - 1);
     updated.squadAvgAge = shiftSquadAge(updated.squadAvgAge, 'sell_player');
@@ -784,9 +795,10 @@ export function useTransferHandlers({
     if (isProcessingAction.current) return;
     isProcessingAction.current = true;
     setTimeout(() => isProcessingAction.current = false, 300);
-    if (!gameState) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
     const attachSellOn = withSellOnClause === true;
-    const quote = computeSquadSaleQuote(gameState, attachSellOn);
+    const quote = computeSquadSaleQuote(latest, attachSellOn);
     if (!quote.canSell) {
       showToast(quote.reason || 'Cannot sell players right now.', 'warning');
       return;

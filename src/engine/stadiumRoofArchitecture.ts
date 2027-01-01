@@ -127,14 +127,14 @@ export function resolveStadiumRoofSurfaceSpec(surface: StadiumRoofSurface): Stad
   if (surface === 'glass') {
     return {
       surface: 'glass',
-      color: '#D8F0FF',
+      color: '#DDF2FF',
       emissive: '#38BDF8',
-      emissiveIntensity: 0.08,
-      roughness: 0.14,
-      metalness: 0.28,
-      bumpScale: 0.09,
+      emissiveIntensity: 0.05,
+      roughness: 0.16,
+      metalness: 0.22,
+      bumpScale: 0.07,
       transparent: true,
-      opacity: 0.72,
+      opacity: 0.58,
       soffitColor: '#3B5168',
       ribColor: '#334155',
       fasciaColor: '#475569',
@@ -203,9 +203,9 @@ export function computeStandingSeamRoofSpec(input: StadiumRoofSpecInput): Stadiu
   const depth = Math.max(1.2, input.standDepth || 5.5);
   const span = Math.max(4, input.spanLen || 16);
 
-  let depthFrac = 0.94;
+  let depthFrac = 0.98;
   let minDepth = 2.9;
-  let maxDepth = 11.2;
+  let maxDepth = 22.0;
   let pitchRise = 0.62;
   let edgeThickness = 0.38;
   let ridgeBeamHeight = 0.32;
@@ -213,21 +213,21 @@ export function computeStandingSeamRoofSpec(input: StadiumRoofSpecInput): Stadiu
   if (input.family === 'box_truss') {
     depthFrac = input.isAmateurGround ? 0.9 : 0.98;
     minDepth = input.isAmateurGround ? 2.5 : 3.5;
-    maxDepth = 11.8;
+    maxDepth = 22.0;
     pitchRise = 0.72;
     edgeThickness = 0.42;
     ridgeBeamHeight = 0.34;
   } else if (input.family === 'rounded_bowl') {
-    depthFrac = 0.94;
+    depthFrac = 0.98;
     minDepth = 3.3;
-    maxDepth = 11.2;
+    maxDepth = 22.0;
     pitchRise = 0.62;
     edgeThickness = 0.38;
     ridgeBeamHeight = 0.3;
   } else if (input.family === 'oval_track') {
-    depthFrac = 0.92;
+    depthFrac = 0.98;
     minDepth = 3.2;
-    maxDepth = 10.8;
+    maxDepth = 22.0;
     pitchRise = 0.58;
     edgeThickness = 0.36;
     ridgeBeamHeight = 0.28;
@@ -235,7 +235,7 @@ export function computeStandingSeamRoofSpec(input: StadiumRoofSpecInput): Stadiu
     // small_oval
     depthFrac = 0.94;
     minDepth = 2.5;
-    maxDepth = 6.4;
+    maxDepth = 8.5;
     pitchRise = 0.46;
     edgeThickness = 0.32;
     ridgeBeamHeight = 0.24;
@@ -243,7 +243,7 @@ export function computeStandingSeamRoofSpec(input: StadiumRoofSpecInput): Stadiu
 
   const canopyDepth = Math.max(minDepth, Math.min(maxDepth, depth * depthFrac));
   const baySpacing = input.family === 'box_truss' ? 2.45 : 2.85;
-  const bayCount = Math.max(6, Math.min(18, Math.round(span / baySpacing)));
+  const bayCount = Math.max(6, Math.min(22, Math.round(span / baySpacing)));
 
   return {
     canopyDepth,
@@ -534,34 +534,51 @@ export interface ScoreboardPlacementInput {
   spanLen: number;
 }
 
+export type ScoreboardMountMode = 'open_air_ridge' | 'under_roof_fascia' | 'center_suspended';
+
 export interface ScoreboardPlacementSpec {
+  /** Mounting strategy: atop outer ridge on open-air stands, hung under inner roof lip when roofed, or suspended midfield. */
+  mountMode: ScoreboardMountMode;
   /** Top elevation of the North rear roof ridge (or open-air crown wall top). */
   northRidgeTopY: number;
   /** Positive magnitude of the North rear outer edge Z coordinate (placed at -northRidgeOuterZ). */
   northRidgeOuterZ: number;
-  /** Center Y position for frame-mounted scoreboards, or base Y for retro_clock. */
+  /** Underside elevation of the North roof inner pitch-facing fascia lip (when roofed). */
+  northInnerLipY: number;
+  /** Positive magnitude of the North roof inner pitch-facing lip Z coordinate (placed at -northInnerLipZ). */
+  northInnerLipZ: number;
+  /** Center Y position for frame-mounted scoreboards (and roof-hung retro_clock), or base Y for open-air retro_clock. */
   y: number;
-  /** Center Z position for North-ridge scoreboards (negative Z), or 0 for center_halo. */
+  /** Center Z position for North scoreboards (negative Z), or 0 for center_halo. */
   z: number;
   /** Horizontal X offset (or half-spacing for dual_jumbotron). */
   xOffset: number;
-  /** Screen height (or 0 for retro_clock). */
+  /** Screen height (or gantry total height for roof-hung retro_clock; 0 for open-air retro_clock). */
   screenH: number;
-  /** Screen width (or 0 for retro_clock). */
+  /** Screen width (or gantry width for roof-hung retro_clock; 0 for open-air retro_clock). */
   screenW: number;
-  /** Support leg length anchored strictly down to northRidgeTopY (never punctures roof soffit). */
+  /** Downward support leg length on open-air stands (0 when hung from roof). */
   legLen: number;
+  /** Upward steel drop-hanger length bolted into the inner roof fascia beam (0 on open-air stands). */
+  hangerLen: number;
+  /** Gentle downward screen pitch (radians) for roof-hung boards so every spectator has an optimal sightline. */
+  tiltDownRad: number;
   /** Whether retro_clock should render deep masonry piers descending below its plinth (only on open-air stands). */
   showDeepSubPiers: boolean;
-  /** Safe yaw angle clamp (radians) keeping angled corner boards flush atop the rear roof ridge. */
+  /** Safe yaw angle clamp (radians) keeping angled corner boards cleanly aligned with their stand edge. */
   maxYawRad: number;
   /** Anchor Y coordinate on roof ridge for center_halo suspension cables. */
   cableAnchorY: number;
 }
 
 /**
- * Computes exact roof-ridge-aware placement for every scoreboard style across all
+ * Computes realistic, sightline-authentic placement for every scoreboard style across all
  * stadium roof families (box truss, rounded bowl, oval track, small oval) and open-air stands.
+ *
+ * - Open-air stands (`hasRoof === false`): mount cleanly atop the North stand crown ridge.
+ * - Roofed stands (`hasRoof === true`): NEVER mount above the outer roof where spectators inside
+ *   could not see the board; suspend directly underneath the North roof's pitch-facing inner lip
+ *   so every spectator inside the bowl has an unobstructed view.
  */
 export function computeScoreboardPlacement(
   input: ScoreboardPlacementInput
@@ -571,75 +588,202 @@ export function computeScoreboardPlacement(
     standDepth: input.standDepth,
     spanLen: input.spanLen,
     isSouth: false,
+    isAmateurGround: input.isAmateurGround,
   });
 
-  // Matches the exact North stand outer roof edge & top ridge deck elevation in stadiumWebGLBuilder.ts
+  // Matches the exact North stand outer roof edge, inner pitch-facing lip, and top ridge elevation in stadiumWebGLBuilder.ts
   const asymOffset = input.hasRoof && input.isGeordieAsym ? 2.1 : 0;
   let northRidgeOuterZ: number;
   let northRidgeTopY: number;
+  let northInnerLipZ: number;
+  let northInnerLipY: number;
+  let ovalLipRx = 0;
 
   if (input.family === 'box_truss') {
     northRidgeOuterZ = input.standInnerZ + input.standDepth + 0.72;
     northRidgeTopY = input.hasRoof
-      ? input.standHeight + 1.25 + asymOffset + roofSpec.ridgeBeamHeight * 0.5 + 0.14
+      ? input.standHeight + 1.45 + asymOffset + 0.62 + roofSpec.pitchRise + roofSpec.ridgeBeamHeight * 0.45
       : input.standHeight + 0.12;
+    // buildOpenTrussStandRoof places group at northRoofY - 0.2 (= standHeight + 1.45) with bottom chord at local y = 0
+    northInnerLipZ = Math.max(input.standInnerZ + 0.12, northRidgeOuterZ - roofSpec.canopyDepth + 0.12);
+    northInnerLipY = input.standHeight + 1.45 + asymOffset - 0.05;
   } else if (input.family === 'rounded_bowl') {
     northRidgeOuterZ = input.standInnerZ + input.standDepth + 0.95;
     northRidgeTopY = input.hasRoof
-      ? input.standHeight + 1.25 + asymOffset + 0.38
+      ? input.standHeight + 1.65 + asymOffset + roofSpec.pitchRise + 0.38
       : input.standHeight + 0.12;
+    // buildRimCanopy places group at northRoofY (= standHeight + 1.65) with inner fascia trim bottom at -edgeThickness*0.45 - 0.14
+    northInnerLipZ = Math.max(input.standInnerZ + 0.12, northRidgeOuterZ - roofSpec.canopyDepth + 0.1);
+    northInnerLipY = input.standHeight + 1.65 + asymOffset - roofSpec.edgeThickness * 0.45 - 0.12;
   } else if (input.family === 'oval_track') {
-    northRidgeOuterZ = (input.ovalInnerRz ?? input.standInnerZ) + input.standDepth + 1.15;
+    const outD = input.standDepth + 1.15;
+    const inD = Math.max(0.35, outD - roofSpec.canopyDepth);
+    northRidgeOuterZ = (input.ovalInnerRz ?? input.standInnerZ) + outD;
     northRidgeTopY = input.hasRoof
       ? input.standHeight + 1.66 + asymOffset + 0.18
       : input.standHeight + 0.14;
+    northInnerLipZ = (input.ovalInnerRz ?? input.standInnerZ) + inD + 0.12;
+    northInnerLipY = input.standHeight + 1.65 + asymOffset - roofSpec.edgeThickness * 0.48;
+    ovalLipRx = (input.ovalInnerRx ?? Math.max(18, input.straightHalfX)) + inD + 0.12;
   } else {
     // small_oval
+    const outD = input.standDepth + 1.17;
+    const inD = Math.max(0.32, outD - roofSpec.canopyDepth);
     northRidgeOuterZ = (input.ovalInnerRz ?? input.standInnerZ) + input.standDepth + 0.45;
     northRidgeTopY = input.hasRoof
       ? input.standHeight + 1.46 + asymOffset + 0.16
       : input.standHeight + 0.12;
+    northInnerLipZ = (input.ovalInnerRz ?? input.standInnerZ) + inD + 0.12;
+    northInnerLipY = input.standHeight + 1.42 + asymOffset - roofSpec.edgeThickness * 0.48;
+    ovalLipRx = (input.ovalInnerRx ?? Math.max(14, input.straightHalfX)) + inD + 0.12;
   }
 
-  const baseZ = input.hasRoof ? -(northRidgeOuterZ - 0.14) : -(northRidgeOuterZ - 0.35);
+  // Keep roof-hung boards tucked cleanly beneath the elliptical lip on oval bowls at any X offset
+  const evalUnderRoofZ = (xOff: number, extraInset = 0): number => {
+    if (ovalLipRx > 0 && xOff > 0) {
+      const ratio = Math.min(0.68, xOff / ovalLipRx);
+      const curvedLipZ = northInnerLipZ * Math.sqrt(Math.max(0.35, 1 - ratio * ratio));
+      return -(curvedLipZ + extraInset);
+    }
+    return -(northInnerLipZ + extraInset);
+  };
+
+  const openAirBaseZ = -(northRidgeOuterZ - 0.35);
+
+  if (input.boardType === 'center_halo') {
+    const screenH = 2.65;
+    const screenW = 5.0;
+    // Hang the midfield cube suspended inside the upper bowl clearance:
+    // bottom clears >= 6.1m above pitch (y=0) while staying grounded below the roof-rim anchor masts
+    const targetSuspendedY = Math.max(7.65, northRidgeTopY - 0.65);
+    const cubeY = input.hasArchCrown ? targetSuspendedY + 0.35 : targetSuspendedY;
+    return {
+      mountMode: 'center_suspended',
+      northRidgeTopY,
+      northRidgeOuterZ,
+      northInnerLipY,
+      northInnerLipZ,
+      y: cubeY,
+      z: 0,
+      xOffset: 0,
+      screenH,
+      screenW,
+      legLen: 0,
+      hangerLen: 0,
+      tiltDownRad: 0,
+      showDeepSubPiers: false,
+      maxYawRad: 0,
+      // Roof-rim anchor deck reference; suspension masts rise from roof deck above cube top
+      cableAnchorY: Math.max(northRidgeTopY + 1.85, cubeY + screenH * 0.5 + 1.65),
+    };
+  }
 
   if (input.boardType === 'dual_jumbotron') {
+    if (input.hasRoof) {
+      const screenW = input.isAmateurGround ? 3.8 : 4.6;
+      const screenH = input.isAmateurGround ? 1.45 : 1.9;
+      const frameHalfH = (screenH + 0.36) * 0.5;
+      const hangerLen = input.isAmateurGround ? 0.2 : 0.24;
+      const maxOvalX = ovalLipRx > 0 ? ovalLipRx * 0.44 : Infinity;
+      const xOffset = Math.min(
+        maxOvalX,
+        input.isAmateurGround
+          ? Math.max(4.0, Math.min(input.straightHalfX * 0.58, 5.4))
+          : Math.min(input.straightHalfX * 0.62, 8.8)
+      );
+      return {
+        mountMode: 'under_roof_fascia',
+        northRidgeTopY,
+        northRidgeOuterZ,
+        northInnerLipY,
+        northInnerLipZ,
+        y: northInnerLipY - hangerLen - frameHalfH,
+        z: evalUnderRoofZ(xOffset, ovalLipRx > 0 ? 0.18 : 0.02),
+        xOffset,
+        screenH,
+        screenW,
+        legLen: 0,
+        hangerLen,
+        tiltDownRad: 0.12,
+        showDeepSubPiers: false,
+        maxYawRad: 0.18,
+        cableAnchorY: northRidgeTopY + 0.25,
+      };
+    }
+
     const screenW = input.isAmateurGround ? 4.4 : 5.4;
     const screenH = input.isAmateurGround ? 2.15 : 2.65;
     const frameHalfH = (screenH + 0.36) * 0.5;
-    const legLen = input.hasRoof ? 0.55 : 1.05;
+    const legLen = 1.05;
     const xOffset = input.isAmateurGround
       ? Math.max(4.6, Math.min(input.straightHalfX * 0.65, 6.2))
       : Math.min(input.straightHalfX * 0.72, 10.6);
     return {
+      mountMode: 'open_air_ridge',
       northRidgeTopY,
       northRidgeOuterZ,
+      northInnerLipY,
+      northInnerLipZ,
       y: northRidgeTopY + legLen + frameHalfH,
-      z: baseZ,
+      z: openAirBaseZ,
       xOffset,
       screenH,
       screenW,
       legLen,
+      hangerLen: 0,
+      tiltDownRad: 0,
       showDeepSubPiers: false,
-      maxYawRad: input.hasRoof ? 0.22 : 0.36,
+      maxYawRad: 0.36,
       cableAnchorY: northRidgeTopY + 0.25,
     };
   }
 
   if (input.boardType === 'ribbon_wall') {
+    if (input.hasRoof) {
+      const screenW = input.isAmateurGround
+        ? Math.min(8.4, Math.max(6.2, input.straightHalfX * 0.88))
+        : Math.min(11.4, Math.max(7.6, input.straightHalfX * 1.02));
+      const screenH = input.isAmateurGround ? 1.35 : 1.7;
+      const frameHalfH = (screenH + 0.36) * 0.5;
+      const hangerLen = 0.2;
+      return {
+        mountMode: 'under_roof_fascia',
+        northRidgeTopY,
+        northRidgeOuterZ,
+        northInnerLipY,
+        northInnerLipZ,
+        y: northInnerLipY - hangerLen - frameHalfH,
+        z: evalUnderRoofZ(0, ovalLipRx > 0 ? 0.24 : 0.02),
+        xOffset: 0,
+        screenH,
+        screenW,
+        legLen: 0,
+        hangerLen,
+        tiltDownRad: 0.1,
+        showDeepSubPiers: false,
+        maxYawRad: 0,
+        cableAnchorY: northRidgeTopY + 0.25,
+      };
+    }
+
     const screenW = Math.min(13.2, Math.max(8.8, input.straightHalfX * 1.15));
     const screenH = 2.85;
     const frameHalfH = (screenH + 0.36) * 0.5;
-    const legLen = input.hasRoof ? 0.48 : 0.95;
+    const legLen = 0.95;
     return {
+      mountMode: 'open_air_ridge',
       northRidgeTopY,
       northRidgeOuterZ,
+      northInnerLipY,
+      northInnerLipZ,
       y: northRidgeTopY + legLen + frameHalfH,
-      z: input.hasRoof ? -(northRidgeOuterZ - 0.12) : -(northRidgeOuterZ - 0.32),
+      z: -(northRidgeOuterZ - 0.32),
       xOffset: 0,
       screenH,
       screenW,
       legLen,
+      hangerLen: 0,
+      tiltDownRad: 0,
       showDeepSubPiers: false,
       maxYawRad: 0,
       cableAnchorY: northRidgeTopY + 0.25,
@@ -647,60 +791,188 @@ export function computeScoreboardPlacement(
   }
 
   if (input.boardType === 'retro_clock') {
+    if (input.hasRoof) {
+      // Compact Heritage Clock-End Gantry suspended cleanly beneath the North roof inner fascia lip
+      const gantryH = input.isAmateurGround ? 1.52 : 2.04;
+      const gantryW = input.isAmateurGround ? 4.6 : 6.1;
+      const hangerLen = 0.22;
+      return {
+        mountMode: 'under_roof_fascia',
+        northRidgeTopY,
+        northRidgeOuterZ,
+        northInnerLipY,
+        northInnerLipZ,
+        y: northInnerLipY - hangerLen - gantryH * 0.5,
+        z: evalUnderRoofZ(0, ovalLipRx > 0 ? 0.24 : 0.04),
+        xOffset: 0,
+        screenH: gantryH,
+        screenW: gantryW,
+        legLen: 0,
+        hangerLen,
+        tiltDownRad: 0.08,
+        showDeepSubPiers: false,
+        maxYawRad: 0,
+        cableAnchorY: northRidgeTopY + 0.25,
+      };
+    }
+
     return {
+      mountMode: 'open_air_ridge',
       northRidgeTopY,
       northRidgeOuterZ,
-      y: input.hasRoof ? northRidgeTopY + 0.02 : input.standHeight + 0.06,
-      z: input.hasRoof ? -(northRidgeOuterZ - 0.56) : -(northRidgeOuterZ - 0.45),
+      northInnerLipY,
+      northInnerLipZ,
+      y: input.standHeight + 0.06,
+      z: -(northRidgeOuterZ - 0.45),
       xOffset: 0,
       screenH: 0,
       screenW: 0,
       legLen: 0,
-      showDeepSubPiers: !input.hasRoof,
+      hangerLen: 0,
+      tiltDownRad: 0,
+      showDeepSubPiers: true,
       maxYawRad: 0,
       cableAnchorY: northRidgeTopY + 0.25,
     };
   }
 
-  if (input.boardType === 'center_halo') {
-    const cubeY = Math.max(
-      northRidgeTopY + (input.hasArchCrown ? 5.6 : 4.2),
-      input.isAmateurGround ? 10.6 : 12.6
+  // Default / 'auto' / 'classic_corner'
+  if (input.hasRoof) {
+    const screenW = input.isAmateurGround ? 3.8 : 4.6;
+    const screenH = input.isAmateurGround ? 1.45 : 1.9;
+    const frameHalfH = (screenH + 0.36) * 0.5;
+    const hangerLen = input.isAmateurGround ? 0.2 : 0.24;
+    const maxOvalX = ovalLipRx > 0 ? ovalLipRx * 0.44 : Infinity;
+    const xOffset = Math.min(
+      maxOvalX,
+      input.isAmateurGround ? 4.0 : Math.min(input.straightHalfX * 0.58, 8.2)
     );
     return {
+      mountMode: 'under_roof_fascia',
       northRidgeTopY,
       northRidgeOuterZ,
-      y: cubeY,
-      z: 0,
-      xOffset: 0,
-      screenH: 2.65,
-      screenW: 5.0,
+      northInnerLipY,
+      northInnerLipZ,
+      y: northInnerLipY - hangerLen - frameHalfH,
+      z: evalUnderRoofZ(xOffset, ovalLipRx > 0 ? 0.18 : 0.02),
+      xOffset,
+      screenH,
+      screenW,
       legLen: 0,
+      hangerLen,
+      tiltDownRad: 0.12,
       showDeepSubPiers: false,
-      maxYawRad: 0,
-      cableAnchorY: northRidgeTopY + 0.28,
+      maxYawRad: 0.18,
+      cableAnchorY: northRidgeTopY + 0.25,
     };
   }
 
-  // Default / 'auto' / 'classic_corner'
   const screenW = input.isAmateurGround ? 4.4 : 5.2;
   const screenH = input.isAmateurGround ? 2.15 : 2.5;
   const frameHalfH = (screenH + 0.36) * 0.5;
-  const legLen = input.hasRoof ? 0.55 : 1.05;
+  const legLen = 1.05;
   const xOffset = input.isAmateurGround ? 4.6 : Math.min(input.straightHalfX * 0.68, 9.6);
   return {
+    mountMode: 'open_air_ridge',
     northRidgeTopY,
     northRidgeOuterZ,
+    northInnerLipY,
+    northInnerLipZ,
     y: northRidgeTopY + legLen + frameHalfH,
-    z: baseZ,
+    z: openAirBaseZ,
     xOffset,
     screenH,
     screenW,
     legLen,
+    hangerLen: 0,
+    tiltDownRad: 0,
     showDeepSubPiers: false,
-    maxYawRad: input.hasRoof ? 0.24 : 0.38,
+    maxYawRad: 0.38,
     cableAnchorY: northRidgeTopY + 0.25,
   };
 }
 
+/**
+ * Only the iconic Olympiastadion Berlin on Auto roof retains the historic open
+ * Marathon Gate cutout on the East/+X end. Generic "Olympic Bowl" remodels and
+ * any explicit user-chosen roof style always wrap a complete unbroken 360° ring.
+ */
+export function shouldCutOlympiaMarathonGate(params: {
+  roofLandmark?: string;
+  userExplicitRoof: boolean;
+  iconicStadiumId?: string;
+}): boolean {
+  return (
+    params.roofLandmark === 'olympiastadion_cantilever' &&
+    !params.userExplicitRoof &&
+    params.iconicStadiumId === 'olympiastadion_berlin'
+  );
+}
+export const GLASS_ROOF_RENDER_ORDER = 22;
 
+export interface StadiumRoofRenderConfig {
+  /** Explicit Three.js renderOrder so translucent glass always composites OVER interior people sprites (renderOrder <= 10). */
+  renderOrder: number;
+  /** Skip redundant underside soffit plane on translucent glass roofs to prevent double-layered interior shading artifacts. */
+  skipSoffit: boolean;
+  /** Enable polygon offset on roof decks/soffits to eliminate coplanar z-fighting flickering during camera orbit. */
+  polygonOffset: boolean;
+  polygonOffsetFactor: number;
+  polygonOffsetUnits: number;
+}
+
+export function resolveStadiumRoofRenderConfig(
+  surface: StadiumRoofSurface
+): StadiumRoofRenderConfig {
+  if (surface === 'glass') {
+    return {
+      renderOrder: GLASS_ROOF_RENDER_ORDER,
+      skipSoffit: true,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    };
+  }
+  return {
+    renderOrder: 0,
+    skipSoffit: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  };
+}
+
+export interface EmptyBowlVenueState {
+  showMower: boolean;
+  showCrewSprites: boolean;
+  showMatchdayBroadcast: boolean;
+  showUprightGoals: boolean;
+  showFoldedGoals: boolean;
+  scoreboardPoweredOff: boolean;
+}
+
+/**
+ * Pure contract for the non-matchday Venue tab empty-bowl state:
+ * Only the lawn mower is active on the pitch; no people/crew/broadcast staff are present,
+ * goals are folded down, and the stadium scoreboard is powered off.
+ */
+export function resolveEmptyBowlVenueState(emptyBowl: boolean): EmptyBowlVenueState {
+  if (emptyBowl) {
+    return {
+      showMower: true,
+      showCrewSprites: false,
+      showMatchdayBroadcast: false,
+      showUprightGoals: false,
+      showFoldedGoals: true,
+      scoreboardPoweredOff: true,
+    };
+  }
+  return {
+    showMower: false,
+    showCrewSprites: true,
+    showMatchdayBroadcast: true,
+    showUprightGoals: true,
+    showFoldedGoals: false,
+    scoreboardPoweredOff: false,
+  };
+}

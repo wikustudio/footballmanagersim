@@ -42,9 +42,9 @@ export function resolvePlayerTunnelTierConfig(
   if (isAmateurGround || tier >= 5) {
     return {
       grade: 'grassroots',
-      mouthWidth: 2.35,
-      mouthHeight: 1.78,
-      canopyExtendFactor: 0.42,
+      mouthWidth: 1.56,
+      mouthHeight: 1.24,
+      canopyExtendFactor: 0.38,
       hasGlassCanopy: false,
       hasAccordionCanopy: false,
       hasFlatRainHood: true,
@@ -63,9 +63,9 @@ export function resolvePlayerTunnelTierConfig(
   if (tier >= 3) {
     return {
       grade: 'regional',
-      mouthWidth: 2.75,
-      mouthHeight: 2.02,
-      canopyExtendFactor: 0.65,
+      mouthWidth: 1.80,
+      mouthHeight: 1.36,
+      canopyExtendFactor: 0.55,
       hasGlassCanopy: false,
       hasAccordionCanopy: true,
       hasFlatRainHood: false,
@@ -84,9 +84,9 @@ export function resolvePlayerTunnelTierConfig(
   if (tier === 2) {
     return {
       grade: 'pro',
-      mouthWidth: 3.28,
-      mouthHeight: 2.42,
-      canopyExtendFactor: 0.92,
+      mouthWidth: 2.04,
+      mouthHeight: 1.48,
+      canopyExtendFactor: 0.72,
       hasGlassCanopy: false,
       hasAccordionCanopy: true,
       hasFlatRainHood: false,
@@ -102,19 +102,19 @@ export function resolvePlayerTunnelTierConfig(
     };
   }
 
-  // Tier 1 Flagship Ultra-Premium Main Entrance
+  // Tier 1 Flagship Ultra-Premium Main Entrance (proportioned to 1.24 player / 1.56 goal height)
   return {
     grade: 'flagship',
-    mouthWidth: 3.62,
-    mouthHeight: 2.62,
-    canopyExtendFactor: 1.0,
+    mouthWidth: 2.28,
+    mouthHeight: 1.62,
+    canopyExtendFactor: 0.85,
     hasGlassCanopy: true,
     hasAccordionCanopy: false,
     hasFlatRainHood: false,
     hasLedBlades: true,
     hasCrestMarquee: true,
     hasVipStanchions: true,
-    stanchionPairs: 4,
+    stanchionPairs: 3,
     hasBrassTrim: true,
     hasPressPlinths: true,
     hasIlluminatedBallPlinth: true,

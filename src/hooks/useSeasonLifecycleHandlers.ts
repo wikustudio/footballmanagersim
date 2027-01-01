@@ -103,34 +103,25 @@ export function useSeasonLifecycleHandlers({
   showToast,
 }: UseSeasonLifecycleHandlersDeps) {
   const handleRenewCoachInFinish = (years: number) => {
-    if (!gameState) return;
-    const targetCoach = gameState.currentCoach || seasonFinishData?.coachAtStartOfSim;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest) return;
+    const targetCoach = latest.currentCoach || seasonFinishData?.coachAtStartOfSim;
     if (!targetCoach) return;
     const currentContract = Math.max(0, targetCoach.contractYearsLeft || 0);
     if (currentContract >= 5) {
-      showToast(
-        lang === 'de'
-          ? 'Maximale Vertragslaufzeit erreicht (5 Jahre)!'
-          : 'Maximum contract length reached (5 years)!',
-        'error'
-      );
+      showToast('Maximum contract length reached (5 years)!', 'error');
       return;
     }
     const actualYearsToAdd = Math.min(years, 5 - currentContract);
     if (actualYearsToAdd <= 0) {
-      showToast(
-        lang === 'de'
-          ? 'Maximale Vertragslaufzeit erreicht (5 Jahre)!'
-          : 'Maximum contract length reached (5 years)!',
-        'error'
-      );
+      showToast('Maximum contract length reached (5 years)!', 'error');
       return;
     }
     // 1x annual salary as an agent renewal fee (matches market modal signing fee, avoiding double-charging annual wage)
     const renewCost = targetCoach.cost;
     if (
-      gameState.budget - renewCost <
-      -getCreditLimitConst(gameState.club.tier, gameState.club.country || 'GER')
+      latest.budget - renewCost <
+      -getCreditLimitConst(latest.club.tier, latest.club.country || 'GER')
     ) {
       showToast('Insufficient budget for contract renewal!', 'error');
       return;
@@ -691,13 +682,21 @@ export function useSeasonLifecycleHandlers({
               action: () => {
                 setGameState((prev) => {
                   if (!prev) return prev;
-                  const newOvr = Math.min(100, prev.club.baseOvr + 3);
+                  const preOvr = prev.club.baseOvr;
+                  const newOvr = adjustOvr(preOvr, 3);
                   const next = {
                     ...prev,
                     maxOvrCap: Math.max(prev.maxOvrCap, newOvr),
+                    ovrHistory: recordOvrHistoryEntry(
+                      prev.ovrHistory,
+                      prev.year,
+                      newOvr - preOvr,
+                      'Generational Talent Integrated'
+                    ),
                     club: {
                       ...prev.club,
                       baseOvr: newOvr,
+                      ovr: newOvr,
                     },
                   };
                   latestGameStateRef.current = next;

@@ -269,7 +269,7 @@ export function useStadiumBuildHandlers({
     const activeEvt = latest.activeLateEraEvent;
     const outcome = applyLateEraChoice(latest, activeEvt as any, choiceId);
 
-    const nextOvr = Math.max(40, Math.min(99, (latest.club.baseOvr || 70) + outcome.ovrDelta));
+    const nextOvr = Math.max(1, Math.min(99, (latest.club.baseOvr || 70) + outcome.ovrDelta));
     const nextMorale = Math.max(0, Math.min(100, (latest.club.morale ?? 80) + outcome.moraleDelta));
     const nextFans = Math.max(500, (latest.club.fanBase || 0) + outcome.fanDelta);
     const nextPressure = Math.max(0, Math.min(100, (latest.mediaPressure ?? 0) + outcome.pressureDelta));
@@ -286,7 +286,7 @@ export function useStadiumBuildHandlers({
         setClubsDb((prevDb) =>
           prevDb.map((c) =>
             c.id === surgeClubId
-              ? { ...c, baseOvr: Math.max(40, (c.baseOvr || 70) - boostDelta) }
+              ? { ...c, baseOvr: Math.max(1, (c.baseOvr || 70) - boostDelta) }
               : c
           )
         );

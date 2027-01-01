@@ -6,10 +6,12 @@ import { ActiveRareStadiumEvent, CampusUpgrades, Club, PitchDesignId } from '../
 import { HqScaleSpec } from '../engine/campusAndBowlGeometry';
 import { normalizeCampusUpgrades } from '../engine/campusUpgrades';
 import {
+  CampusCameraBillboardInfo,
   CampusWebGLSceneRig,
   buildCommercialHQWebGLScene,
   buildTrainingPitchWebGLScene,
 } from '../engine/campusWebGLBuilder';
+
 import {
   buildBoardroomWebGLScene,
   resolveBoardroomMood,
@@ -27,6 +29,14 @@ import {
   scheduleDeferredWebGLDisposal,
   subscribeBackgroundWebGLPause,
 } from '../utils/webglSafety';
+
+const _campusCamDirVec = new THREE.Vector3();
+const _campusCamBillboard: CampusCameraBillboardInfo = {
+  yawRad: 0,
+  tiltXRad: -0.35,
+  dirX: 0,
+  dirZ: -1,
+};
 
 export interface ClubCampusWebGL3DProps {
   sceneKind: 'training' | 'hq' | 'boardroom';
@@ -655,7 +665,14 @@ export const ClubCampusWebGL3D: React.FC<ClubCampusWebGL3DProps> = React.memo((p
       }
 
       controls.update();
-      rig.animateFrame(elapsedSec, dt, liveRef.current.isDaytime);
+      cam.getWorldDirection(_campusCamDirVec);
+      _campusCamBillboard.dirX = _campusCamDirVec.x;
+      _campusCamBillboard.dirZ = _campusCamDirVec.z;
+      _campusCamBillboard.yawRad = Math.atan2(-_campusCamDirVec.x, -_campusCamDirVec.z);
+      const horizLen = Math.hypot(_campusCamDirVec.x, _campusCamDirVec.z) || 1;
+      const rawPitch = Math.atan2(_campusCamDirVec.y, horizLen);
+      _campusCamBillboard.tiltXRad = Math.max(-0.52, Math.min(-0.08, rawPitch * 0.62));
+      rig.animateFrame(elapsedSec, dt, liveRef.current.isDaytime, _campusCamBillboard);
       safeRenderWebGL(renderer, scene, cam, 'ClubCampusWebGL3D');
       afterDraw(tick);
     };

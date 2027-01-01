@@ -85,8 +85,9 @@ export function useClubOperationsHandlers({
 }: UseClubOperationsHandlersDeps) {
   // --- PILLAR 3: GRASSROOTS TV CUP JACKPOT ("DAVID VS. GOLIATH" DRAW, TIERS 3–11) ---
   const handleClaimTvCupJackpot = () => {
-    if (!gameState || !gameState.tvCupJackpotAvailable || gameState.tvCupJackpotClaimed || isReserveClub(gameState.club.name)) return;
-    const giantName = gameState.tvCupJackpotOpponent || 'Top-Flight Giant';
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || !latest.tvCupJackpotAvailable || latest.tvCupJackpotClaimed || isReserveClub(latest.club.name)) return;
+    const giantName = latest.tvCupJackpotOpponent || 'Top-Flight Giant';
     setGameState((prev) => {
       if (!prev || prev.tvCupJackpotClaimed) return prev;
       const nextMorale = Math.min(100, (prev.club.morale ?? 80) + 5);

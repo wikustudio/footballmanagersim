@@ -153,29 +153,20 @@ export function useTournamentAndPhilosophyHandlers({
   };
 
   const handleResolveTransferSaga = (option: TransferSagaOption) => {
-    if (!gameState || !activeTransferSaga) return;
+    const latest = latestGameStateRef.current || gameState;
+    if (!latest || !activeTransferSaga) return;
 
     if (option.budgetChange < 0 && !canAffordWithCreditLimit(Math.abs(option.budgetChange))) {
-      showToast(
-        lang === 'de'
-          ? 'Nicht genug Budget / Kreditlinie erschöpft!'
-          : 'Insufficient funds / credit line exceeded!',
-        'error'
-      );
+      showToast('Insufficient funds / credit line exceeded!', 'error');
       return;
     }
 
-    if (option.ovrChange > 0 && (gameState.club.squadSize || 24) >= 50) {
-      showToast(
-        lang === 'de'
-          ? 'Kaderlimit erreicht (max. 50 Spieler)!'
-          : 'Squad limit reached (max 50 players)!',
-        'error'
-      );
+    if (option.ovrChange > 0 && (latest.club.squadSize || 24) >= 50) {
+      showToast('Squad limit reached (max 50 players)!', 'error');
       return;
     }
 
-    if (option.ovrChange < 0 && option.budgetChange > 0 && (gameState.club.squadSize || 24) <= 18) {
+    if (option.ovrChange < 0 && option.budgetChange > 0 && (latest.club.squadSize || 24) <= 18) {
       showToast(
         'Release clause fee banked! Emergency youth promoted to maintain minimum 18 roster.',
         'info'

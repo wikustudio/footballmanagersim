@@ -704,6 +704,7 @@ export interface GameState {
   arenaEventBookedYear?: number;
   lastArenaEventName?: string;
   lastArenaEventId?: 'concert_tour' | 'international_showcase' | 'esports_festival';
+  lastArenaEventMatchupId?: 'dallas_houston' | 'new_england_denver' | 'ireland_new_zealand';
   socioElectionLastYear?: number;
   dismissedNotifications?: Record<string, string>;
 }
